@@ -8,6 +8,7 @@ Leé siempre, antes de tocar nada:
 
 ## Forma de trabajar
 - Antes de editar, mostrá un plan corto: qué archivos vas a tocar y por qué. Esperá el OK.
+- Si existe `.claude/agents/arquitecto-caruso.md`, el OK del plan y el del diff (antes del push) los da un subagente Opus con esas instrucciones. Se frena y se consulta solo si responde CONSULTAR.
 - Una sola etapa por sesión. No toques archivos que no tengan que ver con la etapa (regla 2).
 - Lógica pura en `app/src/domain/` con pruebas; acceso a Firebase en `app/src/services/`; pantallas en `app/src/ui/` (regla 25).
 - Prohibido silenciar errores (nada de `catch` vacíos). Si algo falla, se avisa al usuario.
