@@ -25,6 +25,26 @@ describe('copia de seguridad', () => {
     expect(j.pagos[0].cobros[0].monto).toBe(300000);
     expect(limpiar({ a: [{ b: null }] })).toEqual({ a: [{ b: null }] });
   });
+  test('caja: el Excel suma las hojas Cuentas y Movimientos, y el archivo completo las conserva', () => {
+    const caja = {
+      ...datos,
+      cuentas: [{ id: 'k1', nombre: 'Cuenta de prueba', tipo: 'banco', moneda: 'ARS', efectivo: false, soloAdmin: true, activa: true }],
+      movimientos: [
+        { id: 'm1', cuentaId: 'k1', moneda: 'ARS', tipo: 'ingreso', monto: 1000, fecha: '2026-12-01', reparto: [{ titular: 'sinAsignar', monto: 1000 }], origen: { tipo: 'saldoInicial', id: 'k1', detalle: 'Saldo inicial' } },
+        { id: 'm2', cuentaId: 'k1', moneda: 'ARS', tipo: 'egreso', monto: 50, fecha: '2026-12-02', reparto: [{ titular: 'prop:p2', monto: 50 }], origen: { tipo: 'gasto', id: 'g1' }, anulado: { por: 'a', motivo: 'error', en: { toDate: () => new Date('2026-12-03T00:00:00Z') } } },
+      ],
+      config: [{ id: 'caja', fechaArranque: '2026-12-01' }],
+    };
+    const hojas = hojasCopia(caja);
+    expect(hojas.map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas', 'Cuentas', 'Movimientos']);
+    expect(hojas[4].data[1]).toEqual(['Cuenta de prueba', 'banco', 'Pesos', 'Sí', 'Sí', 1000, '01/12/2026']);
+    expect(hojas[5].data[1]).toEqual(['02/12/2026', 'Cuenta de prueba', 'Pesos', 'Egreso', 50, 'gasto', '', 'Gómez, Ana: 50', 'Anulado: error']);
+    expect(hojas[5].data[2]).toContain('Sin asignar: 1000');
+    const j = JSON.parse(copiaCompleta(caja, '2026-12-04T12:00:00.000Z'));
+    expect(j.cuentas[0].id).toBe('k1');
+    expect(j.movimientos[1].anulado.en).toBe('2026-12-03T00:00:00.000Z');
+    expect(j.config.find((x) => x.id === 'caja').fechaArranque).toBe('2026-12-01');
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);
