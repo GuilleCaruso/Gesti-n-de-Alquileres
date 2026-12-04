@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where } from 'firebase/firestore';
 
 let env;
 
@@ -23,18 +23,23 @@ beforeEach(async () => {
     await setDoc(doc(db, 'usuarios/admin1'), { nombre: 'Guillermo', rol: 'admin', activo: true });
     await setDoc(doc(db, 'usuarios/emp1'), { nombre: 'Empleado 1', rol: 'empleado', activo: true });
     await setDoc(doc(db, 'usuarios/baja1'), { nombre: 'Ex empleado', rol: 'empleado', activo: false });
-    await setDoc(doc(db, 'cuentas/chica'), { nombre: 'Caja chica', efectivo: true, soloAdmin: false });
-    await setDoc(doc(db, 'cuentas/grande'), { nombre: 'Caja grande', efectivo: true, soloAdmin: true });
-    await setDoc(doc(db, 'cuentas/icbc'), { nombre: 'ICBC', efectivo: false, soloAdmin: false });
-    await setDoc(doc(db, 'movimientos/m-grande'), { cuentaId: 'grande', tipo: 'ingreso', monto: 1000, soloAdmin: true, creadoPor: 'admin1' });
-    await setDoc(doc(db, 'movimientos/m-icbc'), { cuentaId: 'icbc', tipo: 'ingreso', monto: 500, soloAdmin: false, creadoPor: 'emp1' });
+    await setDoc(doc(db, 'cuentas/chica'), cta('Caja chica', 'efectivo', false));
+    await setDoc(doc(db, 'cuentas/grande'), cta('Caja grande', 'efectivo', true));
+    await setDoc(doc(db, 'cuentas/icbc'), cta('ICBC', 'banco', false));
+    await setDoc(doc(db, 'cuentas/dolares'), cta('Dólares', 'banco', false, 'USD'));
+    await setDoc(doc(db, 'movimientos/m-grande'), { ...mov('admin1', 'grande', 'ingreso', true), monto: 1000 });
+    await setDoc(doc(db, 'movimientos/m-icbc'), { ...mov('emp1', 'icbc', 'ingreso', false), monto: 500 });
     await setDoc(doc(db, 'contratos/c1'), { numero: '0154' });
   });
 });
 
 const como = (uid) => env.authenticatedContext(uid).firestore();
 const anonimo = () => env.unauthenticatedContext().firestore();
-const mov = (uid, cuentaId, tipo, soloAdmin) => ({ cuentaId, tipo, monto: 100, soloAdmin, creadoPor: uid });
+const mov = (uid, cuentaId, tipo, soloAdmin, origen = 'cobro') => ({
+  cuentaId, moneda: 'ARS', tipo, monto: 100, soloAdmin, creadoPor: uid,
+  reparto: [{ titular: 'sinAsignar', monto: 100 }], origen: { tipo: origen, id: 'x' },
+});
+const cta = (nombre, tipo, soloAdmin, moneda = 'ARS') => ({ nombre, tipo, moneda, efectivo: tipo === 'efectivo', soloAdmin, activa: true });
 
 describe('acceso general', () => {
   test('sin iniciar sesión no se lee nada', async () => {
@@ -137,5 +142,113 @@ describe('caja y bancos', () => {
   });
   test('el empleado no puede mover un movimiento a la caja grande', async () => {
     await assertFails(updateDoc(doc(como('emp1'), 'movimientos/m-icbc'), { cuentaId: 'grande', soloAdmin: true }));
+  });
+});
+
+describe('cuentas: validación', () => {
+  const nueva = () => cta('Nueva', 'billetera', false);
+  const crear = (uid, data) => setDoc(doc(como(uid), 'cuentas/nueva'), data);
+  test('el administrador crea y edita una cuenta válida', async () => {
+    await assertSucceeds(crear('admin1', nueva()));
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'cuentas/nueva'), { activa: false }));
+  });
+  test('el empleado no crea ni edita cuentas', async () => {
+    await assertFails(crear('emp1', nueva()));
+    await assertFails(updateDoc(doc(como('emp1'), 'cuentas/icbc'), { nombre: 'Otro' }));
+  });
+  test('tipo inválido', async () => {
+    await assertFails(crear('admin1', { ...nueva(), tipo: 'cripto' }));
+  });
+  test('moneda inválida', async () => {
+    await assertFails(crear('admin1', { ...nueva(), moneda: 'EUR' }));
+  });
+  test('efectivo, soloAdmin y activa tienen que ser sí o no', async () => {
+    for (const campo of ['efectivo', 'soloAdmin', 'activa']) {
+      await assertFails(crear('admin1', { ...nueva(), [campo]: 'no' }));
+      const sinCampo = nueva();
+      delete sinCampo[campo];
+      await assertFails(crear('admin1', sinCampo));
+    }
+  });
+  test('efectivo tiene que coincidir con el tipo', async () => {
+    await assertFails(crear('admin1', { ...nueva(), efectivo: true }));
+    await assertFails(crear('admin1', { ...nueva(), tipo: 'efectivo', efectivo: false }));
+  });
+  test('una edición no puede dejar la cuenta inválida', async () => {
+    await assertFails(updateDoc(doc(como('admin1'), 'cuentas/icbc'), { moneda: 'EUR' }));
+  });
+  test('las cuentas no se borran: se desactivan', async () => {
+    await assertFails(deleteDoc(doc(como('admin1'), 'cuentas/icbc')));
+  });
+  test('el empleado lista cuentas solo filtrando las que puede ver', async () => {
+    const db = como('emp1');
+    await assertSucceeds(getDocs(query(collection(db, 'cuentas'), where('soloAdmin', '==', false))));
+    await assertFails(getDocs(collection(db, 'cuentas')));
+  });
+});
+
+describe('movimientos: validación', () => {
+  const crear = (uid, data, id = 'v1') => setDoc(doc(como(uid), 'movimientos/' + id), data);
+  const base = () => mov('admin1', 'icbc', 'ingreso', false);
+  const sin = (campo) => { const m = base(); delete m[campo]; return m; };
+  test('la moneda tiene que ser la de la cuenta', async () => {
+    await assertFails(crear('admin1', sin('moneda')));
+    await assertFails(crear('admin1', { ...base(), moneda: 'USD' }));
+    await assertFails(crear('admin1', { ...base(), cuentaId: 'dolares' }));
+    await assertSucceeds(crear('admin1', { ...base(), cuentaId: 'dolares', moneda: 'USD' }));
+  });
+  test('el reparto es una lista no vacía', async () => {
+    await assertFails(crear('admin1', sin('reparto')));
+    await assertFails(crear('admin1', { ...base(), reparto: [] }));
+    await assertFails(crear('admin1', { ...base(), reparto: 'sinAsignar' }));
+  });
+  test('el origen tiene que ser de la lista del diseño', async () => {
+    await assertFails(crear('admin1', sin('origen')));
+    await assertFails(crear('admin1', { ...base(), origen: { tipo: 'oficina' } }));
+    const tipos = ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial'];
+    for (const t of tipos) await assertSucceeds(crear('admin1', mov('admin1', 'icbc', 'ingreso', false, t), 'o-' + t));
+  });
+  test('el empleado no crea saldo inicial, retiro de honorarios ni pagos de liquidación', async () => {
+    for (const t of ['saldoInicial', 'retiroHonorarios', 'liquidacion']) {
+      await assertFails(crear('emp1', mov('emp1', 'icbc', 'ingreso', false, t)));
+      await assertFails(crear('emp1', mov('emp1', 'icbc', 'egreso', false, t)));
+    }
+    await assertSucceeds(crear('emp1', mov('emp1', 'icbc', 'egreso', false, 'gasto')));
+  });
+  test('un movimiento no nace anulado', async () => {
+    await assertFails(crear('admin1', { ...base(), anulado: { por: 'admin1' } }));
+  });
+});
+
+describe('movimientos: solo se pueden anular', () => {
+  const anulado = { por: 'admin1', en: '2026-12-04', motivo: 'error' };
+  const en = (uid, id) => doc(como(uid), 'movimientos/' + id);
+  const sembrar = (id, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'movimientos/' + id), data));
+  test('el administrador agrega anulado', async () => {
+    await assertSucceeds(updateDoc(en('admin1', 'm-grande'), { anulado }));
+  });
+  test('no se cambia ningún otro campo, ni junto con anulado', async () => {
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { monto: 1 }));
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { anulado, monto: 1 }));
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { actualizadoPor: 'admin1' }));
+  });
+  test('anulado se agrega una sola vez: no se cambia ni se saca', async () => {
+    await assertSucceeds(updateDoc(en('admin1', 'm-icbc'), { anulado }));
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { anulado: { ...anulado, motivo: 'otro' } }));
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { anulado: deleteField() }));
+  });
+  test('anulado no se puede cargar en falso', async () => {
+    await assertFails(updateDoc(en('admin1', 'm-icbc'), { anulado: false }));
+  });
+  test('el empleado no anula saldo inicial, retiro de honorarios ni pagos de liquidación', async () => {
+    for (const t of ['saldoInicial', 'retiroHonorarios', 'liquidacion']) {
+      await sembrar('s-' + t, mov('admin1', 'icbc', 'ingreso', false, t));
+      await assertFails(updateDoc(en('emp1', 's-' + t), { anulado }));
+    }
+  });
+  test('el empleado no anula egresos en efectivo ni movimientos de la caja grande', async () => {
+    await sembrar('e-chica', mov('admin1', 'chica', 'egreso', false, 'gasto'));
+    await assertFails(updateDoc(en('emp1', 'e-chica'), { anulado }));
+    await assertFails(updateDoc(en('emp1', 'm-grande'), { anulado }));
   });
 });
