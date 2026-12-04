@@ -1,0 +1,250 @@
+// Prueba de punta a punta del cobro con cuenta (Cobranzas → movimiento → Caja y bancos).
+// Corre contra los emuladores (auth + firestore): npm run test:e2e
+import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+// Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
+const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
+const SHOTS = process.env.SHOTS || tmpdir();
+const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
+const BASE = 'http://127.0.0.1:5182/';
+const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
+
+async function crearUsuario(email, password, localId) {
+  const r = await fetch(`${AUTH}/projects/demo-caruso/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId, email, password }) });
+  const j = await r.json();
+  if (!j.localId) throw new Error('No se pudo crear ' + email + ': ' + JSON.stringify(j));
+}
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const aTexto = (s) => s.split('-').reverse().join('/');
+const hoy = new Date();
+const HOY = iso(hoy);
+const ARRANQUE = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+const ANTES = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 0)); // el día anterior al arranque
+
+const vite = spawn(process.execPath, [VITE_BIN, '--port', '5182', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
+try {
+  // cada prueba arranca con la base de prueba vacía
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-caruso/accounts', { method: 'DELETE' });
+  await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-caruso/databases/(default)/documents', { method: 'DELETE' });
+  for (let i = 0; i < 60; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
+  await crearUsuario('laura@test.com', 'clave-emp-1', 'empleadoCobro1');
+
+  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const errores = [];
+  const nueva = async (email, clave) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(() => { window.print = () => {}; });
+    const pg = await ctx.newPage();
+    pg.on('pageerror', (e) => errores.push(e.message));
+    await pg.goto(BASE);
+    await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
+    return pg;
+  };
+  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const texto = (pg, sel) => pg.locator(sel).innerText();
+
+  const admin = await nueva('guillermo@test.com', 'clave-admin-1');
+  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await ir(admin, '#/usuarios');
+  await admin.fill('#nuUid', 'empleadoCobro1'); await admin.fill('#nuNombre', 'Laura');
+  await admin.click('#nuGuardar');
+  await admin.waitForSelector('td:has-text("Laura")');
+
+  // contratos de mentira, uno por caso
+  await admin.evaluate(async (anio) => {
+    const m = await import('/src/services/datos.js');
+    const ownerId = await m.guardar('personas', null, { nombre: 'Ana', apellido: 'Ejemplo', roles: ['Propietario'] });
+    const tenantId = await m.guardar('personas', null, { nombre: 'Juan', apellido: 'Prueba', roles: ['Inquilino'] });
+    const fijo = { tipo: 'fijo', valor: 50000 };
+    const casos = [['Calle Antes 10', 100000], ['Calle Uno 100', 500000], ['Calle Dos 200', 300000], ['Calle Dolar 300', 1200, 'USD'], ['Calle Suelta 400', 80000, 'ARS', ''], ['Calle Reservada 500', 200000],
+      ['Calle Fija 600', 100000, 'ARS', ownerId, fijo], ['Calle Fija 700', 100000, 'ARS', ownerId, fijo]];
+    let n = 1;
+    for (const [direccion, alquiler, moneda = 'ARS', dueno = ownerId, honorarios = { tipo: 'porcentaje', valor: 5 }] of casos) {
+      const propertyId = await m.guardar('propiedades', null, { direccion, localidad: 'Moreno', tipo: 'Casa', ownerId: dueno, estado: 'Disponible' });
+      await m.guardar('contratos', null, { numero: String(n++), propertyId, ownerId: dueno, tenantId, estado: 'Activo', moneda, alquilerActual: alquiler,
+        inicio: `${anio - 1}-01-01`, fin: `${anio + 2}-12-31`, proxAct: `${anio + 2}-12-01`, frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28,
+        honorarios });
+    }
+  }, hoy.getFullYear());
+
+  const base = (pg) => pg.evaluate(async () => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leerTodo())); });
+  const pagoDe = async (direccion) => {
+    const d = await base(admin);
+    const pr = d.propiedades.find((x) => x.direccion === direccion);
+    const c = d.contratos.find((x) => x.propertyId === pr.id);
+    return { contrato: c, pago: d.pagos.find((x) => x.contractId === c.id), movs: d.movimientos.filter((x) => x.contractId === c.id) };
+  };
+  const fila = (pg, direccion) => pg.locator(`#view tr:has-text("${direccion}")`);
+  const abrirCobro = async (pg, direccion) => {
+    await ir(pg, '#/cobranzas');
+    await fila(pg, direccion).locator('[data-accion="cobrar"]').click();
+    await pg.waitForSelector('#coOk');
+  };
+  const confirmarCobro = async (pg) => {
+    await pg.click('#coOk');
+    await pg.waitForSelector('#modalOverlay.show .receipt-box');
+    await pg.click('#modalOverlay.show [data-cerrar]');
+  };
+  const opciones = async (pg) => (await pg.locator('#coCuenta option').allInnerTexts()).filter((t) => !t.startsWith('Elegí'));
+  const entrarCuenta = async (pg, nombre) => {
+    await ir(pg, '#/caja');
+    await pg.click(`#view tr:has-text("${nombre}")`);
+    await pg.waitForSelector('#cajaSaldo');
+  };
+
+  // ---------- sin fecha de arranque: como hoy ----------
+  await abrirCobro(admin, 'Calle Antes 10');
+  ok('sin fecha de arranque el cobro no pide cuenta', !(await admin.locator('#coCuenta').isVisible()));
+  await confirmarCobro(admin);
+  const sin = await pagoDe('Calle Antes 10');
+  ok('sin fecha de arranque: pago sin cuenta y sin movimiento', sin.pago.estado === 'Pagado' && !sin.pago.cobros[0].cuentaId && !sin.pago.cobros[0].movimientoId && sin.movs.length === 0);
+
+  // ---------- cuentas y fecha de arranque ----------
+  await admin.evaluate(async (arranque) => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    let orden = 1;
+    for (const [nombre, tipo, soloAdmin] of [['Banco A', 'banco', false], ['Billetera A', 'billetera', false], ['Caja chica de prueba', 'efectivo', false], ['Caja reservada', 'efectivo', true]]) {
+      await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre, tipo, moneda: 'ARS', soloAdmin, activa: true }), orden: orden++ });
+    }
+    await m.guardarFechaArranque(arranque);
+  }, ARRANQUE);
+
+  // ---------- cobro por transferencia ----------
+  await abrirCobro(admin, 'Calle Uno 100');
+  await admin.waitForSelector('#coCuenta');
+  await admin.fill('#coFecha', aTexto(ANTES));
+  ok('con fecha de pago anterior al arranque no pide cuenta', !(await admin.locator('#coCuenta').isVisible()));
+  await admin.fill('#coFecha', aTexto(HOY));
+  ok('desde la fecha de arranque pide la cuenta', await admin.locator('#coCuenta').isVisible());
+  ok('efectivo ofrece las cajas: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Caja chica de prueba,Caja reservada');
+  await admin.selectOption('#coMedio', 'Transferencia');
+  ok('transferencia ofrece bancos y billeteras: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Banco A,Billetera A');
+  await admin.click('#coOk');
+  await admin.waitForSelector('#toast:has-text("Elegí la cuenta")');
+  ok('sin elegir la cuenta no cobra', (await pagoDe('Calle Uno 100')).pago === undefined);
+  await admin.selectOption('#coCuenta', { label: 'Banco A' });
+  await admin.screenshot({ path: SHOTS + '/cobro-cuenta.png' });
+  await confirmarCobro(admin);
+  let uno = await pagoDe('Calle Uno 100');
+  const mov1 = uno.movs[0];
+  ok('el cobro guarda la cuenta y el movimiento', uno.movs.length === 1 && uno.pago.cobros[0].movimientoId === mov1.id && uno.pago.cobros[0].cuentaId === mov1.cuentaId && mov1.origen.id === uno.pago.id);
+  ok('reparto: propietario 475.000 y honorarios 25.000', JSON.stringify(mov1.reparto.map((r) => r.monto)) === '[475000,25000]' && mov1.reparto[0].titular === 'prop:' + uno.contrato.ownerId);
+  await entrarCuenta(admin, 'Banco A');
+  await admin.waitForSelector('#cajaTitulares td:has-text("Ana Ejemplo")');
+  const tit = await texto(admin, '#cajaTitulares');
+  ok('la cuenta muestra saldo y reparto', (await texto(admin, '#cajaSaldo')).includes('$ 500.000') && tit.includes('$ 475.000') && tit.includes('Honorarios') && tit.includes('$ 25.000'));
+  const detalle = await texto(admin, '#cajaMovimientos');
+  ok('el movimiento dice de qué alquiler es: ' + detalle.replace(/\s+/g, ' '), /Alquiler \S+ \d{4} – Calle Uno 100 – Ana Ejemplo/.test(detalle));
+  await admin.screenshot({ path: SHOTS + '/cobro-caja.png', fullPage: true });
+
+  // ---------- revertir a pendiente y restaurar ----------
+  await ir(admin, '#/cobranzas');
+  await fila(admin, 'Calle Uno 100').locator('[data-accion="deshacer-cobro"]').click();
+  await fila(admin, 'Calle Uno 100').locator('[data-accion="cobrar"]').waitFor();
+  uno = await pagoDe('Calle Uno 100');
+  ok('revertir a pendiente anula el movimiento, sin borrarlo', uno.pago.estado === 'Pendiente' && uno.movs.length === 1 && uno.movs[0].anulado.motivo === 'Cobro revertido a pendiente');
+  await admin.click('#toastUndo');
+  await admin.waitForSelector('#toast:has-text("Cobro restaurado")');
+  uno = await pagoDe('Calle Uno 100');
+  const vigente = uno.movs.filter((m) => !m.anulado);
+  ok('restaurar crea un movimiento nuevo enlazado al cobro', uno.pago.estado === 'Pagado' && uno.movs.length === 2 && vigente.length === 1 && vigente[0].id !== mov1.id && uno.pago.cobros[0].movimientoId === vigente[0].id);
+  await entrarCuenta(admin, 'Banco A');
+  ok('restaurado, el saldo vuelve a estar', (await texto(admin, '#cajaSaldo')).includes('$ 500.000'));
+  await ir(admin, '#/cobranzas');
+  await fila(admin, 'Calle Uno 100').locator('[data-accion="deshacer-cobro"]').click();
+  await fila(admin, 'Calle Uno 100').locator('[data-accion="cobrar"]').waitFor();
+  await entrarCuenta(admin, 'Banco A');
+  ok('deshacer el cobro: el saldo vuelve a cero', (await texto(admin, '#cajaSaldo')).includes('$ 0') && (await texto(admin, '#cajaMovimientos')).includes('anulado'));
+
+  // ---------- pago a cuenta y "Deshacer" del aviso ----------
+  await abrirCobro(admin, 'Calle Uno 100');
+  await admin.fill('#coMonto', '200000');
+  await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.selectOption('#coCuenta', { label: 'Billetera A' });
+  await confirmarCobro(admin);
+  await admin.click('#toastUndo');
+  await admin.waitForSelector('#toast:has-text("Cobro deshecho")');
+  uno = await pagoDe('Calle Uno 100');
+  ok('"Deshacer" del aviso vuelve el pago y anula su movimiento', uno.pago.estado === 'Pendiente' && uno.pago.cobros.length === 0 && uno.movs.length === 3 && uno.movs.every((m) => m.anulado));
+
+  // ---------- sin cuenta posible / sin propietario ----------
+  await abrirCobro(admin, 'Calle Dolar 300');
+  ok('sin cuentas en dólares lo avisa en la ventana', (await texto(admin, '#coCuentaNota')).includes('No hay ninguna cuenta'));
+  await admin.click('#coOk');
+  await admin.waitForSelector('#toast:has-text("No hay ninguna cuenta")');
+  ok('sin cuenta posible no deja cobrar', (await pagoDe('Calle Dolar 300')).pago === undefined);
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await abrirCobro(admin, 'Calle Suelta 400');
+  ok('avisa que el contrato no tiene propietario', (await texto(admin, '#coSinDueno')).includes('Sin asignar'));
+  await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.selectOption('#coCuenta', { label: 'Banco A' });
+  await confirmarCobro(admin);
+  const suelta = await pagoDe('Calle Suelta 400');
+  const reparto = suelta.movs[0].reparto;
+  ok('sin propietario todo queda sin asignar', reparto.length === 1 && reparto[0].titular === 'sinAsignar' && reparto[0].monto === 80000);
+
+  await abrirCobro(admin, 'Calle Reservada 500');
+  await admin.selectOption('#coCuenta', { label: 'Caja reservada' });
+  await confirmarCobro(admin);
+
+  // ---------- honorarios fijos: cada cobro completa lo que falta ----------
+  const cobrarParte = async (direccion, monto, cuenta) => {
+    await abrirCobro(admin, direccion);
+    await admin.fill('#coMonto', monto);
+    await admin.selectOption('#coMedio', cuenta === 'Banco A' ? 'Transferencia' : 'Efectivo');
+    await admin.selectOption('#coCuenta', { label: cuenta });
+    await confirmarCobro(admin);
+  };
+  const honorariosDe = async (direccion) => {
+    const { pago, movs } = await pagoDe(direccion);
+    return pago.cobros.map((x) => movs.find((m) => m.id === x.movimientoId).reparto.find((r) => r.titular === 'honorarios')?.monto || 0).join();
+  };
+  await cobrarParte('Calle Fija 600', '30000', 'Banco A');
+  await cobrarParte('Calle Fija 600', '40000', 'Banco A');
+  ok('fijo 50.000 con pagos de 30.000 y 40.000: honorarios ' + (await honorariosDe('Calle Fija 600')), (await honorariosDe('Calle Fija 600')) === '30000,20000');
+  await admin.click('#toastUndo');
+  await admin.waitForSelector('#toast:has-text("Cobro deshecho")');
+  await cobrarParte('Calle Fija 600', '40000', 'Banco A');
+  ok('deshecho el segundo cobro, el siguiente vuelve a completar lo que falta', (await honorariosDe('Calle Fija 600')) === '30000,20000');
+  await cobrarParte('Calle Fija 700', '30000', 'Caja reservada');
+
+  // ---------- empleado ----------
+  const emp = await nueva('laura@test.com', 'clave-emp-1');
+  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await abrirCobro(emp, 'Calle Dos 200');
+  await emp.waitForSelector('#coCuenta');
+  ok('el empleado en efectivo solo ve su caja, ya elegida: ' + (await opciones(emp)).join(', '), (await opciones(emp)).join() === 'Caja chica de prueba' && (await emp.inputValue('#coCuenta')) !== '');
+  await confirmarCobro(emp);
+  await entrarCuenta(emp, 'Caja chica de prueba');
+  await emp.waitForSelector('#cajaTitulares td:has-text("Ana Ejemplo")');
+  const titEmp = await texto(emp, '#cajaTitulares');
+  ok('el empleado cobra en efectivo y ve el saldo del propietario, sin Honorarios', (await texto(emp, '#cajaSaldo')).includes('$ 300.000') && titEmp.includes('$ 285.000') && !titEmp.includes('Honorarios'));
+  await emp.screenshot({ path: SHOTS + '/cobro-empleado.png', fullPage: true });
+  await ir(emp, '#/cobranzas');
+  await fila(emp, 'Calle Reservada 500').locator('[data-accion="deshacer-cobro"]').click();
+  await emp.waitForSelector('#toast:has-text("administrador")');
+  ok('el empleado no deshace un cobro de la cuenta reservada', (await pagoDe('Calle Reservada 500')).pago.estado === 'Pagado');
+  await abrirCobro(emp, 'Calle Fija 700');
+  await emp.click('#coOk');
+  await emp.waitForSelector('#toast:has-text("lo tiene que cobrar el administrador")');
+  const frenado = await pagoDe('Calle Fija 700');
+  ok('honorarios fijos con un cobro previo en la cuenta reservada: el resto lo cobra el administrador', frenado.pago.cobros.length === 1 && frenado.movs.length === 1);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  await ir(emp, '#/cobranzas');
+  await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
+  await fila(emp, 'Calle Dos 200').locator('[data-accion="cobrar"]').waitFor();
+  await entrarCuenta(emp, 'Caja chica de prueba');
+  ok('el empleado deshace su cobro y el saldo vuelve', (await texto(emp, '#cajaSaldo')).includes('$ 0'));
+
+  ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
+  await b.close();
+} finally {
+  vite.kill();
+}

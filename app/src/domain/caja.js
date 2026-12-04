@@ -2,6 +2,11 @@
 // La plata de cada cuenta está repartida entre sus dueños ("titulares"): 'prop:<personaId>', 'honorarios' o 'sinAsignar'.
 // Los montos siempre son positivos: el signo lo da el tipo del movimiento (ingreso o egreso).
 
+import { nombreCompleto } from './consultas.js';
+import { periodoLabel } from './formato.js';
+import { calcHonorarios } from './negocio.js';
+import { cuentasPara } from './permisos.js';
+
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
 export const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
 
@@ -70,4 +75,76 @@ export function armarSaldoInicial({ cuenta, monto, fecha, uid }) {
     origen: { tipo: 'saldoInicial', id: cuenta.id, detalle: 'Saldo inicial' },
     soloAdmin: cuenta.soloAdmin, creadoPor: uid,
   };
+}
+
+// ---------- cobro con cuenta (diseño, sección 4) ----------
+// Se pide la cuenta solo desde la fecha de arranque; sin fecha cargada, Cobranzas no genera movimientos.
+export const pideCuenta = (fechaArranque, fechaPago) => !!fechaArranque && fechaPago >= fechaArranque;
+
+// Cuentas donde puede entrar un cobro: activas, de la moneda del contrato y según el medio de pago.
+export const cuentasDeCobro = (cuentas, usuario, medio, moneda) =>
+  ordenarCuentas(cuentasPara(cuentas, usuario, 'ingreso').filter((c) => c.activa !== false && c.moneda === moneda && !!c.efectivo === (medio === 'Efectivo')));
+
+// Movimientos de cobros anteriores del mes que hacen falta para calcular los honorarios (solo con monto fijo).
+export const movimientosParaHonorarios = (contrato, cobros) =>
+  (contrato.ownerId && contrato.honorarios?.tipo === 'fijo' ? (cobros || []).map((x) => x.movimientoId).filter(Boolean) : []);
+
+// Honorarios de un cobro, en centavos. Con monto fijo, cada cobro del mes descuenta lo que falta para completarlo.
+function honorariosCobro(contrato, cobros, previos, total) {
+  if (contrato.honorarios?.tipo !== 'fijo') return Math.min(centavos(calcHonorarios(contrato.honorarios, total / 100)), total);
+  const descontado = movimientosParaHonorarios(contrato, cobros).reduce((s, id) => {
+    const m = previos.find((x) => x.id === id);
+    if (!m) throw new Error('Falta un movimiento anterior para calcular los honorarios');
+    if (m.anulado) return s;
+    return s + (m.reparto || []).filter((r) => r.titular === 'honorarios').reduce((t, r) => t + centavos(r.monto), 0);
+  }, 0);
+  return Math.min(Math.max(0, centavos(contrato.honorarios.valor) - descontado), total);
+}
+
+// Cuánto de un cobro es del propietario y cuánto de honorarios. La suma da exacto el monto.
+function repartoCobro(contrato, cobros, previos, monto) {
+  const total = centavos(monto);
+  if (!contrato.ownerId) return [{ titular: 'sinAsignar', monto: total / 100 }];
+  const honorarios = honorariosCobro(contrato, cobros, previos, total);
+  return [{ titular: 'prop:' + contrato.ownerId, monto: (total - honorarios) / 100 }, { titular: 'honorarios', monto: honorarios / 100 }]
+    .filter((r) => r.monto > 0);
+}
+
+// El movimiento que genera un cobro. `pago` es el cobro del mes antes de sumar este pago;
+// `previos`, los movimientos que pide movimientosParaHonorarios.
+export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid }) {
+  const moneda = contrato.moneda || 'ARS';
+  if (cuenta.moneda !== moneda) throw new Error('La cuenta no es de la moneda del contrato');
+  const mes = periodoLabel(pago.periodo).toLowerCase();
+  const dueno = contrato.ownerId ? nombreCompleto(propietario) : 'sin propietario';
+  return {
+    cuentaId: cuenta.id, moneda, tipo: 'ingreso', monto: centavos(monto) / 100, fecha,
+    reparto: repartoCobro(contrato, pago.cobros || [], previos, monto),
+    origen: { tipo: 'cobro', id: pago.id, detalle: `Alquiler ${mes} – ${propiedad?.direccion || 'sin dirección'} – ${dueno}` },
+    propertyId: contrato.propertyId || null, contractId: contrato.id, periodo: pago.periodo,
+    soloAdmin: cuenta.soloAdmin, creadoPor: uid,
+  };
+}
+
+// Un movimiento anulado no se puede "des-anular": para restaurar un cobro se carga una copia nueva.
+export function copiaDeMovimiento(movimiento, uid) {
+  const { id, anulado, creadoEn, actualizadoPor, actualizadoEn, ...datos } = movimiento;
+  return { ...datos, creadoPor: uid };
+}
+
+const huella = (p) => JSON.stringify([p?.pagado || 0, (p?.cobros || []).map((x) => [x.fecha, x.monto, x.movimientoId || null])]);
+// ¿El cobro guardado sigue como estaba? Si otro lo cambió, escribir encima dejaría un movimiento sin cobro.
+export const mismosCobros = (guardado, visto) => huella(guardado) === huella(visto);
+
+// Restaurar cobros revertidos: cada movimiento que se anuló se reemplaza por una copia con id nuevo.
+export function restaurarCobros(cobros, anulados, uid, nuevoId) {
+  const nuevos = [];
+  const lista = cobros.map((x) => {
+    const original = anulados.find((m) => m.id === x.movimientoId);
+    if (!original) return x;
+    const id = nuevoId();
+    nuevos.push({ id, data: copiaDeMovimiento(original, uid) });
+    return { ...x, movimientoId: id };
+  });
+  return { cobros: lista, nuevos };
 }

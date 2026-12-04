@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-  armarCuenta, armarSaldoInicial, cambioBloqueado, cuentasEnLista, filasTitulares, movimientosDelMes,
-  porTitular, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
+  armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista,
+  filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -116,5 +116,134 @@ describe('saldo inicial', () => {
     expect(saldoInicialVigente([si('viejo', { anulado: { por: 'a' } }), si('nuevo')], 'g').id).toBe('nuevo');
     expect(saldoInicialVigente([si('viejo', { anulado: { por: 'a' } })], 'g')).toBe(null);
     expect(saldoInicialVigente(ejemplo, 'banco')).toBe(null);
+  });
+});
+
+// ---------- cobro con cuenta (Etapa 2) ----------
+const banco = { id: 'banco', moneda: 'ARS', soloAdmin: false };
+const contrato = { id: 'c1', propertyId: 'pr1', ownerId: 'ana', moneda: 'ARS', honorarios: { tipo: 'porcentaje', valor: 5 } };
+const cobro = (extra = {}) => armarMovimientoCobro({
+  contrato, pago: { id: 'c1_2026-11', periodo: '2026-11', cobros: [] }, monto: 540000, fecha: '2026-12-02', cuenta: banco,
+  propiedad: { direccion: 'Calle Falsa 123' }, propietario: { nombre: 'Ana', apellido: 'Ejemplo' }, uid: 'u1', ...extra,
+});
+const partes = (m) => Object.fromEntries(m.reparto.map((r) => [r.titular, r.monto]));
+const sumaCentavos = (m) => m.reparto.reduce((s, r) => s + Math.round(r.monto * 100), 0);
+
+describe('movimiento de un cobro', () => {
+  test('honorarios en porcentaje sobre lo cobrado, y el resto al propietario del contrato', () => {
+    expect(cobro()).toEqual({
+      cuentaId: 'banco', moneda: 'ARS', tipo: 'ingreso', monto: 540000, fecha: '2026-12-02', soloAdmin: false, creadoPor: 'u1',
+      reparto: [{ titular: 'prop:ana', monto: 513000 }, { titular: 'honorarios', monto: 27000 }],
+      origen: { tipo: 'cobro', id: 'c1_2026-11', detalle: 'Alquiler noviembre 2026 – Calle Falsa 123 – Ana Ejemplo' },
+      propertyId: 'pr1', contractId: 'c1', periodo: '2026-11',
+    });
+  });
+  test('sin esquema de honorarios cargado se usa el 5%', () => {
+    expect(partes(cobro({ contrato: { ...contrato, honorarios: undefined }, monto: 1000 }))).toEqual({ 'prop:ana': 950, honorarios: 50 });
+  });
+  test('pago parcial: honorarios solo sobre lo cobrado, redondeados', () => {
+    expect(partes(cobro({ monto: 100010 }))).toEqual({ 'prop:ana': 95009, honorarios: 5001 });
+  });
+  test('con centavos, la suma del reparto da exacto el monto', () => {
+    [0.3, 1000.1, 333333.33, 99.99].forEach((monto) => {
+      const m = cobro({ monto });
+      expect(m.monto).toBe(monto);
+      expect(sumaCentavos(m)).toBe(Math.round(monto * 100));
+    });
+  });
+  test('en dólares: moneda del contrato', () => {
+    const m = cobro({ contrato: { ...contrato, moneda: 'USD' }, cuenta: { id: 'usd', moneda: 'USD', soloAdmin: true }, monto: 1200 });
+    expect(m).toMatchObject({ moneda: 'USD', soloAdmin: true, cuentaId: 'usd' });
+    expect(partes(m)).toEqual({ 'prop:ana': 1140, honorarios: 60 });
+  });
+  test('rechaza una cuenta de otra moneda', () => {
+    expect(() => cobro({ cuenta: { id: 'usd', moneda: 'USD', soloAdmin: false } })).toThrow('moneda');
+  });
+  // fijo 50.000: cada cobro del mes descuenta lo que falta para completarlo
+  const fijo = { ...contrato, honorarios: { tipo: 'fijo', valor: 50000 } };
+  const conCobros = (...ids) => ({ id: 'c1_2026-11', periodo: '2026-11', cobros: ids.map((movimientoId) => ({ monto: 1, movimientoId })) });
+  const previo = (id, honorarios, extra = {}) => ({ id, reparto: [{ titular: 'prop:ana', monto: 1 }, { titular: 'honorarios', monto: honorarios }], ...extra });
+  test('honorarios fijos: pagos de 30.000 y 40.000 descuentan 30.000 y 20.000', () => {
+    const primero = cobro({ contrato: fijo, monto: 30000 });
+    expect(primero.reparto).toEqual([{ titular: 'honorarios', monto: 30000 }]);
+    const segundo = cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1'), previos: [{ ...primero, id: 'm1' }] });
+    expect(partes(segundo)).toEqual({ 'prop:ana': 20000, honorarios: 20000 });
+  });
+  test('con el fijo ya completo, el resto es todo del propietario', () => {
+    const m = cobro({ contrato: fijo, monto: 10000, pago: conCobros('m1', 'm2'), previos: [previo('m1', 30000), previo('m2', 20000)] });
+    expect(m.reparto).toEqual([{ titular: 'prop:ana', monto: 10000 }]);
+  });
+  test('un cobro anulado no cuenta: el siguiente vuelve a completar lo que falta', () => {
+    const anulado = { anulado: { por: 'a' } };
+    expect(partes(cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1'), previos: [previo('m1', 30000, anulado)] }))).toEqual({ honorarios: 40000 });
+    const enElMedio = cobro({ contrato: fijo, monto: 100000, pago: conCobros('m1', 'm2', 'm3'), previos: [previo('m1', 10000), previo('m2', 30000, anulado), previo('m3', 5000)] });
+    expect(partes(enElMedio)).toEqual({ 'prop:ana': 65000, honorarios: 35000 });
+  });
+  test('un pago a cuenta anterior sin movimiento no descontó nada', () => {
+    const m = cobro({ contrato: fijo, monto: 100000, pago: { id: 'c1_2026-11', periodo: '2026-11', cobros: [{ monto: 50000 }] } });
+    expect(partes(m)).toEqual({ 'prop:ana': 50000, honorarios: 50000 });
+  });
+  test('si falta un movimiento anterior no calcula a ciegas', () => {
+    expect(() => cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1') })).toThrow('movimiento');
+  });
+  test('solo los honorarios fijos necesitan los movimientos anteriores', () => {
+    const cobros = [{ monto: 1 }, { monto: 1, movimientoId: 'm1' }];
+    expect(movimientosParaHonorarios(fijo, cobros)).toEqual(['m1']);
+    expect(movimientosParaHonorarios(contrato, cobros)).toEqual([]);
+    expect(movimientosParaHonorarios({ ...fijo, ownerId: '' }, cobros)).toEqual([]);
+    expect(partes(cobro({ monto: 1000, pago: conCobros('m1') }))).toEqual({ 'prop:ana': 950, honorarios: 50 });
+  });
+  test('honorarios fijos nunca más que lo cobrado, sin fila del propietario en cero', () => {
+    const m = cobro({ contrato: { ...contrato, honorarios: { tipo: 'fijo', valor: 40000 } }, monto: 30000 });
+    expect(m.reparto).toEqual([{ titular: 'honorarios', monto: 30000 }]);
+  });
+  test('contrato sin propietario: todo a "sin asignar", sin honorarios', () => {
+    const m = cobro({ contrato: { ...contrato, ownerId: '' }, propietario: undefined });
+    expect(m.reparto).toEqual([{ titular: 'sinAsignar', monto: 540000 }]);
+    expect(m.origen.detalle).toBe('Alquiler noviembre 2026 – Calle Falsa 123 – sin propietario');
+  });
+});
+
+describe('cuándo y en qué cuenta se cobra', () => {
+  test('pide cuenta solo con fecha de arranque y pago de ese día en adelante', () => {
+    expect(pideCuenta(undefined, '2026-12-05')).toBe(false);
+    expect(pideCuenta('2026-12-01', '2026-11-30')).toBe(false);
+    expect(pideCuenta('2026-12-01', '2026-12-01')).toBe(true);
+    expect(pideCuenta('2026-12-01', '2027-01-15')).toBe(true);
+  });
+  const c = (id, tipo, extra = {}) => ({ id, nombre: id, tipo, efectivo: tipo === 'efectivo', moneda: 'ARS', soloAdmin: false, activa: true, ...extra });
+  const cuentas = [c('banco', 'banco'), c('billetera', 'billetera'), c('chica', 'efectivo'), c('grande', 'efectivo', { soloAdmin: true }), c('vieja', 'banco', { activa: false }), c('usd', 'banco', { moneda: 'USD' })];
+  const ids = (rol, medio, moneda) => cuentasDeCobro(cuentas, { rol, activo: true }, medio, moneda).map((x) => x.id).sort();
+  test('efectivo: cajas activas que el usuario ve; transferencia: bancos y billeteras activas', () => {
+    expect(ids('admin', 'Efectivo', 'ARS')).toEqual(['chica', 'grande']);
+    expect(ids('empleado', 'Efectivo', 'ARS')).toEqual(['chica']);
+    expect(ids('empleado', 'Transferencia', 'ARS')).toEqual(['banco', 'billetera']);
+  });
+  test('solo de la moneda del contrato', () => {
+    expect(ids('admin', 'Transferencia', 'USD')).toEqual(['usd']);
+    expect(ids('admin', 'Efectivo', 'USD')).toEqual([]);
+  });
+});
+
+describe('copia de un movimiento anulado (restaurar un cobro)', () => {
+  test('mismos datos, sin id ni marcas, a nombre de quien restaura', () => {
+    const original = { ...cobro(), id: 'm1', creadoEn: 'x', actualizadoPor: 'z', actualizadoEn: 'y', anulado: { por: 'z' } };
+    expect(copiaDeMovimiento(original, 'u2')).toEqual({ ...cobro(), creadoPor: 'u2' });
+  });
+});
+
+describe('cobros guardados', () => {
+  const pago = { pagado: 300, cobros: [{ fecha: '2026-12-02', monto: 300, movimientoId: 'm1' }] };
+  test('detecta que el cobro cambió desde que se abrió la ventana', () => {
+    expect(mismosCobros(null, { nuevo: true })).toBe(true);
+    expect(mismosCobros({ ...pago }, pago)).toBe(true);
+    expect(mismosCobros(pago, { nuevo: true })).toBe(false);
+    expect(mismosCobros({ pagado: 300, cobros: [{ ...pago.cobros[0], movimientoId: 'otro' }] }, pago)).toBe(false);
+  });
+  test('al restaurar, cada cobro anulado apunta a una copia nueva de su movimiento', () => {
+    const cobros = [{ monto: 100 }, { monto: 200, movimientoId: 'm1', cuentaId: 'banco' }, { monto: 50, movimientoId: 'ya', cuentaId: 'banco' }];
+    const r = restaurarCobros(cobros, [{ id: 'm1', monto: 200, anulado: { por: 'a' } }], 'u2', () => 'nuevo1');
+    expect(r.cobros).toEqual([{ monto: 100 }, { monto: 200, movimientoId: 'nuevo1', cuentaId: 'banco' }, { monto: 50, movimientoId: 'ya', cuentaId: 'banco' }]);
+    expect(r.nuevos).toEqual([{ id: 'nuevo1', data: { monto: 200, creadoPor: 'u2' } }]);
   });
 });
