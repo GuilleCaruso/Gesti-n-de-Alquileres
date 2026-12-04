@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
@@ -16,9 +16,12 @@ import * as aumentos from './modulos/aumentos.js';
 import * as cobranzas from './modulos/cobranzas.js';
 import * as importar from './modulos/importar.js';
 import * as deudores from './modulos/deudores.js';
+import * as caja from './modulos/caja.js';
+import * as cuentas from './modulos/cuentas.js';
 
-const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores };
-const ACCIONES = Object.assign({}, ...Object.values(MODULOS).map((m) => m.acciones || {}));
+const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, caja };
+// "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;
@@ -60,6 +63,7 @@ export function montarShell(root, perfil) {
   function render(volverArriba) {
     let { seccion, id, params } = leerRuta();
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
+    if (seccion !== 'caja' && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     const d = datos();
     const ctx = { d, perfil, id, params };
     // conservar el foco y el cursor si se está escribiendo en un filtro
@@ -71,7 +75,7 @@ export function montarShell(root, perfil) {
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
     if (seccion === 'inicio') view.innerHTML = vistaInicio(perfil, d);
     else if (seccion === 'usuarios') { view.innerHTML = vistaUsuarios(); montarUsuarios(perfil, () => render()); }
-    else if (seccion === 'configuracion') { view.innerHTML = vistaConfiguracion(perfil); montarConfiguracion(() => render()); }
+    else if (seccion === 'configuracion') { view.innerHTML = vistaConfiguracion(perfil, d); montarConfiguracion(perfil, () => render()); }
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
     else view.innerHTML = MODULOS[seccion].vista(ctx);
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);

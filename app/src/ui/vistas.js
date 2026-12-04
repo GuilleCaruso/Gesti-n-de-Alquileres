@@ -9,6 +9,7 @@ import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuari
 import { fijarModoWhatsApp, hoyIso, modoWhatsApp, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
+import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 
 export function vistaInicio(perfil, d) {
   const periodo = periodoActual();
@@ -49,7 +50,7 @@ function descargar(blob, nombreArchivo) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-export function vistaConfiguracion(perfil) {
+export function vistaConfiguracion(perfil, d) {
   const ult = ultimaCopia();
   return `
     <div class="page-head"><div><h1 class="page-title">Configuración</h1><div class="page-sub">Datos de la inmobiliaria que aparecen en recibos y liquidaciones</div></div></div>
@@ -62,12 +63,13 @@ export function vistaConfiguracion(perfil) {
     </div></div>
     ${esAdmin(perfil) ? `<div class="card card-pad" style="margin-top:16px;">
       <div class="section-title" style="margin-bottom:4px;">Copia de seguridad</div>
-      <div class="page-sub" style="margin-bottom:12px;">Baja todo lo cargado (contratos, cobros, propiedades y personas) a tu computadora. Hacela una vez por semana y guardá los dos archivos en un lugar seguro (por ejemplo, tu Google Drive). ${ult ? `Última copia en esta computadora: <b>${esc(ult.slice(0, 10).split('-').reverse().join('/'))}</b>.` : '<b>Todavía no hiciste ninguna en esta computadora.</b>'}</div>
+      <div class="page-sub" style="margin-bottom:12px;">Baja todo lo cargado (contratos, cobros, propiedades, personas y caja) a tu computadora. Hacela una vez por semana y guardá los dos archivos en un lugar seguro (por ejemplo, tu Google Drive). ${ult ? `Última copia en esta computadora: <b>${esc(ult.slice(0, 10).split('-').reverse().join('/'))}</b>.` : '<b>Todavía no hiciste ninguna en esta computadora.</b>'}</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         <button class="btn btn-primary" id="cfgCopia">${icon('doc')}Descargar copia de seguridad</button>
         <span class="cell-sub">Son 2 archivos: un Excel para leer y un archivo ".json" que sirve para restaurar.</span>
       </div>
     </div>` : ''}
+    ${esAdmin(perfil) ? tarjetaCuentas(d) : ''}
     <div class="card card-pad" style="margin-top:16px;">
       <div class="section-title" style="margin-bottom:4px;">WhatsApp en esta computadora</div>
       <div class="page-sub" style="margin-bottom:12px;">Dónde se abren los avisos de aumento. Se guarda en esta computadora: cada PC puede tener el suyo.</div>
@@ -79,7 +81,8 @@ export function vistaConfiguracion(perfil) {
     </div>`;
 }
 
-export function montarConfiguracion(alTerminar) {
+export function montarConfiguracion(perfil, alTerminar) {
+  if (esAdmin(perfil)) montarCuentas();
   const copia = document.getElementById('cfgCopia');
   if (copia) copia.onclick = async () => {
     copia.disabled = true;
