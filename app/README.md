@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Prueba de punta a punta en el navegador contra los emuladores. |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación y caja). |
 
 ## Comandos
 
@@ -31,9 +31,12 @@ npm run build        # genera dist/ para Firebase Hosting
 |---|---|---|
 | `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Cada uno el suyo; el administrador, todos |
 | `personas`, `propiedades`, `contratos`, `pagos`, `arreglos`, `serviciosPagados`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
-| `cuentas/{id}` | nombre, efectivo, soloAdmin, saldoInicial | Empleado: solo las que no son `soloAdmin` |
-| `movimientos/{id}` | cuentaId, tipo, monto, soloAdmin (copiado de la cuenta), creadoPor, anulado | Empleado: solo `soloAdmin == false` (las consultas deben filtrar por ese campo) |
+| `cuentas/{id}` | nombre, tipo (`banco` / `billetera` / `efectivo`), efectivo (según el tipo), moneda (`ARS` / `USD`), soloAdmin, activa, orden | Empleado: solo las que no son `soloAdmin` (las consultas deben filtrar por ese campo). Escribe solo el administrador; no se borran |
+| `movimientos/{id}` | cuentaId, moneda y soloAdmin (copiados de la cuenta), tipo (`ingreso` / `egreso`), monto (siempre positivo), fecha, reparto `[{titular, monto}]` (`prop:<personaId>` / `honorarios` / `sinAsignar`), origen `{tipo, id, detalle}`, creadoPor, anulado `{por, en, motivo}` | Empleado: solo `soloAdmin == false` (las consultas deben filtrar por ese campo). Solo se les puede agregar `anulado`; no se borran |
 | `config/indices` | ICL e IPC del mes | Usuarios activos |
+| `config/caja` | fechaArranque | La leen los usuarios activos; la escribe el administrador |
+
+El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 

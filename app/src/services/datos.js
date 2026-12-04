@@ -1,9 +1,15 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
+import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
+// Caja y bancos va aparte: no condiciona `listo`, así el resto de la app no depende de estas lecturas.
+const cajaVacia = () => ({ cuentas: [], cuentasListas: false, errorCuentas: false, caja: null, cajaLista: false, errorCaja: false });
+const movimientosVacios = () => ({ movimientos: null, movimientosDe: null, errorMovimientos: false });
+Object.assign(estado, cajaVacia(), movimientosVacios());
+let bajaMovimientos = null;
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -29,13 +35,39 @@ export function iniciarDatos(perfil, periodoDesde) {
     suscribir('contratos', collection(db, 'contratos')),
     suscribir('pagos', query(collection(db, 'pagos'), where('periodo', '>=', periodoDesde))),
     onSnapshot(doc(db, 'config', 'indices'), (s) => { estado.indices = s.exists() ? s.data() : { ICL: 0, IPC: 0 }; avisar(); }),
+    // el empleado tiene que filtrar por soloAdmin: sin ese filtro las reglas rechazan la consulta
+    onSnapshot(visibles('cuentas'), (snap) => {
+      Object.assign(estado, { cuentas: docs(snap), cuentasListas: true, errorCuentas: false });
+      avisar();
+    }, (err) => { console.error('Error al leer cuentas', err); estado.errorCuentas = true; avisar(); }),
+    onSnapshot(doc(db, 'config', 'caja'), (s) => {
+      Object.assign(estado, { caja: s.exists() ? s.data() : null, cajaLista: true, errorCaja: false });
+      avisar();
+    }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
+}
+
+const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+const visibles = (coleccion) => (esAdmin(usuario) ? collection(db, coleccion) : query(collection(db, coleccion), where('soloAdmin', '==', false)));
+
+// Los movimientos no se cargan al entrar a la app (lecturas del plan gratis): solo mientras una pantalla los pide.
+// modo: 'caja' (todos los que el usuario puede ver), 'saldosIniciales' (solo administrador) o null (soltar).
+export function verMovimientos(modo) {
+  if (modo === estado.movimientosDe) return;
+  if (bajaMovimientos) bajaMovimientos();
+  bajaMovimientos = null;
+  Object.assign(estado, movimientosVacios(), { movimientosDe: modo });
+  if (!modo) return;
+  const q = modo === 'saldosIniciales' ? query(collection(db, 'movimientos'), where('origen.tipo', '==', 'saldoInicial')) : visibles('movimientos');
+  bajaMovimientos = onSnapshot(q, (snap) => { estado.movimientos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer movimientos', err); estado.errorMovimientos = true; avisar(); });
 }
 
 export function detenerDatos() {
   bajas.forEach((baja) => baja());
   bajas = [];
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false });
+  verMovimientos(null);
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
@@ -53,8 +85,9 @@ export const actualizar = (coleccion, id, cambios) => updateDoc(doc(db, coleccio
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const [personas, propiedades, contratos, pagos, config] = await Promise.all(['personas', 'propiedades', 'contratos', 'pagos', 'config'].map(leer));
-  return { personas, propiedades, contratos, pagos, config };
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos'];
+  const listas = await Promise.all(nombres.map(leer));
+  return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
 }
 
 // Borrado físico: solo el administrador, y solo lo que no tiene historia (lo controla cada pantalla).
@@ -67,6 +100,20 @@ export async function tieneCobros(contratoId) {
 }
 
 export const guardarIndices = (ICL, IPC) => setDoc(doc(db, 'config', 'indices'), { ICL, IPC, ...firma() });
+
+// ---------- caja y bancos ----------
+export const guardarFechaArranque = (fechaArranque) => setDoc(doc(db, 'config', 'caja'), { fechaArranque, ...firma() }, { merge: true });
+
+export const crearMovimiento = (data) => guardar('movimientos', null, data);
+
+// Un movimiento no se borra ni se edita: solo se le agrega "anulado" (las reglas no admiten ningún otro campo).
+export const anularMovimiento = (id, motivo) => updateDoc(doc(db, 'movimientos', id), { anulado: { por: usuario?.uid || null, en: serverTimestamp(), motivo } });
+
+// Pregunta al servidor: sin conexión tiene que fallar, no responder "no tiene" desde la memoria.
+export async function tieneMovimientos(cuentaId) {
+  const r = await getDocsFromServer(query(collection(db, 'movimientos'), where('cuentaId', '==', cuentaId), limit(1)));
+  return !r.empty;
+}
 
 // Id nuevo sin escribir todavía (para armar lotes que se referencian entre sí).
 export const nuevoId = (coleccion) => doc(collection(db, coleccion)).id;

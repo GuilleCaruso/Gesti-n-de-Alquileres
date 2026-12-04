@@ -19,6 +19,7 @@ export const SECCIONES = [
   { key: 'contratos', label: 'Contratos', icon: 'contratos' },
   { key: 'propiedades', label: 'Propiedades', icon: 'propiedades' },
   { key: 'personas', label: 'Personas', icon: 'personas' },
+  { key: 'caja', label: 'Caja y bancos', icon: 'bank' },
 ];
 
 // Secciones del bloque "Sistema": Usuarios solo para el administrador.

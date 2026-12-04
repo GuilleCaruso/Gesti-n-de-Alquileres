@@ -50,30 +50,51 @@ service cloud.firestore {
     match /config/{id}    { allow read: if activo(); allow write: if esAdmin(); }
 
     // ---------- caja y bancos ----------
+    // una cuenta no se borra: se desactiva
     match /cuentas/{id} {
+      function cuentaValida() {
+        let d = request.resource.data;
+        return d.tipo in ['banco', 'billetera', 'efectivo']
+          && d.moneda in ['ARS', 'USD']
+          && d.efectivo is bool && d.efectivo == (d.tipo == 'efectivo')
+          && d.soloAdmin is bool
+          && d.activa is bool;
+      }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
-      allow write: if esAdmin();
+      allow create, update: if esAdmin() && cuentaValida();
+      allow delete: if false;
     }
 
     match /movimientos/{id} {
       function nuevo() { return request.resource.data; }
-      // el movimiento hereda soloAdmin de su cuenta: así la regla de lectura no depende de otra lectura
+      // el movimiento hereda soloAdmin y moneda de su cuenta: así la regla de lectura no depende de otra lectura
       function valido() {
         let c = cuenta(nuevo().cuentaId);
         return nuevo().tipo in ['ingreso', 'egreso']
           && nuevo().monto is number && nuevo().monto > 0
-          && nuevo().soloAdmin == c.soloAdmin;
+          && nuevo().soloAdmin == c.soloAdmin
+          && nuevo().moneda == c.moneda
+          && nuevo().reparto is list && nuevo().reparto.size() > 0
+          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial']
+          && !('anulado' in nuevo());
       }
-      // empleado: nunca caja grande, y pagos solo desde bancos o Mercado Pago
-      function permitidoEmpleado() {
-        let c = cuenta(nuevo().cuentaId);
-        return c.soloAdmin == false && (nuevo().tipo == 'ingreso' || c.efectivo == false);
+      // empleado: nunca caja grande, pagos solo desde bancos o billeteras, y nada de lo reservado al administrador
+      function permitidoEmpleado(m) {
+        let c = cuenta(m.cuentaId);
+        return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false)
+          && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion']);
+      }
+      // la única modificación: agregar "anulado" (una sola vez)
+      function soloAnula() {
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+          && !('anulado' in resource.data)
+          && (nuevo().anulado == true || nuevo().anulado is map);
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
-      allow create: if activo() && valido() && (esAdmin() || permitidoEmpleado())
+      allow create: if activo() && valido() && (esAdmin() || permitidoEmpleado(nuevo()))
         && nuevo().creadoPor == request.auth.uid;
-      allow update: if activo() && valido()
-        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado()));
+      allow update: if activo() && soloAnula()
+        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)));
       allow delete: if false;
     }
   }

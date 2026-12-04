@@ -1,4 +1,6 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
+import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
 const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
 
@@ -11,7 +13,30 @@ export function limpiar(v) {
   return v;
 }
 
-export function hojasCopia({ personas, propiedades, contratos, pagos }) {
+const pesosODolares = (m) => (m === 'USD' ? 'Dólares' : 'Pesos');
+const siNo = (v) => (v ? 'Sí' : 'No');
+
+// Hojas de Caja y bancos: solo cuando ya hay cuentas cargadas.
+function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
+  if (!cuentas.length) return [];
+  const arranque = config.find((x) => x.id === 'caja')?.fechaArranque;
+  const cuenta = (id) => cuentas.find((x) => x.id === id)?.nombre || '';
+  const titular = (t) => (t === 'honorarios' ? 'Honorarios' : t === 'sinAsignar' ? 'Sin asignar' : nombre(personas.find((x) => 'prop:' + x.id === t)) || t);
+  return [
+    { sheet: 'Cuentas', data: [
+      ['Nombre', 'Tipo', 'Moneda', 'Solo administrador', 'Activa', 'Saldo', 'Fecha de arranque'],
+      ...ordenarCuentas(cuentas).map((c) => [c.nombre || '', c.tipo || '', pesosODolares(c.moneda), siNo(c.soloAdmin), siNo(c.activa), saldoCuenta(movimientos, c.id), fechaTexto(arranque)]),
+    ] },
+    { sheet: 'Movimientos', data: [
+      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Detalle', 'Reparto', 'Anulado'],
+      ...movimientosOrdenados(movimientos).map((m) => [fechaTexto(m.fecha), cuenta(m.cuentaId), pesosODolares(m.moneda), m.tipo === 'egreso' ? 'Egreso' : 'Ingreso', m.monto ?? null,
+        m.origen?.tipo || '', m.origen?.detalle || '',(m.reparto || []).map((r) => `${titular(r.titular)}: ${r.monto}`).join(' | '), m.anulado ? `Anulado: ${m.anulado.motivo || ''}` : '']),
+    ] },
+  ];
+}
+
+export function hojasCopia(datos) {
+  const { personas, propiedades, contratos, pagos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
   const PR = (id) => propiedades.find((x) => x.id === id) || {};
   const C = (id) => contratos.find((x) => x.id === id) || {};
@@ -43,6 +68,7 @@ export function hojasCopia({ personas, propiedades, contratos, pagos }) {
       ['Apellido', 'Nombre', 'DNI', 'CUIT', 'Teléfono', 'Email', 'Domicilio', 'Roles'],
       ...personas.slice().sort((a, b) => nombre(a).localeCompare(nombre(b))).map((x) => [x.apellido || '', x.nombre || '', x.dni || '', x.cuit || '', x.telefono || '', x.email || '', x.domicilio || '', (x.roles || []).join(', ')]),
     ] },
+    ...hojasCaja(datos),
   ];
 }
 
