@@ -125,6 +125,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [ ] Definir cómo se guardan los datos (sin esto la app no sirve para uso real).
 
 ## Historial
+- **04/12/2026** – Pruebas de punta a punta compatibles con Windows (Vite se lanza con Node, sin npx). No cambia la app.
 - **04/12/2026** – Diseño de Propietarios, Gastos, Arreglos, Liquidaciones y Caja y bancos en docs/diseno-propietarios-caja.md (pendiente de aprobación de Guillermo). CLAUDE.md con instrucciones para Claude Code. Se trabaja con un pull request por etapa.
 - **23/11/2026** – Frecuencia "cada 24 meses" para contratos sin aumento (algunos en dólares que no aumentan hasta el final). Al pasar un contrato a 24 meses sin tocar la fecha, el próximo aumento se recalcula desde el inicio y cae al terminar el contrato, así nunca figura como pendiente. También se acepta 24 en la planilla de actualización.
 - **23/11/2026** – Guillermo: la app "anda de 10" después de unas semanas de uso. Pedidos: (1) elegir el orden de las listas — selector "Ordenar por" en Cobranzas, Contratos, Aumentos, Deudores y Propiedades (N° de carpeta, dirección, inquilino, propietario, etc.; N° con orden numérico); se recuerda por sección en cada computadora. (2) Qué mes del contrato está cursando: "Mes 16 de 24" en el recibo, en la ficha del contrato y debajo del N° en Cobranzas, Contratos y Aumentos (total = duración redondeada; si venció sin renovar sigue contando, ej. 26 de 24).
