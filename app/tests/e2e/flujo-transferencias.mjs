@@ -1,10 +1,12 @@
 // Prueba de punta a punta de transferencias, retiro de honorarios y detalle de movimientos en Caja y bancos.
 // Corre contra los emuladores (auth + firestore): npm run test:e2e
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { readSheet } from 'read-excel-file/node';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -219,6 +221,19 @@ try {
   await admin.click('#confirmarBtn');
   await admin.waitForSelector('#cajaSaldo:has-text("$ 678.000")');
   ok('anulado el retiro, los honorarios vuelven', (await texto(admin, '#cajaTitulares')).includes('$ 27.000'));
+
+  // ---------- copia de seguridad ----------
+  await ir(admin, '#/configuracion');
+  const bajadas = [];
+  admin.on('download', (dl) => bajadas.push(dl));
+  await admin.click('#cfgCopia');
+  for (let i = 0; i < 40 && bajadas.length < 2; i++) await admin.waitForTimeout(250);
+  const json = bajadas.find((x) => x.suggestedFilename().endsWith('.json'));
+  const copia = json ? JSON.parse(await readFile(await json.path(), 'utf8')) : {};
+  const excel = bajadas.find((x) => x.suggestedFilename().endsWith('.xlsx'));
+  const hoja = excel ? await readSheet(await excel.path(), 'Movimientos') : [[]];
+  const col = hoja[0].indexOf('Transferencia (id)');
+  ok('la copia trae las transferencias con su id, en el Excel y en el .json', col > 0 && hoja.slice(1).filter((f) => f[col]).length === 6 && copia.movimientos?.filter((m) => m.transferenciaId).length === 6);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
