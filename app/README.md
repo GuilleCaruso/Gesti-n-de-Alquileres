@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja y cobro con cuenta). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta y transferencias). |
 
 ## Comandos
 
@@ -39,6 +39,8 @@ npm run build        # genera dist/ para Firebase Hosting
 El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
 **Cobro con cuenta.** Desde `config/caja.fechaArranque` (según la fecha de pago), Cobranzas pide la cuenta y escribe el pago y su movimiento en un solo lote; cada elemento de `pagos.cobros[]` guarda `cuentaId` y `movimientoId`. El reparto es propietario del contrato = cobrado − honorarios, y `honorarios`: porcentaje sobre lo cobrado, o monto fijo, del que cada cobro del mes de alquiler descuenta lo que falte para completarlo (se calcula desde los movimientos no anulados de los cobros anteriores). Sin propietario en el contrato, todo va a `sinAsignar`. Deshacer o revertir un cobro anula sus movimientos en el mismo lote; restaurarlo crea movimientos nuevos. Sin fecha de arranque, o con fecha de pago anterior, el cobro no genera movimientos.
+
+**Transferencias y retiro de honorarios.** Desde Caja y bancos. Una transferencia son dos movimientos (egreso en el origen, ingreso en el destino) con el mismo `reparto`, el mismo `transferenciaId` (también en `origen.id`) y la misma fecha; se crean y se anulan en un solo lote. El nombre de la otra cuenta no se guarda: se busca por `transferenciaId` entre los movimientos que el usuario puede leer. En la transferencia de "todo", el `reparto` puede tener partes negativas (un titular que debía en esa cuenta). El retiro de honorarios es un egreso con reparto `honorarios`, solo del administrador.
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 
