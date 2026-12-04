@@ -2,7 +2,7 @@
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { pagoTotal, pendienteActualizacion } from '../../domain/negocio.js';
-import { armarMovimientoCobro, cuentasDeCobro, mismosCobros, pideCuenta, restaurarCobros } from '../../domain/caja.js';
+import { armarMovimientoCobro, cuentasDeCobro, mismosCobros, movimientosParaHonorarios, pideCuenta, restaurarCobros } from '../../domain/caja.js';
 import { actualizar, guardar, guardarCobro, leer, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -177,6 +177,26 @@ async function cobroActual(id) {
   }
 }
 
+// Con honorarios fijos hay que saber cuánto se descontó ya este mes. Devuelve null (y avisa) si no se puede saber.
+async function movimientosPrevios(d, contrato, cobros) {
+  const ids = movimientosParaHonorarios(contrato, cobros);
+  if (!ids.length) return [];
+  // las reglas no le dejan al empleado leer lo que entró en una cuenta reservada
+  if (cobros.some((x) => x.movimientoId && !d.cuentas.some((c) => c.id === x.cuentaId))) {
+    aviso('Este mes ya hay un cobro en una cuenta que maneja solo el administrador y el contrato tiene honorarios fijos: el resto lo tiene que cobrar el administrador.');
+    return null;
+  }
+  try {
+    const movs = await Promise.all(ids.map((id) => leer('movimientos', id)));
+    if (movs.every(Boolean)) return movs;
+    console.error('Faltan movimientos de cobros anteriores', ids);
+  } catch (e) {
+    console.error(e);
+  }
+  aviso('No se pudieron revisar los cobros anteriores del mes. Revisá la conexión e intentá de nuevo.');
+  return null;
+}
+
 // "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento.
 async function deshacerCobroNuevo(id, anterior, movimientoId) {
   const actual = await cobroActual(id);
@@ -317,9 +337,12 @@ function cobrarModal(d, perfil, p) {
       const actual = await cobroActual(id);
       if (actual === undefined) { boton.disabled = false; return; }
       if (!mismosCobros(actual, p)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); boton.disabled = false; return; }
+      const cobrosGuardados = actual?.cobros || [];
+      const previos = await movimientosPrevios(d, c, cobrosGuardados);
+      if (!previos) { boton.disabled = false; return; }
       const movimientoId = nuevoId('movimientos');
       const movimiento = armarMovimientoCobro({
-        contrato: c, pago: { id, periodo: p.periodo, cobros: p.cobros || [] }, monto, fecha: registro.fechaPago, cuenta,
+        contrato: c, pago: { id, periodo: p.periodo, cobros: cobrosGuardados }, previos, monto, fecha: registro.fechaPago, cuenta,
         propiedad: pr, propietario: d.personas.find((x) => x.id === c.ownerId), uid: perfil.uid,
       });
       Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });

@@ -61,13 +61,15 @@ try {
     const m = await import('/src/services/datos.js');
     const ownerId = await m.guardar('personas', null, { nombre: 'Ana', apellido: 'Ejemplo', roles: ['Propietario'] });
     const tenantId = await m.guardar('personas', null, { nombre: 'Juan', apellido: 'Prueba', roles: ['Inquilino'] });
-    const casos = [['Calle Antes 10', 100000], ['Calle Uno 100', 500000], ['Calle Dos 200', 300000], ['Calle Dolar 300', 1200, 'USD'], ['Calle Suelta 400', 80000, 'ARS', ''], ['Calle Reservada 500', 200000]];
+    const fijo = { tipo: 'fijo', valor: 50000 };
+    const casos = [['Calle Antes 10', 100000], ['Calle Uno 100', 500000], ['Calle Dos 200', 300000], ['Calle Dolar 300', 1200, 'USD'], ['Calle Suelta 400', 80000, 'ARS', ''], ['Calle Reservada 500', 200000],
+      ['Calle Fija 600', 100000, 'ARS', ownerId, fijo], ['Calle Fija 700', 100000, 'ARS', ownerId, fijo]];
     let n = 1;
-    for (const [direccion, alquiler, moneda = 'ARS', dueno = ownerId] of casos) {
+    for (const [direccion, alquiler, moneda = 'ARS', dueno = ownerId, honorarios = { tipo: 'porcentaje', valor: 5 }] of casos) {
       const propertyId = await m.guardar('propiedades', null, { direccion, localidad: 'Moreno', tipo: 'Casa', ownerId: dueno, estado: 'Disponible' });
       await m.guardar('contratos', null, { numero: String(n++), propertyId, ownerId: dueno, tenantId, estado: 'Activo', moneda, alquilerActual: alquiler,
         inicio: `${anio - 1}-01-01`, fin: `${anio + 2}-12-31`, proxAct: `${anio + 2}-12-01`, frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28,
-        honorarios: { tipo: 'porcentaje', valor: 5 } });
+        honorarios });
     }
   }, hoy.getFullYear());
 
@@ -192,6 +194,27 @@ try {
   await admin.selectOption('#coCuenta', { label: 'Caja reservada' });
   await confirmarCobro(admin);
 
+  // ---------- honorarios fijos: cada cobro completa lo que falta ----------
+  const cobrarParte = async (direccion, monto, cuenta) => {
+    await abrirCobro(admin, direccion);
+    await admin.fill('#coMonto', monto);
+    await admin.selectOption('#coMedio', cuenta === 'Banco A' ? 'Transferencia' : 'Efectivo');
+    await admin.selectOption('#coCuenta', { label: cuenta });
+    await confirmarCobro(admin);
+  };
+  const honorariosDe = async (direccion) => {
+    const { pago, movs } = await pagoDe(direccion);
+    return pago.cobros.map((x) => movs.find((m) => m.id === x.movimientoId).reparto.find((r) => r.titular === 'honorarios')?.monto || 0).join();
+  };
+  await cobrarParte('Calle Fija 600', '30000', 'Banco A');
+  await cobrarParte('Calle Fija 600', '40000', 'Banco A');
+  ok('fijo 50.000 con pagos de 30.000 y 40.000: honorarios ' + (await honorariosDe('Calle Fija 600')), (await honorariosDe('Calle Fija 600')) === '30000,20000');
+  await admin.click('#toastUndo');
+  await admin.waitForSelector('#toast:has-text("Cobro deshecho")');
+  await cobrarParte('Calle Fija 600', '40000', 'Banco A');
+  ok('deshecho el segundo cobro, el siguiente vuelve a completar lo que falta', (await honorariosDe('Calle Fija 600')) === '30000,20000');
+  await cobrarParte('Calle Fija 700', '30000', 'Caja reservada');
+
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
@@ -208,6 +231,13 @@ try {
   await fila(emp, 'Calle Reservada 500').locator('[data-accion="deshacer-cobro"]').click();
   await emp.waitForSelector('#toast:has-text("administrador")');
   ok('el empleado no deshace un cobro de la cuenta reservada', (await pagoDe('Calle Reservada 500')).pago.estado === 'Pagado');
+  await abrirCobro(emp, 'Calle Fija 700');
+  await emp.click('#coOk');
+  await emp.waitForSelector('#toast:has-text("lo tiene que cobrar el administrador")');
+  const frenado = await pagoDe('Calle Fija 700');
+  ok('honorarios fijos con un cobro previo en la cuenta reservada: el resto lo cobra el administrador', frenado.pago.cobros.length === 1 && frenado.movs.length === 1);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  await ir(emp, '#/cobranzas');
   await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
   await fila(emp, 'Calle Dos 200').locator('[data-accion="cobrar"]').waitFor();
   await entrarCuenta(emp, 'Caja chica de prueba');

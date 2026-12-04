@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista,
-  filasTitulares, mismosCobros, movimientosDelMes, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
+  filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -159,17 +159,39 @@ describe('movimiento de un cobro', () => {
   test('rechaza una cuenta de otra moneda', () => {
     expect(() => cobro({ cuenta: { id: 'usd', moneda: 'USD', soloAdmin: false } })).toThrow('moneda');
   });
-  test('honorarios fijos: una sola vez por mes, aunque haya dos pagos a cuenta', () => {
-    const fijo = { ...contrato, honorarios: { tipo: 'fijo', valor: 40000 } };
-    const primero = cobro({ contrato: fijo, monto: 300000 });
-    expect(partes(primero)).toEqual({ 'prop:ana': 260000, honorarios: 40000 });
-    const segundo = cobro({ contrato: fijo, monto: 300000, pago: { id: 'c1_2026-11', periodo: '2026-11', cobros: [{ monto: 300000, movimientoId: 'm1' }] } });
-    expect(segundo.reparto).toEqual([{ titular: 'prop:ana', monto: 300000 }]);
+  // fijo 50.000: cada cobro del mes descuenta lo que falta para completarlo
+  const fijo = { ...contrato, honorarios: { tipo: 'fijo', valor: 50000 } };
+  const conCobros = (...ids) => ({ id: 'c1_2026-11', periodo: '2026-11', cobros: ids.map((movimientoId) => ({ monto: 1, movimientoId })) });
+  const previo = (id, honorarios, extra = {}) => ({ id, reparto: [{ titular: 'prop:ana', monto: 1 }, { titular: 'honorarios', monto: honorarios }], ...extra });
+  test('honorarios fijos: pagos de 30.000 y 40.000 descuentan 30.000 y 20.000', () => {
+    const primero = cobro({ contrato: fijo, monto: 30000 });
+    expect(primero.reparto).toEqual([{ titular: 'honorarios', monto: 30000 }]);
+    const segundo = cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1'), previos: [{ ...primero, id: 'm1' }] });
+    expect(partes(segundo)).toEqual({ 'prop:ana': 20000, honorarios: 20000 });
   });
-  test('un pago a cuenta anterior sin movimiento no cuenta: los fijos van en el primero con movimiento', () => {
-    const fijo = { ...contrato, honorarios: { tipo: 'fijo', valor: 40000 } };
+  test('con el fijo ya completo, el resto es todo del propietario', () => {
+    const m = cobro({ contrato: fijo, monto: 10000, pago: conCobros('m1', 'm2'), previos: [previo('m1', 30000), previo('m2', 20000)] });
+    expect(m.reparto).toEqual([{ titular: 'prop:ana', monto: 10000 }]);
+  });
+  test('un cobro anulado no cuenta: el siguiente vuelve a completar lo que falta', () => {
+    const anulado = { anulado: { por: 'a' } };
+    expect(partes(cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1'), previos: [previo('m1', 30000, anulado)] }))).toEqual({ honorarios: 40000 });
+    const enElMedio = cobro({ contrato: fijo, monto: 100000, pago: conCobros('m1', 'm2', 'm3'), previos: [previo('m1', 10000), previo('m2', 30000, anulado), previo('m3', 5000)] });
+    expect(partes(enElMedio)).toEqual({ 'prop:ana': 65000, honorarios: 35000 });
+  });
+  test('un pago a cuenta anterior sin movimiento no descontó nada', () => {
     const m = cobro({ contrato: fijo, monto: 100000, pago: { id: 'c1_2026-11', periodo: '2026-11', cobros: [{ monto: 50000 }] } });
-    expect(partes(m)).toEqual({ 'prop:ana': 60000, honorarios: 40000 });
+    expect(partes(m)).toEqual({ 'prop:ana': 50000, honorarios: 50000 });
+  });
+  test('si falta un movimiento anterior no calcula a ciegas', () => {
+    expect(() => cobro({ contrato: fijo, monto: 40000, pago: conCobros('m1') })).toThrow('movimiento');
+  });
+  test('solo los honorarios fijos necesitan los movimientos anteriores', () => {
+    const cobros = [{ monto: 1 }, { monto: 1, movimientoId: 'm1' }];
+    expect(movimientosParaHonorarios(fijo, cobros)).toEqual(['m1']);
+    expect(movimientosParaHonorarios(contrato, cobros)).toEqual([]);
+    expect(movimientosParaHonorarios({ ...fijo, ownerId: '' }, cobros)).toEqual([]);
+    expect(partes(cobro({ monto: 1000, pago: conCobros('m1') }))).toEqual({ 'prop:ana': 950, honorarios: 50 });
   });
   test('honorarios fijos nunca más que lo cobrado, sin fila del propietario en cero', () => {
     const m = cobro({ contrato: { ...contrato, honorarios: { tipo: 'fijo', valor: 40000 } }, monto: 30000 });

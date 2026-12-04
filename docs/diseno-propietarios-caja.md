@@ -91,7 +91,7 @@ Los montos se guardan como foto porque el propietario firma ese papel y no puede
 
 **Reparto de un cobro.** Base = alquiler + expensas + servicios del mes. Los cargos al inquilino (gastos y arreglos a su cargo) no llevan honorarios.
 - Porcentaje: honorarios = % × (parte del cobro que corresponde a la base). Si el pago es parcial, se reparte en proporción entre base y cargos.
-- Monto fijo: se descuenta **una sola vez por mes**, en el primer cobro, y nunca más que lo cobrado. Hoy `calcHonorarios` lo descontaría en cada pago a cuenta: se corrige con una prueba.
+- Monto fijo: **en cada cobro del mes se descuenta lo que falte para completar el fijo**: `min(fijo − honorarios ya descontados en los cobros de ese mes con movimiento no anulado, monto del cobro)`. Ejemplo: fijo 50.000, pagos de 30.000 y 40.000 → honorarios 30.000 y 20.000. Si se anula un cobro, el siguiente vuelve a completar lo que falte. (Corregido por Mariano el 04/12/2026.)
 - Reparto: `prop:<dueño del contrato>` = cobro − honorarios; `honorarios` = honorarios.
 
 **Gasto o arreglo pagado por la inmobiliaria.** Egreso de la cuenta elegida, todo a `prop:<dueño de la propiedad>`. Si es a cargo del inquilino, además se le suma al mes `periodoCargo`. Cobranzas y Deudores lo calculan desde el gasto o arreglo, no se copia al pago (regla 9). Cuando el inquilino lo paga, vuelve al propietario sin honorarios.
@@ -157,7 +157,7 @@ Límite conocido: Firestore no oculta campos. El empleado podría sumar honorari
 
 - **Dominio (Vitest):**
   - saldos por cuenta y por dueño;
-  - reparto de cobro (porcentaje, monto fijo una vez por mes, pago parcial, cargos sin honorarios, US$);
+  - reparto de cobro (porcentaje, monto fijo completado entre los cobros del mes, pago parcial, cargos sin honorarios, US$);
   - liquidación (solo lo no liquidado, saldo anterior, anulada libera movimientos, neto = saldo);
   - "Pagado" calculado de los arreglos;
   - cargos al inquilino en cobros del mes y deudores;
