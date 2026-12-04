@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista,
-  filasTitulares, movimientosDelMes, pideCuenta, porTitular, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
+  filasTitulares, mismosCobros, movimientosDelMes, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -207,5 +207,21 @@ describe('copia de un movimiento anulado (restaurar un cobro)', () => {
   test('mismos datos, sin id ni marcas, a nombre de quien restaura', () => {
     const original = { ...cobro(), id: 'm1', creadoEn: 'x', actualizadoPor: 'z', actualizadoEn: 'y', anulado: { por: 'z' } };
     expect(copiaDeMovimiento(original, 'u2')).toEqual({ ...cobro(), creadoPor: 'u2' });
+  });
+});
+
+describe('cobros guardados', () => {
+  const pago = { pagado: 300, cobros: [{ fecha: '2026-12-02', monto: 300, movimientoId: 'm1' }] };
+  test('detecta que el cobro cambió desde que se abrió la ventana', () => {
+    expect(mismosCobros(null, { nuevo: true })).toBe(true);
+    expect(mismosCobros({ ...pago }, pago)).toBe(true);
+    expect(mismosCobros(pago, { nuevo: true })).toBe(false);
+    expect(mismosCobros({ pagado: 300, cobros: [{ ...pago.cobros[0], movimientoId: 'otro' }] }, pago)).toBe(false);
+  });
+  test('al restaurar, cada cobro anulado apunta a una copia nueva de su movimiento', () => {
+    const cobros = [{ monto: 100 }, { monto: 200, movimientoId: 'm1', cuentaId: 'banco' }, { monto: 50, movimientoId: 'ya', cuentaId: 'banco' }];
+    const r = restaurarCobros(cobros, [{ id: 'm1', monto: 200, anulado: { por: 'a' } }], 'u2', () => 'nuevo1');
+    expect(r.cobros).toEqual([{ monto: 100 }, { monto: 200, movimientoId: 'nuevo1', cuentaId: 'banco' }, { monto: 50, movimientoId: 'ya', cuentaId: 'banco' }]);
+    expect(r.nuevos).toEqual([{ id: 'nuevo1', data: { monto: 200, creadoPor: 'u2' } }]);
   });
 });

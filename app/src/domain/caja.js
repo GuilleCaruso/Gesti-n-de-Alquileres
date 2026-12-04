@@ -116,3 +116,20 @@ export function copiaDeMovimiento(movimiento, uid) {
   const { id, anulado, creadoEn, actualizadoPor, actualizadoEn, ...datos } = movimiento;
   return { ...datos, creadoPor: uid };
 }
+
+const huella = (p) => JSON.stringify([p?.pagado || 0, (p?.cobros || []).map((x) => [x.fecha, x.monto, x.movimientoId || null])]);
+// ¿El cobro guardado sigue como estaba? Si otro lo cambió, escribir encima dejaría un movimiento sin cobro.
+export const mismosCobros = (guardado, visto) => huella(guardado) === huella(visto);
+
+// Restaurar cobros revertidos: cada movimiento que se anuló se reemplaza por una copia con id nuevo.
+export function restaurarCobros(cobros, anulados, uid, nuevoId) {
+  const nuevos = [];
+  const lista = cobros.map((x) => {
+    const original = anulados.find((m) => m.id === x.movimientoId);
+    if (!original) return x;
+    const id = nuevoId();
+    nuevos.push({ id, data: copiaDeMovimiento(original, uid) });
+    return { ...x, movimientoId: id };
+  });
+  return { cobros: lista, nuevos };
+}

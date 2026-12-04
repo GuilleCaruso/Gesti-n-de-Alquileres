@@ -2,7 +2,8 @@
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { pagoTotal, pendienteActualizacion } from '../../domain/negocio.js';
-import { actualizar, guardar } from '../../services/datos.js';
+import { armarMovimientoCobro, cuentasDeCobro, mismosCobros, pideCuenta, restaurarCobros } from '../../domain/caja.js';
+import { actualizar, guardar, guardarCobro, leer, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -162,7 +163,61 @@ function verRecibo(d, p, opc) {
   box.querySelector('#imprimirRecibo').onclick = () => imprimir([reciboHtml(d, p, opc)]);
 }
 
-function cobrarModal(d, p) {
+// ---------- cobro con cuenta ----------
+const pendiente = () => ({ estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] });
+const idsMovimientos = (cobros) => (cobros || []).map((x) => x.movimientoId).filter(Boolean);
+const textoSinCuenta = (medio, moneda) => `No hay ninguna cuenta activa en ${nombreMoneda(moneda)} para cobrar ${medio === 'Efectivo' ? 'en efectivo' : 'por transferencia'}. La tiene que cargar el administrador en Configuración → Cuentas.`;
+
+// Lee el cobro como está ahora en la base. Devuelve undefined (y avisa) si no se pudo.
+async function cobroActual(id) {
+  try { return await leer('pagos', id); } catch (e) {
+    console.error(e);
+    aviso('No se pudo revisar el cobro. Revisá la conexión e intentá de nuevo.');
+    return undefined;
+  }
+}
+
+// "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento.
+async function deshacerCobroNuevo(id, anterior, movimientoId) {
+  const actual = await cobroActual(id);
+  if (actual === undefined) return;
+  if (actual?.cobros?.at(-1)?.movimientoId !== movimientoId) { aviso('Ese cobro cambió después: revisalo en Cobranzas.'); return; }
+  await intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
+}
+
+// "Deshacer" de un cobro que generó movimientos: pago a pendiente y movimientos anulados, todo junto.
+const revirtiendo = new Set();
+async function revertirConCuenta(d, perfil, id) {
+  if (revirtiendo.has(id)) return;
+  revirtiendo.add(id);
+  try {
+    const actual = await cobroActual(id);
+    if (!actual) return;
+    const conCuenta = (actual.cobros || []).filter((x) => x.movimientoId);
+    if (!d.cuentasListas) { aviso('Todavía no se pudieron leer las cuentas. Intentá de nuevo.'); return; }
+    // las reglas no le dejan al empleado anular lo que entró en una cuenta reservada
+    if (conCuenta.some((x) => !d.cuentas.some((c) => c.id === x.cuentaId))) { aviso('Este cobro entró en una cuenta que maneja solo el administrador: lo tiene que deshacer él.'); return; }
+    const prev = { estado: actual.estado, pagado: actual.pagado || 0, fechaPago: actual.fechaPago || null, medio: actual.medio || null, cobros: actual.cobros || [] };
+    let anulados = [];
+    await intentar(async () => {
+      const movs = await Promise.all(idsMovimientos(actual.cobros).map((m) => leer('movimientos', m)));
+      anulados = movs.filter((m) => m && !m.anulado);
+      await guardarCobro({ pagoId: id, pago: pendiente(), anular: anulados.map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
+    }, 'Cobro revertido a pendiente', () => restaurar(perfil, id, prev, anulados));
+  } finally {
+    revirtiendo.delete(id);
+  }
+}
+
+async function restaurar(perfil, id, prev, anulados) {
+  const actual = await cobroActual(id);
+  if (actual === undefined) return;
+  if (!actual || actual.estado !== 'Pendiente' || (actual.cobros || []).length) { aviso('Ese cobro cambió después: no se restauró.'); return; }
+  const { cobros, nuevos } = restaurarCobros(prev.cobros, anulados, perfil.uid, () => nuevoId('movimientos'));
+  await intentar(() => guardarCobro({ pagoId: id, pago: { ...prev, cobros }, nuevos }), 'Cobro restaurado');
+}
+
+function cobrarModal(d, perfil, p) {
   const c = d.contratos.find((x) => x.id === p.contractId);
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   const t = d.personas.find((x) => x.id === c.tenantId);
@@ -178,7 +233,9 @@ function cobrarModal(d, p) {
       <div class="field"><label for="coMonto" id="coMontoLabel">Cobrado ahora</label><input type="number" id="coMonto" min="0" style="text-align:right;"></div>
       <div class="field"><label for="coMedio">Medio de pago</label><select id="coMedio"><option>Efectivo</option><option>Transferencia</option></select></div>
       <div class="field"><label for="coFecha">Fecha de pago</label>${inputFecha('coFecha', hoyIso())}</div>
+      <div class="field" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
     </div>
+    <div class="cell-sub" id="coSinDueno" style="display:none; color:var(--warn-600); margin-bottom:12px;">${icon('alert')} Este contrato no tiene propietario cargado: la plata queda como «Sin asignar».</div>
     ${c.estado === 'Activo' ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked style="margin-top:3px;"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
     ${botonesModal('Confirmar cobro', 'coOk')}`, true);
   const expContrato = c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : 0;
@@ -197,7 +254,27 @@ function cobrarModal(d, p) {
   };
   ['coAlq', 'coExp', 'coServ'].forEach((i) => box.querySelector('#' + i).addEventListener('input', refrescar));
   refrescar();
-  box.querySelector('#coOk').onclick = async () => {
+  const moneda = c.moneda || 'ARS';
+  const opcionesCuenta = () => cuentasDeCobro(d.cuentas, perfil, campo('coMedio'), moneda);
+  // la cuenta se pide solo desde la fecha de arranque (con la fecha mal escrita no se muestra: se avisa al confirmar)
+  const refrescarCuenta = () => {
+    const f = fecha('coFecha');
+    const pide = f !== null && pideCuenta(d.caja?.fechaArranque, f || hoyIso());
+    box.querySelector('#coCuentaFila').style.display = pide ? '' : 'none';
+    box.querySelector('#coSinDueno').style.display = pide && !c.ownerId ? 'block' : 'none';
+    if (!pide) return;
+    const lista = opcionesCuenta();
+    const sel = box.querySelector('#coCuenta');
+    const elegida = lista.some((x) => x.id === sel.value) ? sel.value : lista.length === 1 ? lista[0].id : '';
+    sel.innerHTML = (lista.length === 1 ? '' : '<option value="">Elegí la cuenta</option>') + lista.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('');
+    sel.value = elegida;
+    box.querySelector('#coCuentaNota').textContent = !d.cuentasListas ? 'Leyendo las cuentas…' : lista.length ? '' : textoSinCuenta(campo('coMedio'), moneda);
+  };
+  box.querySelector('#coMedio').addEventListener('change', refrescarCuenta);
+  ['input', 'change'].forEach((ev) => box.querySelector('#coFecha').addEventListener(ev, refrescarCuenta));
+  refrescarCuenta();
+  const boton = box.querySelector('#coOk');
+  boton.onclick = async () => {
     const monto = numero('coMonto');
     if (monto <= 0) { aviso('Ingresá el monto cobrado'); return; }
     if (importe() <= 0) { aviso('Revisá el alquiler del mes'); return; }
@@ -208,6 +285,17 @@ function cobrarModal(d, p) {
     }
     const fechaPago = fecha('coFecha');
     if (fechaPago === null) { aviso('La fecha de pago está mal escrita: usá dd/mm/aaaa'); return; }
+    // sin saber si ya hay fecha de arranque no se cobra: podría quedar un cobro sin su movimiento
+    if (!d.cajaLista || d.errorCaja) { aviso('Todavía no se pudo leer la configuración de caja. Revisá la conexión e intentá de nuevo.'); return; }
+    let cuenta = null;
+    if (pideCuenta(d.caja?.fechaArranque, fechaPago || hoyIso())) {
+      if (!d.cuentasListas || d.errorCuentas) { aviso('Todavía no se pudieron leer las cuentas. Revisá la conexión e intentá de nuevo.'); return; }
+      if ((p.moneda || moneda) !== moneda) { aviso(`Este cobro está en ${nombreMoneda(p.moneda)} y el contrato en ${nombreMoneda(moneda)}: revisá la moneda del contrato antes de cobrar.`); return; }
+      const lista = opcionesCuenta();
+      if (!lista.length) { aviso(textoSinCuenta(campo('coMedio'), moneda)); return; }
+      cuenta = lista.find((x) => x.id === campo('coCuenta'));
+      if (!cuenta) { refrescarCuenta(); aviso('Elegí la cuenta donde entra la plata'); return; }
+    }
     const nuevoTotal = total();
     const pagado = pagadoYa + monto;
     const completo = pagado >= nuevoTotal;
@@ -222,9 +310,25 @@ function cobrarModal(d, p) {
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;
     const fijos = { expensas: { aplica: registro.expensas > 0, monto: registro.expensas }, serviciosMes: registro.servicios };
-    const ok = await intentar(async () => { await guardar('pagos', id, registro); if (recordar) await actualizar('contratos', c.id, fijos); },
-      completo ? 'Cobro registrado' : `Pago parcial registrado — faltan ${money(nuevoTotal - pagado, p.moneda)}`,
-      () => intentar(() => guardar('pagos', id, prev || { estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] }), 'Cobro deshecho'));
+    let escribir = () => guardar('pagos', id, registro);
+    let deshacer = () => intentar(() => guardar('pagos', id, prev || pendiente()), 'Cobro deshecho');
+    if (cuenta) {
+      boton.disabled = true; // un doble clic dejaría un movimiento sin cobro
+      const actual = await cobroActual(id);
+      if (actual === undefined) { boton.disabled = false; return; }
+      if (!mismosCobros(actual, p)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); boton.disabled = false; return; }
+      const movimientoId = nuevoId('movimientos');
+      const movimiento = armarMovimientoCobro({
+        contrato: c, pago: { id, periodo: p.periodo, cobros: p.cobros || [] }, monto, fecha: registro.fechaPago, cuenta,
+        propiedad: pr, propietario: d.personas.find((x) => x.id === c.ownerId), uid: perfil.uid,
+      });
+      Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });
+      escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
+      deshacer = () => deshacerCobroNuevo(id, prev || pendiente(), movimientoId);
+    }
+    const ok = await intentar(async () => { await escribir(); if (recordar) await actualizar('contratos', c.id, fijos); },
+      completo ? 'Cobro registrado' : `Pago parcial registrado — faltan ${money(nuevoTotal - pagado, p.moneda)}`, deshacer);
+    if (!ok) boton.disabled = false;
     if (ok) {
       cerrarModal();
       const guardado = { ...p, ...registro, id };
@@ -280,12 +384,13 @@ function planillaHtml(d, lista, pend, periodo) {
 }
 
 export const acciones = {
-  cobrar: ({ d, ds }) => { const p = cobroPorId(d, ds.id, ds.p); if (p) cobrarModal(d, p); },
+  cobrar: ({ d, perfil, ds }) => { const p = cobroPorId(d, ds.id, ds.p); if (p) cobrarModal(d, perfil, p); },
   'ver-recibo': ({ d, ds }) => { const p = cobroPorId(d, ds.id, ds.p); if (p) verRecibo(d, p); },
   'recibos-del-mes': ({ d, ds }) => recibosDelMesModal(d, ds.p),
-  'deshacer-cobro': ({ d, ds }) => {
+  'deshacer-cobro': ({ d, perfil, ds }) => {
     const p = d.pagos.find((x) => x.id === ds.id);
     if (!p) return;
+    if (idsMovimientos(p.cobros).length) { revertirConCuenta(d, perfil, p.id); return; }
     const prev = { estado: p.estado, pagado: p.pagado || 0, fechaPago: p.fechaPago || null, medio: p.medio || null, cobros: p.cobros || [] };
     intentar(() => guardar('pagos', p.id, { estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] }), 'Cobro revertido a pendiente',
       () => intentar(() => guardar('pagos', p.id, prev), 'Cobro restaurado'));

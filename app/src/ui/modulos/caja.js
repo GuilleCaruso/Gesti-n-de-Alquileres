@@ -39,7 +39,9 @@ function detalle(d, perfil, c, periodo) {
   const movs = movimientosDelMes(d.movimientos, c.id, periodo);
   const filaMov = (m) => {
     const origen = ORIGENES[m.origen?.tipo] || 'Movimiento';
-    const texto = m.origen?.detalle && m.origen.detalle !== origen ? `${origen} – ${m.origen.detalle}` : origen;
+    // el detalle de un cobro ya dice de qué alquiler es ("Alquiler noviembre 2026 – dirección – propietario")
+    const detalleMov = m.origen?.detalle;
+    const texto = !detalleMov || detalleMov === origen ? origen : m.origen.tipo === 'cobro' ? detalleMov : `${origen} – ${detalleMov}`;
     return `<tr>
       <td class="tnum">${fdate(m.fecha)}</td>
       <td>${esc(texto)}${m.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}</td>

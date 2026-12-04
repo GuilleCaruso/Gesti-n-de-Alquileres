@@ -1,6 +1,6 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, deleteDoc, doc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { esAdmin } from '../domain/permisos.js';
 
@@ -82,6 +82,12 @@ export async function guardar(coleccion, id, data) {
 
 export const actualizar = (coleccion, id, cambios) => updateDoc(doc(db, coleccion, id), { ...cambios, ...firma() });
 
+// Un documento tal como está ahora (aunque no esté entre los cargados en pantalla), o null.
+export async function leer(coleccion, id) {
+  const s = await getDoc(doc(db, coleccion, id));
+  return s.exists() ? { id: s.id, ...s.data() } : null;
+}
+
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
@@ -107,7 +113,18 @@ export const guardarFechaArranque = (fechaArranque) => setDoc(doc(db, 'config', 
 export const crearMovimiento = (data) => guardar('movimientos', null, data);
 
 // Un movimiento no se borra ni se edita: solo se le agrega "anulado" (las reglas no admiten ningún otro campo).
-export const anularMovimiento = (id, motivo) => updateDoc(doc(db, 'movimientos', id), { anulado: { por: usuario?.uid || null, en: serverTimestamp(), motivo } });
+const marcaAnulado = (motivo) => ({ anulado: { por: usuario?.uid || null, en: serverTimestamp(), motivo } });
+export const anularMovimiento = (id, motivo) => updateDoc(doc(db, 'movimientos', id), marcaAnulado(motivo));
+
+// Un cobro y sus movimientos se escriben en un solo lote: o se guarda todo o no se guarda nada.
+// `nuevos`: [{id, data}] a crear; `anular`: ids de movimientos a anular.
+export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], motivo }) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
+  nuevos.forEach(({ id, data }) => lote.set(doc(db, 'movimientos', id), { ...data, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() }));
+  anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
+  await lote.commit();
+}
 
 // Pregunta al servidor: sin conexión tiene que fallar, no responder "no tiene" desde la memoria.
 export async function tieneMovimientos(cuentaId) {
