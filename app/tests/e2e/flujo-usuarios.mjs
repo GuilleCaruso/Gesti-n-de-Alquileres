@@ -1,8 +1,14 @@
 // Prueba de punta a punta de la etapa 1 contra los emuladores (auth + firestore).
 // Correr con: npm run test:e2e
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+// Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
+const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
+const SHOTS = process.env.SHOTS || tmpdir();
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
 const URL = 'http://127.0.0.1:5179/';
 const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
@@ -16,7 +22,7 @@ async function crearUsuario(email, password, localId) {
   return j.localId;
 }
 
-const vite = spawn('npx', ['vite', '--port', '5179', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
+const vite = spawn(process.execPath, [VITE_BIN, '--port', '5179', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
 try {
   // cada prueba arranca con la base de prueba vacía
   await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-caruso/accounts', { method: 'DELETE' });
@@ -41,7 +47,7 @@ try {
   await pg.waitForSelector('.page-title:has-text("Hola")');
   ok('el administrador entra la primera vez sin tocar la base a mano', true);
   ok('el administrador ve "Usuarios" en el menú', await pg.locator('[data-nav="/usuarios"]').count() === 1);
-  await pg.screenshot({ path: process.env.SHOTS + '/inicio-admin.png' });
+  await pg.screenshot({ path: SHOTS + '/inicio-admin.png' });
   const admin = pg;
 
   // empleado sin acceso → ve su UID
@@ -57,7 +63,7 @@ try {
   await admin.click('#nuGuardar');
   await admin.waitForSelector('td:has-text("Laura")');
   ok('el administrador da acceso desde Usuarios', true);
-  await admin.screenshot({ path: process.env.SHOTS + '/usuarios.png' });
+  await admin.screenshot({ path: SHOTS + '/usuarios.png' });
 
   await emp.reload(); await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
   ok('el empleado entra después de recibir acceso', true);

@@ -1,14 +1,18 @@
 // Prueba de punta a punta del reemplazo de Arcomercial: importar, cargar a mano, aumentos y recibos.
 // Corre contra los emuladores (auth + firestore): npm run test:e2e
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+// Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
+const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
 const BASE = 'http://127.0.0.1:5180/';
 const CSV = fileURLToPath(new URL('./datos/arcomercial-ejemplo.csv', import.meta.url));
 const XLSX = fileURLToPath(new URL('./datos/arcomercial-ejemplo.xlsx', import.meta.url));
-const SHOTS = process.env.SHOTS || '/tmp';
+const SHOTS = process.env.SHOTS || tmpdir();
 const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
 
 async function crearUsuario(email, password, localId) {
@@ -17,7 +21,7 @@ async function crearUsuario(email, password, localId) {
   if (!j.localId) throw new Error('No se pudo crear ' + email + ': ' + JSON.stringify(j));
 }
 
-const vite = spawn('npx', ['vite', '--port', '5180', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
+const vite = spawn(process.execPath, [VITE_BIN, '--port', '5180', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
 try {
   // cada prueba arranca con la base de prueba vacía
   await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-caruso/accounts', { method: 'DELETE' });
