@@ -5,7 +5,7 @@
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
-import { cuentasPara } from './permisos.js';
+import { cuentasPara, cuentasVisibles, esAdmin } from './permisos.js';
 
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
 export const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
@@ -147,4 +147,76 @@ export function restaurarCobros(cobros, anulados, uid, nuevoId) {
     return { ...x, movimientoId: id };
   });
   return { cobros: lista, nuevos };
+}
+
+// ---------- transferencias y retiro de honorarios (diseño, sección 4) ----------
+export const MODOS_TRANSFERENCIA = [['todo', 'Todo'], ['titular', 'Todo lo de un titular'], ['monto', 'Un monto de un titular']];
+
+// De dónde puede sacar plata el usuario (el empleado, nunca de efectivo). Una desactivada, solo si tiene saldo.
+export const cuentasOrigen = (cuentas, usuario, movs) => cuentasEnLista(cuentasPara(cuentas, usuario, 'egreso'), movs);
+
+export const cuentasDestino = (cuentas, usuario, origen) =>
+  (origen ? ordenarCuentas(cuentasVisibles(cuentas, usuario).filter((c) => c.activa !== false && c.id !== origen.id && c.moneda === origen.moneda)) : []);
+
+// Los que tienen algo a favor en la cuenta. Honorarios solo lo elige el administrador.
+export const titularesParaTransferir = (movs, cuentaId, admin) => filasTitulares(movs, cuentaId, admin).filter((f) => f.monto > 0);
+
+function montoValido(monto) {
+  if (!(monto > 0)) throw new Error('El monto tiene que ser mayor que cero');
+  if (Math.abs(monto * 100 - centavos(monto)) > 1e-6) throw new Error('El monto no puede tener más de dos decimales');
+  return centavos(monto) / 100;
+}
+
+function repartoTransferencia({ origen, modo, titular, monto, movimientos, usuario }) {
+  if (modo === 'todo') {
+    if (!(saldoCuenta(movimientos, origen.id) > 0)) throw new Error('La cuenta de origen no tiene saldo para transferir');
+    // tal cual está, incluidos los negativos: cada titular queda en cero en el origen
+    return porTitular(movimientos, origen.id);
+  }
+  if (modo !== 'titular' && modo !== 'monto') throw new Error('Elegí qué pasar');
+  if (!titular || (titular === 'honorarios' && !esAdmin(usuario))) throw new Error('Elegí de quién es la plata');
+  const tiene = porTitular(movimientos, origen.id).find((f) => f.titular === titular)?.monto || 0;
+  if (!(tiene > 0)) throw new Error('Ese titular no tiene plata en la cuenta de origen');
+  if (modo === 'titular') return [{ titular, monto: tiene }];
+  const valor = montoValido(monto);
+  if (centavos(valor) > centavos(tiene)) throw new Error('El monto supera lo que ese titular tiene en la cuenta de origen');
+  return [{ titular, monto: valor }];
+}
+
+const movimientoPropio = (cuenta, tipo, monto, reparto, fecha, origen, uid) =>
+  ({ cuentaId: cuenta.id, moneda: cuenta.moneda, tipo, monto, fecha, reparto, origen, soloAdmin: cuenta.soloAdmin, creadoPor: uid });
+
+// Una transferencia son dos movimientos con el mismo reparto: egreso en el origen e ingreso en el destino.
+export function armarTransferencia({ origen, destino, modo, titular, monto, movimientos, usuario, fecha, transferenciaId }) {
+  if (!origen || !cuentasOrigen([origen], usuario, movimientos).length) throw new Error('Elegí la cuenta de origen');
+  if (!destino || !cuentasDestino([destino], usuario, origen).length) throw new Error('Elegí la cuenta de destino (otra cuenta activa, de la misma moneda)');
+  const reparto = repartoTransferencia({ origen, modo, titular, monto, movimientos, usuario });
+  const total = reparto.reduce((s, r) => s + centavos(r.monto), 0) / 100;
+  const par = [[origen, 'egreso'], [destino, 'ingreso']].map(([cuenta, tipo]) => ({
+    ...movimientoPropio(cuenta, tipo, total, reparto, fecha, { tipo: 'transferencia', id: transferenciaId, detalle: 'Transferencia' }, usuario.uid),
+    transferenciaId,
+  }));
+  return { monto: total, reparto, movimientos: par };
+}
+
+export function armarRetiroHonorarios({ cuenta, monto, movimientos, usuario, fecha, id }) {
+  if (!esAdmin(usuario)) throw new Error('Los honorarios los retira solo el administrador');
+  if (!cuenta) throw new Error('Elegí la cuenta');
+  const tiene = porTitular(movimientos, cuenta.id).find((f) => f.titular === 'honorarios')?.monto || 0;
+  if (!(tiene > 0)) throw new Error('Esa cuenta no tiene honorarios para retirar');
+  const valor = montoValido(monto);
+  if (centavos(valor) > centavos(tiene)) throw new Error('El monto supera los honorarios que hay en la cuenta');
+  return movimientoPropio(cuenta, 'egreso', valor, [{ titular: 'honorarios', monto: valor }], fecha, { tipo: 'retiroHonorarios', id, detalle: 'Retiro de honorarios' }, usuario.uid);
+}
+
+// Qué se anula desde Caja y bancos: ids de los movimientos, o null si ese movimiento no se anula acá.
+// Una transferencia se anula entera; los permisos del empleado son los mismos de firestore.rules.
+export function anulables(movimiento, movimientos, cuentas, usuario) {
+  if (movimiento.anulado) return null;
+  if (movimiento.origen?.tipo === 'retiroHonorarios') return esAdmin(usuario) ? [movimiento.id] : null;
+  if (movimiento.origen?.tipo !== 'transferencia') return null;
+  const par = movimientos.filter((m) => m.transferenciaId === movimiento.transferenciaId && !m.anulado);
+  const permitido = (m) => cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
+  if (par.length !== 2 || !par.every(permitido)) return null;
+  return par.slice().sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'egreso' ? -1 : 1)).map((m) => m.id);
 }
