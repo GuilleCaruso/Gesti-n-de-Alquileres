@@ -316,3 +316,105 @@ describe('transferencias y retiro de honorarios', () => {
     expect((await guardado('t-sale')).anulado).toBeUndefined();
   });
 });
+
+describe('gastos de propiedades (serviciosPagados)', () => {
+  const gasto = (uid, cuentaId = 'bancouno', extra = {}) => ({
+    propertyId: 'pr1', ownerId: 'ana', contractId: null, tipo: 'Luz', detalle: '', monto: 100, moneda: 'ARS', fecha: '2026-12-04',
+    cuentaId, movimientoId: 'mg', aCargo: 'propietario', obs: '', creadoPor: uid, ...extra,
+  });
+  const anulado = { por: 'x', en: '2026-12-05', motivo: 'Gasto anulado' };
+  const en = (uid, id = 'g1') => doc(como(uid), 'serviciosPagados/' + id);
+  const crear = (uid, data, id = 'g1') => setDoc(en(uid, id), data);
+  const sembrar = (id, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'serviciosPagados/' + id), data));
+  const guardado = async (ruta) => {
+    let datos;
+    await env.withSecurityRulesDisabled(async (ctx) => { datos = (await getDoc(doc(ctx.firestore(), ruta))).data(); });
+    return datos;
+  };
+  // el gasto y su movimiento en un solo lote, como los escribe la app
+  const loteGasto = (uid, cuentaId) => {
+    const db = como(uid);
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'serviciosPagados/gl'), gasto(uid, cuentaId));
+    lote.set(doc(db, 'movimientos/mg'), mov(uid, cuentaId, 'egreso', cuentaId === 'grande', 'gasto'));
+    return lote.commit();
+  };
+  const anularLote = (uid) => {
+    const db = como(uid);
+    const lote = writeBatch(db);
+    lote.update(doc(db, 'serviciosPagados/gl'), { anulado });
+    lote.update(doc(db, 'movimientos/mg'), { anulado });
+    return lote.commit();
+  };
+
+  test('un usuario activo carga y lee gastos; uno dado de baja o sin sesión, no', async () => {
+    await assertSucceeds(crear('emp1', gasto('emp1')));
+    await assertSucceeds(getDoc(en('emp1')));
+    await assertSucceeds(getDocs(collection(como('emp1'), 'serviciosPagados')));
+    await assertFails(crear('baja1', gasto('baja1'), 'g2'));
+    await assertFails(getDoc(en('baja1')));
+    await assertFails(setDoc(doc(anonimo(), 'serviciosPagados/g3'), gasto('x')));
+  });
+  test('el monto es un número mayor que cero', async () => {
+    for (const monto of [0, -5, '100', null]) await assertFails(crear('admin1', gasto('admin1', 'bancouno', { monto })));
+  });
+  test('la moneda es válida y es la de la cuenta', async () => {
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { moneda: 'EUR' })));
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { moneda: 'USD' })));
+    await assertFails(crear('admin1', gasto('admin1', 'no-existe')));
+    await assertSucceeds(crear('admin1', gasto('admin1', 'dolares', { moneda: 'USD' })));
+  });
+  test('solo a cargo del propietario', async () => {
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { aCargo: 'inquilino' })));
+    const sin = gasto('admin1');
+    delete sin.aCargo;
+    await assertFails(crear('admin1', sin));
+  });
+  test('tipo de la lista, y la cuenta y el movimiento indicados', async () => {
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { tipo: 'Oficina' })));
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { movimientoId: null })));
+  });
+  test('no nace anulado ni a nombre de otro', async () => {
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { anulado })));
+    await assertFails(crear('emp1', gasto('admin1')));
+  });
+  test('el empleado no paga gastos en efectivo ni desde la caja grande; el administrador sí', async () => {
+    await assertFails(crear('emp1', gasto('emp1', 'chica')));
+    await assertFails(crear('emp1', gasto('emp1', 'grande')));
+    await assertSucceeds(crear('admin1', gasto('admin1', 'chica'), 'a1'));
+    await assertSucceeds(crear('admin1', gasto('admin1', 'grande'), 'a2'));
+  });
+  test('la única modificación es agregar anulado, una sola vez', async () => {
+    await sembrar('g1', gasto('emp1'));
+    await assertFails(updateDoc(en('admin1'), { monto: 1 }));
+    await assertFails(updateDoc(en('admin1'), { anulado, monto: 1 }));
+    await assertFails(updateDoc(en('admin1'), { actualizadoPor: 'admin1' }));
+    await assertFails(updateDoc(en('admin1'), { anulado: true }));
+    await assertFails(setDoc(en('admin1'), gasto('admin1', 'bancouno', { monto: 5 })));
+    await assertSucceeds(updateDoc(en('emp1'), { anulado }));
+    await assertFails(updateDoc(en('admin1'), { anulado: { ...anulado, motivo: 'otro' } }));
+    await assertFails(updateDoc(en('admin1'), { anulado: deleteField() }));
+  });
+  test('el empleado no anula gastos pagados en efectivo ni desde la caja grande', async () => {
+    await sembrar('g-chica', gasto('admin1', 'chica'));
+    await sembrar('g-grande', gasto('admin1', 'grande'));
+    for (const id of ['g-chica', 'g-grande']) {
+      await assertFails(updateDoc(en('emp1', id), { anulado }));
+      await assertSucceeds(updateDoc(en('admin1', id), { anulado }));
+    }
+  });
+  test('los gastos no se borran, ni siquiera por el administrador', async () => {
+    await sembrar('g1', gasto('emp1'));
+    await assertFails(deleteDoc(en('admin1')));
+    await assertFails(deleteDoc(en('emp1')));
+  });
+  test('gasto y movimiento en un lote: el empleado los carga y los anula juntos', async () => {
+    await assertSucceeds(loteGasto('emp1', 'bancouno'));
+    await assertSucceeds(anularLote('emp1'));
+  });
+  test('el empleado desde efectivo no escribe ninguna de las dos cosas', async () => {
+    await assertFails(loteGasto('emp1', 'chica'));
+    expect(await guardado('serviciosPagados/gl')).toBeUndefined();
+    expect(await guardado('movimientos/mg')).toBeUndefined();
+  });
+});

@@ -41,7 +41,6 @@ service cloud.firestore {
 
     // con historia: nunca se borran
     match /pagos/{id}            { allow read, create, update: if activo(); allow delete: if false; }
-    match /serviciosPagados/{id} { allow read, create, update: if activo(); allow delete: if false; }
     match /deudasServicios/{id}  { allow read, create, update: if activo(); allow delete: if false; }
     match /liquidaciones/{id}    { allow read, create, update: if activo(); allow delete: if false; }
 
@@ -95,6 +94,31 @@ service cloud.firestore {
         && nuevo().creadoPor == request.auth.uid;
       allow update: if activo() && soloAnula()
         && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)));
+      allow delete: if false;
+    }
+
+    // ---------- gastos de propiedades ----------
+    // se cargan y se anulan (para corregir: se anula y se carga otro); la moneda es la de la cuenta
+    match /serviciosPagados/{id} {
+      function nuevo() { return request.resource.data; }
+      // regla 15: el empleado nunca paga desde efectivo ni desde la caja grande
+      function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
+      function valido() {
+        return nuevo().monto is number && nuevo().monto > 0
+          && nuevo().cuentaId is string && nuevo().movimientoId is string
+          && nuevo().moneda in ['ARS', 'USD'] && nuevo().moneda == cuenta(nuevo().cuentaId).moneda
+          && nuevo().tipo in ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro']
+          && nuevo().aCargo == 'propietario'
+          && !('anulado' in nuevo());
+      }
+      function soloAnula() {
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+          && !('anulado' in resource.data)
+          && nuevo().anulado is map;
+      }
+      allow read: if activo();
+      allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid;
+      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data);
       allow delete: if false;
     }
   }
