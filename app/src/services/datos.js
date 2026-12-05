@@ -116,12 +116,29 @@ export const crearMovimiento = (data) => guardar('movimientos', null, data);
 const marcaAnulado = (motivo) => ({ anulado: { por: usuario?.uid || null, en: serverTimestamp(), motivo } });
 export const anularMovimiento = (id, motivo) => updateDoc(doc(db, 'movimientos', id), marcaAnulado(motivo));
 
+// Un movimiento nuevo dentro de un lote.
+const crearEnLote = (lote, { id, data }) =>
+  lote.set(doc(db, 'movimientos', id), { ...data, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+
+// Varios movimientos que van juntos (las dos mitades de una transferencia): [{id, data}], en un solo lote.
+export async function guardarMovimientos(nuevos) {
+  const lote = writeBatch(db);
+  nuevos.forEach((n) => crearEnLote(lote, n));
+  await lote.commit();
+}
+
+export async function anularMovimientos(ids, motivo) {
+  const lote = writeBatch(db);
+  ids.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
+  await lote.commit();
+}
+
 // Un cobro y sus movimientos se escriben en un solo lote: o se guarda todo o no se guarda nada.
 // `nuevos`: [{id, data}] a crear; `anular`: ids de movimientos a anular.
 export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], motivo }) {
   const lote = writeBatch(db);
   lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
-  nuevos.forEach(({ id, data }) => lote.set(doc(db, 'movimientos', id), { ...data, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() }));
+  nuevos.forEach((n) => crearEnLote(lote, n));
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
   await lote.commit();
 }

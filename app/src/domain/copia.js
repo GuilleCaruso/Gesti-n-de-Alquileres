@@ -22,15 +22,18 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
   const arranque = config.find((x) => x.id === 'caja')?.fechaArranque;
   const cuenta = (id) => cuentas.find((x) => x.id === id)?.nombre || '';
   const titular = (t) => (t === 'honorarios' ? 'Honorarios' : t === 'sinAsignar' ? 'Sin asignar' : nombre(personas.find((x) => 'prop:' + x.id === t)) || t);
+  // la columna que une las dos mitades de una transferencia aparece cuando hay alguna
+  const conTransferencias = movimientos.some((m) => m.transferenciaId);
+  const columna = (valor) => (conTransferencias ? [valor] : []);
   return [
     { sheet: 'Cuentas', data: [
       ['Nombre', 'Tipo', 'Moneda', 'Solo administrador', 'Activa', 'Saldo', 'Fecha de arranque'],
       ...ordenarCuentas(cuentas).map((c) => [c.nombre || '', c.tipo || '', pesosODolares(c.moneda), siNo(c.soloAdmin), siNo(c.activa), saldoCuenta(movimientos, c.id), fechaTexto(arranque)]),
     ] },
     { sheet: 'Movimientos', data: [
-      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Detalle', 'Reparto', 'Anulado'],
+      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Detalle', 'Reparto', 'Anulado', ...columna('Transferencia (id)')],
       ...movimientosOrdenados(movimientos).map((m) => [fechaTexto(m.fecha), cuenta(m.cuentaId), pesosODolares(m.moneda), m.tipo === 'egreso' ? 'Egreso' : 'Ingreso', m.monto ?? null,
-        m.origen?.tipo || '', m.origen?.detalle || '',(m.reparto || []).map((r) => `${titular(r.titular)}: ${r.monto}`).join(' | '), m.anulado ? `Anulado: ${m.anulado.motivo || ''}` : '']),
+        m.origen?.tipo || '', m.origen?.detalle || '',(m.reparto || []).map((r) => `${titular(r.titular)}: ${r.monto}`).join(' | '), m.anulado ? `Anulado: ${m.anulado.motivo || ''}` : '', ...columna(m.transferenciaId || '')]),
     ] },
   ];
 }

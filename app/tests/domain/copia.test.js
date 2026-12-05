@@ -45,6 +45,19 @@ describe('copia de seguridad', () => {
     expect(j.movimientos[1].anulado.en).toBe('2026-12-03T00:00:00.000Z');
     expect(j.config.find((x) => x.id === 'caja').fechaArranque).toBe('2026-12-01');
   });
+  test('transferencias: la hoja Movimientos suma la columna con el id que une las dos mitades', () => {
+    const base = { moneda: 'ARS', monto: 100, fecha: '2026-12-04', reparto: [{ titular: 'prop:p2', monto: 100 }], origen: { tipo: 'transferencia', id: 't1', detalle: 'Transferencia' } };
+    const cuentas = [{ id: 'k1', nombre: 'Cuenta A', tipo: 'banco', moneda: 'ARS' }, { id: 'k2', nombre: 'Cuenta B', tipo: 'efectivo', moneda: 'ARS' }];
+    const saldo = { ...base, id: 'm0', cuentaId: 'k1', tipo: 'ingreso', fecha: '2026-12-01', origen: { tipo: 'saldoInicial', id: 'k1' } };
+    const movimientos = [saldo, { ...base, id: 'm1', cuentaId: 'k1', tipo: 'egreso', transferenciaId: 't1' }, { ...base, id: 'm2', cuentaId: 'k2', tipo: 'ingreso', transferenciaId: 't1' }];
+    const hoja = hojasCopia({ ...datos, cuentas, movimientos }).find((h) => h.sheet === 'Movimientos').data;
+    expect(hoja[0].at(-1)).toBe('Transferencia (id)');
+    expect(hoja.map((f) => f.length)).toEqual([10, 10, 10, 10]);
+    expect(hoja.slice(1).map((f) => [f[1], f[3], f[5], f.at(-1)])).toEqual([['Cuenta A', 'Egreso', 'transferencia', 't1'], ['Cuenta B', 'Ingreso', 'transferencia', 't1'], ['Cuenta A', 'Ingreso', 'saldoInicial', '']]);
+    const sin = hojasCopia({ ...datos, cuentas, movimientos: [saldo] }).find((h) => h.sheet === 'Movimientos').data;
+    expect(sin.map((f) => f.length)).toEqual([9, 9]);
+    expect(JSON.parse(copiaCompleta({ ...datos, cuentas, movimientos }, '2026-12-04T12:00:00.000Z')).movimientos[2].transferenciaId).toBe('t1');
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);

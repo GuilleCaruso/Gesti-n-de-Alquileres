@@ -2,9 +2,9 @@
 // Correr con: npm run test:rules
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where, writeBatch } from 'firebase/firestore';
 
 let env;
 
@@ -250,5 +250,69 @@ describe('movimientos: solo se pueden anular', () => {
     await sembrar('e-chica', mov('admin1', 'chica', 'egreso', false, 'gasto'));
     await assertFails(updateDoc(en('emp1', 'e-chica'), { anulado }));
     await assertFails(updateDoc(en('emp1', 'm-grande'), { anulado }));
+  });
+});
+
+describe('transferencias y retiro de honorarios', () => {
+  const anulado = { por: 'x', en: '2026-12-04', motivo: 'Transferencia anulada' };
+  // las dos mitades en un solo lote, como las escribe la app
+  const lado = (uid, cuentaId, tipo) => mov(uid, cuentaId, tipo, cuentaId === 'grande', 'transferencia');
+  const transferir = (uid, origen, destino, id = 't') => {
+    const db = como(uid);
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'movimientos/' + id + '-sale'), lado(uid, origen, 'egreso'));
+    lote.set(doc(db, 'movimientos/' + id + '-entra'), lado(uid, destino, 'ingreso'));
+    return lote.commit();
+  };
+  const anularPar = (uid, id = 't') => {
+    const db = como(uid);
+    const lote = writeBatch(db);
+    ['-sale', '-entra'].forEach((x) => lote.update(doc(db, 'movimientos/' + id + x), { anulado }));
+    return lote.commit();
+  };
+  const guardado = async (id) => {
+    let datos;
+    await env.withSecurityRulesDisabled(async (ctx) => { datos = (await getDoc(doc(ctx.firestore(), 'movimientos/' + id))).data(); });
+    return datos;
+  };
+  const nadaEscrito = async () => { expect(await guardado('t-sale')).toBeUndefined(); expect(await guardado('t-entra')).toBeUndefined(); };
+
+  test('el empleado transfiere desde un banco a la caja chica o a otro banco', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'cuentas/billetera'), cta('Billetera', 'billetera', false)));
+    await assertSucceeds(transferir('emp1', 'icbc', 'chica', 'a'));
+    await assertSucceeds(transferir('emp1', 'icbc', 'billetera', 'b'));
+  });
+  test('el empleado NO transfiere desde efectivo: no se escribe ninguna mitad', async () => {
+    await assertFails(transferir('emp1', 'chica', 'icbc'));
+    await nadaEscrito();
+  });
+  test('el empleado NO transfiere hacia ni desde la caja grande', async () => {
+    await assertFails(transferir('emp1', 'icbc', 'grande'));
+    await assertFails(transferir('emp1', 'grande', 'icbc'));
+    await nadaEscrito();
+  });
+  test('el administrador transfiere desde efectivo y hacia la caja grande', async () => {
+    await assertSucceeds(transferir('admin1', 'chica', 'grande'));
+  });
+  test('el retiro de honorarios es solo del administrador, también desde un banco', async () => {
+    const retiro = (uid) => ({ ...mov(uid, 'icbc', 'egreso', false, 'retiroHonorarios'), reparto: [{ titular: 'honorarios', monto: 100 }] });
+    await assertFails(setDoc(doc(como('emp1'), 'movimientos/r1'), retiro('emp1')));
+    await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/r2'), retiro('admin1')));
+    await assertFails(updateDoc(doc(como('emp1'), 'movimientos/r2'), { anulado }));
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'movimientos/r2'), { anulado }));
+  });
+  test('el empleado anula las dos mitades de su transferencia', async () => {
+    await transferir('emp1', 'icbc', 'chica');
+    await assertSucceeds(anularPar('emp1'));
+  });
+  test('el empleado no anula una transferencia que salió de efectivo: no se anula ninguna mitad', async () => {
+    await transferir('admin1', 'chica', 'icbc');
+    await assertFails(anularPar('emp1'));
+    expect((await guardado('t-entra')).anulado).toBeUndefined();
+  });
+  test('el empleado no anula una transferencia con una mitad en la caja grande', async () => {
+    await transferir('admin1', 'icbc', 'grande');
+    await assertFails(anularPar('emp1'));
+    expect((await guardado('t-sale')).anulado).toBeUndefined();
   });
 });
