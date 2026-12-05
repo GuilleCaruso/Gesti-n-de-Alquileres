@@ -6,6 +6,7 @@ import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
+import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -244,7 +245,9 @@ const revertirConCuenta = (d, perfil, id) => unaVez(id, async () => {
   if (conCuenta.some((x) => !d.cuentas.some((c) => c.id === x.cuentaId))) { aviso('Este cobro entró en una cuenta que maneja solo el administrador: lo tiene que deshacer él.'); return; }
   let movs = [];
   if (!(await intentar(async () => { movs = await Promise.all(idsMovimientos(actual.cobros).map((m) => leer('movimientos', m))); }))) return;
-  await revertir(perfil, id, antesDeRevertir(actual), movs.filter((m) => m && !m.anulado));
+  const vigentes = movs.filter((m) => m && !m.anulado);
+  if (!vigentes.every((m) => puedeAnularLoCargado(perfil, m))) { aviso(SOLO_LO_DE_HOY); return; }
+  await revertir(perfil, id, antesDeRevertir(actual), vigentes);
 });
 
 // Pasa el mes a pendiente. Con muchos cobros va en tandas: si una falla, se avisa cómo quedó.

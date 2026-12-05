@@ -122,7 +122,7 @@ describe('historial por mes', () => {
 });
 
 describe('quién anula un gasto', () => {
-  const g = (cuentaId, extra = {}) => ({ id: 'g', cuentaId, ...extra });
+  const g = (cuentaId, extra = {}) => ({ id: 'g', cuentaId, creadoPor: 'e', ...extra });
   test('el empleado solo si se pagó desde un banco o billetera que ve', () => {
     expect(puedeAnularGasto(g('bancouno'), cuentas, empleado)).toBe(true);
     expect(puedeAnularGasto(g('vieja'), cuentas, empleado)).toBe(true);

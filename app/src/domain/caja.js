@@ -6,7 +6,7 @@ import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
-import { cuentasPara, cuentasVisibles, esAdmin } from './permisos.js';
+import { cuentasPara, cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
 export const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
@@ -270,12 +270,12 @@ export function armarRetiroHonorarios({ cuenta, monto, movimientos, usuario, fec
 
 // Qué se anula desde Caja y bancos: ids de los movimientos, o null si ese movimiento no se anula acá.
 // Una transferencia se anula entera; los permisos del empleado son los mismos de firestore.rules.
-export function anulables(movimiento, movimientos, cuentas, usuario) {
+export function anulables(movimiento, movimientos, cuentas, usuario, ahora) {
   if (movimiento.anulado) return null;
   if (movimiento.origen?.tipo === 'retiroHonorarios') return esAdmin(usuario) ? [movimiento.id] : null;
   if (movimiento.origen?.tipo !== 'transferencia') return null;
   const par = movimientos.filter((m) => m.transferenciaId === movimiento.transferenciaId && !m.anulado);
-  const permitido = (m) => cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
+  const permitido = (m) => puedeAnularLoCargado(usuario, m, ahora) && cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
   if (par.length !== 2 || !par.every(permitido)) return null;
   return par.slice().sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'egreso' ? -1 : 1)).map((m) => m.id);
 }

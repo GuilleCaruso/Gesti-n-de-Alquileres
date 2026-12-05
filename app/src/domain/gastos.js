@@ -4,7 +4,7 @@
 import { montoValido, ordenarCuentas } from './caja.js';
 import { contratoVigente, deudaDesde } from './consultas.js';
 import { isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
-import { cuentasPara, esAdmin } from './permisos.js';
+import { cuentasPara, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro'];
 // valor del filtro por propietario para los gastos de propiedades que no tienen uno
@@ -88,5 +88,5 @@ export function totalGastos(gastos) {
 }
 
 // Los mismos permisos de firestore.rules. Una cuenta que el empleado no ve no está entre las suyas.
-export const puedeAnularGasto = (gasto, cuentas, usuario) =>
-  !gasto.anulado && (esAdmin(usuario) || cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === gasto.cuentaId));
+export const puedeAnularGasto = (gasto, cuentas, usuario, ahora) => !gasto.anulado
+  && (esAdmin(usuario) || (puedeAnularLoCargado(usuario, gasto, ahora) && cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === gasto.cuentaId)));

@@ -14,6 +14,10 @@ service cloud.firestore {
     function activo() { return signedIn() && exists(perfilPath()) && get(perfilPath()).data.activo == true; }
     function esAdmin() { return activo() && get(perfilPath()).data.rol == 'admin'; }
     function cuenta(id) { return get(/databases/$(database)/documents/cuentas/$(id)).data; }
+    // toda anulación va firmada por quien la escribe y con la hora del servidor
+    function firmada(a) { return a is map && a.get('por', null) == request.auth.uid && a.get('en', null) == request.time; }
+    // mismo día de calendario en Argentina (UTC-3)
+    function deHoy(t) { return t is timestamp && (t - duration.value(3, 'h')).date() == (request.time - duration.value(3, 'h')).date(); }
     // un cargo al inquilino (gasto o arreglo) no se anula si ese mes ya tiene cobros: primero hay que deshacerlos
     function mesSinCobros(d) {
       let pago = /databases/$(database)/documents/pagos/$(d.contractId + '_' + d.periodoCargo);
@@ -144,7 +148,7 @@ service cloud.firestore {
       // se anula una sola vez y solo sin pagos
       function seAnula() {
         return resource.data.pagos.size() == 0 && nuevo().pagos == resource.data.pagos
-          && nuevo().estado == 'Anulada' && nuevo().anulada is map;
+          && nuevo().estado == 'Anulada' && firmada(nuevo().anulada);
       }
       allow update: if esAdmin() && nuevo().diff(resource.data).affectedKeys().hasOnly(['pagos', 'estado', 'anulada', 'actualizadoPor', 'actualizadoEn'])
         && !('anulada' in resource.data) && nuevo().pagos is list && (seAnula() || cambiaPagos());
@@ -196,13 +200,28 @@ service cloud.firestore {
       function soloAnula() {
         return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
           && !('anulado' in resource.data)
-          && (nuevo().anulado == true || nuevo().anulado is map);
+          && firmada(nuevo().anulado);
+      }
+      // el movimiento de un cobro, un gasto o un arreglo se anula solo junto con su origen (deshecho o anulado en el mismo lote)
+      function sinCobro(l, i) { return i >= l.size() || l[i].get('movimientoId', null) != id; }
+      function ningunCobro(l) {
+        return l.size() <= 12 && sinCobro(l, 0) && sinCobro(l, 1) && sinCobro(l, 2) && sinCobro(l, 3) && sinCobro(l, 4) && sinCobro(l, 5)
+          && sinCobro(l, 6) && sinCobro(l, 7) && sinCobro(l, 8) && sinCobro(l, 9) && sinCobro(l, 10) && sinCobro(l, 11);
+      }
+      function cobroDeshecho(ruta) { return !existsAfter(ruta) || ningunCobro(getAfter(ruta).data.get('cobros', [])); }
+      function documentoAnulado(ruta) { return !existsAfter(ruta) || getAfter(ruta).data.get('movimientoId', null) != id || 'anulado' in getAfter(ruta).data; }
+      function origenAnulado(o) {
+        return o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
+          : o.tipo == 'gasto' ? documentoAnulado(/databases/$(database)/documents/serviciosPagados/$(o.id))
+          : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id));
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
       allow create: if activo() && valido() && (esAdmin() || permitidoEmpleado(nuevo()))
         && nuevo().creadoPor == request.auth.uid;
-      allow update: if activo() && soloAnula()
-        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)));
+      // el empleado, además, solo lo que cargó él y el mismo día
+      allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen)
+        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)
+          && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
       allow delete: if false;
     }
 
@@ -227,7 +246,7 @@ service cloud.firestore {
       function soloAnula() {
         return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
           && !('anulado' in resource.data)
-          && nuevo().anulado is map;
+          && firmada(nuevo().anulado);
       }
       allow read: if activo();
       allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid;
@@ -266,7 +285,7 @@ service cloud.firestore {
       function soloAnula() {
         return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
           && !('anulado' in resource.data)
-          && nuevo().anulado is map;
+          && firmada(nuevo().anulado);
       }
       allow read: if activo();
       // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
