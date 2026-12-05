@@ -110,7 +110,10 @@ service cloud.firestore {
           && nuevo().cuentaId is string && nuevo().movimientoId is string
           && nuevo().moneda in ['ARS', 'USD'] && nuevo().moneda == cuenta(nuevo().cuentaId).moneda
           && nuevo().tipo in ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro']
-          && nuevo().aCargo == 'propietario'
+          && (nuevo().aCargo == 'propietario' ? !('periodoCargo' in nuevo())
+            // a cargo del inquilino: en qué contrato y en qué mes del alquiler se le suma
+            : nuevo().aCargo == 'inquilino' && nuevo().contractId is string && nuevo().periodoCargo is string
+              && nuevo().periodoCargo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'))
           && cuenta(nuevo().cuentaId).soloAdmin == false
           && !('anulado' in nuevo());
       }
@@ -119,9 +122,15 @@ service cloud.firestore {
           && !('anulado' in resource.data)
           && nuevo().anulado is map;
       }
+      // un cargo al inquilino no se anula si ese mes ya tiene cobros: primero hay que deshacerlos
+      function sinCobrar(d) {
+        let pago = /databases/$(database)/documents/pagos/$(d.contractId + '_' + d.periodoCargo);
+        return d.aCargo != 'inquilino' || !exists(pago)
+          || (get(pago).data.get('pagado', 0) == 0 && get(pago).data.get('cobros', []).size() == 0);
+      }
       allow read: if activo();
       allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid;
-      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data);
+      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data) && sinCobrar(resource.data);
       allow delete: if false;
     }
   }

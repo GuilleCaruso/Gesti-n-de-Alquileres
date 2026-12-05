@@ -1,6 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
+import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal } from './negocio.js';
 
 export const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || '—' : '—');
@@ -58,13 +59,25 @@ export function diasParaVencer(c, hoyIso) {
 export const contratosPorVencer = (contratos, hoyIso, dias = 60) =>
   contratosActivos(contratos).filter((c) => c.fin && diasParaVencer(c, hoyIso) <= dias).sort((a, b) => a.fin.localeCompare(b.fin));
 
-export function cobrosDelMes(contratos, pagos, periodo, hoyIso) {
+// Un mes del que solo quedan los cargos (el alquiler no se controla: contrato terminado, o mes anterior al control de deuda).
+function cobroSoloCargos(contrato, periodo) {
+  return { ...cobroDelMes(contrato, periodo, []), importe: 0, expensas: 0, servicios: 0, soloCargos: true };
+}
+
+// `fuentes`: de dónde salen los cargos al inquilino ({ gastos }); sin ellas, el cobro es solo el alquiler.
+export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes) {
   const sigueSinRenovar = (c) => contratoVencido(c, hoyIso) && c.inicio.slice(0, 7) <= periodo && periodo <= hoyIso.slice(0, 7);
   const activos = contratosActivos(contratos).filter((c) => cubrePeriodo(c, periodo) || sigueSinRenovar(c));
   const lista = activos.map((c) => cobroDelMes(c, periodo, pagos));
   pagos.filter((p) => p.periodo === periodo && !activos.some((c) => c.id === p.contractId)).forEach((p) => lista.push(p));
+  // un cargo no desaparece aunque ese mes no tenga cobro
+  mesesConCargos(fuentes).filter((m) => m.periodo === periodo).forEach(({ contractId }) => {
+    const c = contratos.find((x) => x.id === contractId);
+    if (c && !lista.some((p) => p.contractId === contractId)) lista.push(cobroSoloCargos(c, periodo));
+  });
   // los cobros guardados antes de que existiera la moneda toman la del contrato
-  return lista.map((p) => {
+  return lista.map((guardado) => {
+    const p = conCargos(guardado, fuentes);
     const c = contratos.find((x) => x.id === p.contractId);
     const fuera = !!c && !cubrePeriodo(c, p.periodo) && c.estado === 'Activo';
     return p.moneda && !fuera ? p : { ...p, moneda: p.moneda || c?.moneda || 'ARS', ...(fuera ? { contratoVencido: true } : {}) };
@@ -135,12 +148,15 @@ export function deudaDesde(c, hoyIso) {
 }
 
 // Lo que debe cada contrato: meses anteriores con saldo, y el mes actual si ya pasó el día de vencimiento.
-// Contratos finalizados: solo lo que quedó registrado a medio pagar.
-export function deudas(contratos, pagos, hoyIso) {
+// Contratos finalizados: solo lo que quedó registrado a medio pagar. Los cargos al inquilino se deben siempre.
+export function deudas(contratos, pagos, hoyIso, fuentes) {
   const mesActual = hoyIso.slice(0, 7);
+  const cargados = mesesConCargos(fuentes);
   const lista = [];
   contratos.forEach((c) => {
     const items = [];
+    const vistos = new Set();
+    const vencido = (p) => p.periodo < mesActual || (!!p.vencimiento && p.vencimiento < hoyIso);
     const sumar = (p) => {
       const total = pagoTotal(p);
       const pagado = p.estado === 'Pagado' ? total : p.estado === 'Parcial' ? p.pagado || 0 : 0;
@@ -149,12 +165,21 @@ export function deudas(contratos, pagos, hoyIso) {
     if (c.estado === 'Activo') {
       const hasta = c.fin && c.fin >= hoyIso ? c.fin.slice(0, 7) : mesActual; // vencido sin renovar: se sigue cobrando
       for (let per = deudaDesde(c, hoyIso), i = 0; per <= mesActual && per <= hasta && i < 240; per = sigPeriodo(per), i++) {
-        const p = cobroDelMes(c, per, pagos);
-        if (per < mesActual || (p.vencimiento && p.vencimiento < hoyIso)) sumar(p);
+        vistos.add(per);
+        const p = conCargos(cobroDelMes(c, per, pagos), fuentes);
+        if (vencido(p)) sumar(p);
       }
     } else {
-      pagos.filter((p) => p.contractId === c.id && p.estado === 'Parcial').forEach(sumar);
+      pagos.filter((p) => p.contractId === c.id && p.estado === 'Parcial').forEach((p) => { vistos.add(p.periodo); sumar(conCargos(p, fuentes)); });
     }
+    // meses con cargos que quedaron afuera: se debe lo registrado más los cargos, o los cargos solos
+    cargados.filter((m) => m.contractId === c.id && m.periodo <= mesActual).forEach(({ periodo }) => {
+      if (vistos.has(periodo)) return;
+      vistos.add(periodo);
+      const registrado = pagos.find((p) => p.contractId === c.id && p.periodo === periodo && (p.estado === 'Pagado' || p.estado === 'Parcial'));
+      const p = conCargos(registrado || cobroSoloCargos(c, periodo), fuentes);
+      if (registrado || vencido(p)) sumar(p);
+    });
     if (items.length) {
       items.sort((a, b) => a.periodo.localeCompare(b.periodo));
       lista.push({ contrato: c, moneda: c.moneda || 'ARS', items, saldo: items.reduce((s, x) => s + x.saldo, 0) });

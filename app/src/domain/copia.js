@@ -42,12 +42,15 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
 function hojasGastos({ personas, propiedades, contratos, cuentas = [], serviciosPagados = [] }) {
   if (!serviciosPagados.length) return [];
   const buscar = (lista, id) => lista.find((x) => x.id === id);
+  // la columna del mes aparece cuando hay algún gasto a cargo del inquilino
+  const conCargos = serviciosPagados.some((g) => g.periodoCargo);
+  const columna = (valor) => (conCargos ? [valor] : []);
   return [{ sheet: 'Gastos', data: [
-    ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado'],
+    ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado', ...columna('Mes del cargo')],
     ...serviciosPagados.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((g) => [
       fechaTexto(g.fecha), buscar(propiedades, g.propertyId)?.direccion || '', g.ownerId ? nombre(buscar(personas, g.ownerId)) : 'Sin asignar', g.tipo || '', g.detalle || '',
       pesosODolares(g.moneda), g.monto ?? null, buscar(cuentas, g.cuentaId)?.nombre || '', g.aCargo || '', buscar(contratos, g.contractId)?.numero || '', g.obs || '',
-      g.anulado ? `Anulado: ${g.anulado.motivo || ''}` : '']),
+      g.anulado ? `Anulado: ${g.anulado.motivo || ''}` : '', ...columna(g.periodoCargo || '')]),
   ] }];
 }
 

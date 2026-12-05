@@ -1,10 +1,11 @@
 // Gastos de propiedades (a cargo del propietario): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
 import { esc, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { armarGasto, cuentasDeGasto, gastosDelMes, puedeAnularGasto, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
-import { compararTexto, nombreCompleto } from '../../domain/consultas.js';
+import { armarGasto, cuentasDeGasto, gastosDelMes, mesesParaCargo, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
+import { mesConCobros } from '../../domain/cargos.js';
+import { compararTexto, contratoVigente, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
-import { anularGasto, datos, guardarGasto, nuevoId, verGastos } from '../../services/datos.js';
+import { anularGasto, datos, guardarGasto, leerDelServidor, nuevoId, verGastos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -37,7 +38,8 @@ function filtro(id, parametro, titulo, todos, valores, elegido, texto) {
 }
 
 function fila(d, perfil, g) {
-  const sub = [g.detalle, g.obs].filter(Boolean).join(' · ');
+  const cargo = g.aCargo === 'inquilino' ? `a cargo del inquilino – ${periodoLabel(g.periodoCargo)}` : '';
+  const sub = [g.detalle, g.obs, cargo].filter(Boolean).join(' · ');
   return `<tr>
     <td class="tnum">${fdate(g.fecha)}</td>
     <td><div class="cell-title">${esc(direccion(d, g.propertyId))}</div><div class="cell-sub">${esc(propietario(d, g.ownerId))}</div></td>
@@ -91,14 +93,34 @@ function gastoModal(d, perfil) {
       <div class="field"><label for="gaMonto">Monto (sin puntos de miles)</label><input type="number" id="gaMonto" min="0" step="0.01" style="text-align:right;"></div>
       <div class="field"><label for="gaFecha">Fecha</label>${inputFecha('gaFecha', hoyIso())}</div>
       <div class="field"><label for="gaCuenta">Pagado desde</label><select id="gaCuenta">${[['', 'Elegí la cuenta'], ...cuentas.map((c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '')])].map(opcion).join('')}</select></div>
+      <div class="field"><label for="gaQuien">¿Quién paga?</label><select id="gaQuien">${QUIEN_PAGA.map(opcion).join('')}</select><span class="cell-sub" id="gaQuienNota"></span></div>
+      <div class="field" id="gaMesFila" style="display:none;"><label for="gaMes">Se le suma al alquiler de</label><select id="gaMes"></select></div>
     </div>
     <div class="field" style="margin-top:12px;"><label for="gaObs">Observaciones</label><input id="gaObs" placeholder="Opcional"></div>
     ${botonesModal('Guardar gasto', 'gaGuardar')}`, true);
   const elegida = box.querySelector('#gaPropiedad');
+  const quien = box.querySelector('#gaQuien');
+  const mes = box.querySelector('#gaMes');
+  // "Inquilino" solo con un contrato activo en la propiedad elegida
+  const refrescarQuien = () => {
+    const c = elegida.value ? contratoVigente(datos().contratos, elegida.value) : null;
+    quien.querySelector('[value="inquilino"]').disabled = !c;
+    if (!c) quien.value = 'propietario';
+    box.querySelector('#gaQuienNota').textContent = elegida.value && !c ? 'Sin contrato activo: lo paga el propietario.' : '';
+    box.querySelector('#gaMesFila').style.display = quien.value === 'inquilino' ? '' : 'none';
+    if (!c) { mes.innerHTML = ''; return; }
+    const meses = mesesParaCargo(c, hoyIso());
+    const previo = mes.value;
+    mes.innerHTML = meses.map((m) => opcion([m, periodoLabel(m)])).join('');
+    mes.value = meses.includes(previo) ? previo : meses.includes(periodoActual()) ? periodoActual() : meses[0] || '';
+  };
   elegida.addEventListener('change', () => {
     const pr = propiedadDe(datos(), elegida.value);
     box.querySelector('#gaAviso').style.display = pr && !pr.ownerId ? '' : 'none';
+    refrescarQuien();
   });
+  quien.addEventListener('change', refrescarQuien);
+  refrescarQuien();
   const gastoId = nuevoId('serviciosPagados');
   const movimientoId = nuevoId('movimientos');
   const boton = box.querySelector('#gaGuardar');
@@ -109,7 +131,7 @@ function gastoModal(d, perfil) {
       armado = armarGasto({
         gastoId, movimientoId, propiedad: propiedadDe(ahora, campo('gaPropiedad')), contratos: ahora.contratos, tipo: campo('gaTipo'), detalle: campo('gaDetalle'),
         monto: numero('gaMonto'), fecha: fecha('gaFecha'), cuenta: ahora.cuentas.find((c) => c.id === campo('gaCuenta')), obs: campo('gaObs'),
-        usuario: perfil, fechaArranque: ahora.caja?.fechaArranque, hoy: hoyIso(),
+        usuario: perfil, fechaArranque: ahora.caja?.fechaArranque, hoy: hoyIso(), aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'),
       });
     } catch (e) { aviso(e.message); return; }
     boton.disabled = true;
@@ -118,11 +140,22 @@ function gastoModal(d, perfil) {
   };
 }
 
-function anular(d, perfil, id) {
+// Un cargo al inquilino no se anula si ese mes ya tiene cobros. Devuelve true (y avisa) si está frenado o no se pudo saber.
+async function frenadoPorCobros(g) {
+  if (g.aCargo !== 'inquilino') return false;
+  let pago;
+  try { pago = await leerDelServidor('pagos', idPago(g.contractId, g.periodoCargo)); } catch (e) {
+    console.error(e); aviso('No se pudieron revisar los cobros de ese mes. Revisá la conexión e intentá de nuevo.'); return true;
+  }
+  if (mesConCobros(pago)) { aviso(`Primero deshacé los cobros de ${periodoLabel(g.periodoCargo).toLowerCase()}`); return true; }
+  return false;
+}
+
+async function anular(d, perfil, id) {
   const g = d.gastos?.find((x) => x.id === id);
-  if (!g || !puedeAnularGasto(g, d.cuentas, perfil)) return;
-  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}. Queda registrado como anulado.`,
-    () => intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'));
+  if (!g || !puedeAnularGasto(g, d.cuentas, perfil) || await frenadoPorCobros(g)) return;
+  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''} Queda registrado como anulado.`,
+    async () => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'); });
 }
 
 export const acciones = {

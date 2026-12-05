@@ -1,6 +1,6 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
 import { esAdmin } from '../domain/permisos.js';
@@ -14,6 +14,10 @@ let bajaMovimientos = null;
 const gastosVacios = () => ({ gastos: null, errorGastos: false });
 Object.assign(estado, gastosVacios());
 let bajaGastos = null;
+// Los gastos a cargo del inquilino se leen siempre: sin ellos los montos a cobrar estarían mal.
+const cargosVacios = () => ({ cargos: { gastos: [] }, cargosListos: false, errorCargos: false });
+Object.assign(estado, cargosVacios());
+let bajaCargos = null;
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -49,6 +53,7 @@ export function iniciarDatos(perfil, periodoDesde) {
       avisar();
     }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
+  leerCargos();
 }
 
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -78,12 +83,22 @@ export function verGastos(si) {
     (err) => { console.error('Error al leer gastos', err); estado.errorGastos = true; avisar(); });
 }
 
+export function leerCargos() {
+  if (bajaCargos) bajaCargos();
+  bajaCargos = onSnapshot(query(collection(db, 'serviciosPagados'), where('aCargo', '==', 'inquilino')), (snap) => {
+    Object.assign(estado, { cargos: { ...estado.cargos, gastos: docs(snap) }, cargosListos: true, errorCargos: false });
+    avisar();
+  }, (err) => { console.error('Error al leer los cargos a inquilinos', err); estado.errorCargos = true; avisar(); });
+}
+
 export function detenerDatos() {
   bajas.forEach((baja) => baja());
   bajas = [];
   verMovimientos(null);
   verGastos(false);
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia());
+  if (bajaCargos) bajaCargos();
+  bajaCargos = null;
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
@@ -101,6 +116,12 @@ export const actualizar = (coleccion, id, cambios) => updateDoc(doc(db, coleccio
 // Un documento tal como está ahora (aunque no esté entre los cargados en pantalla), o null.
 export async function leer(coleccion, id) {
   const s = await getDoc(doc(db, coleccion, id));
+  return s.exists() ? { id: s.id, ...s.data() } : null;
+}
+
+// Como `leer`, pero preguntando al servidor: sin conexión falla en vez de contestar desde la memoria.
+export async function leerDelServidor(coleccion, id) {
+  const s = await getDocFromServer(doc(db, coleccion, id));
   return s.exists() ? { id: s.id, ...s.data() } : null;
 }
 

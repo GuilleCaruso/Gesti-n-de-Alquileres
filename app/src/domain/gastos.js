@@ -2,7 +2,8 @@
 // La inmobiliaria paga el gasto desde una cuenta y el movimiento baja lo del propietario en esa cuenta.
 
 import { montoValido, ordenarCuentas } from './caja.js';
-import { isoATexto } from './formato.js';
+import { contratoVigente, deudaDesde } from './consultas.js';
+import { isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
 import { cuentasPara, esAdmin } from './permisos.js';
 
 export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro'];
@@ -25,18 +26,43 @@ function validarFecha(fecha, fechaArranque, hoy) {
   if (fecha > hoy) throw new Error('La fecha del gasto no puede ser posterior a hoy');
 }
 
+export const QUIEN_PAGA = [['propietario', 'Propietario'], ['inquilino', 'Inquilino']];
+
+// Meses del alquiler en los que se le puede sumar un cargo al inquilino: desde que se controla su deuda
+// hasta el fin del contrato (vencido sin renovar: hasta el mes actual).
+export function mesesParaCargo(contrato, hoy) {
+  const mesActual = hoy.slice(0, 7);
+  const fin = (contrato.fin || hoy).slice(0, 7);
+  const hasta = fin > mesActual ? fin : mesActual;
+  const meses = [];
+  for (let p = deudaDesde(contrato, hoy), i = 0; p <= hasta && i < 240; p = nextPeriodo(p), i++) meses.push(p);
+  return meses;
+}
+
+function cargoAlInquilino({ propiedad, contratos, cuenta, periodoCargo, hoy }) {
+  const contrato = contratoVigente(contratos, propiedad.id);
+  if (!contrato) throw new Error('La propiedad no tiene un contrato activo: el gasto no se le puede cargar a un inquilino');
+  if (!mesesParaCargo(contrato, hoy).includes(periodoCargo)) throw new Error('Elegí el mes del alquiler en el que se le suma al inquilino');
+  const moneda = contrato.moneda || 'ARS';
+  if (cuenta.moneda !== moneda) throw new Error(`El contrato es en ${nombreMoneda(moneda)}: para sumárselo al inquilino, pagalo desde una cuenta en ${nombreMoneda(moneda)}`);
+  return { contractId: contrato.id, periodoCargo };
+}
+
 // El gasto y su movimiento, que se guardan juntos.
-export function armarGasto({ gastoId, movimientoId, propiedad, contratos, tipo, detalle, monto, fecha, cuenta, obs, usuario, fechaArranque, hoy }) {
+export function armarGasto({ gastoId, movimientoId, propiedad, contratos, tipo, detalle, monto, fecha, cuenta, obs, usuario, fechaArranque, hoy, aCargo = 'propietario', periodoCargo }) {
   if (!propiedad) throw new Error('Elegí la propiedad');
   if (!TIPOS_GASTO.includes(tipo)) throw new Error('Elegí el tipo de gasto');
   const valor = montoValido(monto);
   validarFecha(fecha, fechaArranque, hoy);
   if (!cuenta || !cuentasDeGasto([cuenta], usuario).length) throw new Error('Elegí la cuenta desde la que se pagó');
+  if (!QUIEN_PAGA.some(([k]) => k === aCargo)) throw new Error('Elegí quién paga');
   const ownerId = propiedad.ownerId || null;
+  // aunque lo pague el inquilino, la inmobiliaria lo adelanta con plata del propietario: el movimiento es el mismo
+  const cargo = aCargo === 'inquilino' ? cargoAlInquilino({ propiedad, contratos, cuenta, periodoCargo, hoy }) : null;
   const contractId = contratoDeLaFecha(contratos, propiedad.id, fecha)?.id || null;
   const gasto = {
     propertyId: propiedad.id, ownerId, contractId, tipo, detalle: String(detalle || '').trim(), monto: valor, moneda: cuenta.moneda, fecha,
-    cuentaId: cuenta.id, movimientoId, aCargo: 'propietario', obs: String(obs || '').trim(), creadoPor: usuario.uid,
+    cuentaId: cuenta.id, movimientoId, aCargo, obs: String(obs || '').trim(), creadoPor: usuario.uid, ...cargo,
   };
   const movimiento = {
     cuentaId: cuenta.id, moneda: cuenta.moneda, tipo: 'egreso', monto: valor, fecha,

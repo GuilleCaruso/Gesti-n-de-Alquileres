@@ -390,6 +390,31 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     delete sin.aCargo;
     await assertFails(crear('admin1', sin));
   });
+  const delInquilino = (extra = {}) => gasto('admin1', 'bancouno', { aCargo: 'inquilino', contractId: 'c1', periodoCargo: '2026-12', ...extra });
+  test('a cargo del inquilino: con contrato y mes del cargo', async () => {
+    await assertSucceeds(crear('admin1', delInquilino()));
+    for (const extra of [{ contractId: null }, { periodoCargo: null }, { periodoCargo: '2026-13' }, { periodoCargo: 'diciembre' }]) {
+      await assertFails(crear('admin1', delInquilino(extra), 'g2'));
+    }
+    const sinMes = delInquilino();
+    delete sinMes.periodoCargo;
+    await assertFails(crear('admin1', sinMes, 'g3'));
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { periodoCargo: '2026-12' }), 'g4'));
+    await assertFails(crear('admin1', gasto('admin1', 'bancouno', { aCargo: 'inmobiliaria' }), 'g5'));
+  });
+  test('un cargo no se anula si ese mes ya tiene cobros', async () => {
+    await sembrar('g1', delInquilino());
+    const pago = (data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'pagos/c1_2026-12'), data));
+    await pago({ contractId: 'c1', pagado: 100, cobros: [{ monto: 100 }] });
+    await assertFails(updateDoc(en('admin1'), { anulado }));
+    await assertFails(updateDoc(en('emp1'), { anulado }));
+    await pago({ contractId: 'c1', estado: 'Pendiente', pagado: 0, cobros: [] });
+    await assertSucceeds(updateDoc(en('emp1'), { anulado }));
+  });
+  test('un cargo sin ningún pago del mes se anula', async () => {
+    await sembrar('g1', delInquilino());
+    await assertSucceeds(updateDoc(en('emp1'), { anulado }));
+  });
   test('tipo de la lista, y la cuenta y el movimiento indicados', async () => {
     await assertFails(crear('admin1', gasto('admin1', 'bancouno', { tipo: 'Oficina' })));
     await assertFails(crear('admin1', gasto('admin1', 'bancouno', { movimientoId: null })));

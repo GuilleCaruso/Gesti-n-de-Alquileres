@@ -76,6 +76,13 @@ describe('copia de seguridad', () => {
     expect(j.serviciosPagados[1].anulado.en).toBe('2026-12-04T00:00:00.000Z');
     expect(hojasCopia({ ...datos, serviciosPagados: [] }).map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas']);
   });
+  test('gastos a cargo del inquilino: la hoja Gastos suma el mes del cargo', () => {
+    const serviciosPagados = [{ id: 'g1', propertyId: 'pr1', ownerId: 'p2', contractId: 'c1', tipo: 'Luz', monto: 10, moneda: 'ARS', fecha: '2026-12-02', cuentaId: 'k1', movimientoId: 'm1', aCargo: 'inquilino', periodoCargo: '2026-12' }];
+    const hoja = hojasCopia({ ...datos, serviciosPagados }).find((h) => h.sheet === 'Gastos').data;
+    expect(hoja[0].at(-1)).toBe('Mes del cargo');
+    expect(hoja[1].at(-1)).toBe('2026-12');
+    expect(hoja[1]).toContain('inquilino');
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);

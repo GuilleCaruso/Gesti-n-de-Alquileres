@@ -91,6 +91,11 @@ try {
     return ids;
   }, { arranque: ARRANQUE, hoy: HOY, anio: hoy.getFullYear() });
 
+  // se vuelve a entrar: escribiendo apenas se abre la app, el emulador a veces deja a ese oyente con la foto anterior
+  await ir(admin, '#/inicio');
+  await admin.reload();
+  await admin.waitForSelector('.page-title:has-text("Hola")');
+
   // ---------- frenos de borrado ----------
   await ir(admin, `#/propiedades/${ids.casaVieja}?tab=contrato`);
   await admin.click('[data-accion="borrar-contrato"]');
@@ -112,6 +117,115 @@ try {
   await admin.waitForSelector('#confirmarBtn');
   ok('una persona sin historia sí se puede borrar, con confirmación', true);
   await cerrar();
+
+  // ---------- gasto de luz a cargo del inquilino (lo carga el empleado) ----------
+  const emp = await nueva('laura@test.com', 'clave-emp-1');
+  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  const nuevoGasto = async (pg, propiedad, { tipo, monto, paga }) => {
+    await ir(pg, '#/gastos');
+    await pg.click('[data-accion="nuevo-gasto"]');
+    await pg.fill('#gaPropiedadBuscar', propiedad);
+    await pg.press('#gaPropiedadBuscar', 'Enter');
+    await pg.selectOption('#gaTipo', tipo);
+    await pg.fill('#gaMonto', monto);
+    await pg.selectOption('#gaCuenta', { label: 'Banco Uno' });
+    if (paga) await pg.selectOption('#gaQuien', paga);
+  };
+  await ir(emp, '#/gastos');
+  await emp.click('[data-accion="nuevo-gasto"]');
+  ok('sin elegir propiedad no se puede cargar al inquilino', await emp.locator('#gaQuien option[value="inquilino"]').isDisabled());
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  await nuevoGasto(emp, 'calle uno', { tipo: 'Luz', monto: '12000', paga: 'inquilino' });
+  ok('el mes del cargo viene con el actual', (await emp.inputValue('#gaMes')) === PERIODO);
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#gastosLista td:has-text("a cargo del inquilino")');
+  let todo = await base();
+  const luz = todo.serviciosPagados.find((g) => g.tipo === 'Luz');
+  ok('el gasto guarda quién paga, el contrato y el mes', luz.aCargo === 'inquilino' && luz.contractId === ids.contrato && luz.periodoCargo === PERIODO);
+
+  const fila = (pg) => pg.locator('#view tr:has-text("Calle Uno 100")');
+  await ir(emp, '#/cobranzas');
+  await fila(emp).waitFor();
+  ok('en Cobranzas el mes suma el reintegro: ' + (await fila(emp).innerText()).replace(/\s+/g, ' '), (await fila(emp).innerText()).includes('$ 112.000') && (await fila(emp).innerText()).includes('reintegros $ 12.000'));
+
+  // ---------- cobro: honorarios solo sobre el alquiler ----------
+  const cobrar = async (pg, monto) => {
+    await ir(pg, '#/cobranzas');
+    await fila(pg).locator('[data-accion="cobrar"]').click();
+    await pg.waitForSelector('#coOk');
+    if (monto) await pg.fill('#coMonto', monto);
+    await pg.selectOption('#coMedio', 'Transferencia');
+    await pg.selectOption('#coCuenta', { label: 'Banco Uno' });
+  };
+  await cobrar(emp);
+  ok('la ventana muestra el reintegro y el total', (await texto(emp, '#coCargos')).includes('Reintegro – Luz – $ 12.000') && (await emp.inputValue('#coTotal')).includes('112.000') && (await emp.inputValue('#coMonto')) === '112000');
+  await emp.fill('#coMonto', '112001');
+  await emp.click('#coOk');
+  await emp.waitForSelector('#toast:has-text("más que lo que debe")');
+  await emp.fill('#coMonto', '112000');
+  await emp.click('#coOk');
+  await emp.waitForSelector('#modalOverlay.show .receipt-box');
+  const recibo = await texto(emp, '#modalOverlay .receipt-box');
+  ok('el recibo muestra el reintegro y el total: ' + recibo, recibo.includes('Reintegro – Luz – $ 12.000') && recibo.includes('Total del mes $ 112.000') && recibo.includes('112.000'));
+  await emp.screenshot({ path: SHOTS + '/cargos-recibo.png' });
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  const cuentaDe = async () => {
+    const t = await base();
+    const t2 = {};
+    t.movimientos.filter((m) => !m.anulado && ['cobro', 'gasto'].includes(m.origen.tipo) && m.propertyId === ids.casa).forEach((m) => m.reparto.forEach((r) => { t2[r.titular] = (t2[r.titular] || 0) + (m.tipo === 'egreso' ? -r.monto : r.monto); }));
+    return t2;
+  };
+  let t = await cuentaDe();
+  ok('el propietario queda neto y Honorarios solo sobre el alquiler: ' + JSON.stringify(t), t['prop:' + ids.ana] === 95000 && t.honorarios === 5000);
+  todo = await base();
+  ok('el pago anota cuánto fue a reintegros, sin copiar el gasto', todo.pagos[0].cobros[0].cargos === 12000 && todo.pagos[0].cargos === undefined);
+
+  // ---------- no se anula con cobros ----------
+  await ir(emp, '#/gastos');
+  await emp.locator('#gastosLista tr:has-text("Luz") [data-accion="anular-gasto"]').click();
+  await emp.waitForSelector('#toast:has-text("Primero deshacé los cobros")');
+  ok('no se anula un cargo de un mes con cobros', !(await base()).serviciosPagados.find((g) => g.id === luz.id).anulado);
+
+  // ---------- un cargo en un mes ya pagado vuelve a figurar con saldo ----------
+  await nuevoGasto(emp, 'calle uno', { tipo: 'Gas', monto: '3000', paga: 'inquilino' });
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#gastosLista tr:has-text("Gas")');
+  await ir(emp, '#/cobranzas');
+  await fila(emp).locator('.badge:has-text("Parcial")').waitFor();
+  ok('el mes pagado vuelve a figurar con saldo, y se puede deshacer', (await fila(emp).innerText()).includes('$ 115.000') && (await fila(emp).locator('[data-accion="deshacer-cobro"]').count()) === 1);
+  // el vencimiento es el 28: se adelanta para que aparezca en Deudores cualquier día del mes
+  await admin.evaluate(async (id) => { const m = await import('/src/services/datos.js'); await m.actualizar('pagos', id, { vencimiento: '2000-01-01' }); }, `${ids.contrato}_${PERIODO}`);
+  await ir(emp, '#/deudores');
+  await emp.waitForSelector('#view tr:has-text("Calle Uno 100")');
+  ok('aparece en Deudores por el reintegro: ' + (await fila(emp).innerText()).replace(/\s+/g, ' '), (await fila(emp).innerText()).includes('$ 3.000'));
+  await cobrar(emp);
+  await emp.click('#coOk');
+  await emp.waitForSelector('#modalOverlay.show .receipt-box');
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  t = await cuentaDe();
+  ok('el segundo pago es todo reintegro: sin honorarios nuevos ' + JSON.stringify(t), t['prop:' + ids.ana] === 95000 && t.honorarios === 5000);
+  await ir(emp, '#/deudores');
+  await emp.waitForSelector('#view .empty-state-title:has-text("No hay deudas")');
+  ok('cobrado, deja de deber', true);
+
+  // ---------- recibos del mes por el importe completo ----------
+  await ir(admin, '#/cobranzas');
+  await admin.click('[data-accion="recibos-del-mes"]');
+  await admin.click('#rcOk');
+  const impreso = await admin.evaluate(() => document.getElementById('printArea').textContent.replace(/\s+/g, ' '));
+  ok('los recibos del mes salen con los reintegros', impreso.includes('Reintegro – Luz') && impreso.includes('Reintegro – Gas') && impreso.includes('115.000'));
+
+  // ---------- deshacer los cobros y anular el cargo ----------
+  await ir(admin, '#/cobranzas');
+  await fila(admin).locator('[data-accion="deshacer-cobro"]').click();
+  await fila(admin).locator('[data-accion="cobrar"]').waitFor();
+  await ir(admin, '#/gastos');
+  await admin.locator('#gastosLista tr:has-text("Gas") [data-accion="anular-gasto"]').click();
+  await admin.click('#confirmarBtn');
+  await admin.waitForSelector('#gastosLista tr:has-text("Gas") .badge:has-text("anulado")');
+  await ir(admin, '#/cobranzas');
+  await fila(admin).waitFor();
+  ok('sin cobros, el cargo se anula y deja de sumarse', (await fila(admin).innerText()).includes('$ 112.000'));
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

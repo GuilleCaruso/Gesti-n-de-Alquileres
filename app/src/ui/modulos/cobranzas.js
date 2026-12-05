@@ -1,15 +1,23 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
-import { pagoTotal, pendienteActualizacion } from '../../domain/negocio.js';
+import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
+import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import { armarMovimientoCobro, cuentasDeCobro, mismosCobros, movimientosParaHonorarios, pideCuenta, restaurarCobros } from '../../domain/caja.js';
-import { actualizar, guardar, guardarCobro, leer, nuevoId } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
+import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId } from '../../services/datos.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 
 const prevPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+const lineaCargo = (c, moneda) => `Reintegro – ${c.concepto} – ${money(c.monto, moneda)}`;
+// sin los cargos leídos no se sabe cuánto se debe
+const faltanCargos = (d) => {
+  if (d.cargosListos && !d.errorCargos) return false;
+  aviso('Todavía no se pudieron leer los gastos a cargo de inquilinos. Revisá la conexión e intentá de nuevo.');
+  return true;
+};
 
 export function vista({ d, params }) {
   const periodo = params.get('p') || periodoActual();
@@ -18,7 +26,8 @@ export function vista({ d, params }) {
   const C = (id) => d.contratos.find((x) => x.id === id);
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—', localidad: '' };
-  let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy);
+  if (!d.cargosListos && !d.errorCargos) return '<div class="empty-state">Cargando…</div>';
+  let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const cobradoDe = (p) => (p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0);
   const total = totalMonedas(cobros.map((p) => [pagoTotal(p), p.moneda]));
   const cobrado = totalMonedas(cobros.map((p) => [cobradoDe(p), p.moneda]));
@@ -37,11 +46,13 @@ export function vista({ d, params }) {
     estado: (a, b) => peso[estadoCobro(a, hoy)] - peso[estadoCobro(b, hoy)],
   };
   cobros.sort((a, b) => claves[orden](a, b) || compararNumero(C(a.contractId)?.numero, C(b.contractId)?.numero));
-  const debe = new Map(deudas(d.contratos, d.pagos, hoy).map((x) => [x.contrato.id, x.items.filter((i) => i.periodo < periodo).length]));
+  const debe = new Map(deudas(d.contratos, d.pagos, hoy, d.cargos).map((x) => [x.contrato.id, x.items.filter((i) => i.periodo < periodo).length]));
   const filas = cobros.map((p) => {
     const c = C(p.contractId); const pr = PR(c?.propertyId); const est = estadoCobro(p, hoy);
     const $ = (n) => money(n, p.moneda);
-    const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null].filter(Boolean).join(' + ');
+    const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null, p.cargos ? 'reintegros ' + $(sumaCargos(p)) : null].filter(Boolean).join(' + ');
+    // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo
+    const deshacerParcial = p.cargos && p.estado === 'Parcial' ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub" style="color:var(--warn-600);">${icon('alert')} actualización pendiente</div>` : '';
     return `<tr>
       <td class="cell-title tnum">${esc(c?.numero || '—')}${textoMesContrato(mesDelContrato(c, periodo)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, periodo))}</div>` : ''}</td>
@@ -53,7 +64,7 @@ export function vista({ d, params }) {
       <td class="tnum">${fdate(p.fechaPago)}${p.medio ? `<div class="cell-sub">${esc(p.medio)}</div>` : ''}</td>
       <td class="row-actions">${p.estado === 'Pagado'
         ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button><button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>`
-        : `${p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button>` : ''}<button class="btn btn-sm btn-primary" data-accion="cobrar" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${p.estado === 'Parcial' ? 'Seguir cobrando' : 'Cobrar'}</button>`}</td>
+        : `${p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button>` : ''}<button class="btn btn-sm btn-primary" data-accion="cobrar" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${p.estado === 'Parcial' ? 'Seguir cobrando' : 'Cobrar'}</button>${deshacerParcial}`}</td>
     </tr>`;
   }).join('');
   return `
@@ -66,6 +77,7 @@ export function vista({ d, params }) {
         </div></div>
       <button class="btn" data-accion="recibos-del-mes" data-p="${esc(periodo)}">${icon('printer')}Imprimir recibos del mes</button>
     </div>
+    ${d.errorCargos ? avisoSinCargos() : ''}
     <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);">${soyAdmin() ? `
       <div class="stat-tile"><div class="stat-value tnum">${total}</div><div class="stat-label">Total del mes</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${cobrado}</div><div class="stat-label">Cobrado</div></div>
@@ -88,7 +100,8 @@ export function cobrosContratoHtml(d, c) {
   const hoy = hoyIso();
   const periodos = [];
   for (let p = c.inicio.slice(0, 7), i = 0; p <= periodoActual() && i < 120; p = nextPeriodo(p), i++) periodos.push(p);
-  const lista = periodos.slice(-12).reverse().map((per) => d.pagos.find((x) => x.contractId === c.id && x.periodo === per) || cobrosDelMes([c], [], per)[0]).filter(Boolean);
+  const suyos = d.pagos.filter((x) => x.contractId === c.id);
+  const lista = periodos.slice(-12).reverse().map((per) => cobrosDelMes([c], suyos, per, undefined, d.cargos)[0]).filter(Boolean);
   return `<div class="table-wrap"><table><thead><tr><th>Mes</th><th class="num">Importe</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody>
     ${lista.map((p) => `<tr><td>${periodoLabel(p.periodo)}</td><td class="num tnum">${money(pagoTotal(p), c.moneda)}</td><td>${badgeEstado(estadoCobro(p, hoy))}</td><td class="tnum">${fdate(p.fechaPago)}</td>
       <td class="row-actions">${p.estado === 'Pagado' || p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">${icon('printer')}Recibo</button>` : ''}
@@ -96,9 +109,12 @@ export function cobrosContratoHtml(d, c) {
   </tbody></table></div><div class="page-sub" style="margin-top:8px;">Últimos 12 meses del contrato.</div>`;
 }
 
-// Busca el cobro por id (guardado o "a cobrar" armado desde el contrato).
+// Busca el cobro por id (guardado o "a cobrar" armado desde el contrato), con sus cargos.
 function cobroPorId(d, id, periodo) {
-  return d.pagos.find((x) => x.id === id) || cobrosDelMes(d.contratos, d.pagos, periodo, hoyIso()).find((x) => x.id === id);
+  const delMes = cobrosDelMes(d.contratos, d.pagos, periodo, hoyIso(), d.cargos).find((x) => x.id === id);
+  if (delMes) return delMes;
+  const guardado = d.pagos.find((x) => x.id === id);
+  return guardado && conCargos(guardado, d.cargos);
 }
 
 // ---------- recibo ----------
@@ -129,7 +145,7 @@ export function reciboHtml(d, p, opc) {
   const nota = saldo > 0 ? ' (pago a cuenta)' : previo > 0 ? ' (cancela el saldo del mes)' : '';
   // en un pago parcial lo importante es cuánto pagó, cuánto debía y cuánto le queda
   const desglose = parcial ? `
-          <div><span class="kv-label">Total del mes</span><div class="tnum">${$(total)}</div><div class="receipt-mini">alquiler ${$(p.importe)}${p.expensas ? ' + exp ' + $(p.expensas) : ''}${p.servicios ? ' + serv ' + $(p.servicios) : ''}</div></div>
+          <div><span class="kv-label">Total del mes</span><div class="tnum">${$(total)}</div><div class="receipt-mini">alquiler ${$(p.importe)}${p.expensas ? ' + exp ' + $(p.expensas) : ''}${p.servicios ? ' + serv ' + $(p.servicios) : ''}${p.cargos ? ' + reintegros ' + $(sumaCargos(p)) : ''}</div></div>
           <div class="receipt-destacado"><span class="kv-label">Pagó ahora</span><div class="tnum">${$(monto)}</div>${previo ? `<div class="receipt-mini">antes ya había pagado ${$(previo)}</div>` : ''}</div>
           <div><span class="kv-label">${saldo > 0 ? 'Saldo pendiente' : 'Saldo'}</span><div class="tnum">${saldo > 0 ? $(saldo) : 'Cancelado'}</div></div>` : `
           <div><span class="kv-label">Alquiler</span><div class="tnum">${$(p.importe)}</div></div>
@@ -147,7 +163,8 @@ export function reciboHtml(d, p, opc) {
         <div class="receipt-row"><span class="rl">Por alquiler de</span><span class="rv">${esc(pr.direccion)}, ${esc(pr.localidad)}</span></div>
         <div class="receipt-row"><span class="rl">Correspondiente a</span><span class="rv">${periodoLabel(p.periodo)} (del ${desde} al ${hasta})${textoMesContrato(mesDelContrato(c, p.periodo)) ? ` · <b>${textoMesContrato(mesDelContrato(c, p.periodo)).replace(/^mes/, 'Mes')} del contrato</b>` : ''}</span></div>
         <div class="receipt-breakdown">${desglose}
-        </div>
+        </div>${p.cargos ? `
+        <div class="receipt-mini receipt-cargos">${p.cargos.map((x) => `<div class="tnum">${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div class="tnum"><b>Total del mes ${$(total)}</b></div></div>` : ''}
         <div class="receipt-sign">Firma _______________________________</div>
       </div>
     </div></div>`;
@@ -240,6 +257,11 @@ async function restaurar(perfil, id, prev, anulados) {
 }
 
 function cobrarModal(d, perfil, p) {
+  // `p` trae los cargos y el estado calculados; `guardado` es lo que está en la base (para deshacer y comparar)
+  const guardado = d.pagos.find((x) => x.id === p.id) || null;
+  const cargos = p.cargos || [];
+  const aCobrarCargos = sumaCargos(p);
+  const huellaCargos = (lista) => JSON.stringify((lista || []).map((x) => [x.id, x.monto]));
   const c = d.contratos.find((x) => x.id === p.contractId);
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   const t = d.personas.find((x) => x.id === c.tenantId);
@@ -257,14 +279,16 @@ function cobrarModal(d, perfil, p) {
       <div class="field"><label for="coFecha">Fecha de pago</label>${inputFecha('coFecha', hoyIso())}</div>
       <div class="field" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
     </div>
+    ${cargos.length ? `<div id="coCargos" class="cell-sub" style="margin-bottom:12px;">${cargos.map((x) => `<div>${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div>Se suman al total del mes.</div></div>` : ''}
     <div class="cell-sub" id="coSinDueno" style="display:none; color:var(--warn-600); margin-bottom:12px;">${icon('alert')} Este contrato no tiene propietario cargado: la plata queda como «Sin asignar».</div>
-    ${c.estado === 'Activo' ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked style="margin-top:3px;"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
+    ${c.estado === 'Activo' && !p.soloCargos ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked style="margin-top:3px;"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
     ${botonesModal('Confirmar cobro', 'coOk')}`, true);
   const expContrato = c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : 0;
   // ¿cambiaron las expensas o los servicios respecto de lo que el contrato trae todos los meses?
   const cambioFijos = () => numero('coExp') !== expContrato || numero('coServ') !== (c.serviciosMes || 0);
   const importe = () => numero('coAlq');
-  const total = () => importe() + numero('coExp') + numero('coServ');
+  const base = () => importe() + numero('coExp') + numero('coServ');
+  const total = () => base() + aCobrarCargos;
   const refrescar = () => {
     const saldo = Math.max(0, total() - pagadoYa);
     box.querySelector('#coTotal').value = money(total(), p.moneda);
@@ -299,7 +323,7 @@ function cobrarModal(d, perfil, p) {
   boton.onclick = async () => {
     const monto = numero('coMonto');
     if (monto <= 0) { aviso('Ingresá el monto cobrado'); return; }
-    if (importe() <= 0) { aviso('Revisá el alquiler del mes'); return; }
+    if (importe() <= 0 && !(p.soloCargos && importe() === 0)) { aviso('Revisá el alquiler del mes'); return; }
     const saldoAntes = total() - pagadoYa;
     if (monto > saldoAntes + 0.5) {
       aviso(`Estás cobrando ${money(monto - saldoAntes, p.moneda)} más que lo que debe. Si el alquiler de este mes es mayor, cambialo en "Alquiler"; si es otro concepto, sumalo en "Servicios".`);
@@ -307,6 +331,10 @@ function cobrarModal(d, perfil, p) {
     }
     const fechaPago = fecha('coFecha');
     if (fechaPago === null) { aviso('La fecha de pago está mal escrita: usá dd/mm/aaaa'); return; }
+    const ahora = datos();
+    if (faltanCargos(ahora)) return;
+    const ahoraCargos = conCargos({ ...p, cargos: undefined }, ahora.cargos).cargos;
+    if (huellaCargos(ahoraCargos) !== huellaCargos(cargos)) { aviso('Los cargos de este mes cambiaron. Cerrá la ventana y volvé a abrirla.'); return; }
     // sin saber si ya hay fecha de arranque no se cobra: podría quedar un cobro sin su movimiento
     if (!d.cajaLista || d.errorCaja) { aviso('Todavía no se pudo leer la configuración de caja. Revisá la conexión e intentá de nuevo.'); return; }
     let cuenta = null;
@@ -317,17 +345,22 @@ function cobrarModal(d, perfil, p) {
       if (!lista.length) { aviso(textoSinCuenta(campo('coMedio'), moneda)); return; }
       cuenta = lista.find((x) => x.id === campo('coCuenta'));
       if (!cuenta) { refrescarCuenta(); aviso('Elegí la cuenta donde entra la plata'); return; }
+    } else if (cargos.length) {
+      // sin movimiento, al propietario no le volvería lo que adelantó
+      aviso('Este mes tiene reintegros: la fecha de pago tiene que ser desde la fecha de arranque de la caja'); return;
     }
     const nuevoTotal = total();
     const pagado = pagadoYa + monto;
     const completo = pagado >= nuevoTotal;
-    const prev = p.nuevo ? null : { estado: p.estado, pagado: p.pagado || 0, fechaPago: p.fechaPago || null, medio: p.medio || null, expensas: p.expensas || 0, servicios: p.servicios || 0, cobros: p.cobros || [], importe: p.importe };
+    const g = guardado;
+    const prev = g ? { estado: g.estado, pagado: g.pagado || 0, fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+    const aCargos = parteDeCargos({ monto, base: base(), cargos: aCobrarCargos, pagadoYa, cobros: p.cobros });
     const registro = {
       contractId: p.contractId, periodo: p.periodo, importe: importe(), vencimiento: p.vencimiento, moneda: p.moneda || 'ARS',
       expensas: numero('coExp'), servicios: numero('coServ'),
       estado: completo ? 'Pagado' : 'Parcial', pagado: completo ? nuevoTotal : pagado,
       fechaPago: fechaPago || hoyIso(), medio: campo('coMedio'),
-      cobros: [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio') }],
+      cobros: [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(aCargos ? { cargos: aCargos } : {}) }],
     };
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;
@@ -338,14 +371,14 @@ function cobrarModal(d, perfil, p) {
       boton.disabled = true; // un doble clic dejaría un movimiento sin cobro
       const actual = await cobroActual(id);
       if (actual === undefined) { boton.disabled = false; return; }
-      if (!mismosCobros(actual, p)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); boton.disabled = false; return; }
+      if (!mismosCobros(actual, guardado || p)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); boton.disabled = false; return; }
       const cobrosGuardados = actual?.cobros || [];
       const previos = await movimientosPrevios(d, c, cobrosGuardados);
       if (!previos) { boton.disabled = false; return; }
       const movimientoId = nuevoId('movimientos');
       const movimiento = armarMovimientoCobro({
         contrato: c, pago: { id, periodo: p.periodo, cobros: cobrosGuardados }, previos, monto, fecha: registro.fechaPago, cuenta,
-        propiedad: pr, propietario: d.personas.find((x) => x.id === c.ownerId), uid: perfil.uid,
+        propiedad: pr, propietario: d.personas.find((x) => x.id === c.ownerId), uid: perfil.uid, aCargos, cargos,
       });
       Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });
       escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
@@ -356,15 +389,14 @@ function cobrarModal(d, perfil, p) {
     if (!ok) boton.disabled = false;
     if (ok) {
       cerrarModal();
-      const guardado = { ...p, ...registro, id };
-      verRecibo(d, guardado, { monto, previo: pagadoYa });
+      verRecibo(d, { ...p, ...registro, id }, { monto, previo: pagadoYa });
     }
   };
 }
 
 function recibosDelMesModal(d, periodo) {
   const hoy = hoyIso();
-  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy);
+  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const C = (id) => d.contratos.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || {};
   const pend = cobros.filter((p) => { const c = C(p.contractId); return c && c.estado === 'Activo' && pendienteActualizacion(c, hoy); });
@@ -409,9 +441,10 @@ function planillaHtml(d, lista, pend, periodo) {
 }
 
 export const acciones = {
-  cobrar: ({ d, perfil, ds }) => { const p = cobroPorId(d, ds.id, ds.p); if (p) cobrarModal(d, perfil, p); },
-  'ver-recibo': ({ d, ds }) => { const p = cobroPorId(d, ds.id, ds.p); if (p) verRecibo(d, p); },
-  'recibos-del-mes': ({ d, ds }) => recibosDelMesModal(d, ds.p),
+  cobrar: ({ d, perfil, ds }) => { if (faltanCargos(d)) return; const p = cobroPorId(d, ds.id, ds.p); if (p) cobrarModal(d, perfil, p); },
+  'ver-recibo': ({ d, ds }) => { if (faltanCargos(d)) return; const p = cobroPorId(d, ds.id, ds.p); if (p) verRecibo(d, p); },
+  'recibos-del-mes': ({ d, ds }) => { if (!faltanCargos(d)) recibosDelMesModal(d, ds.p); },
+  'reintentar-cargos': () => leerCargos(),
   'deshacer-cobro': ({ d, perfil, ds }) => {
     const p = d.pagos.find((x) => x.id === ds.id);
     if (!p) return;

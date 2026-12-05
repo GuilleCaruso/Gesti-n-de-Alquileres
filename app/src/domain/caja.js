@@ -2,6 +2,7 @@
 // La plata de cada cuenta está repartida entre sus dueños ("titulares"): 'prop:<personaId>', 'honorarios' o 'sinAsignar'.
 // Los montos siempre son positivos: el signo lo da el tipo del movimiento (ingreso o egreso).
 
+import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
@@ -114,9 +115,20 @@ function repartoCobro(contrato, cobros, previos, monto) {
     .filter((r) => r.monto > 0);
 }
 
+// Reparto de un cobro: honorarios solo sobre la parte base; lo que va a cargos vuelve entero a quien los adelantó.
+function repartoConCargos(contrato, cobros, previos, monto, aCargos, cargos) {
+  const base = (centavos(monto) - centavos(aCargos)) / 100;
+  if (!aCargos) return repartoCobro(contrato, cobros, previos, monto);
+  const t = new Map();
+  const sumar = (titular, c) => t.set(titular, (t.get(titular) || 0) + c);
+  if (base > 0) repartoCobro(contrato, cobros, previos, base).forEach((r) => sumar(r.titular, centavos(r.monto)));
+  repartoCargos(aCargos, cargos).forEach((r) => sumar(r.titular, r.centavos));
+  return [...t].filter(([, c]) => c > 0).map(([titular, c]) => ({ titular, monto: c / 100 }));
+}
+
 // El movimiento que genera un cobro. `pago` es el cobro del mes antes de sumar este pago;
-// `previos`, los movimientos que pide movimientosParaHonorarios.
-export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid }) {
+// `previos`, los movimientos que pide movimientosParaHonorarios; `aCargos`, la parte de este pago que va a `cargos`.
+export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid, aCargos = 0, cargos = [] }) {
   const moneda = contrato.moneda || 'ARS';
   if (cuenta.soloAdmin) throw new Error('No se cobra en una cuenta solo del administrador: cobrá en otra y después pasá la plata');
   if (cuenta.moneda !== moneda) throw new Error('La cuenta no es de la moneda del contrato');
@@ -124,7 +136,7 @@ export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fech
   const dueno = contrato.ownerId ? nombreCompleto(propietario) : 'sin propietario';
   return {
     cuentaId: cuenta.id, moneda, tipo: 'ingreso', monto: centavos(monto) / 100, fecha,
-    reparto: repartoCobro(contrato, pago.cobros || [], previos, monto),
+    reparto: repartoConCargos(contrato, pago.cobros || [], previos, monto, aCargos, cargos),
     origen: { tipo: 'cobro', id: pago.id, detalle: `Alquiler ${mes} – ${propiedad?.direccion || 'sin dirección'} – ${dueno}` },
     propertyId: contrato.propertyId || null, contractId: contrato.id, periodo: pago.periodo,
     soloAdmin: cuenta.soloAdmin, creadoPor: uid,
