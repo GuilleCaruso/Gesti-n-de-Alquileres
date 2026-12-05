@@ -16,6 +16,10 @@ service cloud.firestore {
     function cuenta(id) { return get(/databases/$(database)/documents/cuentas/$(id)).data; }
     // toda anulación va firmada por quien la escribe y con la hora del servidor
     function firmada(a) { return a is map && a.get('por', null) == request.auth.uid && a.get('en', null) == request.time; }
+    // propietario y honorarios: después de creados, solo los cambia el administrador
+    function sinTocarDueno() { return esAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'honorarios']); }
+    // un campo clave que ya tenía valor no se puede vaciar
+    function conserva(k) { return resource.data.get(k, null) in [null, ''] || !(request.resource.data.get(k, null) in [null, '']); }
     // mismo día de calendario en Argentina (UTC-3)
     function deHoy(t) { return t is timestamp && (t - duration.value(3, 'h')).date() == (request.time - duration.value(3, 'h')).date(); }
     // un cargo al inquilino (gasto o arreglo) no se anula si ese mes ya tiene cobros: primero hay que deshacerlos
@@ -41,11 +45,30 @@ service cloud.firestore {
     }
 
     // ---------- operación diaria (todos los usuarios activos) ----------
-    match /personas/{id}    { allow read, create, update: if activo(); allow delete: if esAdmin(); }
-    match /propiedades/{id} { allow read, create, update: if activo(); allow delete: if esAdmin(); }
+    match /personas/{id} {
+      allow read, create: if activo();
+      allow update: if activo() && conserva('nombre') && conserva('apellido');
+      allow delete: if esAdmin();
+    }
+    match /propiedades/{id} {
+      allow read, create: if activo();
+      allow update: if activo() && sinTocarDueno() && conserva('direccion') && conserva('localidad') && conserva('ownerId');
+      allow delete: if esAdmin();
+    }
 
     // contratos: solo el administrador borra (cargados por error); la app no deja si tienen cobros
-    match /contratos/{id}        { allow read, create, update: if activo(); allow delete: if esAdmin(); }
+    match /contratos/{id} {
+      // un contrato nuevo del empleado lleva el propietario de su propiedad
+      function duenoDeLaPropiedad() {
+        return request.resource.data.get('ownerId', null)
+          == getAfter(/databases/$(database)/documents/propiedades/$(request.resource.data.propertyId)).data.get('ownerId', null);
+      }
+      allow read: if activo();
+      allow create: if activo() && (esAdmin() || duenoDeLaPropiedad());
+      allow update: if activo() && sinTocarDueno() && conserva('propertyId') && conserva('tenantId') && conserva('inicio') && conserva('fin')
+        && conserva('estado') && conserva('alquilerActual') && conserva('ownerId');
+      allow delete: if esAdmin();
+    }
 
     // con historia: nunca se borran
     match /deudasServicios/{id}  { allow read, create, update: if activo(); allow delete: if false; }

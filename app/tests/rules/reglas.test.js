@@ -938,3 +938,66 @@ describe('A3 · movimientos: montos y repartos que cierran, transferencias de a 
     await assertSucceeds(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [] }));
   });
 });
+
+describe('A4 · propietario y honorarios, solo el administrador; los campos clave no se vacían', () => {
+  const sinReglas = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
+  const contrato = { numero: '1', propertyId: 'pr1', ownerId: 'ana', tenantId: 'juan', inicio: '2026-01-01', fin: '2027-12-31', estado: 'Activo', alquilerActual: 100, honorarios: { tipo: 'porcentaje', valor: 5 } };
+  const propiedad = { direccion: 'Calle 1', localidad: 'Moreno', ownerId: 'ana', estado: 'Disponible' };
+  const persona = { nombre: 'Ana', apellido: 'Ejemplo', dni: '1' };
+  beforeEach(() => sinReglas(async (db) => {
+    await setDoc(doc(db, 'propiedades/pr1'), propiedad);
+    await setDoc(doc(db, 'propiedades/sin'), { direccion: 'Calle 2', localidad: 'Moreno' });
+    await setDoc(doc(db, 'contratos/k'), contrato);
+    await setDoc(doc(db, 'personas/ana'), persona);
+  }));
+  const en = (uid, ruta) => doc(como(uid), ruta);
+
+  test('el empleado no cambia el propietario ni los honorarios de un contrato; el resto sí', async () => {
+    for (const c of [{ ownerId: 'complice' }, { honorarios: { tipo: 'porcentaje', valor: 0 } }, { honorarios: deleteField() }]) await assertFails(updateDoc(en('emp1', 'contratos/k'), c));
+    await assertSucceeds(updateDoc(en('emp1', 'contratos/k'), { alquilerActual: 120, obs: 'x' }));
+    await assertSucceeds(setDoc(en('emp1', 'contratos/k'), { ...contrato, alquilerActual: 130 }, { merge: true }));
+    await assertSucceeds(updateDoc(en('admin1', 'contratos/k'), { ownerId: 'beto', honorarios: { tipo: 'fijo', valor: 9 } }));
+  });
+  test('tampoco el propietario de una propiedad', async () => {
+    await assertFails(updateDoc(en('emp1', 'propiedades/pr1'), { ownerId: 'complice' }));
+    await assertFails(updateDoc(en('emp1', 'propiedades/sin'), { ownerId: 'complice' }));
+    await assertSucceeds(updateDoc(en('emp1', 'propiedades/pr1'), { obs: 'x', estado: 'Alquilada' }));
+    await assertSucceeds(updateDoc(en('emp1', 'propiedades/sin'), { obs: 'x' }));
+    await assertSucceeds(updateDoc(en('admin1', 'propiedades/pr1'), { ownerId: 'beto' }));
+  });
+  test('el contrato nuevo del empleado lleva el propietario de la propiedad', async () => {
+    await assertFails(setDoc(en('emp1', 'contratos/n1'), { ...contrato, ownerId: 'complice' }));
+    await assertFails(setDoc(en('emp1', 'contratos/n2'), { ...contrato, ownerId: null }));
+    await assertFails(setDoc(en('emp1', 'contratos/n3'), { ...contrato, propertyId: 'no-existe' }));
+    await assertSucceeds(setDoc(en('emp1', 'contratos/n4'), contrato));
+    await assertSucceeds(setDoc(en('emp1', 'contratos/n5'), { ...contrato, propertyId: 'sin', ownerId: null }));
+    await assertSucceeds(setDoc(en('admin1', 'contratos/n6'), { ...contrato, ownerId: 'otro' }));
+    const db = como('emp1');
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'propiedades/nueva'), propiedad);
+    lote.set(doc(db, 'contratos/n7'), { ...contrato, propertyId: 'nueva' });
+    await assertSucceeds(lote.commit());
+  });
+  test('una escritura no vacía los campos clave, ni la del administrador', async () => {
+    for (const uid of ['emp1', 'admin1']) {
+      await assertFails(setDoc(en(uid, 'personas/ana'), {}));
+      await assertFails(updateDoc(en(uid, 'personas/ana'), { apellido: '' }));
+      await assertFails(updateDoc(en(uid, 'personas/ana'), { nombre: deleteField() }));
+      for (const k of ['direccion', 'localidad', 'ownerId']) {
+        await assertFails(updateDoc(en(uid, 'propiedades/pr1'), { [k]: '' }));
+        await assertFails(updateDoc(en(uid, 'propiedades/pr1'), { [k]: null }));
+      }
+      for (const k of ['propertyId', 'tenantId', 'inicio', 'fin', 'estado', 'alquilerActual', 'ownerId']) {
+        await assertFails(updateDoc(en(uid, 'contratos/k'), { [k]: deleteField() }));
+        await assertFails(updateDoc(en(uid, 'contratos/k'), { [k]: null }));
+      }
+    }
+    await assertSucceeds(updateDoc(en('emp1', 'personas/ana'), { telefono: '2' }));
+    await assertSucceeds(updateDoc(en('emp1', 'contratos/k'), { estado: 'Finalizado' }));
+  });
+  test('un dato viejo incompleto se puede seguir editando', async () => {
+    await sinReglas((db) => setDoc(doc(db, 'personas/vieja'), { nombre: 'Solo' }));
+    await assertSucceeds(updateDoc(en('emp1', 'personas/vieja'), { telefono: '2' }));
+    await assertSucceeds(updateDoc(en('emp1', 'contratos/c1'), { obs: 'x' }));
+  });
+});

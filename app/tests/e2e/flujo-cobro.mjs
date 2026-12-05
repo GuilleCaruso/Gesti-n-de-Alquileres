@@ -292,6 +292,31 @@ try {
     ok(`${rol}: restaura los 12 pagos con movimientos nuevos`, doce.pago.estado === 'Parcial' && doce.pago.pagado === 120000 && doce.pago.cobros.length === 12 && vivos.length === 12 && doce.pago.cobros.every((x) => vivos.some((m) => m.id === x.movimientoId)));
   }
 
+  // ---------- propietario y honorarios: los cambia solo el administrador ----------
+  const dos = (await pagoDe('Calle Dos 200')).contrato;
+  const otroDueno = await admin.evaluate(async ({ propertyId }) => {
+    const m = await import('/src/services/datos.js');
+    const id = await m.guardar('personas', null, { nombre: 'Beto', apellido: 'Cambio', roles: ['Propietario'] });
+    await m.actualizar('propiedades', propertyId, { ownerId: id });
+    return id;
+  }, dos);
+  await ir(emp, `#/propiedades/${dos.propertyId}?tab=contrato`);
+  await emp.click('[data-accion="editar-contrato"]');
+  ok('el empleado ve propietario y honorarios bloqueados, y por qué', await emp.locator('#ctHonValor').isDisabled() && await emp.locator('#ctHonTipo').isDisabled()
+    && (await texto(emp, '#ctOwnerNota')).includes('lo actualiza el administrador') && (await emp.inputValue('#ctOwner')).includes('Ejemplo'));
+  await emp.fill('#ctObs', 'editado por Laura');
+  await emp.click('#ctGuardar');
+  await emp.waitForSelector('#toast:has-text("Contrato actualizado")');
+  const editado = (await pagoDe('Calle Dos 200')).contrato;
+  ok('el empleado edita el resto del contrato sin tocar propietario ni honorarios', editado.obs === 'editado por Laura' && editado.ownerId === dos.ownerId && editado.ownerId !== otroDueno && JSON.stringify(editado.honorarios) === JSON.stringify(dos.honorarios));
+  await emp.click('[data-accion="editar-propiedad"]');
+  ok('el propietario de la propiedad también está bloqueado', await emp.locator('#prOwnerBuscar').isDisabled() && await emp.locator('#prNuevoOwner').isDisabled());
+  await emp.fill('#prObs', 'llaves en la oficina');
+  await emp.click('#prGuardar');
+  await emp.waitForSelector('#toast:has-text("Propiedad actualizada")');
+  const prop = (await base(admin)).propiedades.find((x) => x.id === dos.propertyId);
+  ok('el empleado edita la propiedad y el propietario queda igual', prop.obs === 'llaves en la oficina' && prop.ownerId === otroDueno);
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {

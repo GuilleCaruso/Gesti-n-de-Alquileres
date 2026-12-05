@@ -108,6 +108,8 @@ export function vistaFicha({ d, id, params }) {
 export function propiedadModal(d, id, alGuardar) {
   const pr = id ? d.propiedades.find((x) => x.id === id) : { tipo: 'Casa', localidad: 'Paso del Rey', estado: 'Disponible', ambientes: 2, dormitorios: 1, banos: 1 };
   const alquilada = id && contratoVigente(d.contratos, id);
+  // en una propiedad ya creada, el propietario lo cambia solo el administrador
+  const reservado = !!id && !soyAdmin();
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:14px;">${id ? 'Editar propiedad' : 'Nueva propiedad'}</div>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -117,7 +119,7 @@ export function propiedadModal(d, id, alGuardar) {
       <div class="field"><label for="prLoc">Localidad</label><input id="prLoc" value="${esc(pr.localidad || '')}"></div>
       <div class="field" style="grid-column:1/-1;"><label for="prOwnerBuscar">Propietario</label>
         <div style="display:flex; gap:8px;">${comboPersona('prOwner', d.personas, pr.ownerId)}
-        <button class="btn" id="prNuevoOwner" type="button">${icon('plus')}Nuevo</button></div></div>
+        <button class="btn" id="prNuevoOwner" type="button" ${reservado ? 'disabled' : ''}>${icon('plus')}Nuevo</button></div>${reservado ? '<span class="cell-sub">El propietario lo cambia el administrador.</span>' : ''}</div>
       <div class="field"><label for="prAmb">Ambientes</label><input type="number" id="prAmb" min="0" value="${pr.ambientes ?? ''}"></div>
       <div class="field"><label for="prDorm">Dormitorios</label><input type="number" id="prDorm" min="0" value="${pr.dormitorios ?? ''}"></div>
       <div class="field"><label for="prBanos">Baños</label><input type="number" id="prBanos" min="0" value="${pr.banos ?? ''}"></div>
@@ -133,6 +135,7 @@ export function propiedadModal(d, id, alGuardar) {
     </div>
     <div class="field"><label for="prObs">Observaciones</label><input id="prObs" value="${esc(pr.obs || '')}" placeholder="Opcional"></div>
     ${botonesModal(id ? 'Guardar cambios' : 'Guardar propiedad', 'prGuardar')}`, true);
+  if (reservado) box.querySelector('#prOwnerBuscar').disabled = true;
   // propietario nuevo sin perder lo cargado: se guarda un borrador y se vuelve a abrir
   box.querySelector('#prNuevoOwner').onclick = () => {
     const borrador = leer();
@@ -158,7 +161,8 @@ export function propiedadModal(d, id, alGuardar) {
   box.querySelector('#prGuardar').onclick = async () => {
     const datosPr = leer();
     if (!datosPr.direccion || !datosPr.localidad) { aviso('Completá dirección y localidad'); return; }
-    if (!datosPr.ownerId) { aviso('Elegí el propietario (o crealo con "Nuevo")'); return; }
+    if (reservado) delete datosPr.ownerId;
+    else if (!datosPr.ownerId) { aviso('Elegí el propietario (o crealo con "Nuevo")'); return; }
     let nuevoId = id;
     const owner = d.personas.find((p) => p.id === datosPr.ownerId);
     const ok = await intentar(async () => {
