@@ -1104,3 +1104,11 @@ describe('M3 · índices ICL e IPC', () => {
     await assertSucceeds(setDoc(doc(como('admin1'), 'config/caja'), { fechaArranque: '2026-12-01' }));
   });
 });
+
+describe('M1 · número de liquidación acotado', () => {
+  test('ni el empleado ni el administrador usan un número enorme', async () => {
+    const liq = (uid, numero) => ({ ownerId: 'ana', numero, fecha: '2026-12-05', creadaPor: uid, movimientos: ['m1'], totales: {}, pagos: [], estado: 'Emitida' });
+    for (const uid of ['emp1', 'admin1']) for (const n of [1000000, 2000000000]) await assertFails(setDoc(doc(como(uid), 'liquidaciones/' + n), liq(uid, n)));
+    await assertSucceeds(setDoc(doc(como('emp1'), 'liquidaciones/999999'), liq('emp1', 999999)));
+  });
+});

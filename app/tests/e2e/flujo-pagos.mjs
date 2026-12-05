@@ -142,6 +142,23 @@ try {
   await emp.waitForSelector('#fichaLiquidaciones tr:has-text("N° 0001")');
   ok('el empleado no ve pagar, deshacer ni anular', (await emp.locator('[data-accion="pagar-liquidacion"], [data-accion="deshacer-pago"], [data-accion="anular-liquidacion"]').count()) === 0);
 
+  // ---------- aviso si el neto no sale de los movimientos ----------
+  // se anula por fuera de las reglas un movimiento ya liquidado, y después se repone
+  const liquidado = (await base()).movimientos.find((m) => m.origen.tipo === 'gasto').id;
+  const marcar = async (fields) => {
+    const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/movimientos/${liquidado}?updateMask.fieldPaths=anulado`,
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields }) });
+    if (!r.ok) throw new Error('No se pudo armar el caso: ' + await r.text());
+    await admin.waitForTimeout(500);
+  };
+  await marcar({ anulado: { mapValue: { fields: { motivo: { stringValue: 'prueba' } } } } });
+  await abrirFicha(admin);
+  await admin.click('[data-accion="pagar-liquidacion"]');
+  await admin.waitForSelector('#pgAviso');
+  ok('avisa si lo pendiente no coincide con los movimientos: ' + await texto(admin, '#pgAviso'), (await texto(admin, '#pgAviso')).includes('$ 768.000') && (await texto(admin, '#pgAviso')).includes('$ 756.000'));
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await marcar({});
+
   // ---------- pagar desde dos cuentas ----------
   await abrirFicha(admin);
   await admin.click('[data-accion="pagar-liquidacion"]');
@@ -157,6 +174,8 @@ try {
   ok('"Usar" pone lo que hay sin pasarse', (await admin.inputValue(`#pg_${ids['Caja grande de prueba']}`)) === '483000' && (await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)) === '273000');
   await admin.screenshot({ path: SHOTS + '/pago.png' });
   await admin.click('#pgOk');
+  await admin.waitForSelector('#pgEmitida:not(:has-text("…"))');
+  ok('antes de registrar el pago dice quién la emitió y, si coincide, no avisa nada: ' + await texto(admin, '#pgEmitida'), (await texto(admin, '#pgEmitida')).startsWith('Emitida por ') && (await admin.locator('#pgAviso').count()) === 0);
   const resumen = await texto(admin, '#pgResumen');
   ok('muestra el resumen antes de guardar: ' + resumen, resumen.includes('$ 483.000') && resumen.includes('$ 273.000') && resumen.includes('Pagada') && (await base()).liquidaciones[0].pagos.length === 0);
   await admin.click('#pgConfirmar');
