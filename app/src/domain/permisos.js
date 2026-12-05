@@ -20,6 +20,7 @@ export const SECCIONES = [
   { key: 'propiedades', label: 'Propiedades', icon: 'propiedades' },
   { key: 'personas', label: 'Personas', icon: 'personas' },
   { key: 'gastos', label: 'Gastos', icon: 'servicios' },
+  { key: 'arreglos', label: 'Arreglos', icon: 'arreglos' },
   { key: 'caja', label: 'Caja y bancos', icon: 'bank' },
 ];
 

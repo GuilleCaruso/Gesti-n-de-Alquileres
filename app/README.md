@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos y cargos al inquilino). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino y arreglos). |
 
 ## Comandos
 
@@ -30,7 +30,8 @@ npm run build        # genera dist/ para Firebase Hosting
 | Colección | Contenido | Quién la ve |
 |---|---|---|
 | `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Cada uno el suyo; el administrador, todos |
-| `personas`, `propiedades`, `contratos`, `pagos`, `arreglos`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
+| `personas`, `propiedades`, `contratos`, `pagos`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
+| `arreglos/{id}` | propertyId, ownerId (de la propiedad; `null` si no tiene), contractId, descripcion, especialista, urgente, etapa (`Pendiente` / `En curso` / `Arreglado`), costo, moneda, pagaQuien (`propietario` / `inquilino`), fechaAviso, obs, historial `[{etapa, fecha, por}]`; al pasar a Arreglado: fechaArreglado, cuentaId, movimientoId y, si paga el inquilino, periodoCargo; anulado `{por, en, motivo}` | Usuarios activos. Arreglado: nunca desde cuentas `soloAdmin` (el empleado tampoco desde efectivo) y solo se le puede agregar `anulado`. Solo el administrador borra, y solo lo que no tiene movimiento |
 | `serviciosPagados/{id}` | **Gastos de propiedades**: propertyId, ownerId (copiado de la propiedad; `null` si no tiene), contractId (el contrato de la propiedad en esa fecha, o `null`), tipo (`Luz` / `Gas` / `Agua` / `Municipal` / `Inmobiliario` / `Expensas` / `Otro`), detalle, monto, moneda (la de la cuenta), fecha, cuentaId, movimientoId, aCargo (`propietario` / `inquilino`; si es inquilino, contractId y periodoCargo `aaaa-mm` obligatorios), obs, creadoPor, creadoEn, anulado `{por, en, motivo}` | Usuarios activos. Nunca desde cuentas `soloAdmin`; el empleado tampoco desde efectivo. Solo se les puede agregar `anulado` (un cargo al inquilino, solo si ese mes no tiene cobros); no se borran |
 | `cuentas/{id}` | nombre, tipo (`banco` / `billetera` / `efectivo`), efectivo (según el tipo), moneda (`ARS` / `USD`), soloAdmin, activa, orden | Empleado: solo las que no son `soloAdmin` (las consultas deben filtrar por ese campo). Escribe solo el administrador; no se borran |
 | `movimientos/{id}` | cuentaId, moneda y soloAdmin (copiados de la cuenta), tipo (`ingreso` / `egreso`), monto (siempre positivo), fecha, reparto `[{titular, monto}]` (`prop:<personaId>` / `honorarios` / `sinAsignar`), origen `{tipo, id, detalle}`, propertyId / contractId / periodo (en los cobros), creadoPor, anulado `{por, en, motivo}` | Empleado: solo `soloAdmin == false` (las consultas deben filtrar por ese campo). Solo se les puede agregar `anulado`; no se borran |
@@ -39,7 +40,7 @@ npm run build        # genera dist/ para Firebase Hosting
 
 El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
-**Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos (se leen siempre, solo los `aCargo == 'inquilino'`). Con cargos, lo pagado y el estado de un mes salen de los montos. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.
+**Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino, o un arreglo ya Arreglado que paga el inquilino, se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos y los arreglos (se leen siempre, solo los que son a cargo del inquilino). Con cargos, lo pagado y el estado de un mes salen de los montos. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.
 
 **Cuentas solo del administrador.** Los movimientos de origen `cobro`, `gasto` y `arreglo` nunca van a una cuenta `soloAdmin` (app y reglas): reciben transferencias y pagan liquidaciones y retiros.
 
@@ -48,6 +49,8 @@ El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no
 **Transferencias y retiro de honorarios.** Desde Caja y bancos. Una transferencia son dos movimientos (egreso en el origen, ingreso en el destino) con el mismo `reparto`, el mismo `transferenciaId` (también en `origen.id`) y la misma fecha; se crean y se anulan en un solo lote. El nombre de la otra cuenta no se guarda: se busca por `transferenciaId` entre los movimientos que el usuario puede leer. En la transferencia de "todo", el `reparto` puede tener partes negativas (un titular que debía en esa cuenta). El retiro de honorarios es un egreso con reparto `honorarios`, solo del administrador.
 
 **Gastos de propiedades.** Menú Gastos, desde la fecha de arranque (fecha del gasto entre ese día y hoy). El gasto y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'gasto', id, detalle: "<Tipo> – <dirección>"}`) se crean y se anulan en un solo lote (`src/domain/gastos.js`). Se leen solo al entrar en Gastos. Una propiedad con gastos no se borra, ni un contrato con gastos o movimientos, ni una persona que figura en ellos.
+
+**Arreglos.** Menú Arreglos (`src/domain/arreglos.js`). Pendiente → En curso → Arreglado. "Arreglado" es terminado y ya pagado al especialista: el cambio y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'arreglo'}`) se guardan en un solo lote, y la anulación también. "Pagado" se calcula: a cargo del propietario, cuando su movimiento está en una liquidación pagada; del inquilino, cuando ese mes no tiene saldo. Una propiedad, un contrato o una persona con arreglos no se borran.
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 

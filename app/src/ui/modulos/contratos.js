@@ -2,7 +2,7 @@
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, nombreCompleto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion } from '../../domain/negocio.js';
-import { actualizar, borrar, guardar, tieneCobros, contratoConHistoria } from '../../services/datos.js';
+import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -237,11 +237,11 @@ export const acciones = {
     let conCobros = true;
     if (!(await intentar(async () => { conCobros = await tieneCobros(c.id); }))) return;
     if (conCobros) { aviso('Este contrato tiene cobros registrados: no se puede borrar. Usá "Finalizar contrato".'); return; }
-    let conHistoria;
-    try { conHistoria = await contratoConHistoria(c.id); } catch (e) {
+    let conHistoria, conArreglos;
+    try { conHistoria = await contratoConHistoria(c.id); conArreglos = !conHistoria && await contratoConArreglos(c.id); } catch (e) {
       console.error(e); aviso('No se pudo revisar si el contrato tiene historia. Intentá de nuevo.'); return;
     }
-    if (conHistoria) { aviso('Este contrato tiene gastos o movimientos registrados: no se puede borrar. Usá "Finalizar contrato".'); return; }
+    if (conHistoria || conArreglos) { aviso(`Este contrato tiene ${conHistoria ? 'gastos o movimientos' : 'arreglos'} registrados: no se puede borrar. Usá "Finalizar contrato".`); return; }
     const pr = d.propiedades.find((x) => x.id === c.propertyId);
     confirmar(`¿Borrar el contrato N° ${c.numero || ''}${pr ? ' de ' + pr.direccion : ''}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = c;

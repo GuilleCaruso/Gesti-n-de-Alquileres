@@ -14,10 +14,13 @@ let bajaMovimientos = null;
 const gastosVacios = () => ({ gastos: null, errorGastos: false });
 Object.assign(estado, gastosVacios());
 let bajaGastos = null;
-// Los gastos a cargo del inquilino se leen siempre: sin ellos los montos a cobrar estarían mal.
-const cargosVacios = () => ({ cargos: { gastos: [] }, cargosListos: false, errorCargos: false });
+const arreglosVacios = () => ({ arreglos: null, errorArreglos: false });
+Object.assign(estado, arreglosVacios());
+let bajaArreglos = null;
+// Lo cargado a inquilinos (gastos y arreglos) se lee siempre: sin eso los montos a cobrar estarían mal.
+const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
 Object.assign(estado, cargosVacios());
-let bajaCargos = null;
+let bajasCargos = [];
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -83,12 +86,30 @@ export function verGastos(si) {
     (err) => { console.error('Error al leer gastos', err); estado.errorGastos = true; avisar(); });
 }
 
+// Los arreglos, todos, solo mientras se está en Arreglos.
+export function verArreglos(si) {
+  if (si === !!bajaArreglos) return;
+  if (bajaArreglos) bajaArreglos();
+  bajaArreglos = null;
+  Object.assign(estado, arreglosVacios());
+  if (!si) return;
+  bajaArreglos = onSnapshot(collection(db, 'arreglos'), (snap) => { estado.arreglos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer arreglos', err); estado.errorArreglos = true; avisar(); });
+}
+
+const soltarCargos = () => { bajasCargos.forEach((baja) => baja()); bajasCargos = []; };
+
 export function leerCargos() {
-  if (bajaCargos) bajaCargos();
-  bajaCargos = onSnapshot(query(collection(db, 'serviciosPagados'), where('aCargo', '==', 'inquilino')), (snap) => {
-    Object.assign(estado, { cargos: { ...estado.cargos, gastos: docs(snap) }, cargosListos: true, errorCargos: false });
+  soltarCargos();
+  Object.assign(estado, cargosVacios());
+  const llegaron = new Set();
+  const escuchar = (nombre, coleccion, campo) => onSnapshot(query(collection(db, coleccion), where(campo, '==', 'inquilino')), (snap) => {
+    llegaron.add(nombre);
+    Object.assign(estado, { cargos: { ...estado.cargos, [nombre]: docs(snap) }, cargosListos: llegaron.size === 2 });
     avisar();
   }, (err) => { console.error('Error al leer los cargos a inquilinos', err); estado.errorCargos = true; avisar(); });
+  bajasCargos = [escuchar('gastos', 'serviciosPagados', 'aCargo'), escuchar('arreglos', 'arreglos', 'pagaQuien')];
+  avisar();
 }
 
 export function detenerDatos() {
@@ -96,8 +117,8 @@ export function detenerDatos() {
   bajas = [];
   verMovimientos(null);
   verGastos(false);
-  if (bajaCargos) bajaCargos();
-  bajaCargos = null;
+  verArreglos(false);
+  soltarCargos();
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
 }
 
@@ -128,7 +149,7 @@ export async function leerDelServidor(coleccion, id) {
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados'];
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos'];
   const listas = await Promise.all(nombres.map(leer));
   return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
 }
@@ -196,6 +217,28 @@ export async function anularGasto(gasto, motivo) {
   await lote.commit();
 }
 
+// ---------- arreglos ----------
+// El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.
+export async function guardarArreglado({ arregloId, cambios, movimientoId, movimiento }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'arreglos', arregloId), { ...cambios, ...firma() });
+  crearEnLote(lote, { id: movimientoId, data: movimiento });
+  await lote.commit();
+}
+
+export async function anularArreglo(arreglo, motivo) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'arreglos', arreglo.id), marcaAnulado(motivo));
+  lote.update(doc(db, 'movimientos', arreglo.movimientoId), marcaAnulado(motivo));
+  await lote.commit();
+}
+
+// "Deshacer" un borrado: el documento vuelve tal cual estaba.
+export const restaurarArreglo = (id, data) => setDoc(doc(db, 'arreglos', id), data);
+
+export const propiedadConArreglos = (propertyId) => hayAlguno('arreglos', 'propertyId', propertyId);
+export const contratoConArreglos = (contratoId) => hayAlguno('arreglos', 'contractId', contratoId);
+
 // ¿La propiedad tiene gastos (anulados también)? Pregunta al servidor, como tieneMovimientos.
 export async function tieneGastos(propertyId) {
   const r = await getDocsFromServer(query(collection(db, 'serviciosPagados'), where('propertyId', '==', propertyId), limit(1)));
@@ -212,7 +255,7 @@ export const contratoConHistoria = async (contratoId) =>
 // ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
 // si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
 export async function personaConHistoria(personaId) {
-  if (await hayAlguno('serviciosPagados', 'ownerId', personaId)) return true;
+  if (await hayAlguno('serviciosPagados', 'ownerId', personaId) || await hayAlguno('arreglos', 'ownerId', personaId)) return true;
   return figuraEnMovimientos(docs(await getDocsFromServer(collection(db, 'movimientos'))), personaId);
 }
 

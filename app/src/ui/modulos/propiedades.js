@@ -2,7 +2,7 @@
 import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
-import { borrar, guardar, tieneGastos } from '../../services/datos.js';
+import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
 import { icon } from '../icons.js';
@@ -181,11 +181,11 @@ export const acciones = {
       return;
     }
     // regla 12: los gastos son historia de la propiedad
-    let conGastos;
-    try { conGastos = await tieneGastos(pr.id); } catch (e) {
-      console.error(e); aviso('No se pudo revisar si la propiedad tiene gastos. Intentá de nuevo.'); return;
+    let conGastos, conArreglos;
+    try { conGastos = await tieneGastos(pr.id); conArreglos = !conGastos && await propiedadConArreglos(pr.id); } catch (e) {
+      console.error(e); aviso('No se pudo revisar si la propiedad tiene gastos o arreglos. Intentá de nuevo.'); return;
     }
-    if (conGastos) { aviso('Esta propiedad tiene gastos registrados: no se borra. Pasala a "Baja" desde Editar.'); return; }
+    if (conGastos || conArreglos) { aviso(`Esta propiedad tiene ${conGastos ? 'gastos' : 'arreglos'} registrados: no se borra. Pasala a "Baja" desde Editar.`); return; }
     confirmar(`¿Borrar la propiedad ${pr.direccion}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = pr;
       const ok = await intentar(() => borrar('propiedades', pr.id), 'Propiedad borrada', () => intentar(() => guardar('propiedades', pr.id, copia), 'Propiedad recuperada'));

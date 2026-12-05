@@ -36,7 +36,7 @@ export function vistaInicio(perfil, d) {
     ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}" style="margin-bottom:12px;">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
     ${esAdmin(perfil) && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}
     ${d.contratos.length ? '' : `<div class="note-banner info">${icon('alert')}<div>Todavía no hay contratos cargados. ${esAdmin(perfil) ? 'Podés importarlos desde <b>Importar datos</b> o cargarlos a mano en <b>Contratos</b>.' : 'Pedile al administrador que importe los datos.'}</div></div>`}`}
-    <div class="page-sub" style="margin-top:18px;">Próximamente: liquidaciones a propietarios, arreglos, caja y bancos.</div>`;
+    <div class="page-sub" style="margin-top:18px;">Próximamente: liquidaciones a propietarios.</div>`;
 }
 
 // La fecha de la última copia se recuerda en esta computadora.

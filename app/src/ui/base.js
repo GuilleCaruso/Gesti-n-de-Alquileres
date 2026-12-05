@@ -132,6 +132,6 @@ export function abrirWhatsApp(telefono, mensaje) {
 }
 
 // Aviso cuando no se pudieron leer los cargos a inquilinos: los montos no serían los reales.
-export const avisoSinCargos = () => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer los gastos a cargo de inquilinos: los montos pueden estar incompletos y no se puede cobrar ni imprimir. <button class="btn btn-sm" data-accion="reintentar-cargos">Reintentar</button></div></div>`;
+export const avisoSinCargos = () => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer los cargos a inquilinos (gastos y arreglos): los montos pueden estar incompletos y no se puede cobrar ni imprimir. <button class="btn btn-sm" data-accion="reintentar-cargos">Reintentar</button></div></div>`;
 
 export const lupa = '<svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';

@@ -54,6 +54,19 @@ function hojasGastos({ personas, propiedades, contratos, cuentas = [], servicios
   ] }];
 }
 
+// Arreglos: solo cuando ya hay alguno cargado.
+function hojasArreglos({ personas, propiedades, contratos, cuentas = [], arreglos = [] }) {
+  if (!arreglos.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  return [{ sheet: 'Arreglos', data: [
+    ['Fecha de aviso', 'Dirección', 'Propietario', 'Descripción', 'Especialista', 'Urgente', 'Etapa', 'Costo', 'Moneda', 'Paga', 'Mes del cargo', 'Fecha de arreglado', 'Cuenta', 'N° contrato', 'Historial', 'Observaciones', 'Anulado'],
+    ...arreglos.slice().sort((a, b) => String(b.fechaAviso || '').localeCompare(String(a.fechaAviso || ''))).map((a) => [
+      fechaTexto(a.fechaAviso), buscar(propiedades, a.propertyId)?.direccion || '', a.ownerId ? nombre(buscar(personas, a.ownerId)) : 'Sin asignar', a.descripcion || '', a.especialista || '', siNo(a.urgente),
+      a.etapa || '', a.costo ?? null, pesosODolares(a.moneda), a.pagaQuien || '', a.periodoCargo || '', fechaTexto(a.fechaArreglado), buscar(cuentas, a.cuentaId)?.nombre || '', buscar(contratos, a.contractId)?.numero || '',
+      (a.historial || []).map((h) => `${fechaTexto(h.fecha)}: ${h.etapa}`).join(' | '), a.obs || '', a.anulado ? `Anulado: ${a.anulado.motivo || ''}` : '']),
+  ] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -89,6 +102,7 @@ export function hojasCopia(datos) {
     ] },
     ...hojasCaja(datos),
     ...hojasGastos(datos),
+    ...hojasArreglos(datos),
   ];
 }
 

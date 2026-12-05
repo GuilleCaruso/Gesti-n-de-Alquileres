@@ -1,25 +1,31 @@
 // Cargos al inquilino (docs/etapas-5-a-10.md, Etapa 5): lo que la inmobiliaria pagó y se le suma a un mes del alquiler.
-// Se calculan desde los gastos; no se copian al pago (PROJECT_RULES, regla 9).
+// Se calculan desde los gastos y los arreglos; no se copian al pago (PROJECT_RULES, regla 9).
 
 import { pagoBase, sumaCargos } from './negocio.js';
 
 const centavos = (n) => Math.round((n || 0) * 100);
 const concepto = (tipo, detalle) => (detalle ? `${tipo} – ${detalle}` : tipo);
 
-// `fuentes`: { gastos }. Devuelve [{ id, origen, concepto, monto, ownerId }].
-export const cargosDelMes = (contractId, periodo, gastos = []) => gastos
-  .filter((g) => g.aCargo === 'inquilino' && !g.anulado && g.contractId === contractId && g.periodoCargo === periodo)
-  .map((g) => ({ id: g.id, origen: 'gasto', concepto: concepto(g.tipo, g.detalle), monto: g.monto, ownerId: g.ownerId || null }));
+// Todo lo cargado a inquilinos que sigue vigente: gastos, y arreglos ya arreglados (pagados al especialista).
+function vigentes(gastos = [], arreglos = []) {
+  const cargo = (x, origen, texto, monto) => ({ contractId: x.contractId, periodo: x.periodoCargo, cargo: { id: x.id, origen, concepto: texto, monto, ownerId: x.ownerId || null } });
+  return [
+    ...gastos.filter((g) => g.aCargo === 'inquilino' && !g.anulado).map((g) => cargo(g, 'gasto', concepto(g.tipo, g.detalle), g.monto)),
+    ...arreglos.filter((a) => a.pagaQuien === 'inquilino' && a.etapa === 'Arreglado' && !a.anulado).map((a) => cargo(a, 'arreglo', concepto('Arreglo', a.descripcion), a.costo)),
+  ];
+}
 
-// Todo lo cargado a inquilinos que sigue vigente: [{ contractId, periodo }]
-export const mesesConCargos = (fuentes) => (fuentes?.gastos || [])
-  .filter((g) => g.aCargo === 'inquilino' && !g.anulado)
-  .map((g) => ({ contractId: g.contractId, periodo: g.periodoCargo }));
+// Cargos de un mes de un contrato: [{ id, origen, concepto, monto, ownerId }].
+export const cargosDelMes = (contractId, periodo, gastos, arreglos) =>
+  vigentes(gastos, arreglos).filter((x) => x.contractId === contractId && x.periodo === periodo).map((x) => x.cargo);
+
+// En qué meses de qué contratos hay cargos: [{ contractId, periodo }]. `fuentes`: { gastos, arreglos }.
+export const mesesConCargos = (fuentes) => vigentes(fuentes?.gastos, fuentes?.arreglos).map(({ contractId, periodo }) => ({ contractId, periodo }));
 
 // El cobro de un mes con sus cargos. Con cargos, lo pagado y el estado salen de los montos:
 // un mes ya pagado al que se le agrega un cargo vuelve a tener saldo.
 export function conCargos(pago, fuentes) {
-  const cargos = cargosDelMes(pago.contractId, pago.periodo, fuentes?.gastos);
+  const cargos = cargosDelMes(pago.contractId, pago.periodo, fuentes?.gastos, fuentes?.arreglos);
   if (!cargos.length) return pago;
   const base = pagoBase(pago);
   const pagado = pago.estado === 'Pagado' ? Math.max(pago.pagado || 0, base) : pago.estado === 'Parcial' ? pago.pagado || 0 : 0;

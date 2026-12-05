@@ -19,11 +19,12 @@ export function contratoDeLaFecha(contratos, propertyId, fecha) {
   return contratos.filter(cubre).sort((a, b) => b.inicio.localeCompare(a.inicio))[0] || null;
 }
 
-function validarFecha(fecha, fechaArranque, hoy) {
+// Fecha de algo que mueve plata: desde la fecha de arranque y hasta hoy. `que`: "del gasto", "del arreglo"…
+export function validarFecha(fecha, fechaArranque, hoy, que = 'del gasto') {
   if (!fechaArranque) throw new Error('Falta cargar la fecha de arranque de la caja');
-  if (!fecha) throw new Error('Escribí la fecha del gasto como dd/mm/aaaa');
-  if (fecha < fechaArranque) throw new Error(`La fecha del gasto tiene que ser desde el ${isoATexto(fechaArranque)}: antes la app no lleva las cuentas`);
-  if (fecha > hoy) throw new Error('La fecha del gasto no puede ser posterior a hoy');
+  if (!fecha) throw new Error(`Escribí la fecha ${que} como dd/mm/aaaa`);
+  if (fecha < fechaArranque) throw new Error(`La fecha ${que} tiene que ser desde el ${isoATexto(fechaArranque)}: antes la app no lleva las cuentas`);
+  if (fecha > hoy) throw new Error(`La fecha ${que} no puede ser posterior a hoy`);
 }
 
 export const QUIEN_PAGA = [['propietario', 'Propietario'], ['inquilino', 'Inquilino']];
@@ -39,9 +40,9 @@ export function mesesParaCargo(contrato, hoy) {
   return meses;
 }
 
-function cargoAlInquilino({ propiedad, contratos, cuenta, periodoCargo, hoy }) {
+export function cargoAlInquilino({ propiedad, contratos, cuenta, periodoCargo, hoy }) {
   const contrato = contratoVigente(contratos, propiedad.id);
-  if (!contrato) throw new Error('La propiedad no tiene un contrato activo: el gasto no se le puede cargar a un inquilino');
+  if (!contrato) throw new Error('La propiedad no tiene un contrato activo: no se le puede cargar a un inquilino');
   if (!mesesParaCargo(contrato, hoy).includes(periodoCargo)) throw new Error('Elegí el mes del alquiler en el que se le suma al inquilino');
   const moneda = contrato.moneda || 'ARS';
   if (cuenta.moneda !== moneda) throw new Error(`El contrato es en ${nombreMoneda(moneda)}: para sumárselo al inquilino, pagalo desde una cuenta en ${nombreMoneda(moneda)}`);

@@ -100,7 +100,7 @@ export const acciones = {
     try { conHistoria = await personaConHistoria(p.id); } catch (e) {
       console.error(e); aviso('No se pudo revisar si la persona tiene historia. Intentá de nuevo.'); return;
     }
-    if (conHistoria) { aviso('No se puede borrar: figura en gastos o movimientos de caja.'); return; }
+    if (conHistoria) { aviso('No se puede borrar: figura en gastos o movimientos de caja, o en arreglos.'); return; }
     confirmar(`¿Borrar a ${nombreCompleto(p)}? Usalo solo si se cargó por error.`, () => {
       const { id, ...copia } = p;
       intentar(() => borrar('personas', p.id), 'Persona borrada', () => intentar(() => guardar('personas', p.id, copia), 'Persona recuperada'));

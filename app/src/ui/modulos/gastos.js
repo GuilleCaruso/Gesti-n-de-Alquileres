@@ -14,23 +14,23 @@ import { exacto } from './caja-operaciones.js';
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const encabezado = (sub, boton = '') => `<div class="page-head"><div><h1 class="page-title">Gastos</h1><div class="page-sub">${sub}</div></div>${boton}</div>`;
 
-const propiedadDe = (d, id) => d.propiedades.find((x) => x.id === id);
-const direccion = (d, id) => propiedadDe(d, id)?.direccion || 'Propiedad sin datos';
-const propietario = (d, ownerId) => {
+export const propiedadDe = (d, id) => d.propiedades.find((x) => x.id === id);
+export const direccion = (d, id) => propiedadDe(d, id)?.direccion || 'Propiedad sin datos';
+export const propietario = (d, ownerId) => {
   if (!ownerId || ownerId === SIN_PROPIETARIO) return 'Sin asignar';
   const p = d.personas.find((x) => x.id === ownerId);
   return p ? nombreCompleto(p) : 'Propietario sin datos';
 };
 // una cuenta reservada al administrador no se le nombra al empleado
-const nombreCuenta = (d, perfil, id) => cuentasVisibles(d.cuentas, perfil).find((c) => c.id === id)?.nombre || 'otra cuenta';
+export const nombreCuenta = (d, perfil, id) => cuentasVisibles(d.cuentas, perfil).find((c) => c.id === id)?.nombre || 'otra cuenta';
 
 function totalTexto(gastos) {
   const t = totalGastos(gastos);
   return [t.ARS || !t.USD ? exacto(t.ARS, 'ARS') : null, t.USD ? exacto(t.USD, 'USD') : null].filter(Boolean).join(' + ');
 }
 
-// Opciones de un filtro: lo que aparece en los gastos del mes, más lo que esté elegido.
-function filtro(id, parametro, titulo, todos, valores, elegido, texto) {
+// Opciones de un filtro: lo que aparece en la lista, más lo que esté elegido.
+export function filtro(id, parametro, titulo, todos, valores, elegido, texto) {
   const lista = [...new Set([...valores, elegido])].filter(Boolean).sort((a, b) => compararTexto(texto(a), texto(b)));
   return `<label class="orden-wrap"><span>${titulo}</span>
     <select id="${id}" data-filtro="${parametro}"><option value="">${todos}</option>${lista.map((v) => `<option value="${esc(v)}" ${v === elegido ? 'selected' : ''}>${esc(texto(v))}</option>`).join('')}</select>
@@ -141,8 +141,8 @@ function gastoModal(d, perfil) {
 }
 
 // Un cargo al inquilino no se anula si ese mes ya tiene cobros. Devuelve true (y avisa) si está frenado o no se pudo saber.
-async function frenadoPorCobros(g) {
-  if (g.aCargo !== 'inquilino') return false;
+export async function frenadoPorCobros(g, aCargo = g.aCargo) {
+  if (aCargo !== 'inquilino') return false;
   let pago;
   try { pago = await leerDelServidor('pagos', idPago(g.contractId, g.periodoCargo)); } catch (e) {
     console.error(e); aviso('No se pudieron revisar los cobros de ese mes. Revisá la conexión e intentá de nuevo.'); return true;

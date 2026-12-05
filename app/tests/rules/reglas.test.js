@@ -462,3 +462,83 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     expect(await guardado('movimientos/mg')).toBeUndefined();
   });
 });
+
+describe('arreglos', () => {
+  const nuevo = (uid, extra = {}) => ({
+    propertyId: 'pr1', ownerId: 'ana', contractId: null, descripcion: 'Pérdida en el baño', especialista: '', urgente: false, etapa: 'Pendiente',
+    costo: null, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: '2026-12-01', obs: '', historial: [], creadoPor: uid, ...extra,
+  });
+  const hecho = (cuentaId = 'bancouno', extra = {}) => ({
+    etapa: 'Arreglado', fechaArreglado: '2026-12-04', costo: 100, moneda: 'ARS', especialista: 'Plomero de prueba', cuentaId, movimientoId: 'ma', pagaQuien: 'propietario', ...extra,
+  });
+  const delInq = { pagaQuien: 'inquilino', contractId: 'c1', periodoCargo: '2026-12' };
+  const anulado = { por: 'x', en: '2026-12-05', motivo: 'Arreglo anulado' };
+  const en = (uid, id = 'a1') => doc(como(uid), 'arreglos/' + id);
+  const sembrar = (id, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'arreglos/' + id), data));
+
+  test('un usuario activo carga, lee y cambia un arreglo; uno dado de baja o sin sesión, no', async () => {
+    await assertSucceeds(setDoc(en('emp1'), nuevo('emp1')));
+    await assertSucceeds(updateDoc(en('emp1'), { etapa: 'En curso', costo: 50 }));
+    await assertSucceeds(getDocs(collection(como('emp1'), 'arreglos')));
+    await assertFails(setDoc(en('baja1', 'a2'), nuevo('baja1')));
+    await assertFails(getDoc(en('baja1')));
+    await assertFails(setDoc(doc(anonimo(), 'arreglos/a3'), nuevo('x')));
+  });
+  test('nace abierto, sin plata, con descripción y quién paga', async () => {
+    const malos = [{ etapa: 'Arreglado' }, { etapa: 'Pagado' }, { descripcion: '' }, { pagaQuien: 'oficina' }, { periodoCargo: '2026-12' }, { movimientoId: 'x' }, { anulado }];
+    for (const extra of malos) await assertFails(setDoc(en('admin1'), nuevo('admin1', extra)));
+    await assertFails(setDoc(en('emp1'), nuevo('admin1')));
+  });
+  test('mientras no está arreglado no se le puede poner movimiento ni anular', async () => {
+    await sembrar('a1', nuevo('emp1'));
+    await assertFails(updateDoc(en('admin1'), { movimientoId: 'x' }));
+    await assertFails(updateDoc(en('admin1'), { anulado }));
+    await assertFails(updateDoc(en('admin1'), { etapa: 'Arreglado' }));
+  });
+  test('pasa a Arreglado con todos los datos', async () => {
+    await sembrar('a1', nuevo('emp1'));
+    for (const extra of [{ costo: 0 }, { costo: '100' }, { especialista: '' }, { moneda: 'USD' }, { movimientoId: null }, { fechaArreglado: null }, { periodoCargo: '2026-12' }, { pagaQuien: 'inquilino' }, { ...delInq, periodoCargo: '2026-13' }]) {
+      await assertFails(updateDoc(en('admin1'), hecho('bancouno', extra)));
+    }
+    await assertSucceeds(updateDoc(en('emp1'), hecho()));
+    await sembrar('a2', nuevo('emp1'));
+    await assertSucceeds(updateDoc(en('emp1', 'a2'), hecho('bancouno', delInq)));
+  });
+  test('nunca desde la caja grande; el empleado tampoco en efectivo', async () => {
+    await sembrar('a1', nuevo('emp1'));
+    await assertFails(updateDoc(en('admin1'), hecho('grande')));
+    await assertFails(updateDoc(en('emp1'), hecho('chica')));
+    await assertSucceeds(updateDoc(en('admin1'), hecho('chica')));
+  });
+  test('arreglado no se modifica: solo se anula, una vez', async () => {
+    await sembrar('a1', { ...nuevo('emp1'), ...hecho() });
+    await assertFails(updateDoc(en('admin1'), { costo: 5 }));
+    await assertFails(updateDoc(en('admin1'), { etapa: 'En curso' }));
+    await assertFails(updateDoc(en('admin1'), { movimientoId: deleteField() }));
+    await assertFails(updateDoc(en('admin1'), { anulado, costo: 5 }));
+    await assertFails(updateDoc(en('admin1'), { anulado: true }));
+    await assertSucceeds(updateDoc(en('emp1'), { anulado }));
+    await assertFails(updateDoc(en('admin1'), { anulado: { ...anulado, motivo: 'otro' } }));
+  });
+  test('el empleado no anula uno pagado en efectivo', async () => {
+    await sembrar('a1', { ...nuevo('emp1'), ...hecho('chica') });
+    await assertFails(updateDoc(en('emp1'), { anulado }));
+    await assertSucceeds(updateDoc(en('admin1'), { anulado }));
+  });
+  test('a cargo del inquilino no se anula si ese mes ya tiene cobros', async () => {
+    await sembrar('a1', { ...nuevo('emp1'), ...hecho('bancouno', delInq) });
+    const pago = (data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'pagos/c1_2026-12'), data));
+    await pago({ contractId: 'c1', pagado: 100, cobros: [{ monto: 100 }] });
+    await assertFails(updateDoc(en('admin1'), { anulado }));
+    await pago({ contractId: 'c1', estado: 'Pendiente', pagado: 0, cobros: [] });
+    await assertSucceeds(updateDoc(en('emp1'), { anulado }));
+  });
+  test('solo el administrador borra, y solo lo que no movió plata; puede recuperarlo', async () => {
+    await sembrar('a1', nuevo('emp1'));
+    await sembrar('a2', { ...nuevo('emp1'), ...hecho() });
+    await assertFails(deleteDoc(en('emp1')));
+    await assertFails(deleteDoc(en('admin1', 'a2')));
+    await assertSucceeds(deleteDoc(en('admin1')));
+    await assertSucceeds(setDoc(en('admin1'), nuevo('emp1')));
+  });
+});
