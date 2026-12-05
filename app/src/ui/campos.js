@@ -48,8 +48,9 @@ function prepararFecha(el) {
   });
 }
 
-// ---------- selector de personas con búsqueda ----------
+// ---------- selectores con búsqueda (personas y propiedades) ----------
 const opcionesCombo = new Map();
+const sinResultados = new Map();
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const etiqueta = (p) => `${p.apellido || ''}, ${p.nombre || ''}`;
 
@@ -57,8 +58,26 @@ const etiqueta = (p) => `${p.apellido || ''}, ${p.nombre || ''}`;
 export function comboPersona(id, personas, valor, placeholder = 'Escribí nombre, apellido o DNI…') {
   const lista = personas.slice().sort((a, b) => etiqueta(a).localeCompare(etiqueta(b)))
     .map((p) => ({ id: p.id, texto: etiqueta(p), sub: [p.dni && 'DNI ' + p.dni, (p.roles || []).join(' · ')].filter(Boolean).join(' · '),
-      palabras: normalizar([p.apellido, p.nombre, p.dni, (p.dni || '').replace(/\D/g, '')].join(' ')).split(/[\s,]+/).filter(Boolean) }));
+      palabras: palabrasDe(p.apellido, p.nombre, p.dni, (p.dni || '').replace(/\D/g, '')) }));
+  return combo(id, lista, valor, placeholder, 'Nadie coincide. Si es nueva, creala con "Nueva".');
+}
+
+// Propiedades: se busca por dirección, localidad o propietario.
+export function comboPropiedad(id, propiedades, personas, valor) {
+  const lista = propiedades.slice().sort((a, b) => String(a.direccion || '').localeCompare(String(b.direccion || ''), 'es', { numeric: true }))
+    .map((pr) => {
+      const dueno = personas.find((p) => p.id === pr.ownerId);
+      return { id: pr.id, texto: pr.direccion || 'sin dirección', sub: [pr.localidad, dueno ? etiqueta(dueno) : 'sin propietario'].filter(Boolean).join(' · '),
+        palabras: palabrasDe(pr.direccion, pr.localidad, dueno?.apellido, dueno?.nombre) };
+    });
+  return combo(id, lista, valor, 'Escribí dirección, localidad o propietario…', 'Ninguna propiedad coincide.');
+}
+
+const palabrasDe = (...partes) => normalizar(partes.join(' ')).split(/[\s,]+/).filter(Boolean);
+
+function combo(id, lista, valor, placeholder, nadie) {
   opcionesCombo.set(id, lista);
+  sinResultados.set(id, nadie);
   const sel = lista.find((o) => o.id === valor);
   return `
     <div class="combo">
@@ -87,19 +106,21 @@ function prepararCombo(input) {
   const pintar = () => {
     const palabras = normalizar(input.value).split(/\s+/).filter(Boolean);
     const todas = opcionesCombo.get(id) || [];
-    // "por descarte": cada palabra escrita tiene que ser el comienzo de un nombre, apellido o DNI
+    // "por descarte": cada palabra escrita tiene que ser el comienzo de una de las palabras buscables
     const filtradas = todas.filter((o) => palabras.every((w) => o.palabras.some((x) => x.startsWith(w))));
     visibles = filtradas.slice(0, 8);
     marcado = Math.min(marcado, Math.max(0, visibles.length - 1));
     caja.innerHTML = visibles.length
       ? visibles.map((o, i) => `<div class="combo-op ${i === marcado ? 'marcado' : ''}" data-i="${i}"><div>${esc(o.texto)}</div>${o.sub ? `<div class="combo-sub">${esc(o.sub)}</div>` : ''}</div>`).join('')
         + (filtradas.length > visibles.length ? `<div class="combo-mas">y ${filtradas.length - visibles.length} más: seguí escribiendo para achicar la lista</div>` : '')
-      : '<div class="combo-mas">Nadie coincide. Si es nueva, creala con "Nueva".</div>';
+      : `<div class="combo-mas">${sinResultados.get(id)}</div>`;
     caja.classList.add('show');
   };
-  const tomar = (o) => { oculto.value = o.id; input.value = o.texto; cerrar(); };
+  // quien necesite reaccionar a la elección escucha "change" en el campo oculto
+  const fijar = (valor) => { oculto.value = valor; oculto.dispatchEvent(new Event('change')); };
+  const tomar = (o) => { input.value = o.texto; fijar(o.id); cerrar(); };
   input.addEventListener('focus', () => { input.select(); marcado = 0; pintar(); });
-  input.addEventListener('input', () => { oculto.value = ''; marcado = 0; pintar(); });
+  input.addEventListener('input', () => { fijar(''); marcado = 0; pintar(); });
   input.addEventListener('keydown', (e) => {
     if (!caja.classList.contains('show')) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); marcado = Math.min(marcado + 1, visibles.length - 1); pintar(); }
@@ -114,7 +135,7 @@ function prepararCombo(input) {
   });
   input.addEventListener('blur', () => {
     cerrar();
-    if (!input.value.trim()) { oculto.value = ''; return; }
+    if (!input.value.trim()) { fijar(''); return; }
     if (!oculto.value && visibles.length === 1) { tomar(visibles[0]); return; }
     // si quedó texto suelto que no es una persona, vuelve a la elegida (o se vacía)
     const o = elegido();

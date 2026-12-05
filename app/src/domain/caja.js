@@ -2,6 +2,7 @@
 // La plata de cada cuenta está repartida entre sus dueños ("titulares"): 'prop:<personaId>', 'honorarios' o 'sinAsignar'.
 // Los montos siempre son positivos: el signo lo da el tipo del movimiento (ingreso o egreso).
 
+import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
@@ -63,6 +64,9 @@ export function cambioBloqueado(antes, despues, tieneMovimientos) {
   return null;
 }
 
+// ¿La persona tiene una parte en algún movimiento? Los anulados también son historia (regla 12).
+export const figuraEnMovimientos = (movs, personaId) => movs.some((m) => (m.reparto || []).some((r) => r.titular === 'prop:' + personaId));
+
 export const saldoInicialVigente = (movs, cuentaId) => vigentes(movs, cuentaId).find((m) => m.origen?.tipo === 'saldoInicial') || null;
 
 export function armarSaldoInicial({ cuenta, monto, fecha, uid }) {
@@ -82,8 +86,9 @@ export function armarSaldoInicial({ cuenta, monto, fecha, uid }) {
 export const pideCuenta = (fechaArranque, fechaPago) => !!fechaArranque && fechaPago >= fechaArranque;
 
 // Cuentas donde puede entrar un cobro: activas, de la moneda del contrato y según el medio de pago.
+// Nunca las que son solo del administrador: el empleado tiene que poder calcular el saldo de cada propietario.
 export const cuentasDeCobro = (cuentas, usuario, medio, moneda) =>
-  ordenarCuentas(cuentasPara(cuentas, usuario, 'ingreso').filter((c) => c.activa !== false && c.moneda === moneda && !!c.efectivo === (medio === 'Efectivo')));
+  ordenarCuentas(cuentasPara(cuentas, usuario, 'ingreso').filter((c) => c.activa !== false && !c.soloAdmin && c.moneda === moneda && !!c.efectivo === (medio === 'Efectivo')));
 
 // Movimientos de cobros anteriores del mes que hacen falta para calcular los honorarios (solo con monto fijo).
 export const movimientosParaHonorarios = (contrato, cobros) =>
@@ -110,16 +115,28 @@ function repartoCobro(contrato, cobros, previos, monto) {
     .filter((r) => r.monto > 0);
 }
 
+// Reparto de un cobro: honorarios solo sobre la parte base; lo que va a cargos vuelve entero a quien los adelantó.
+function repartoConCargos(contrato, cobros, previos, monto, aCargos, cargos) {
+  const base = (centavos(monto) - centavos(aCargos)) / 100;
+  if (!aCargos) return repartoCobro(contrato, cobros, previos, monto);
+  const t = new Map();
+  const sumar = (titular, c) => t.set(titular, (t.get(titular) || 0) + c);
+  if (base > 0) repartoCobro(contrato, cobros, previos, base).forEach((r) => sumar(r.titular, centavos(r.monto)));
+  repartoCargos(aCargos, cargos).forEach((r) => sumar(r.titular, r.centavos));
+  return [...t].filter(([, c]) => c > 0).map(([titular, c]) => ({ titular, monto: c / 100 }));
+}
+
 // El movimiento que genera un cobro. `pago` es el cobro del mes antes de sumar este pago;
-// `previos`, los movimientos que pide movimientosParaHonorarios.
-export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid }) {
+// `previos`, los movimientos que pide movimientosParaHonorarios; `aCargos`, la parte de este pago que va a `cargos`.
+export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid, aCargos = 0, cargos = [] }) {
   const moneda = contrato.moneda || 'ARS';
+  if (cuenta.soloAdmin) throw new Error('No se cobra en una cuenta solo del administrador: cobrá en otra y después pasá la plata');
   if (cuenta.moneda !== moneda) throw new Error('La cuenta no es de la moneda del contrato');
   const mes = periodoLabel(pago.periodo).toLowerCase();
   const dueno = contrato.ownerId ? nombreCompleto(propietario) : 'sin propietario';
   return {
     cuentaId: cuenta.id, moneda, tipo: 'ingreso', monto: centavos(monto) / 100, fecha,
-    reparto: repartoCobro(contrato, pago.cobros || [], previos, monto),
+    reparto: repartoConCargos(contrato, pago.cobros || [], previos, monto, aCargos, cargos),
     origen: { tipo: 'cobro', id: pago.id, detalle: `Alquiler ${mes} – ${propiedad?.direccion || 'sin dirección'} – ${dueno}` },
     propertyId: contrato.propertyId || null, contractId: contrato.id, periodo: pago.periodo,
     soloAdmin: cuenta.soloAdmin, creadoPor: uid,
@@ -139,6 +156,7 @@ export const mismosCobros = (guardado, visto) => huella(guardado) === huella(vis
 // Restaurar cobros revertidos: cada movimiento que se anuló se reemplaza por una copia con id nuevo.
 export function restaurarCobros(cobros, anulados, uid, nuevoId) {
   const nuevos = [];
+  if (anulados.some((m) => m.soloAdmin)) throw new Error('Ese cobro había entrado en una cuenta solo del administrador y ahí ya no se cobra: cargalo de nuevo en otra cuenta');
   const lista = cobros.map((x) => {
     const original = anulados.find((m) => m.id === x.movimientoId);
     if (!original) return x;
@@ -161,7 +179,7 @@ export const cuentasDestino = (cuentas, usuario, origen) =>
 // Los que tienen algo a favor en la cuenta. Honorarios solo lo elige el administrador.
 export const titularesParaTransferir = (movs, cuentaId, admin) => filasTitulares(movs, cuentaId, admin).filter((f) => f.monto > 0);
 
-function montoValido(monto) {
+export function montoValido(monto) {
   if (!(monto > 0)) throw new Error('El monto tiene que ser mayor que cero');
   if (Math.abs(monto * 100 - centavos(monto)) > 1e-6) throw new Error('El monto no puede tener más de dos decimales');
   return centavos(monto) / 100;

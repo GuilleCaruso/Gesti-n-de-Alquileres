@@ -98,6 +98,26 @@ try {
     await pg.waitForSelector('#cajaSaldo');
   };
 
+  // Dato viejo: antes de la Etapa 5 se podía usar una cuenta solo del administrador. Se arma salteando las reglas.
+  const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents';
+  const aValor = (v) => (v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(aValor) } }
+    : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, aValor(x)])) } }
+      : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: v });
+  const forzar = async (ruta, campos) => {
+    const mascara = Object.keys(campos).map((k) => 'updateMask.fieldPaths=' + k).join('&');
+    const r = await fetch(`${DOCS}/${ruta}?${mascara}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: aValor(campos).mapValue.fields }) });
+    if (!r.ok) throw new Error('No se pudo armar el dato viejo: ' + await r.text());
+  };
+  const pasarAReservada = async (direccion) => {
+    const d = await base(admin);
+    const reservada = d.cuentas.find((x) => x.nombre === 'Caja reservada').id;
+    const { pago, movs } = await pagoDe(direccion);
+    const m = movs.find((x) => !x.anulado);
+    await forzar('movimientos/' + m.id, { cuentaId: reservada, soloAdmin: true });
+    await forzar('pagos/' + pago.id, { cobros: pago.cobros.map((x) => (x.movimientoId === m.id ? { ...x, cuentaId: reservada } : x)) });
+    await admin.waitForTimeout(500);
+  };
+
   // ---------- sin fecha de arranque: como hoy ----------
   await abrirCobro(admin, 'Calle Antes 10');
   ok('sin fecha de arranque el cobro no pide cuenta', !(await admin.locator('#coCuenta').isVisible()));
@@ -123,7 +143,7 @@ try {
   ok('con fecha de pago anterior al arranque no pide cuenta', !(await admin.locator('#coCuenta').isVisible()));
   await admin.fill('#coFecha', aTexto(HOY));
   ok('desde la fecha de arranque pide la cuenta', await admin.locator('#coCuenta').isVisible());
-  ok('efectivo ofrece las cajas: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Caja chica de prueba,Caja reservada');
+  ok('efectivo ofrece las cajas, nunca la solo del administrador: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Caja chica de prueba');
   await admin.selectOption('#coMedio', 'Transferencia');
   ok('transferencia ofrece bancos y billeteras: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Banco A,Billetera A');
   await admin.click('#coOk');
@@ -191,8 +211,9 @@ try {
   ok('sin propietario todo queda sin asignar', reparto.length === 1 && reparto[0].titular === 'sinAsignar' && reparto[0].monto === 80000);
 
   await abrirCobro(admin, 'Calle Reservada 500');
-  await admin.selectOption('#coCuenta', { label: 'Caja reservada' });
+  await admin.selectOption('#coCuenta', { label: 'Caja chica de prueba' });
   await confirmarCobro(admin);
+  await pasarAReservada('Calle Reservada 500');
 
   // ---------- honorarios fijos: cada cobro completa lo que falta ----------
   const cobrarParte = async (direccion, monto, cuenta) => {
@@ -213,7 +234,8 @@ try {
   await admin.waitForSelector('#toast:has-text("Cobro deshecho")');
   await cobrarParte('Calle Fija 600', '40000', 'Banco A');
   ok('deshecho el segundo cobro, el siguiente vuelve a completar lo que falta', (await honorariosDe('Calle Fija 600')) === '30000,20000');
-  await cobrarParte('Calle Fija 700', '30000', 'Caja reservada');
+  await cobrarParte('Calle Fija 700', '30000', 'Caja chica de prueba');
+  await pasarAReservada('Calle Fija 700');
 
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');

@@ -5,8 +5,12 @@ import { nextPeriodo } from './formato.js';
 
 export const HONORARIOS_DEFAULT = { tipo: 'porcentaje', valor: 5 };
 
-// Total del período: alquiler + expensas + servicios.
-export const pagoTotal = (p) => p.importe + (p.expensas || 0) + (p.servicios || 0);
+// Parte base del período (la que lleva honorarios): alquiler + expensas + servicios.
+export const pagoBase = (p) => p.importe + (p.expensas || 0) + (p.servicios || 0);
+// Cargos al inquilino de ese mes (se calculan desde los gastos, ver cargos.js).
+export const sumaCargos = (p) => (p.cargos || []).reduce((s, c) => s + Math.round(c.monto * 100), 0) / 100;
+// Total del período: base + cargos.
+export const pagoTotal = (p) => pagoBase(p) + sumaCargos(p);
 
 // Lo cobrado que NO va al propietario (expensas/servicios destildados al cobrar).
 export const noLiquida = (p) =>

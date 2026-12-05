@@ -58,6 +58,56 @@ describe('copia de seguridad', () => {
     expect(sin.map((f) => f.length)).toEqual([9, 9]);
     expect(JSON.parse(copiaCompleta({ ...datos, cuentas, movimientos }, '2026-12-04T12:00:00.000Z')).movimientos[2].transferenciaId).toBe('t1');
   });
+  test('gastos: el Excel suma la hoja Gastos, con nombres, y el archivo completo los conserva', () => {
+    const base = { propertyId: 'pr1', ownerId: 'p2', contractId: 'c1', tipo: 'Luz', detalle: 'bimestre 6', monto: 1000, moneda: 'ARS', fecha: '2026-12-02', cuentaId: 'k1', movimientoId: 'm1', aCargo: 'propietario', obs: 'pagado online' };
+    const serviciosPagados = [
+      { ...base, id: 'g1' },
+      { ...base, id: 'g2', fecha: '2026-12-03', ownerId: null, contractId: null, tipo: 'Agua', detalle: '', moneda: 'USD', monto: 5, obs: '', anulado: { por: 'a', motivo: 'error', en: { toDate: () => new Date('2026-12-04T00:00:00Z') } } },
+    ];
+    const cuentas = [{ id: 'k1', nombre: 'Cuenta A', tipo: 'banco', moneda: 'ARS' }];
+    const hojas = hojasCopia({ ...datos, cuentas, movimientos: [], serviciosPagados });
+    expect(hojas.map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas', 'Cuentas', 'Movimientos', 'Gastos']);
+    const hoja = hojas.at(-1).data;
+    expect(hoja[0]).toEqual(['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado']);
+    expect(hoja[1]).toEqual(['03/12/2026', 'Belgrano 1', 'Sin asignar', 'Agua', '', 'Dólares', 5, 'Cuenta A', 'propietario', '', '', 'Anulado: error']);
+    expect(hoja[2]).toEqual(['02/12/2026', 'Belgrano 1', 'Gómez, Ana', 'Luz', 'bimestre 6', 'Pesos', 1000, 'Cuenta A', 'propietario', '76', 'pagado online', '']);
+    const j = JSON.parse(copiaCompleta({ ...datos, serviciosPagados }, '2026-12-05T12:00:00.000Z'));
+    expect(j.serviciosPagados.map((g) => g.id)).toEqual(['g1', 'g2']);
+    expect(j.serviciosPagados[1].anulado.en).toBe('2026-12-04T00:00:00.000Z');
+    expect(hojasCopia({ ...datos, serviciosPagados: [] }).map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas']);
+  });
+  test('gastos a cargo del inquilino: la hoja Gastos suma el mes del cargo', () => {
+    const serviciosPagados = [{ id: 'g1', propertyId: 'pr1', ownerId: 'p2', contractId: 'c1', tipo: 'Luz', monto: 10, moneda: 'ARS', fecha: '2026-12-02', cuentaId: 'k1', movimientoId: 'm1', aCargo: 'inquilino', periodoCargo: '2026-12' }];
+    const hoja = hojasCopia({ ...datos, serviciosPagados }).find((h) => h.sheet === 'Gastos').data;
+    expect(hoja[0].at(-1)).toBe('Mes del cargo');
+    expect(hoja[1].at(-1)).toBe('2026-12');
+    expect(hoja[1]).toContain('inquilino');
+  });
+  test('arreglos: el Excel suma la hoja Arreglos y el archivo completo los conserva', () => {
+    const arreglos = [{ id: 'a1', propertyId: 'pr1', ownerId: 'p2', contractId: 'c1', descripcion: 'Pérdida', especialista: 'Plomero de prueba', urgente: true, etapa: 'Arreglado', costo: 300, moneda: 'ARS', pagaQuien: 'inquilino', periodoCargo: '2026-12',
+      fechaAviso: '2026-12-01', fechaArreglado: '2026-12-03', cuentaId: 'k1', movimientoId: 'm1', obs: 'x', historial: [{ etapa: 'Pendiente', fecha: '2026-12-01' }, { etapa: 'Arreglado', fecha: '2026-12-03' }] },
+    { id: 'a2', propertyId: 'pr1', ownerId: null, descripcion: 'Pintura', etapa: 'Pendiente', costo: null, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: '2026-12-05', historial: [] }];
+    const cuentas = [{ id: 'k1', nombre: 'Cuenta A', tipo: 'banco', moneda: 'ARS' }];
+    const hojas = hojasCopia({ ...datos, cuentas, movimientos: [], arreglos });
+    expect(hojas.at(-1).sheet).toBe('Arreglos');
+    const hoja = hojas.at(-1).data;
+    expect(hoja[1].slice(0, 8)).toEqual(['05/12/2026', 'Belgrano 1', 'Sin asignar', 'Pintura', '', 'No', 'Pendiente', null]);
+    expect(hoja[2]).toEqual(['01/12/2026', 'Belgrano 1', 'Gómez, Ana', 'Pérdida', 'Plomero de prueba', 'Sí', 'Arreglado', 300, 'Pesos', 'inquilino', '2026-12', '03/12/2026', 'Cuenta A', '76', '01/12/2026: Pendiente | 03/12/2026: Arreglado', 'x', '']);
+    expect(JSON.parse(copiaCompleta({ ...datos, arreglos }, '2026-12-05T12:00:00.000Z')).arreglos.map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(hojasCopia({ ...datos, arreglos: [] }).map((h) => h.sheet)).not.toContain('Arreglos');
+  });
+  test('liquidaciones: el Excel suma la hoja Liquidaciones, una fila por moneda, y el archivo completo las conserva', () => {
+    const t = (neto, extra = {}) => ({ cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, saldoAnterior: 0, neto, ...extra });
+    const liquidaciones = [
+      { id: '1', ownerId: 'p2', numero: 1, fecha: '2026-12-02', estado: 'Emitida', movimientos: ['m1', 'm2'], totales: { ARS: t(950, { cobrado: 1000, honorarios: 50 }), USD: t(0) }, pagos: [{ moneda: 'ARS', monto: 100 }] },
+      { id: '2', ownerId: 'p2', numero: 2, fecha: '2026-12-05', estado: 'Anulada', anulada: { motivo: 'error' }, movimientos: [], totales: { ARS: t(850, { saldoAnterior: 850 }), USD: t(10, { cobrado: 10 }) }, pagos: [] },
+    ];
+    const hoja = hojasCopia({ ...datos, liquidaciones }).find((h) => h.sheet === 'Liquidaciones').data;
+    expect(hoja[0]).toEqual(['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada']);
+    expect(hoja.slice(1).map((f) => [f[0], f[4], f[10], f[11], f[12]])).toEqual([[2, 'Pesos', 850, 0, 850], [2, 'Dólares', 10, 0, 10], [1, 'Pesos', 950, 100, 850]]);
+    expect(hoja.at(-1)).toEqual([1, '02/12/2026', 'Gómez, Ana', 'Emitida', 'Pesos', 1000, 50, 0, 0, 0, 950, 100, 850, 2, '']);
+    expect(JSON.parse(copiaCompleta({ ...datos, liquidaciones }, '2026-12-05T12:00:00.000Z')).liquidaciones.map((l) => l.id)).toEqual(['1', '2']);
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);

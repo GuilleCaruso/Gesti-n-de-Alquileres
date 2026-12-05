@@ -1,7 +1,8 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
+import { figuraEnMovimientos } from '../domain/caja.js';
 import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
@@ -10,6 +11,19 @@ const cajaVacia = () => ({ cuentas: [], cuentasListas: false, errorCuentas: fals
 const movimientosVacios = () => ({ movimientos: null, movimientosDe: null, errorMovimientos: false });
 Object.assign(estado, cajaVacia(), movimientosVacios());
 let bajaMovimientos = null;
+const gastosVacios = () => ({ gastos: null, errorGastos: false });
+Object.assign(estado, gastosVacios());
+let bajaGastos = null;
+const arreglosVacios = () => ({ arreglos: null, errorArreglos: false });
+Object.assign(estado, arreglosVacios());
+let bajaArreglos = null;
+const liquidacionesVacias = () => ({ liquidaciones: null, errorLiquidaciones: false });
+Object.assign(estado, liquidacionesVacias());
+let bajaLiquidaciones = null;
+// Lo cargado a inquilinos (gastos y arreglos) se lee siempre: sin eso los montos a cobrar estarían mal.
+const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
+Object.assign(estado, cargosVacios());
+let bajasCargos = [];
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -45,6 +59,7 @@ export function iniciarDatos(perfil, periodoDesde) {
       avisar();
     }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
+  leerCargos();
 }
 
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -63,11 +78,63 @@ export function verMovimientos(modo) {
     (err) => { console.error('Error al leer movimientos', err); estado.errorMovimientos = true; avisar(); });
 }
 
+// Los gastos de propiedades (colección serviciosPagados) también se leen solo mientras se está en Gastos.
+export function verGastos(si) {
+  if (si === !!bajaGastos) return;
+  if (bajaGastos) bajaGastos();
+  bajaGastos = null;
+  Object.assign(estado, gastosVacios());
+  if (!si) return;
+  bajaGastos = onSnapshot(collection(db, 'serviciosPagados'), (snap) => { estado.gastos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer gastos', err); estado.errorGastos = true; avisar(); });
+}
+
+// Los arreglos, todos, solo mientras se está en Arreglos.
+export function verArreglos(si) {
+  if (si === !!bajaArreglos) return;
+  if (bajaArreglos) bajaArreglos();
+  bajaArreglos = null;
+  Object.assign(estado, arreglosVacios());
+  if (!si) return;
+  bajaArreglos = onSnapshot(collection(db, 'arreglos'), (snap) => { estado.arreglos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer arreglos', err); estado.errorArreglos = true; avisar(); });
+}
+
+// Las liquidaciones a propietarios, solo mientras se está en una pantalla que las usa.
+export function verLiquidaciones(si) {
+  if (si === !!bajaLiquidaciones) return;
+  if (bajaLiquidaciones) bajaLiquidaciones();
+  bajaLiquidaciones = null;
+  Object.assign(estado, liquidacionesVacias());
+  if (!si) return;
+  bajaLiquidaciones = onSnapshot(collection(db, 'liquidaciones'), (snap) => { estado.liquidaciones = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer liquidaciones', err); estado.errorLiquidaciones = true; avisar(); });
+}
+
+const soltarCargos = () => { bajasCargos.forEach((baja) => baja()); bajasCargos = []; };
+
+export function leerCargos() {
+  soltarCargos();
+  Object.assign(estado, cargosVacios());
+  const llegaron = new Set();
+  const escuchar = (nombre, coleccion, campo) => onSnapshot(query(collection(db, coleccion), where(campo, '==', 'inquilino')), (snap) => {
+    llegaron.add(nombre);
+    Object.assign(estado, { cargos: { ...estado.cargos, [nombre]: docs(snap) }, cargosListos: llegaron.size === 2 });
+    avisar();
+  }, (err) => { console.error('Error al leer los cargos a inquilinos', err); estado.errorCargos = true; avisar(); });
+  bajasCargos = [escuchar('gastos', 'serviciosPagados', 'aCargo'), escuchar('arreglos', 'arreglos', 'pagaQuien')];
+  avisar();
+}
+
 export function detenerDatos() {
   bajas.forEach((baja) => baja());
   bajas = [];
   verMovimientos(null);
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia());
+  verGastos(false);
+  verArreglos(false);
+  verLiquidaciones(false);
+  soltarCargos();
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
@@ -88,10 +155,16 @@ export async function leer(coleccion, id) {
   return s.exists() ? { id: s.id, ...s.data() } : null;
 }
 
+// Como `leer`, pero preguntando al servidor: sin conexión falla en vez de contestar desde la memoria.
+export async function leerDelServidor(coleccion, id) {
+  const s = await getDocFromServer(doc(db, coleccion, id));
+  return s.exists() ? { id: s.id, ...s.data() } : null;
+}
+
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos'];
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones'];
   const listas = await Promise.all(nombres.map(leer));
   return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
 }
@@ -141,6 +214,85 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
   nuevos.forEach((n) => crearEnLote(lote, n));
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
   await lote.commit();
+}
+
+// ---------- gastos de propiedades ----------
+// El gasto y su movimiento se cargan, y se anulan, en un solo lote.
+export async function guardarGasto({ gastoId, gasto, movimientoId, movimiento }) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+  crearEnLote(lote, { id: movimientoId, data: movimiento });
+  await lote.commit();
+}
+
+export async function anularGasto(gasto, motivo) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'serviciosPagados', gasto.id), marcaAnulado(motivo));
+  lote.update(doc(db, 'movimientos', gasto.movimientoId), marcaAnulado(motivo));
+  await lote.commit();
+}
+
+// ---------- liquidaciones ----------
+// El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
+export const emitirLiquidacion = (id, data) => setDoc(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
+
+// Los pagos y sus egresos van juntos en un solo lote; las reglas rechazan uno sin el otro.
+export async function registrarPago({ id, movimientos, cambios }) {
+  const lote = writeBatch(db);
+  movimientos.forEach((m) => crearEnLote(lote, m));
+  lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
+  await lote.commit();
+}
+
+export async function deshacerPago({ id, movimientoId, cambios, motivo }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'movimientos', movimientoId), marcaAnulado(motivo));
+  lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
+  await lote.commit();
+}
+
+export const anularLiquidacion = (id, cambios, motivo) => updateDoc(doc(db, 'liquidaciones', id), { ...cambios, anulada: marcaAnulado(motivo).anulado, ...firma() });
+
+// ---------- arreglos ----------
+// El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.
+export async function guardarArreglado({ arregloId, cambios, movimientoId, movimiento }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'arreglos', arregloId), { ...cambios, ...firma() });
+  crearEnLote(lote, { id: movimientoId, data: movimiento });
+  await lote.commit();
+}
+
+export async function anularArreglo(arreglo, motivo) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'arreglos', arreglo.id), marcaAnulado(motivo));
+  lote.update(doc(db, 'movimientos', arreglo.movimientoId), marcaAnulado(motivo));
+  await lote.commit();
+}
+
+// "Deshacer" un borrado: el documento vuelve tal cual estaba.
+export const restaurarArreglo = (id, data) => setDoc(doc(db, 'arreglos', id), data);
+
+export const propiedadConArreglos = (propertyId) => hayAlguno('arreglos', 'propertyId', propertyId);
+export const contratoConArreglos = (contratoId) => hayAlguno('arreglos', 'contractId', contratoId);
+
+// ¿La propiedad tiene gastos (anulados también)? Pregunta al servidor, como tieneMovimientos.
+export async function tieneGastos(propertyId) {
+  const r = await getDocsFromServer(query(collection(db, 'serviciosPagados'), where('propertyId', '==', propertyId), limit(1)));
+  return !r.empty;
+}
+
+// ---------- frenos de borrado (regla 12): solo borra el administrador, que puede leer todo ----------
+const hayAlguno = async (coleccion, campo, valor) => !(await getDocsFromServer(query(collection(db, coleccion), where(campo, '==', valor), limit(1)))).empty;
+
+// ¿El contrato tiene gastos o movimientos, anulados incluidos?
+export const contratoConHistoria = async (contratoId) =>
+  (await hayAlguno('serviciosPagados', 'contractId', contratoId)) || hayAlguno('movimientos', 'contractId', contratoId);
+
+// ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
+// si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
+export async function personaConHistoria(personaId) {
+  if (await hayAlguno('serviciosPagados', 'ownerId', personaId) || await hayAlguno('arreglos', 'ownerId', personaId)) return true;
+  return figuraEnMovimientos(docs(await getDocsFromServer(collection(db, 'movimientos'))), personaId);
 }
 
 // Pregunta al servidor: sin conexión tiene que fallar, no responder "no tiene" desde la memoria.

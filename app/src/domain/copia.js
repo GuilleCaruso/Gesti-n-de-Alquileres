@@ -1,5 +1,6 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+import { estadoLiquidacion, hayEnMoneda, pendiente } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
 const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
@@ -38,6 +39,47 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
   ];
 }
 
+// Gastos de propiedades: solo cuando ya hay alguno cargado.
+function hojasGastos({ personas, propiedades, contratos, cuentas = [], serviciosPagados = [] }) {
+  if (!serviciosPagados.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  // la columna del mes aparece cuando hay algún gasto a cargo del inquilino
+  const conCargos = serviciosPagados.some((g) => g.periodoCargo);
+  const columna = (valor) => (conCargos ? [valor] : []);
+  return [{ sheet: 'Gastos', data: [
+    ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado', ...columna('Mes del cargo')],
+    ...serviciosPagados.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((g) => [
+      fechaTexto(g.fecha), buscar(propiedades, g.propertyId)?.direccion || '', g.ownerId ? nombre(buscar(personas, g.ownerId)) : 'Sin asignar', g.tipo || '', g.detalle || '',
+      pesosODolares(g.moneda), g.monto ?? null, buscar(cuentas, g.cuentaId)?.nombre || '', g.aCargo || '', buscar(contratos, g.contractId)?.numero || '', g.obs || '',
+      g.anulado ? `Anulado: ${g.anulado.motivo || ''}` : '', ...columna(g.periodoCargo || '')]),
+  ] }];
+}
+
+// Arreglos: solo cuando ya hay alguno cargado.
+function hojasArreglos({ personas, propiedades, contratos, cuentas = [], arreglos = [] }) {
+  if (!arreglos.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  return [{ sheet: 'Arreglos', data: [
+    ['Fecha de aviso', 'Dirección', 'Propietario', 'Descripción', 'Especialista', 'Urgente', 'Etapa', 'Costo', 'Moneda', 'Paga', 'Mes del cargo', 'Fecha de arreglado', 'Cuenta', 'N° contrato', 'Historial', 'Observaciones', 'Anulado'],
+    ...arreglos.slice().sort((a, b) => String(b.fechaAviso || '').localeCompare(String(a.fechaAviso || ''))).map((a) => [
+      fechaTexto(a.fechaAviso), buscar(propiedades, a.propertyId)?.direccion || '', a.ownerId ? nombre(buscar(personas, a.ownerId)) : 'Sin asignar', a.descripcion || '', a.especialista || '', siNo(a.urgente),
+      a.etapa || '', a.costo ?? null, pesosODolares(a.moneda), a.pagaQuien || '', a.periodoCargo || '', fechaTexto(a.fechaArreglado), buscar(cuentas, a.cuentaId)?.nombre || '', buscar(contratos, a.contractId)?.numero || '',
+      (a.historial || []).map((h) => `${fechaTexto(h.fecha)}: ${h.etapa}`).join(' | '), a.obs || '', a.anulado ? `Anulado: ${a.anulado.motivo || ''}` : '']),
+  ] }];
+}
+
+// Liquidaciones: solo cuando ya hay alguna; una fila por moneda con algo.
+function hojasLiquidaciones({ personas, liquidaciones = [] }) {
+  if (!liquidaciones.length) return [];
+  const filas = liquidaciones.slice().sort((a, b) => (b.numero || 0) - (a.numero || 0)).flatMap((l) => ['ARS', 'USD'].filter((m) => hayEnMoneda(l, m)).map((m) => {
+    const t = l.totales[m];
+    const pagado = (l.pagos || []).filter((p) => (p.moneda || 'ARS') === m).reduce((s, p) => s + Math.round(p.monto * 100), 0) / 100;
+    return [l.numero, fechaTexto(l.fecha), nombre(personas.find((x) => x.id === l.ownerId)), estadoLiquidacion(l, liquidaciones), pesosODolares(m),
+      t.cobrado, t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
+  }));
+  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -72,6 +114,9 @@ export function hojasCopia(datos) {
       ...personas.slice().sort((a, b) => nombre(a).localeCompare(nombre(b))).map((x) => [x.apellido || '', x.nombre || '', x.dni || '', x.cuit || '', x.telefono || '', x.email || '', x.domicilio || '', (x.roles || []).join(', ')]),
     ] },
     ...hojasCaja(datos),
+    ...hojasGastos(datos),
+    ...hojasArreglos(datos),
+    ...hojasLiquidaciones(datos),
   ];
 }
 

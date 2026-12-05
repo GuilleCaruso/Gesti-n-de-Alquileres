@@ -14,6 +14,11 @@ service cloud.firestore {
     function activo() { return signedIn() && exists(perfilPath()) && get(perfilPath()).data.activo == true; }
     function esAdmin() { return activo() && get(perfilPath()).data.rol == 'admin'; }
     function cuenta(id) { return get(/databases/$(database)/documents/cuentas/$(id)).data; }
+    // un cargo al inquilino (gasto o arreglo) no se anula si ese mes ya tiene cobros: primero hay que deshacerlos
+    function mesSinCobros(d) {
+      let pago = /databases/$(database)/documents/pagos/$(d.contractId + '_' + d.periodoCargo);
+      return !exists(pago) || (get(pago).data.get('pagado', 0) == 0 && get(pago).data.get('cobros', []).size() == 0);
+    }
 
     // ---------- usuarios ----------
     // UID de Guillermo (Authentication → Users). Solo sirve para que la primera vez que entra
@@ -34,16 +39,61 @@ service cloud.firestore {
     // ---------- operación diaria (todos los usuarios activos) ----------
     match /personas/{id}    { allow read, create, update: if activo(); allow delete: if esAdmin(); }
     match /propiedades/{id} { allow read, create, update: if activo(); allow delete: if esAdmin(); }
-    match /arreglos/{id}    { allow read, create, update: if activo(); allow delete: if esAdmin(); }
 
     // contratos: solo el administrador borra (cargados por error); la app no deja si tienen cobros
     match /contratos/{id}        { allow read, create, update: if activo(); allow delete: if esAdmin(); }
 
     // con historia: nunca se borran
     match /pagos/{id}            { allow read, create, update: if activo(); allow delete: if false; }
-    match /serviciosPagados/{id} { allow read, create, update: if activo(); allow delete: if false; }
     match /deudasServicios/{id}  { allow read, create, update: if activo(); allow delete: if false; }
-    match /liquidaciones/{id}    { allow read, create, update: if activo(); allow delete: if false; }
+
+    // ---------- liquidaciones a propietarios ----------
+    // las emite cualquier usuario activo; los pagos, el estado y la anulación son solo del administrador. Nunca se borran.
+    // El id es el número: dos personas a la vez no pueden repetirlo (la segunda escritura sería un cambio).
+    match /liquidaciones/{id} {
+      function nuevo() { return request.resource.data; }
+      allow read: if activo();
+      allow create: if activo() && nuevo().numero is int && nuevo().numero > 0 && id == string(nuevo().numero)
+        && nuevo().ownerId is string && nuevo().fecha is string
+        && nuevo().movimientos is list && nuevo().totales is map
+        && nuevo().estado == 'Emitida' && nuevo().pagos is list && nuevo().pagos.size() == 0 && !('anulada' in nuevo())
+        && nuevo().creadaPor == request.auth.uid;
+      // regla 11 en la base: cada línea de pago nace con su egreso, y se quita solo si ese egreso queda anulado
+      function movimiento(linea) { return getAfter(/databases/$(database)/documents/movimientos/$(linea.movimientoId)).data; }
+      function lineaNueva(i) {
+        let linea = nuevo().pagos[i];
+        let m = movimiento(linea);
+        return !exists(/databases/$(database)/documents/movimientos/$(linea.movimientoId))
+          && m.tipo == 'egreso' && m.origen.tipo == 'liquidacion' && m.origen.id == id
+          && m.monto == linea.monto && m.moneda == linea.moneda && m.cuentaId == linea.cuentaId
+          && m.reparto.size() == 1 && m.reparto[0].titular == 'prop:' + resource.data.ownerId && m.reparto[0].monto == linea.monto
+          && !('anulado' in m);
+      }
+      // hasta 4 líneas por vez (las reglas no recorren listas: se revisa una por una)
+      function agrega(n, t) {
+        return t > n && t <= n + 4 && (n == 0 || nuevo().pagos[0:n] == resource.data.pagos)
+          && lineaNueva(n) && (t < n + 2 || lineaNueva(n + 1)) && (t < n + 3 || lineaNueva(n + 2)) && (t < n + 4 || lineaNueva(n + 3));
+      }
+      function quitaLaUltima(n, t) {
+        return t == n - 1 && (t == 0 || resource.data.pagos[0:t] == nuevo().pagos)
+          && 'anulado' in movimiento(resource.data.pagos[t]);
+      }
+      function cambiaPagos() {
+        let n = resource.data.pagos.size();
+        let t = nuevo().pagos.size();
+        return !('anulada' in nuevo()) && nuevo().estado in ['Emitida', 'Pagada parcial', 'Pagada']
+          && (nuevo().estado == 'Emitida') == (t == 0)
+          && (agrega(n, t) || quitaLaUltima(n, t));
+      }
+      // se anula una sola vez y solo sin pagos
+      function seAnula() {
+        return resource.data.pagos.size() == 0 && nuevo().pagos == resource.data.pagos
+          && nuevo().estado == 'Anulada' && nuevo().anulada is map;
+      }
+      allow update: if esAdmin() && nuevo().diff(resource.data).affectedKeys().hasOnly(['pagos', 'estado', 'anulada', 'actualizadoPor', 'actualizadoEn'])
+        && !('anulada' in resource.data) && nuevo().pagos is list && (seAnula() || cambiaPagos());
+      allow delete: if false;
+    }
 
     // índices del mes (ICL/IPC): los carga cualquier usuario activo; el resto de la configuración, solo el administrador
     match /config/indices { allow read, write: if activo(); }
@@ -76,6 +126,8 @@ service cloud.firestore {
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
           && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial']
+          // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
+          && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
           && !('anulado' in nuevo());
       }
       // empleado: nunca caja grande, pagos solo desde bancos o billeteras, y nada de lo reservado al administrador
@@ -96,6 +148,78 @@ service cloud.firestore {
       allow update: if activo() && soloAnula()
         && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)));
       allow delete: if false;
+    }
+
+    // ---------- gastos de propiedades ----------
+    // se cargan y se anulan (para corregir: se anula y se carga otro); la moneda es la de la cuenta
+    match /serviciosPagados/{id} {
+      function nuevo() { return request.resource.data; }
+      // regla 15: el empleado nunca paga desde efectivo ni desde la caja grande
+      function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
+      function valido() {
+        return nuevo().monto is number && nuevo().monto > 0
+          && nuevo().cuentaId is string && nuevo().movimientoId is string
+          && nuevo().moneda in ['ARS', 'USD'] && nuevo().moneda == cuenta(nuevo().cuentaId).moneda
+          && nuevo().tipo in ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro']
+          && (nuevo().aCargo == 'propietario' ? !('periodoCargo' in nuevo())
+            // a cargo del inquilino: en qué contrato y en qué mes del alquiler se le suma
+            : nuevo().aCargo == 'inquilino' && nuevo().contractId is string && nuevo().periodoCargo is string
+              && nuevo().periodoCargo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'))
+          && cuenta(nuevo().cuentaId).soloAdmin == false
+          && !('anulado' in nuevo());
+      }
+      function soloAnula() {
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+          && !('anulado' in resource.data)
+          && nuevo().anulado is map;
+      }
+      allow read: if activo();
+      allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid;
+      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data)
+        && (resource.data.aCargo != 'inquilino' || mesSinCobros(resource.data));
+      allow delete: if false;
+    }
+
+    // ---------- arreglos ----------
+    // se cargan y se cambian mientras no movieron plata; al pasar a "Arreglado" quedan fijos y solo se anulan.
+    // Límite conocido (igual que en gastos): no se exige que el arreglo y su movimiento se escriban juntos.
+    match /arreglos/{id} {
+      function nuevo() { return request.resource.data; }
+      function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
+      function datosBase() {
+        return nuevo().descripcion is string && nuevo().descripcion.size() > 0
+          && nuevo().pagaQuien in ['propietario', 'inquilino']
+          && !('anulado' in nuevo());
+      }
+      function abierto() {
+        return datosBase() && nuevo().etapa in ['Pendiente', 'En curso']
+          && !('movimientoId' in nuevo()) && !('periodoCargo' in nuevo());
+      }
+      function arreglado() {
+        let c = cuenta(nuevo().cuentaId);
+        return datosBase() && nuevo().etapa == 'Arreglado'
+          && nuevo().movimientoId is string && nuevo().cuentaId is string
+          && nuevo().costo is number && nuevo().costo > 0
+          && nuevo().fechaArreglado is string
+          && nuevo().especialista is string && nuevo().especialista.size() > 0
+          && nuevo().moneda == c.moneda && c.soloAdmin == false
+          && (nuevo().pagaQuien == 'propietario' ? !('periodoCargo' in nuevo())
+            : nuevo().contractId is string && nuevo().periodoCargo is string
+              && nuevo().periodoCargo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'));
+      }
+      function soloAnula() {
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+          && !('anulado' in resource.data)
+          && nuevo().anulado is map;
+      }
+      allow read: if activo();
+      // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
+      allow create: if activo() && abierto() && (nuevo().creadoPor == request.auth.uid || esAdmin());
+      allow update: if activo() && (!('movimientoId' in resource.data)
+        ? abierto() || (arreglado() && cuentaPermitida(nuevo()))
+        : soloAnula() && cuentaPermitida(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
+      // solo lo cargado por error: sin movimiento no tiene historia de plata
+      allow delete: if esAdmin() && !('movimientoId' in resource.data);
     }
   }
 }

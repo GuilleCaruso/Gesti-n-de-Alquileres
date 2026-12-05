@@ -19,6 +19,9 @@ export const SECCIONES = [
   { key: 'contratos', label: 'Contratos', icon: 'contratos' },
   { key: 'propiedades', label: 'Propiedades', icon: 'propiedades' },
   { key: 'personas', label: 'Personas', icon: 'personas' },
+  { key: 'propietarios', label: 'Propietarios', icon: 'personas' },
+  { key: 'gastos', label: 'Gastos', icon: 'servicios' },
+  { key: 'arreglos', label: 'Arreglos', icon: 'arreglos' },
   { key: 'caja', label: 'Caja y bancos', icon: 'bank' },
 ];
 

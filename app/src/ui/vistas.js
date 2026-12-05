@@ -6,7 +6,7 @@ import { leerTodo } from '../services/datos.js';
 import { esAdmin } from '../domain/permisos.js';
 import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuarios.js';
-import { fijarModoWhatsApp, hoyIso, modoWhatsApp, periodoActual } from './base.js';
+import { avisoSinCargos, fijarModoWhatsApp, hoyIso, modoWhatsApp, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
@@ -14,18 +14,19 @@ import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 export function vistaInicio(perfil, d) {
   const periodo = periodoActual();
   const hoy = hoyIso();
-  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy);
+  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const porVencer = contratosPorVencer(d.contratos, hoy);
   const yaVencidos = porVencer.filter((c) => contratoVencido(c, hoy)).length;
   const sinCopia = diasSinCopia(ultimaCopia(), hoy);
-  const conDeuda = deudas(d.contratos, d.pagos, hoy).length;
+  const conDeuda = deudas(d.contratos, d.pagos, hoy, d.cargos).length;
   const pagados = cobros.filter((p) => p.estado === 'Pagado').length;
   const falta = totalMonedas(cobros.map((p) => [p.estado === 'Pagado' ? 0 : pagoTotal(p) - (p.estado === 'Parcial' ? p.pagado || 0 : 0), p.moneda]));
   const aumentos = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy)).length;
   const tile = (valor, label, nav, tono) => `<button class="stat-tile" data-nav="${nav}" style="cursor:pointer; text-align:left; font:inherit; color:inherit;"><div class="stat-value tnum" style="color:var(--${tono}-600);">${valor}</div><div class="stat-label">${label}</div></button>`;
   return `
     <div class="page-head"><div><h1 class="page-title">Hola, ${esc(perfil.nombre)}</h1><div class="page-sub">${esAdmin(perfil) ? 'Administrador' : 'Empleado'} · ${periodoLabel(periodo)}</div></div></div>
-    ${!d.listo ? '<div class="empty-state">Cargando datos…</div>' : `
+    ${!d.listo || (!d.cargosListos && !d.errorCargos) ? '<div class="empty-state">Cargando datos…</div>' : `
+    ${d.errorCargos ? avisoSinCargos() : ''}
     <div class="stat-grid">
       ${tile(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', '/cobranzas', 'ok')}
       ${tile(conDeuda, 'Inquilinos con deuda', '/deudores', conDeuda ? 'danger' : 'ok')}
@@ -35,7 +36,7 @@ export function vistaInicio(perfil, d) {
     ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}" style="margin-bottom:12px;">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
     ${esAdmin(perfil) && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}
     ${d.contratos.length ? '' : `<div class="note-banner info">${icon('alert')}<div>Todavía no hay contratos cargados. ${esAdmin(perfil) ? 'Podés importarlos desde <b>Importar datos</b> o cargarlos a mano en <b>Contratos</b>.' : 'Pedile al administrador que importe los datos.'}</div></div>`}`}
-    <div class="page-sub" style="margin-top:18px;">Próximamente: liquidaciones a propietarios, arreglos, caja y bancos.</div>`;
+    ${esAdmin(perfil) && d.cajaLista && !d.errorCaja && !d.caja?.fechaArranque ? `<div class="note-banner" id="avisoCaja" style="margin-top:12px;">${icon('alert')}<div><b>Caja sin configurar:</b> falta la fecha de arranque. Hasta cargarla no se anotan movimientos. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : ''}`;
 }
 
 // La fecha de la última copia se recuerda en esta computadora.
