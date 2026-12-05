@@ -630,7 +630,7 @@ describe('liquidaciones', () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'cuentas/banco'), { nombre: 'Banco', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true }));
     const db = como('admin1');
     const lote = writeBatch(db);
-    lote.set(doc(db, 'movimientos/p1'), { cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto: 100, fecha: '2026-12-05', soloAdmin: false, creadoPor: 'admin1',
+    lote.set(doc(db, 'movimientos/p1'), { cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto: 100, fecha: '2026-12-05', soloAdmin: false, creadoPor: 'admin1', creadoEn: serverTimestamp(),
       reparto: [{ titular: 'prop:ana', monto: 100 }], origen: { tipo: 'liquidacion', id: '1', detalle: 'x' } });
     lote.update(doc(db, 'liquidaciones/1'), { pagos: [{ cuentaId: 'banco', moneda: 'ARS', monto: 100, movimientoId: 'p1' }], estado: 'Pagada', actualizadoPor: 'admin1', actualizadoEn: '2026-12-05' });
     await assertSucceeds(lote.commit());
@@ -645,7 +645,7 @@ describe('liquidaciones', () => {
 describe('liquidaciones: pagos y anulación', () => {
   const liq = (extra = {}) => ({ ownerId: 'ana', numero: 1, fecha: '2026-12-05', creadaPor: 'emp1', movimientos: ['m1'], totales: { ARS: { neto: 100 }, USD: { neto: 0 } }, pagos: [], estado: 'Emitida', ...extra });
   const linea = (movimientoId, monto = 40) => ({ fecha: '2026-12-06', cuentaId: 'banco', moneda: 'ARS', monto, movimientoId, por: 'admin1' });
-  const mov = (monto = 40, extra = {}) => ({ cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto, fecha: '2026-12-06', soloAdmin: false, creadoPor: 'admin1',
+  const mov = (monto = 40, extra = {}) => ({ cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto, fecha: '2026-12-06', soloAdmin: false, creadoPor: 'admin1', creadoEn: serverTimestamp(),
     reparto: [{ titular: 'prop:ana', monto }], origen: { tipo: 'liquidacion', id: '1', detalle: 'x' }, ...extra });
   const sembrar = (data, movs = {}) => env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -1133,5 +1133,19 @@ describe('L2 · deudasServicios no se usa: no se escribe', () => {
       await assertFails(deleteDoc(doc(como(uid), 'deudasServicios/x')));
       await assertSucceeds(getDoc(doc(como(uid), 'deudasServicios/x')));
     }
+  });
+});
+
+describe('L3 · movimientos: cuándo se crearon y con qué fecha', () => {
+  const crear = (uid, extra) => setDoc(doc(como(uid), 'movimientos/f'), { ...mov(uid, 'bancouno', 'egreso', false, 'gasto'), origen: { tipo: 'saldoInicial', id: 'bancouno' }, ...extra });
+  test('creadoEn es la hora del servidor, no la que quiera quien escribe', async () => {
+    for (const creadoEn of [new Date('2020-01-01'), new Date(), '2026-12-05', null]) await assertFails(crear('admin1', { creadoEn }));
+    const sin = { ...mov('admin1', 'bancouno', 'egreso', false, 'saldoInicial') };
+    delete sin.creadoEn;
+    await assertFails(setDoc(doc(como('admin1'), 'movimientos/s'), sin));
+  });
+  test('la fecha es aaaa-mm-dd', async () => {
+    for (const fecha of ['', '5/12/2026', '2026-12-5', 20261205, null, '2026-12-05T10:00']) await assertFails(crear('admin1', { fecha }));
+    await assertSucceeds(crear('admin1', { fecha: '2026-12-05' }));
   });
 });

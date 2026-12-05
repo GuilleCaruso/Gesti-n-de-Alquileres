@@ -222,6 +222,8 @@ service cloud.firestore {
         return nuevo().tipo in ['ingreso', 'egreso']
           && nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000
           && nuevo().soloAdmin == c.soloAdmin
+          && nuevo().creadoEn == request.time
+          && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
           && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial']
