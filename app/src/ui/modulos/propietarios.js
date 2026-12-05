@@ -100,7 +100,7 @@ function vistaFicha(d, perfil, id, params) {
     ${seccion('Contratos activos', contratos.length ? tabla([['Contrato'], ['Propiedad'], ['Inquilino'], ['Alquiler', true]], contratos) : nada('No tiene contratos activos'), 'fichaContratos')}
     ${seccion('Arreglos sin terminar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar'), 'fichaArreglos')}
     ${gastosYArreglos(d, id, params.get('p') || periodoActual())}
-    ${seccion('Liquidaciones', listaLiquidaciones(d, id), 'fichaLiquidaciones')}`;
+    ${seccion('Liquidaciones', listaLiquidaciones(d, perfil, id), 'fichaLiquidaciones')}`;
 }
 
 export function vista({ d, perfil, id, params }) {

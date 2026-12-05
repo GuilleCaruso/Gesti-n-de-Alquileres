@@ -72,7 +72,7 @@ export function montarShell(root, perfil) {
     if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
-    if (fuera('propietarios')) verLiquidaciones(false);
+    if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params };
     // conservar el foco y el cursor si se está escribiendo en un filtro

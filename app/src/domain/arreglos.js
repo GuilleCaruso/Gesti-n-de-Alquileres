@@ -6,6 +6,7 @@ import { montoValido } from './caja.js';
 import { conCargos } from './cargos.js';
 import { contratoVigente } from './consultas.js';
 import { periodoLabel } from './formato.js';
+import { movimientoPagado } from './liquidaciones.js';
 import { cargoAlInquilino, contratoDeLaFecha, cuentasDeGasto, QUIEN_PAGA, SIN_PROPIETARIO, validarFecha } from './gastos.js';
 import { cuentasPara, esAdmin } from './permisos.js';
 
@@ -73,8 +74,6 @@ export function armarArreglado({ arreglo, movimientoId, propiedad, contratos, fe
   return { cambios, movimiento };
 }
 
-const enLiquidacionPagada = (arreglo, liquidaciones) => liquidaciones.some((l) => l.estado === 'Pagada' && (l.movimientos || []).includes(arreglo.movimientoId));
-
 // Lo que se muestra: la etapa, o para uno arreglado si ya está Pagado (PROJECT_RULES 22).
 export function estadoArreglo(a, { liquidaciones = [], pagos = [], cargos } = {}) {
   if (a.anulado) return 'Anulado';
@@ -83,7 +82,7 @@ export function estadoArreglo(a, { liquidaciones = [], pagos = [], cargos } = {}
     const pago = pagos.find((p) => p.contractId === a.contractId && p.periodo === a.periodoCargo);
     return pago && conCargos(pago, cargos).estado === 'Pagado' ? 'Pagado' : `Arreglado – se cobra con el alquiler de ${periodoLabel(a.periodoCargo).toLowerCase()}`;
   }
-  return enLiquidacionPagada(a, liquidaciones) ? 'Pagado' : 'Arreglado – se descuenta en la próxima liquidación';
+  return movimientoPagado(a.movimientoId, liquidaciones) ? 'Pagado' : 'Arreglado – se descuenta en la próxima liquidación';
 }
 
 const filtrar = ({ propertyId, ownerId } = {}) => (a) => (!propertyId || a.propertyId === propertyId) && (!ownerId || (a.ownerId || SIN_PROPIETARIO) === ownerId);

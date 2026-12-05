@@ -5,7 +5,7 @@ import { anularArregloPermitido, armarArreglado, armarArreglo, arregladosDelMes,
 import { contratoVigente } from '../../domain/consultas.js';
 import { cuentasDeGasto, mesesParaCargo, QUIEN_PAGA, SIN_PROPIETARIO } from '../../domain/gastos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { actualizar, anularArreglo, borrar, datos, guardar, guardarArreglado, nuevoId, restaurarArreglo, verArreglos } from '../../services/datos.js';
+import { actualizar, anularArreglo, borrar, datos, guardar, guardarArreglado, nuevoId, restaurarArreglo, verArreglos, verLiquidaciones } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual, soyAdmin, tildado } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -21,7 +21,7 @@ const boton = (accion, a, texto) => `<button class="btn btn-sm btn-ghost" data-a
 function fila(d, perfil, a) {
   const arreglado = a.etapa === 'Arreglado';
   const sub = [a.especialista, quienPaga(a), arreglado ? 'pagado desde ' + nombreCuenta(d, perfil, a.cuentaId) : '', a.obs].filter(Boolean).join(' · ');
-  const estado = arreglado && !a.anulado ? `<div class="cell-sub">${esc(estadoArreglo(a, { pagos: d.pagos, cargos: d.cargos }))}</div>` : '';
+  const estado = arreglado && !a.anulado ? `<div class="cell-sub">${esc(estadoArreglo(a, { liquidaciones: d.liquidaciones, pagos: d.pagos, cargos: d.cargos }))}</div>` : '';
   const botones = arreglado
     ? (anularArregloPermitido(a, d.cuentas, perfil) ? boton('anular-arreglo', a, 'Anular') : '')
     : [a.etapa === 'Pendiente' ? boton('arreglo-en-curso', a, 'En curso') : '', boton('arreglo-listo', a, 'Arreglado'), boton('editar-arreglo', a, 'Editar'),
@@ -36,8 +36,8 @@ function fila(d, perfil, a) {
 }
 
 export function vista({ d, perfil, params }) {
-  if (d.errorArreglos || d.errorCuentas || d.errorCaja) return encabezado() + vacio('No se pudieron leer los arreglos', 'Revisá la conexión y volvé a entrar.');
-  if (!d.arreglos || !d.listo || !d.cuentasListas || !d.cajaLista || (!d.cargosListos && !d.errorCargos)) return encabezado() + '<div class="empty-state">Cargando…</div>';
+  if (d.errorArreglos || d.errorCuentas || d.errorCaja || d.errorLiquidaciones) return encabezado() + vacio('No se pudieron leer los arreglos', 'Revisá la conexión y volvé a entrar.');
+  if (!d.arreglos || !d.liquidaciones || !d.listo || !d.cuentasListas || !d.cajaLista || (!d.cargosListos && !d.errorCargos)) return encabezado() + '<div class="empty-state">Cargando…</div>';
   const [tab, , etapa] = PESTANAS.find(([k]) => k === params.get('t')) || PESTANAS[0];
   const periodo = params.get('p') || periodoActual();
   const propertyId = params.get('pr') || '';
@@ -68,7 +68,7 @@ export function vista({ d, perfil, params }) {
       : vacio(nada)}</div>`;
 }
 
-export const montar = () => verArreglos(true);
+export const montar = () => { verArreglos(true); verLiquidaciones(true); };
 
 const opcion = (valor, texto, elegida) => `<option value="${esc(valor)}" ${valor === elegida ? 'selected' : ''}>${esc(texto)}</option>`;
 const opciones = (lista, elegida) => lista.map(([v, t]) => opcion(v, t, elegida)).join('');

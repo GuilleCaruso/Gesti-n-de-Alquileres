@@ -1,8 +1,11 @@
 // Liquidaciones a propietarios (docs/diseno-propietarios-caja.md, secciones 3 y 4; etapas 8 y 9).
 // Es la foto del saldo con su detalle (PROJECT_RULES 10): los montos quedan guardados porque el propietario firma ese papel.
 
+import { cuentasEnLista, montoValido, porTitular } from './caja.js';
 import { compararTexto, nombreCompleto } from './consultas.js';
-import { periodoLabel } from './formato.js';
+import { money, periodoLabel } from './formato.js';
+import { validarFecha } from './gastos.js';
+import { esAdmin } from './permisos.js';
 import { liquidacionVigente, saldoPropietario } from './propietarios.js';
 
 const ORIGENES = ['cobro', 'gasto', 'arreglo'];
@@ -113,3 +116,78 @@ export function detalleLiquidacion(l, { movimientos, contratos, propiedades, per
 }
 
 export const faltanMovimientos = (l, movimientos) => (l.movimientos || []).some((id) => !movimientos.some((m) => m.id === id));
+
+// ---------- pagar y anular (solo el administrador) ----------
+// Solo en la última liquidación vigente del propietario: la siguiente ya arrastró lo pendiente de las anteriores.
+const esUltima = (l, liquidaciones) => liquidacionVigente(l) && !incluidaEn(l, liquidaciones);
+const hayPendiente = (l) => Object.values(pendiente(l)).some((v) => v > 0);
+
+export const puedePagar = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && l.estado !== 'Pagada' && hayPendiente(l);
+export const puedeDeshacerPago = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && (l.pagos || []).length > 0;
+export const puedeAnular = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && !(l.pagos || []).length;
+
+function exigirUltima(l, liquidaciones, usuario, mensaje) {
+  if (!esAdmin(usuario)) throw new Error('Los pagos y las anulaciones los hace el administrador');
+  if (!liquidacionVigente(l)) throw new Error('La liquidación está anulada');
+  const siguiente = incluidaEn(l, liquidaciones);
+  if (siguiente) throw new Error(mensaje(numeroTexto(siguiente.numero)));
+}
+
+// Máximo de cuentas en un mismo pago: las reglas revisan cada línea contra su movimiento.
+export const LINEAS_POR_PAGO = 4;
+
+// `lineas`: [{cuentaId, monto, movimientoId}]. Cada una es un egreso de su cuenta, en la moneda de la cuenta.
+export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre, usuario, fecha, fechaArranque, hoy }) {
+  exigirUltima(liquidacion, liquidaciones, usuario, (n) => `Se paga la última: la ${n}`);
+  if (!lineas.length) throw new Error('Poné el monto en al menos una cuenta');
+  if (lineas.length > LINEAS_POR_PAGO) throw new Error(`Hasta ${LINEAS_POR_PAGO} cuentas por vez: registrá el resto en otro pago`);
+  validarFecha(fecha, fechaArranque, hoy, 'del pago');
+  if (fecha < liquidacion.fecha) throw new Error('La fecha del pago no puede ser anterior a la de la liquidación');
+  const queda = Object.fromEntries(MONEDAS.map((mon) => [mon, centavos(pendiente(liquidacion)[mon])]));
+  const pagos = [];
+  const movimientos = lineas.map(({ cuentaId, monto, movimientoId }) => {
+    const cuenta = cuentas.find((c) => c.id === cuentaId);
+    if (!cuenta) throw new Error('Elegí la cuenta');
+    const mon = moneda(cuenta);
+    const valor = montoValido(monto);
+    if (centavos(valor) > queda[mon]) throw new Error(`Es más que lo pendiente en ${mon === 'USD' ? 'dólares' : 'pesos'} (${money(pendiente(liquidacion)[mon], mon)})`);
+    queda[mon] -= centavos(valor);
+    pagos.push({ fecha, cuentaId, moneda: mon, monto: valor, movimientoId, por: usuario.uid });
+    return { id: movimientoId, data: {
+      cuentaId, moneda: mon, tipo: 'egreso', monto: valor, fecha, reparto: [{ titular: 'prop:' + liquidacion.ownerId, monto: valor }],
+      origen: { tipo: 'liquidacion', id: liquidacion.id, detalle: `Liquidación ${numeroTexto(liquidacion.numero)} – ${nombre}` }, soloAdmin: cuenta.soloAdmin, creadoPor: usuario.uid,
+    } };
+  });
+  const todos = [...(liquidacion.pagos || []), ...pagos];
+  return { movimientos, cambios: { pagos: todos, estado: MONEDAS.every((mon) => queda[mon] <= 0) ? 'Pagada' : 'Pagada parcial' } };
+}
+
+export function armarDeshacerPago(l, liquidaciones, usuario) {
+  exigirUltima(l, liquidaciones, usuario, (n) => `Primero anulá la ${n}`);
+  const pagos = l.pagos || [];
+  if (!pagos.length) throw new Error('Esa liquidación no tiene pagos');
+  const pago = pagos[pagos.length - 1];
+  const quedan = pagos.slice(0, -1);
+  return { pago, movimientoId: pago.movimientoId, cambios: { pagos: quedan, estado: quedan.length ? 'Pagada parcial' : 'Emitida' } };
+}
+
+export function armarAnulacion(l, liquidaciones, usuario) {
+  exigirUltima(l, liquidaciones, usuario, (n) => `Primero anulá la ${n}`);
+  if ((l.pagos || []).length) throw new Error('Tiene pagos registrados: primero deshacelos');
+  return { estado: 'Anulada' };
+}
+
+// Desde qué cuentas pagar: las de las monedas pendientes, primero donde el propietario tiene plata.
+export function cuentasParaPagar(l, movimientos, cuentas) {
+  const falta = pendiente(l);
+  return cuentasEnLista(cuentas, movimientos).filter((c) => falta[moneda(c)] > 0)
+    .map((cuenta) => ({ cuenta, tiene: porTitular(movimientos, cuenta.id).find((f) => f.titular === 'prop:' + l.ownerId)?.monto || 0 }))
+    .sort((a, b) => b.tiene - a.tiene);
+}
+
+// ¿Ya se le pagó? La liquidación pagada, o que quedó en cero.
+const saldada = (l) => l.estado === 'Pagada' || (!!l.totales && Object.values(pendiente(l)).every((v) => v === 0));
+
+// Un movimiento está pagado al propietario cuando su liquidación quedó saldada, o cuando se saldó una posterior que arrastró su saldo.
+export const movimientoPagado = (movimientoId, liquidaciones) => liquidaciones.some((l) => liquidacionVigente(l) && (l.movimientos || []).includes(movimientoId)
+  && (saldada(l) || propios(liquidaciones, l.ownerId).some((x) => x.numero > l.numero && saldada(x))));

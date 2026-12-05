@@ -581,11 +581,87 @@ describe('liquidaciones', () => {
     await assertFails(updateDoc(en('emp1'), { anulada: { motivo: 'x' } }));
     await assertFails(updateDoc(en('admin1'), { totales: {} }));
     await assertFails(updateDoc(en('admin1'), { estado: 'Anulada', movimientos: [] }));
-    await assertSucceeds(updateDoc(en('admin1'), { pagos: [{ monto: 100 }], estado: 'Pagada', actualizadoPor: 'admin1', actualizadoEn: '2026-12-05' }));
+    // desde la Etapa 9 el pago entra junto con su movimiento, en el mismo lote
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'cuentas/banco'), { nombre: 'Banco', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true }));
+    const db = como('admin1');
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'movimientos/p1'), { cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto: 100, fecha: '2026-12-05', soloAdmin: false, creadoPor: 'admin1',
+      reparto: [{ titular: 'prop:ana', monto: 100 }], origen: { tipo: 'liquidacion', id: '1', detalle: 'x' } });
+    lote.update(doc(db, 'liquidaciones/1'), { pagos: [{ cuentaId: 'banco', moneda: 'ARS', monto: 100, movimientoId: 'p1' }], estado: 'Pagada', actualizadoPor: 'admin1', actualizadoEn: '2026-12-05' });
+    await assertSucceeds(lote.commit());
   });
   test('no se borran, ni siquiera por el administrador', async () => {
     await sembrar('1', liq('emp1'));
     await assertFails(deleteDoc(en('admin1')));
     await assertFails(deleteDoc(en('emp1')));
+  });
+});
+
+describe('liquidaciones: pagos y anulación', () => {
+  const liq = (extra = {}) => ({ ownerId: 'ana', numero: 1, fecha: '2026-12-05', creadaPor: 'emp1', movimientos: ['m1'], totales: { ARS: { neto: 100 }, USD: { neto: 0 } }, pagos: [], estado: 'Emitida', ...extra });
+  const linea = (movimientoId, monto = 40) => ({ fecha: '2026-12-06', cuentaId: 'banco', moneda: 'ARS', monto, movimientoId, por: 'admin1' });
+  const mov = (monto = 40, extra = {}) => ({ cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto, fecha: '2026-12-06', soloAdmin: false, creadoPor: 'admin1',
+    reparto: [{ titular: 'prop:ana', monto }], origen: { tipo: 'liquidacion', id: '1', detalle: 'x' }, ...extra });
+  const sembrar = (data, movs = {}) => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'cuentas/banco'), { nombre: 'Banco', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true });
+    await setDoc(doc(db, 'liquidaciones/1'), data);
+    for (const [id, m] of Object.entries(movs)) await setDoc(doc(db, 'movimientos/' + id), m);
+  });
+  const lote = (uid, cambios, movs = {}, anular = []) => {
+    const db = como(uid);
+    const b = writeBatch(db);
+    Object.entries(movs).forEach(([id, m]) => b.set(doc(db, 'movimientos/' + id), m));
+    anular.forEach((id) => b.update(doc(db, 'movimientos/' + id), { anulado: { por: uid, motivo: 'x' } }));
+    b.update(doc(db, 'liquidaciones/1'), cambios);
+    return b.commit();
+  };
+  const parcial = (...lineas) => ({ pagos: lineas, estado: 'Pagada parcial' });
+
+  test('el administrador paga: cada línea con su egreso en el mismo lote, también varias', async () => {
+    await sembrar(liq());
+    await assertSucceeds(lote('admin1', parcial(linea('p1')), { p1: mov() }));
+    await assertSucceeds(lote('admin1', { pagos: [linea('p1'), linea('p2', 10), linea('p3', 20), linea('p4', 5), linea('p5', 25)], estado: 'Pagada' },
+      { p2: mov(10), p3: mov(20), p4: mov(5), p5: mov(25) }));
+  });
+  test('el empleado no paga ni deshace ni anula', async () => {
+    await sembrar(liq());
+    await assertFails(lote('emp1', parcial(linea('p1')), { p1: mov() }));
+    await assertFails(updateDoc(doc(como('emp1'), 'liquidaciones/1'), { estado: 'Anulada', anulada: { motivo: 'x' } }));
+  });
+  test('un pago sin su movimiento, o con uno que no coincide, no entra', async () => {
+    await sembrar(liq(), { viejo: mov() });
+    await assertFails(lote('admin1', parcial(linea('p1'))));
+    await assertFails(lote('admin1', parcial(linea('viejo'))));
+    const malos = [mov(41), mov(40, { tipo: 'ingreso' }), mov(40, { origen: { tipo: 'gasto', id: '1' } }), mov(40, { origen: { tipo: 'liquidacion', id: '2' } }), mov(40, { reparto: [{ titular: 'prop:beto', monto: 40 }] }), mov(40, { cuentaId: 'otra' })];
+    for (const m of malos) await assertFails(lote('admin1', parcial(linea('p1')), { p1: m }));
+    await assertFails(lote('admin1', parcial(linea('p1'), linea('p2')), { p1: mov() }));
+    await assertFails(lote('admin1', { pagos: [linea('p1')], estado: 'Emitida' }, { p1: mov() }));
+    await assertFails(lote('admin1', { pagos: [linea('p1')], estado: 'Otra' }, { p1: mov() }));
+  });
+  test('no se pisan los pagos ya guardados', async () => {
+    await sembrar(liq(parcial(linea('p1'))), { p1: mov() });
+    await assertFails(lote('admin1', parcial(linea('p2')), { p2: mov() }));
+    await assertFails(lote('admin1', parcial(linea('p1', 1), linea('p2')), { p2: mov() }));
+  });
+  test('deshacer saca solo el último y exige que su movimiento quede anulado', async () => {
+    await sembrar(liq(parcial(linea('p1'), linea('p2'))), { p1: mov(), p2: mov() });
+    await assertFails(lote('admin1', parcial(linea('p1'))));
+    await assertFails(lote('admin1', parcial(linea('p2')), {}, ['p1']));
+    await assertFails(lote('admin1', { pagos: [], estado: 'Emitida' }, {}, ['p1', 'p2']));
+    await assertSucceeds(lote('admin1', parcial(linea('p1')), {}, ['p2']));
+    await assertSucceeds(lote('admin1', { pagos: [], estado: 'Emitida' }, {}, ['p1']));
+  });
+  test('se anula solo sin pagos, una sola vez, y después no se toca', async () => {
+    await sembrar(liq(parcial(linea('p1'))), { p1: mov() });
+    const anular = { estado: 'Anulada', anulada: { motivo: 'x' } };
+    await assertFails(lote('admin1', anular));
+    await assertFails(lote('admin1', { ...anular, pagos: [] }, {}, ['p1']));
+    await sembrar(liq());
+    await assertFails(lote('admin1', { estado: 'Anulada' }));
+    await assertFails(lote('admin1', { estado: 'Anulada', anulada: 'x' }));
+    await assertSucceeds(lote('admin1', anular));
+    await assertFails(lote('admin1', { anulada: { motivo: 'otro' } }));
+    await assertFails(lote('admin1', parcial(linea('p9')), { p9: mov() }));
   });
 });

@@ -58,7 +58,40 @@ service cloud.firestore {
         && nuevo().movimientos is list && nuevo().totales is map
         && nuevo().estado == 'Emitida' && nuevo().pagos is list && nuevo().pagos.size() == 0 && !('anulada' in nuevo())
         && nuevo().creadaPor == request.auth.uid;
-      allow update: if esAdmin() && nuevo().diff(resource.data).affectedKeys().hasOnly(['pagos', 'estado', 'anulada', 'actualizadoPor', 'actualizadoEn']);
+      // regla 11 en la base: cada línea de pago nace con su egreso, y se quita solo si ese egreso queda anulado
+      function movimiento(linea) { return getAfter(/databases/$(database)/documents/movimientos/$(linea.movimientoId)).data; }
+      function lineaNueva(i) {
+        let linea = nuevo().pagos[i];
+        let m = movimiento(linea);
+        return !exists(/databases/$(database)/documents/movimientos/$(linea.movimientoId))
+          && m.tipo == 'egreso' && m.origen.tipo == 'liquidacion' && m.origen.id == id
+          && m.monto == linea.monto && m.moneda == linea.moneda && m.cuentaId == linea.cuentaId
+          && m.reparto.size() == 1 && m.reparto[0].titular == 'prop:' + resource.data.ownerId && m.reparto[0].monto == linea.monto
+          && !('anulado' in m);
+      }
+      // hasta 4 líneas por vez (las reglas no recorren listas: se revisa una por una)
+      function agrega(n, t) {
+        return t > n && t <= n + 4 && (n == 0 || nuevo().pagos[0:n] == resource.data.pagos)
+          && lineaNueva(n) && (t < n + 2 || lineaNueva(n + 1)) && (t < n + 3 || lineaNueva(n + 2)) && (t < n + 4 || lineaNueva(n + 3));
+      }
+      function quitaLaUltima(n, t) {
+        return t == n - 1 && (t == 0 || resource.data.pagos[0:t] == nuevo().pagos)
+          && 'anulado' in movimiento(resource.data.pagos[t]);
+      }
+      function cambiaPagos() {
+        let n = resource.data.pagos.size();
+        let t = nuevo().pagos.size();
+        return !('anulada' in nuevo()) && nuevo().estado in ['Emitida', 'Pagada parcial', 'Pagada']
+          && (nuevo().estado == 'Emitida') == (t == 0)
+          && (agrega(n, t) || quitaLaUltima(n, t));
+      }
+      // se anula una sola vez y solo sin pagos
+      function seAnula() {
+        return resource.data.pagos.size() == 0 && nuevo().pagos == resource.data.pagos
+          && nuevo().estado == 'Anulada' && nuevo().anulada is map;
+      }
+      allow update: if esAdmin() && nuevo().diff(resource.data).affectedKeys().hasOnly(['pagos', 'estado', 'anulada', 'actualizadoPor', 'actualizadoEn'])
+        && !('anulada' in resource.data) && nuevo().pagos is list && (seAnula() || cambiaPagos());
       allow delete: if false;
     }
 

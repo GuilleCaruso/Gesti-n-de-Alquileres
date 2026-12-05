@@ -236,6 +236,23 @@ export async function anularGasto(gasto, motivo) {
 // El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
 export const emitirLiquidacion = (id, data) => setDoc(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
 
+// Los pagos y sus egresos van juntos en un solo lote; las reglas rechazan uno sin el otro.
+export async function registrarPago({ id, movimientos, cambios }) {
+  const lote = writeBatch(db);
+  movimientos.forEach((m) => crearEnLote(lote, m));
+  lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
+  await lote.commit();
+}
+
+export async function deshacerPago({ id, movimientoId, cambios, motivo }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'movimientos', movimientoId), marcaAnulado(motivo));
+  lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
+  await lote.commit();
+}
+
+export const anularLiquidacion = (id, cambios, motivo) => updateDoc(doc(db, 'liquidaciones', id), { ...cambios, anulada: marcaAnulado(motivo).anulado, ...firma() });
+
 // ---------- arreglos ----------
 // El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.
 export async function guardarArreglado({ arregloId, cambios, movimientoId, movimiento }) {
