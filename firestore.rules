@@ -362,7 +362,7 @@ service cloud.firestore {
       allow read: if activo();
       // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
       allow create: if activo() && abierto() && (nuevo().creadoPor == request.auth.uid || esAdmin());
-      allow update: if activo() && (!('movimientoId' in resource.data)
+      allow update: if activo() && nuevo().get('creadoPor', null) == resource.data.get('creadoPor', null) && (!('movimientoId' in resource.data)
         ? abierto() || (arreglado() && cuentaPermitida(nuevo()) && conSuEgreso('arreglo', id, nuevo(), nuevo().costo))
         : soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
       // solo lo cargado por error: sin movimiento no tiene historia de plata

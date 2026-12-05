@@ -1112,3 +1112,14 @@ describe('M1 · número de liquidación acotado', () => {
     await assertSucceeds(setDoc(doc(como('emp1'), 'liquidaciones/999999'), liq('emp1', 999999)));
   });
 });
+
+describe('L1 · quién cargó un arreglo no cambia', () => {
+  test('al editarlo creadoPor queda igual, también para el administrador', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'arreglos/a1'), { descripcion: 'x', etapa: 'Pendiente', pagaQuien: 'propietario', creadoPor: 'admin1' }));
+    for (const uid of ['emp1', 'admin1']) {
+      await assertFails(updateDoc(doc(como(uid), 'arreglos/a1'), { creadoPor: 'emp1', etapa: 'En curso' }));
+      await assertFails(updateDoc(doc(como(uid), 'arreglos/a1'), { creadoPor: deleteField() }));
+    }
+    await assertSucceeds(updateDoc(doc(como('emp1'), 'arreglos/a1'), { etapa: 'En curso' }));
+  });
+});
