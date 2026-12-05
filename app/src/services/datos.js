@@ -91,7 +91,7 @@ export async function leer(coleccion, id) {
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos'];
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados'];
   const listas = await Promise.all(nombres.map(leer));
   return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
 }

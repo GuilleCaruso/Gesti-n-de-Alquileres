@@ -38,6 +38,19 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
   ];
 }
 
+// Gastos de propiedades: solo cuando ya hay alguno cargado.
+function hojasGastos({ personas, propiedades, contratos, cuentas = [], serviciosPagados = [] }) {
+  if (!serviciosPagados.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  return [{ sheet: 'Gastos', data: [
+    ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado'],
+    ...serviciosPagados.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((g) => [
+      fechaTexto(g.fecha), buscar(propiedades, g.propertyId)?.direccion || '', g.ownerId ? nombre(buscar(personas, g.ownerId)) : 'Sin asignar', g.tipo || '', g.detalle || '',
+      pesosODolares(g.moneda), g.monto ?? null, buscar(cuentas, g.cuentaId)?.nombre || '', g.aCargo || '', buscar(contratos, g.contractId)?.numero || '', g.obs || '',
+      g.anulado ? `Anulado: ${g.anulado.motivo || ''}` : '']),
+  ] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -72,6 +85,7 @@ export function hojasCopia(datos) {
       ...personas.slice().sort((a, b) => nombre(a).localeCompare(nombre(b))).map((x) => [x.apellido || '', x.nombre || '', x.dni || '', x.cuit || '', x.telefono || '', x.email || '', x.domicilio || '', (x.roles || []).join(', ')]),
     ] },
     ...hojasCaja(datos),
+    ...hojasGastos(datos),
   ];
 }
 

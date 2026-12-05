@@ -58,6 +58,24 @@ describe('copia de seguridad', () => {
     expect(sin.map((f) => f.length)).toEqual([9, 9]);
     expect(JSON.parse(copiaCompleta({ ...datos, cuentas, movimientos }, '2026-12-04T12:00:00.000Z')).movimientos[2].transferenciaId).toBe('t1');
   });
+  test('gastos: el Excel suma la hoja Gastos, con nombres, y el archivo completo los conserva', () => {
+    const base = { propertyId: 'pr1', ownerId: 'p2', contractId: 'c1', tipo: 'Luz', detalle: 'bimestre 6', monto: 1000, moneda: 'ARS', fecha: '2026-12-02', cuentaId: 'k1', movimientoId: 'm1', aCargo: 'propietario', obs: 'pagado online' };
+    const serviciosPagados = [
+      { ...base, id: 'g1' },
+      { ...base, id: 'g2', fecha: '2026-12-03', ownerId: null, contractId: null, tipo: 'Agua', detalle: '', moneda: 'USD', monto: 5, obs: '', anulado: { por: 'a', motivo: 'error', en: { toDate: () => new Date('2026-12-04T00:00:00Z') } } },
+    ];
+    const cuentas = [{ id: 'k1', nombre: 'Cuenta A', tipo: 'banco', moneda: 'ARS' }];
+    const hojas = hojasCopia({ ...datos, cuentas, movimientos: [], serviciosPagados });
+    expect(hojas.map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas', 'Cuentas', 'Movimientos', 'Gastos']);
+    const hoja = hojas.at(-1).data;
+    expect(hoja[0]).toEqual(['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado']);
+    expect(hoja[1]).toEqual(['03/12/2026', 'Belgrano 1', 'Sin asignar', 'Agua', '', 'Dólares', 5, 'Cuenta A', 'propietario', '', '', 'Anulado: error']);
+    expect(hoja[2]).toEqual(['02/12/2026', 'Belgrano 1', 'Gómez, Ana', 'Luz', 'bimestre 6', 'Pesos', 1000, 'Cuenta A', 'propietario', '76', 'pagado online', '']);
+    const j = JSON.parse(copiaCompleta({ ...datos, serviciosPagados }, '2026-12-05T12:00:00.000Z'));
+    expect(j.serviciosPagados.map((g) => g.id)).toEqual(['g1', 'g2']);
+    expect(j.serviciosPagados[1].anulado.en).toBe('2026-12-04T00:00:00.000Z');
+    expect(hojasCopia({ ...datos, serviciosPagados: [] }).map((h) => h.sheet)).toEqual(['Contratos', 'Cobros', 'Propiedades', 'Personas']);
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);
