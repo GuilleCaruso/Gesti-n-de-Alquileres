@@ -147,8 +147,8 @@ function pagar(perfil, id) {
     <div class="field"><label for="pgFecha">Fecha del pago</label>${inputFecha('pgFecha', hoyIso())}</div>
     <table id="pgCuentas" style="margin-top:10px;"><thead><tr><th>Cuenta</th><th class="num">Tiene de este propietario</th><th class="num">Pagar (sin puntos de miles)</th></tr></thead><tbody>
     ${cuentas.map(({ cuenta, tiene }, i) => `<tr><td>${esc(cuenta.nombre)}</td>
-      <td class="num tnum">${exacto(tiene, cuenta.moneda || 'ARS')}${tiene > 0 ? ` <button class="btn btn-sm btn-ghost" data-usar="${i}">Usar</button>` : ''}</td>
-      <td class="num"><input type="number" min="0" step="0.01" id="pg_${esc(cuenta.id)}" aria-label="Pagar desde ${esc(cuenta.nombre)}" style="width:140px; text-align:right;"></td></tr>`).join('')}
+      <td class="num tnum"><span class="solo-celular">Tiene de este propietario: </span>${exacto(tiene, cuenta.moneda || 'ARS')}${tiene > 0 ? ` <button class="btn btn-sm btn-ghost" data-usar="${i}">Usar</button>` : ''}</td>
+      <td class="num"><input type="number" min="0" step="0.01" id="pg_${esc(cuenta.id)}" aria-label="Pagar desde ${esc(cuenta.nombre)}" placeholder="Pagar" style="text-align:right;"></td></tr>`).join('')}
     </tbody></table>
     ${botonesModal('Continuar', 'pgOk')}`, true);
   // "Usar": lo que hay en esa cuenta, sin pasarse de lo que falta

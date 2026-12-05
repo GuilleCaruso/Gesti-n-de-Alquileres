@@ -137,3 +137,40 @@ Decisión de arranque (05/12/2026): las cuentas empiezan en **0** en la fecha de
     3. qué cambia para los empleados;
     4. **cómo volver atrás** si algo falla: `git revert -m 1 <commit del merge>`, en un PR. Los datos nuevos no molestan a la versión anterior.
 - **PR #24:** el título pasa a "Etapas 4 a 10: Gastos, Arreglos, Propietarios y Liquidaciones", con una descripción por etapa.
+
+---
+
+## Puesta en marcha
+
+Para Guillermo, cuando apruebe el link de prueba (caruso-pruebas). Los nombres reales de cuentas y personas se cargan solo en la app: nunca en el repo.
+
+### Antes del merge
+Entrar a la app real y hacer una **copia de seguridad** (Configuración → Descargar copia de seguridad). Guardar los dos archivos.
+
+### 1. Crear las cuentas
+Configuración → Cuentas → "Nueva cuenta", una por cada caja, banco o billetera, con su nombre, tipo y moneda (pesos o dólares).
+Marcar **"Solo la ve el administrador"** en la caja grande y en cualquier otra que los empleados no deban ver.
+En esas cuentas no se anotan cobros, gastos ni arreglos: reciben transferencias y pagan liquidaciones y retiros. Si el administrador cobra en efectivo, lo cobra en la caja chica y después lo pasa a la caja grande.
+
+### 2. Poner la fecha de arranque
+Configuración → Cuentas → "Cargar fecha". Las cuentas **empiezan en 0** en esa fecha: no hace falta cargar saldos iniciales. Lo cobrado antes se liquida por fuera, como hasta hoy.
+Desde ese día, cada cobro pide la cuenta donde entra. Mientras falte la fecha, al administrador le aparece "Caja sin configurar" en Inicio.
+
+### Antes de que los empleados usen Propietarios
+En Caja y bancos, entrar a cada cuenta marcada "Solo administrador" y revisar que **no tenga cobros, gastos ni arreglos** (solo transferencias, retiros, pagos de liquidaciones y saldos iniciales). Esto importa si ya se habían usado cuentas con la versión anterior. Si hay alguno, el saldo de ese propietario le va a salir distinto al empleado: deshacerlo y volver a cargarlo en otra cuenta, y si no se puede, avisar antes de seguir.
+
+### 3. Qué cambia para los empleados
+- Menú nuevo: **Gastos**, **Arreglos** y **Propietarios**.
+- Cobrar pide la cuenta. El empleado cobra en las cuentas que ve y paga gastos y arreglos solo desde bancos o billeteras (nunca en efectivo).
+- Un gasto o arreglo "a cargo del inquilino" se suma solo al alquiler del mes elegido y sale en el recibo como "Reintegro".
+- Para corregir un gasto o un arreglo terminado: se anula y se carga de nuevo. Si el inquilino ya pagó ese mes, primero hay que deshacer el cobro.
+- En Propietarios ven cuánto hay que pagarle a cada uno y pueden **emitir e imprimir** liquidaciones. Pagarlas, deshacer un pago o anularlas es solo del administrador ("Deshacer pago" saca de a una cuenta: un pago hecho desde dos cuentas se deshace en dos veces). La plata que está en cuentas que no ven aparece como "Otras cuentas".
+
+### 4. Cómo volver atrás si algo falla
+Con `git revert -m 1 <commit del merge>`, en una rama y un pull request; al aprobarlo, se publica la versión anterior. Los datos nuevos no se borran y la versión anterior sigue abriendo, pero **con estos límites**:
+- El revert también vuelve a publicar las **reglas de seguridad viejas**, que permiten a cualquier usuario activo escribir sin controles en gastos, `arreglos` y `liquidaciones`, y cobrar en cuentas solo del administrador.
+- La versión anterior no muestra Gastos, Arreglos, Propietarios ni liquidaciones.
+- No suma los cargos al inquilino en Cobranzas, Deudores ni recibos: esos importes hay que cobrarlos teniéndolos anotados aparte, y un mes cobrado con cargos puede verse con montos que no cierran.
+- No frena el borrado de propiedades, contratos o personas que tienen gastos o arreglos.
+- Su copia de seguridad no incluye gastos, arreglos ni liquidaciones: hacer una copia **antes** de volver atrás.
+- Los cobros que se hagan con la versión anterior siguen anotando movimientos, sin cargos. Antes de volver a la versión nueva (revirtiendo el revert), revisar que no haya quedado ninguno en una cuenta solo del administrador.

@@ -1,4 +1,4 @@
-// Gastos de propiedades (a cargo del propietario): alta, historial por mes y anular.
+// Gastos de propiedades (los paga el propietario o se le cargan al inquilino): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
 import { esc, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { armarGasto, cuentasDeGasto, gastosDelMes, mesesParaCargo, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
@@ -54,7 +54,7 @@ export function vista({ d, perfil, params }) {
   if (d.errorCuentas || d.errorCaja || d.errorGastos) return encabezado('') + vacio('No se pudieron leer los gastos', 'Revisá la conexión y volvé a entrar.');
   if (!d.cuentasListas || !d.cajaLista || !d.gastos || !d.listo) return encabezado('') + '<div class="empty-state">Cargando…</div>';
   if (!d.caja?.fechaArranque) {
-    return encabezado('Gastos de las propiedades, a cargo del propietario.') + vacio('Falta configurar la caja',
+    return encabezado('Gastos pagados de las propiedades.') + vacio('Falta configurar la caja',
       esAdmin(perfil) ? 'Cargá la fecha de arranque en <b>Configuración → Cuentas</b>.' : 'El administrador tiene que cargar la fecha de arranque.');
   }
   const periodo = params.get('p') || periodoActual();
@@ -62,7 +62,7 @@ export function vista({ d, perfil, params }) {
   const propertyId = params.get('pr') || '';
   const ownerId = params.get('due') || '';
   const gastos = gastosDelMes(d.gastos, periodo, { propertyId, ownerId });
-  return `${encabezado('Gastos de las propiedades, a cargo del propietario.', `<button class="btn btn-primary" data-accion="nuevo-gasto">${icon('plus')}Nuevo gasto</button>`)}
+  return `${encabezado('Gastos pagados de las propiedades.', `<button class="btn btn-primary" data-accion="nuevo-gasto">${icon('plus')}Nuevo gasto</button>`)}
     <div class="section-title" style="margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Gastos de
       <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
       <b>${periodoLabel(periodo)}</b>

@@ -308,6 +308,27 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 .doc-warn{font-weight:700;}
 .doc-sign{display:flex; justify-content:space-between; gap:50px; margin-top:56px;}
 .doc-sign div{flex:1; border-top:1px solid #111; text-align:center; padding-top:4px; font-size:11px;}
+/* pagar una liquidación: en el celular, una cuenta debajo de la otra */
+#pgCuentas input{width:140px;}
+.solo-celular{display:none;}
+@media screen and (max-width:600px){
+  .solo-celular{display:inline;}
+  #pgCuentas, #pgCuentas tbody{display:block; width:100%;}
+  #pgCuentas thead{display:none;}
+  #pgCuentas tr{display:flex; flex-direction:column; gap:6px; padding:10px 0; border-bottom:1px solid var(--border);}
+  #pgCuentas td{display:block; padding:0; border:0; text-align:left; white-space:normal;}
+  #pgCuentas input{width:100%;}
+  /* la hoja de la liquidación en pantalla (al imprimir sigue en A4) */
+  .doc-preview{padding:10px;}
+  .doc-preview .doc-head{flex-wrap:wrap;}
+  .doc-preview .doc-title{width:100%; margin-left:0; text-align:left;}
+  .doc.doc-preview .doc-lineas{table-layout:auto;}
+  .doc-preview .doc-lineas th:first-child, .doc-preview .doc-lineas th:nth-child(2){width:auto;}
+  .doc-preview th, .doc-preview td{padding-left:3px; padding-right:3px; font-size:11px;}
+  .doc-preview th{letter-spacing:0;}
+  .doc-preview .num{white-space:nowrap;}
+  #fichaSaldo .stat-value{font-size:22px; white-space:nowrap;}
+}
 .doc-foot{margin-top:18px; font-size:10px; color:#666; text-align:center;}
 .doc-nofactura{margin-top:14px; font-weight:700; font-size:11px; text-align:center; text-transform:uppercase;}
 .doc-grupo{margin:10px 0 4px; font-weight:700;}
