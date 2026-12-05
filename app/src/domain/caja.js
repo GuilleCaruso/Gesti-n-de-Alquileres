@@ -167,6 +167,47 @@ export function restaurarCobros(cobros, anulados, uid, nuevoId) {
   return { cobros: lista, nuevos };
 }
 
+// Las reglas revisan los cobros de a uno: hasta 6 por escritura y 12 por mes.
+export const COBROS_POR_ESCRITURA = 6;
+export const COBROS_POR_MES = 12;
+
+// Estado de un mes con solo parte de sus cobros, entre una tanda y la siguiente.
+const aMedias = (cobros) => ({
+  estado: 'Parcial', pagado: cobros.reduce((s, x) => s + centavos(x.monto), 0) / 100,
+  fechaPago: cobros.at(-1).fecha || null, medio: cobros.at(-1).medio || null, cobros,
+});
+
+// Revertir un mes: se quitan cobros desde el final. Cada tanda: { pago a guardar, quitados, queda }.
+export function tandasRevertir(cobros, pendiente) {
+  const tandas = [];
+  let hay = cobros.length;
+  do {
+    const queda = Math.max(0, hay - COBROS_POR_ESCRITURA);
+    tandas.push({ pago: queda ? aMedias(cobros.slice(0, queda)) : pendiente, quitados: cobros.slice(queda, hay), queda });
+    hay = queda;
+  } while (hay);
+  return tandas;
+}
+
+// Volver al cobro `prev` cuando quedaron guardados sus primeros `desde` cobros. Cada tanda: { pago, agregados }.
+export function tandasRestaurar(prev, desde) {
+  const tandas = [];
+  let hay = desde;
+  do {
+    const hasta = Math.min(prev.cobros.length, hay + COBROS_POR_ESCRITURA);
+    tandas.push({ pago: hasta < prev.cobros.length ? aMedias(prev.cobros.slice(0, hasta)) : prev, agregados: prev.cobros.slice(hay, hasta) });
+    hay = hasta;
+  } while (hay < prev.cobros.length);
+  return tandas;
+}
+
+// Lo que la base no deja volver a guardar. Devuelve el motivo, o null si se puede restaurar.
+export function motivoSinRestaurar(cobros, anulados, fechaArranque) {
+  if (cobros.some((x) => !x.movimientoId && pideCuenta(fechaArranque, x.fecha))) return 'Ese cobro era anterior a la caja: cargalo de nuevo eligiendo la cuenta.';
+  if (cobros.some((x) => x.movimientoId && !anulados.some((m) => m.id === x.movimientoId))) return 'El movimiento de uno de esos cobros ya estaba anulado: no se puede restaurar. Cargalo de nuevo.';
+  return null;
+}
+
 // ---------- transferencias y retiro de honorarios (diseño, sección 4) ----------
 export const MODOS_TRANSFERENCIA = [['todo', 'Todo'], ['titular', 'Todo lo de un titular'], ['monto', 'Un monto de un titular']];
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, getDocs, query, where, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 let env;
 
@@ -663,5 +663,122 @@ describe('liquidaciones: pagos y anulación', () => {
     await assertSucceeds(lote('admin1', anular));
     await assertFails(lote('admin1', { anulada: { motivo: 'otro' } }));
     await assertFails(lote('admin1', parcial(linea('p9')), { p9: mov() }));
+  });
+});
+
+describe('A1 · pagos: los cobros no se pierden ni se inventan', () => {
+  const ID = 'c1_2026-12';
+  const cobro = (movimientoId, monto = 100, extra = {}) => ({ fecha: '2026-12-05', monto, medio: 'Efectivo', ...(movimientoId ? { cuentaId: 'chica', movimientoId } : {}), ...extra });
+  const pago = (cobros, extra = {}) => ({ contractId: 'c1', periodo: '2026-12', estado: cobros.length ? 'Parcial' : 'Pendiente', pagado: cobros.reduce((s, x) => s + x.monto, 0), cobros, ...extra });
+  const movCobro = (uid, monto = 100, extra = {}) => ({ ...mov(uid, 'chica', 'ingreso', false), monto, reparto: [{ titular: 'sinAsignar', monto }], origen: { tipo: 'cobro', id: ID }, fecha: '2026-12-05', creadoEn: serverTimestamp(), ...extra });
+  const anulado = (uid) => ({ por: uid, en: serverTimestamp(), motivo: 'Cobro revertido a pendiente' });
+  const sinReglas = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
+  const arranque = (fechaArranque = '2026-12-01') => sinReglas((db) => setDoc(doc(db, 'config/caja'), { fechaArranque }));
+  const sembrarPago = (cobros) => sinReglas(async (db) => {
+    await setDoc(doc(db, 'pagos/' + ID), pago(cobros));
+    for (const x of cobros.filter((c) => c.movimientoId)) await setDoc(doc(db, 'movimientos/' + x.movimientoId), movCobro('emp1', x.monto));
+  });
+  // el pago y sus movimientos en un solo lote, como los escribe la app
+  const lote = (uid, datos, { nuevos = {}, anular = [], id = ID } = {}) => {
+    const db = como(uid);
+    const b = writeBatch(db);
+    b.set(doc(db, 'pagos/' + id), datos, { merge: true });
+    Object.entries(nuevos).forEach(([m, d]) => b.set(doc(db, 'movimientos/' + m), d));
+    anular.forEach((m) => b.update(doc(db, 'movimientos/' + m), { anulado: anulado(uid) }));
+    return b.commit();
+  };
+  const ids = (n, desde = 0) => Array.from({ length: n }, (_, i) => 'm' + (desde + i));
+  const movs = (uid, lista) => Object.fromEntries(lista.map((m) => [m, movCobro(uid)]));
+
+  test('el empleado y el administrador cobran: el primer cobro y uno parcial más, cada uno con su movimiento', async () => {
+    await arranque();
+    await assertSucceeds(lote('emp1', pago([cobro('m0')]), { nuevos: movs('emp1', ['m0']) }));
+    await assertSucceeds(lote('admin1', pago([cobro('m0'), cobro('m1')]), { nuevos: movs('admin1', ['m1']) }));
+  });
+  test('sin movimiento: solo sin caja configurada o con fecha anterior a la de arranque', async () => {
+    await assertSucceeds(lote('emp1', pago([cobro(null)])));
+    await sinReglas((db) => setDoc(doc(db, 'config/caja'), { otro: 1 }));
+    await assertSucceeds(lote('emp1', pago([cobro(null), cobro(null)])));
+    await arranque();
+    await assertFails(lote('emp1', pago([cobro(null), cobro(null), cobro(null, 999999)])));
+    await assertFails(lote('admin1', pago([cobro(null), cobro(null), cobro(null)])));
+    await assertSucceeds(lote('emp1', pago([cobro(null), cobro(null), cobro(null, 100, { fecha: '2026-11-30' })])));
+  });
+  test('un mes nuevo tampoco se marca cobrado sin movimiento, ni con la fecha vacía o rara', async () => {
+    await arranque();
+    for (const fecha of ['2026-12-05', '', '1-1-2020', null]) await assertFails(lote('emp1', pago([cobro(null, 100, { fecha })])));
+  });
+  test('el id del pago es contrato_mes', async () => {
+    await assertFails(lote('emp1', pago([]), { id: 'otro' }));
+    await assertFails(lote('emp1', pago([], { periodo: '2027-01' })));
+    await assertSucceeds(lote('emp1', pago([])));
+  });
+  test('contrato y mes no cambian', async () => {
+    await sembrarPago([]);
+    await assertFails(updateDoc(doc(como('admin1'), 'pagos/' + ID), { contractId: 'c2' }));
+    await assertFails(updateDoc(doc(como('emp1'), 'pagos/' + ID), { periodo: '2027-01' }));
+  });
+  test('el movimiento del cobro tiene que nacer en el lote y coincidir', async () => {
+    await arranque();
+    await assertFails(lote('emp1', pago([cobro('m0')])));
+    const malos = [movCobro('emp1', 1), movCobro('emp1', 100, { origen: { tipo: 'cobro', id: 'c9_2026-12' } }), movCobro('emp1', 100, { origen: { tipo: 'gasto', id: ID } }),
+      movCobro('emp1', 100, { cuentaId: 'bancouno' }), movCobro('emp1', 100, { tipo: 'egreso', cuentaId: 'chica' })];
+    for (const m of malos) await assertFails(lote('admin1', pago([cobro('m0')]), { nuevos: { m0: m } }));
+    await sinReglas((db) => setDoc(doc(db, 'movimientos/viejo'), movCobro('emp1', 100, { creadoEn: new Date('2026-01-01') })));
+    await assertFails(lote('emp1', pago([cobro('viejo')])));
+  });
+  test('dos cobros no comparten un movimiento', async () => {
+    await arranque();
+    await assertFails(lote('emp1', pago([cobro('m0'), cobro('m0')]), { nuevos: movs('emp1', ['m0']) }));
+  });
+  test('la historia no se pisa: ni se borra ni se cambia un cobro sin anular su movimiento', async () => {
+    await arranque();
+    await sembrarPago([cobro('m0'), cobro('m1')]);
+    await assertFails(setDoc(doc(como('emp1'), 'pagos/' + ID), pago([])));
+    await assertFails(lote('admin1', pago([])));
+    await assertFails(lote('admin1', pago([cobro('m0')])));
+    await assertFails(lote('admin1', pago([cobro('m0', 1), cobro('m1')])));
+    await assertFails(lote('admin1', pago([cobro('m1')]), { anular: ['m0'] }));
+    await assertFails(lote('admin1', pago([]), { anular: ['m0'] }));
+    await assertFails(updateDoc(doc(como('admin1'), 'pagos/' + ID), { cobros: deleteField() }));
+  });
+  test('deshacer el último y revertir todo anulando sus movimientos', async () => {
+    await arranque();
+    await sembrarPago([cobro('m0'), cobro('m1')]);
+    await assertSucceeds(lote('emp1', pago([cobro('m0')]), { anular: ['m1'] }));
+    await assertSucceeds(lote('emp1', pago([]), { anular: ['m0'] }));
+  });
+  test('un cobro sin movimiento (anterior a la caja) se puede revertir', async () => {
+    await sembrarPago([cobro(null), cobro(null)]);
+    await arranque();
+    await assertSucceeds(lote('emp1', pago([cobro(null)])));
+    await assertSucceeds(lote('emp1', pago([])));
+  });
+  test('hasta 6 cobros por escritura y 12 en el mes', async () => {
+    await arranque();
+    const l = (n) => ids(n).map((m) => cobro(m));
+    await assertFails(lote('emp1', pago(l(7)), { nuevos: movs('emp1', ids(7)) }));
+    await sembrarPago(l(12));
+    await assertFails(lote('emp1', pago(l(13)), { nuevos: movs('emp1', ['m12']) }));
+    await assertFails(lote('emp1', pago(l(5)), { anular: ids(7, 5) }));
+  });
+  test('un mes con 12 cobros se revierte y se restaura en dos tandas, como empleado y como administrador', async () => {
+    await arranque();
+    for (const uid of ['emp1', 'admin1']) {
+      await env.clearFirestore();
+      await sinReglas(async (db) => {
+        await setDoc(doc(db, 'usuarios/' + uid), { rol: uid === 'admin1' ? 'admin' : 'empleado', activo: true });
+        await setDoc(doc(db, 'cuentas/chica'), cta('Caja chica', 'efectivo', false));
+        await setDoc(doc(db, 'config/caja'), { fechaArranque: '2026-12-01' });
+      });
+      const a = ids(12).map((m) => cobro(m));
+      await assertSucceeds(lote(uid, pago(a.slice(0, 6)), { nuevos: movs(uid, ids(6)) }));
+      await assertSucceeds(lote(uid, pago(a), { nuevos: movs(uid, ids(6, 6)) }));
+      await assertSucceeds(lote(uid, pago(a.slice(0, 6)), { anular: ids(6, 6) }));
+      await assertSucceeds(lote(uid, pago([]), { anular: ids(6) }));
+      const b = ids(12, 20).map((m) => cobro(m));
+      await assertSucceeds(lote(uid, pago(b.slice(0, 6)), { nuevos: movs(uid, ids(6, 20)) }));
+      await assertSucceeds(lote(uid, pago(b), { nuevos: movs(uid, ids(6, 26)) }));
+    }
   });
 });
