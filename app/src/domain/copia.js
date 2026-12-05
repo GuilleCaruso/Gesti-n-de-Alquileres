@@ -1,5 +1,6 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+import { estadoLiquidacion, hayEnMoneda, pendiente } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
 const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
@@ -67,6 +68,18 @@ function hojasArreglos({ personas, propiedades, contratos, cuentas = [], arreglo
   ] }];
 }
 
+// Liquidaciones: solo cuando ya hay alguna; una fila por moneda con algo.
+function hojasLiquidaciones({ personas, liquidaciones = [] }) {
+  if (!liquidaciones.length) return [];
+  const filas = liquidaciones.slice().sort((a, b) => (b.numero || 0) - (a.numero || 0)).flatMap((l) => ['ARS', 'USD'].filter((m) => hayEnMoneda(l, m)).map((m) => {
+    const t = l.totales[m];
+    const pagado = (l.pagos || []).filter((p) => (p.moneda || 'ARS') === m).reduce((s, p) => s + Math.round(p.monto * 100), 0) / 100;
+    return [l.numero, fechaTexto(l.fecha), nombre(personas.find((x) => x.id === l.ownerId)), estadoLiquidacion(l, liquidaciones), pesosODolares(m),
+      t.cobrado, t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
+  }));
+  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -103,6 +116,7 @@ export function hojasCopia(datos) {
     ...hojasCaja(datos),
     ...hojasGastos(datos),
     ...hojasArreglos(datos),
+    ...hojasLiquidaciones(datos),
   ];
 }
 

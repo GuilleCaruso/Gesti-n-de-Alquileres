@@ -21,10 +21,11 @@ import * as cuentas from './modulos/cuentas.js';
 import * as gastos from './modulos/gastos.js';
 import * as arreglos from './modulos/arreglos.js';
 import * as propietarios from './modulos/propietarios.js';
+import * as liquidaciones from './modulos/liquidaciones.js';
 
 const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
-const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas].map((m) => m.acciones || {}));
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;

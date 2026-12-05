@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos y propietarios). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios y liquidaciones). |
 
 ## Comandos
 
@@ -30,7 +30,8 @@ npm run build        # genera dist/ para Firebase Hosting
 | Colección | Contenido | Quién la ve |
 |---|---|---|
 | `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Cada uno el suyo; el administrador, todos |
-| `personas`, `propiedades`, `contratos`, `pagos`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
+| `personas`, `propiedades`, `contratos`, `pagos`, `deudasServicios` | Operación diaria | Usuarios activos |
+| `liquidaciones/{numero}` | ownerId, numero (correlativo; es el id), fecha, creadaPor, movimientos `[ids]`, totales `{ARS, USD: {cobrado, honorarios, gastos, arreglos, saldoAnterior, neto}}`, pagos `[]`, estado (`Emitida` / `Pagada parcial` / `Pagada` / `Anulada`), anulada | Usuarios activos las leen y las emiten (`Emitida`, sin pagos). `pagos`, `estado` y `anulada` solo el administrador. Nunca se borran ni se pisa un número |
 | `arreglos/{id}` | propertyId, ownerId (de la propiedad; `null` si no tiene), contractId, descripcion, especialista, urgente, etapa (`Pendiente` / `En curso` / `Arreglado`), costo, moneda, pagaQuien (`propietario` / `inquilino`), fechaAviso, obs, historial `[{etapa, fecha, por}]`; al pasar a Arreglado: fechaArreglado, cuentaId, movimientoId y, si paga el inquilino, periodoCargo; anulado `{por, en, motivo}` | Usuarios activos. Arreglado: nunca desde cuentas `soloAdmin` (el empleado tampoco desde efectivo) y solo se le puede agregar `anulado`. Solo el administrador borra, y solo lo que no tiene movimiento |
 | `serviciosPagados/{id}` | **Gastos de propiedades**: propertyId, ownerId (copiado de la propiedad; `null` si no tiene), contractId (el contrato de la propiedad en esa fecha, o `null`), tipo (`Luz` / `Gas` / `Agua` / `Municipal` / `Inmobiliario` / `Expensas` / `Otro`), detalle, monto, moneda (la de la cuenta), fecha, cuentaId, movimientoId, aCargo (`propietario` / `inquilino`; si es inquilino, contractId y periodoCargo `aaaa-mm` obligatorios), obs, creadoPor, creadoEn, anulado `{por, en, motivo}` | Usuarios activos. Nunca desde cuentas `soloAdmin`; el empleado tampoco desde efectivo. Solo se les puede agregar `anulado` (un cargo al inquilino, solo si ese mes no tiene cobros); no se borran |
 | `cuentas/{id}` | nombre, tipo (`banco` / `billetera` / `efectivo`), efectivo (según el tipo), moneda (`ARS` / `USD`), soloAdmin, activa, orden | Empleado: solo las que no son `soloAdmin` (las consultas deben filtrar por ese campo). Escribe solo el administrador; no se borran |
@@ -53,6 +54,8 @@ El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no
 **Arreglos.** Menú Arreglos (`src/domain/arreglos.js`). Pendiente → En curso → Arreglado. "Arreglado" es terminado y ya pagado al especialista: el cambio y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'arreglo'}`) se guardan en un solo lote, y la anulación también. "Pagado" se calcula: a cargo del propietario, cuando su movimiento está en una liquidación pagada; del inquilino, cuando ese mes no tiene saldo. Una propiedad, un contrato o una persona con arreglos no se borran.
 
 **Propietarios** (solo lectura, `src/domain/propietarios.js`). Saldo de un propietario = su parte `prop:<id>` en los movimientos no anulados de origen `cobro`, `gasto` y `arreglo`, menos los `pagos` de sus liquidaciones no anuladas. Las transferencias no lo cambian. Como esos movimientos nunca están en cuentas `soloAdmin`, el empleado llega al mismo número que el administrador; lo que está en cuentas que no ve aparece como "Otras cuentas". Los movimientos y las liquidaciones se leen solo mientras se está en estas pantallas.
+
+**Liquidaciones** (`src/domain/liquidaciones.js`). Se emiten desde la ficha del propietario con sus cobros, gastos y arreglos no anulados que no estén en otra liquidación suya vigente. El neto de cada moneda es su saldo en ese momento; el saldo anterior es la diferencia con lo nuevo (lo pendiente de la anterior, corregido si después se anuló algo ya liquidado). Los totales quedan guardados porque el propietario firma ese papel. Una liquidación con otra posterior vigente figura como "Incluida en la N° X". Emitir no mueve plata.
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 

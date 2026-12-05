@@ -542,3 +542,50 @@ describe('arreglos', () => {
     await assertSucceeds(setDoc(en('admin1'), nuevo('emp1')));
   });
 });
+
+describe('liquidaciones', () => {
+  const liq = (uid, numero = 1, extra = {}) => ({
+    ownerId: 'ana', numero, fecha: '2026-12-05', creadaPor: uid, movimientos: ['m1'], totales: { ARS: { neto: 100 }, USD: { neto: 0 } }, pagos: [], estado: 'Emitida', ...extra,
+  });
+  const en = (uid, id = '1') => doc(como(uid), 'liquidaciones/' + id);
+  const sembrar = (id, data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'liquidaciones/' + id), data));
+
+  test('un usuario activo emite y lee; uno dado de baja o sin sesión, no', async () => {
+    await assertSucceeds(setDoc(en('emp1'), liq('emp1')));
+    await assertSucceeds(getDocs(collection(como('emp1'), 'liquidaciones')));
+    await assertSucceeds(setDoc(en('admin1', '2'), liq('admin1', 2)));
+    await assertFails(setDoc(en('baja1', '3'), liq('baja1', 3)));
+    await assertFails(getDoc(en('baja1')));
+    await assertFails(setDoc(doc(anonimo(), 'liquidaciones/4'), liq('x', 4)));
+  });
+  test('nace emitida, sin pagos ni anulación, a nombre de quien la emite', async () => {
+    const malas = [{ estado: 'Pagada' }, { pagos: [{ monto: 1 }] }, { anulada: { motivo: 'x' } }, { creadaPor: 'otro' }, { movimientos: 'm1' }, { totales: 5 }, { ownerId: null }, { fecha: null }];
+    for (const extra of malas) await assertFails(setDoc(en('emp1'), liq('emp1', 1, extra)));
+  });
+  test('el id del documento es el número, un entero mayor que cero', async () => {
+    await assertFails(setDoc(en('emp1', 'otra'), liq('emp1', 1)));
+    await assertFails(setDoc(en('emp1', '2'), liq('emp1', 1)));
+    await assertFails(setDoc(en('emp1', '0'), liq('emp1', 0)));
+    await assertFails(setDoc(en('emp1', '1'), liq('emp1', '1')));
+    await assertFails(setDoc(en('emp1', '1.5'), liq('emp1', 1.5)));
+  });
+  test('un número usado no se pisa: ni el empleado ni el administrador', async () => {
+    await sembrar('1', liq('emp1'));
+    await assertFails(setDoc(en('emp1'), liq('emp1', 1, { movimientos: ['m2'] })));
+    await assertFails(setDoc(en('admin1'), liq('admin1', 1, { ownerId: 'beto', movimientos: ['m2'] })));
+  });
+  test('el empleado no cambia nada; el administrador solo pagos, estado y anulada', async () => {
+    await sembrar('1', liq('emp1'));
+    await assertFails(updateDoc(en('emp1'), { estado: 'Pagada' }));
+    await assertFails(updateDoc(en('emp1'), { pagos: [{ monto: 100 }] }));
+    await assertFails(updateDoc(en('emp1'), { anulada: { motivo: 'x' } }));
+    await assertFails(updateDoc(en('admin1'), { totales: {} }));
+    await assertFails(updateDoc(en('admin1'), { estado: 'Anulada', movimientos: [] }));
+    await assertSucceeds(updateDoc(en('admin1'), { pagos: [{ monto: 100 }], estado: 'Pagada', actualizadoPor: 'admin1', actualizadoEn: '2026-12-05' }));
+  });
+  test('no se borran, ni siquiera por el administrador', async () => {
+    await sembrar('1', liq('emp1'));
+    await assertFails(deleteDoc(en('admin1')));
+    await assertFails(deleteDoc(en('emp1')));
+  });
+});

@@ -164,7 +164,7 @@ export async function leerDelServidor(coleccion, id) {
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos'];
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones'];
   const listas = await Promise.all(nombres.map(leer));
   return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
 }
@@ -231,6 +231,10 @@ export async function anularGasto(gasto, motivo) {
   lote.update(doc(db, 'movimientos', gasto.movimientoId), marcaAnulado(motivo));
   await lote.commit();
 }
+
+// ---------- liquidaciones ----------
+// El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
+export const emitirLiquidacion = (id, data) => setDoc(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
 
 // ---------- arreglos ----------
 // El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.

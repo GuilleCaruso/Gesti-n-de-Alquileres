@@ -1,4 +1,4 @@
-// Propietarios (solo lectura): cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha.
+// Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
 import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
@@ -11,6 +11,7 @@ import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { exacto } from './caja-operaciones.js';
 import { direccion } from './gastos.js';
+import { listaLiquidaciones } from './liquidaciones.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const encabezado = (sub) => `<div class="page-head"><div><h1 class="page-title">Propietarios</h1><div class="page-sub">${sub}</div></div></div>`;
@@ -87,12 +88,11 @@ function vistaFicha(d, perfil, id, params) {
     .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${money(c.alquilerActual, c.moneda)}</td></tr>`);
   const abiertos = ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id }))
     .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${esc(a.etapa)}</td></tr>`);
-  const liquidaciones = d.liquidaciones.filter((l) => l.ownerId === id).sort((a, b) => (b.numero || 0) - (a.numero || 0))
-    .map((l) => `<tr><td>N° ${esc(l.numero ?? '—')}</td><td class="tnum">${fdate(l.fecha)}</td><td>${esc(l.estado || '')}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');
   return `<div style="margin-bottom:10px;"><button class="btn btn-sm btn-ghost" data-nav="/propietarios">${icon('back')}Propietarios</button></div>
     <div class="page-head"><div><h1 class="page-title">${esc(nombreCompleto(p))}</h1><div class="page-sub">${esc(contacto || 'Sin datos de contacto')}</div></div>
-      <button class="btn" data-accion="ver-persona" data-id="${esc(id)}">Datos de la persona</button></div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn" data-accion="ver-persona" data-id="${esc(id)}">Datos de la persona</button>
+      <button class="btn btn-primary" data-accion="emitir-liquidacion" data-id="${esc(id)}">${icon('printer')}Emitir liquidación</button></div></div>
     ${avisos(d, perfil, id)}
     <div class="stat-grid" id="fichaSaldo">${saldoTile(saldo.ARS, 'ARS')}${saldoTile(saldo.USD, 'USD')}</div>
     ${seccion('En qué cuentas está', cuentas.length ? tabla([['Cuenta'], ['Suyo', true]], cuentas) : nada('No tiene plata en ninguna cuenta'), 'fichaCuentas')}
@@ -100,7 +100,7 @@ function vistaFicha(d, perfil, id, params) {
     ${seccion('Contratos activos', contratos.length ? tabla([['Contrato'], ['Propiedad'], ['Inquilino'], ['Alquiler', true]], contratos) : nada('No tiene contratos activos'), 'fichaContratos')}
     ${seccion('Arreglos sin terminar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar'), 'fichaArreglos')}
     ${gastosYArreglos(d, id, params.get('p') || periodoActual())}
-    ${seccion('Liquidaciones', liquidaciones.length ? tabla([['Número'], ['Fecha'], ['Estado']], liquidaciones) : nada('Todavía no hay liquidaciones'), 'fichaLiquidaciones')}`;
+    ${seccion('Liquidaciones', listaLiquidaciones(d, id), 'fichaLiquidaciones')}`;
 }
 
 export function vista({ d, perfil, id, params }) {

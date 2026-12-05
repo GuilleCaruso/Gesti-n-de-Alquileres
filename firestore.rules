@@ -46,7 +46,21 @@ service cloud.firestore {
     // con historia: nunca se borran
     match /pagos/{id}            { allow read, create, update: if activo(); allow delete: if false; }
     match /deudasServicios/{id}  { allow read, create, update: if activo(); allow delete: if false; }
-    match /liquidaciones/{id}    { allow read, create, update: if activo(); allow delete: if false; }
+
+    // ---------- liquidaciones a propietarios ----------
+    // las emite cualquier usuario activo; los pagos, el estado y la anulación son solo del administrador. Nunca se borran.
+    // El id es el número: dos personas a la vez no pueden repetirlo (la segunda escritura sería un cambio).
+    match /liquidaciones/{id} {
+      function nuevo() { return request.resource.data; }
+      allow read: if activo();
+      allow create: if activo() && nuevo().numero is int && nuevo().numero > 0 && id == string(nuevo().numero)
+        && nuevo().ownerId is string && nuevo().fecha is string
+        && nuevo().movimientos is list && nuevo().totales is map
+        && nuevo().estado == 'Emitida' && nuevo().pagos is list && nuevo().pagos.size() == 0 && !('anulada' in nuevo())
+        && nuevo().creadaPor == request.auth.uid;
+      allow update: if esAdmin() && nuevo().diff(resource.data).affectedKeys().hasOnly(['pagos', 'estado', 'anulada', 'actualizadoPor', 'actualizadoEn']);
+      allow delete: if false;
+    }
 
     // índices del mes (ICL/IPC): los carga cualquier usuario activo; el resto de la configuración, solo el administrador
     match /config/indices { allow read, write: if activo(); }
