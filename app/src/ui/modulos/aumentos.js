@@ -2,7 +2,7 @@
 // aviso por WhatsApp y nota impresa para el inquilino.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratosActivos, datosAumento, mesDelContrato, nombreCompleto, textoMesContrato } from '../../domain/consultas.js';
-import { computeNuevo, faltaIndice, pendienteActualizacion } from '../../domain/negocio.js';
+import { computeNuevo, faltaIndice, indiceValido, pendienteActualizacion } from '../../domain/negocio.js';
 import { actualizar, guardarIndices } from '../../services/datos.js';
 import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
@@ -115,6 +115,7 @@ export const acciones = {
   'guardar-indices': () => {
     const icl = parseFloat(document.getElementById('idxIcl').value) || 0;
     const ipc = parseFloat(document.getElementById('idxIpc').value) || 0;
+    if (!indiceValido(icl) || !indiceValido(ipc)) { aviso('Revisá los índices: tienen que ser un porcentaje entre -100 y 1000'); return; }
     intentar(() => guardarIndices(icl, ipc), 'Índices guardados');
   },
   'aplicar-aumento': ({ d, ds }) => {

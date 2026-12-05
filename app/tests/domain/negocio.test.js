@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { calcHonorarios, montoLiquidable, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
+import { indiceValido, calcHonorarios, montoLiquidable, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
 import { numeroALetras, nextPeriodo, periodoLabel, money, totalMonedas, nombreMoneda, leerFecha, isoATexto } from '../../src/domain/formato.js';
 import { cuentasPara, cuentasVisibles, esAdmin, puedeEntrar } from '../../src/domain/permisos.js';
 
@@ -137,5 +137,12 @@ describe('permisos en pantalla', () => {
     expect(puedeEntrar('cobranzas', emp)).toBe(true);
     expect(puedeEntrar('importar', emp)).toBe(false);
     expect(puedeEntrar('importar', admin)).toBe(true);
+  });
+});
+
+describe('rango de los índices', () => {
+  test('un porcentaje entre -100 y 1000', () => {
+    for (const v of [-100, 0, 7.5, 1000]) expect(indiceValido(v)).toBe(true);
+    for (const v of [-101, 1001, Infinity, NaN, undefined]) expect(indiceValido(v)).toBe(false);
   });
 });

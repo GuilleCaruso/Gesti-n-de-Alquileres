@@ -188,8 +188,15 @@ service cloud.firestore {
     }
 
     // índices del mes (ICL/IPC): los carga cualquier usuario activo; el resto de la configuración, solo el administrador
-    match /config/indices { allow read, write: if activo(); }
-    match /config/{id}    { allow read: if activo(); allow write: if esAdmin(); }
+    match /config/indices {
+      // porcentajes de aumento: los carga cualquiera activo, dentro de un rango razonable, y no se borran
+      function porcentaje(k) { let v = request.resource.data.get(k, null); return v is number && v >= -100 && v <= 1000; }
+      allow read: if activo();
+      allow create, update: if activo() && porcentaje('ICL') && porcentaje('IPC');
+      allow delete: if false;
+    }
+    // las reglas de dos bloques se suman: acá hay que excluir "indices"
+    match /config/{id} { allow read: if activo(); allow write: if esAdmin() && id != 'indices'; }
 
     // ---------- caja y bancos ----------
     // una cuenta no se borra: se desactiva

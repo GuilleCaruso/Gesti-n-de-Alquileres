@@ -1078,3 +1078,29 @@ describe('M2 · un gasto o un arreglo no existe sin su egreso', () => {
     });
   }
 });
+
+describe('M3 · índices ICL e IPC', () => {
+  const en = (uid) => doc(como(uid), 'config/indices');
+  test('el empleado y el administrador cargan índices razonables', async () => {
+    await assertSucceeds(setDoc(en('emp1'), { ICL: 7.5, IPC: 4, actualizadoPor: 'emp1' }));
+    await assertSucceeds(setDoc(en('admin1'), { ICL: 0, IPC: -2.5 }));
+    await assertSucceeds(setDoc(en('emp1'), { ICL: 1000, IPC: -100 }));
+    await assertSucceeds(getDoc(en('emp1')));
+  });
+  test('ni texto, ni disparates, ni uno solo; tampoco el administrador', async () => {
+    for (const uid of ['emp1', 'admin1']) {
+      for (const d of [{ ICL: 'x', IPC: 4 }, { ICL: 3, IPC: -500 }, { ICL: 1001, IPC: 4 }, { ICL: Infinity, IPC: 4 }, { ICL: NaN, IPC: 4 }, { ICL: 3 }, {}]) await assertFails(setDoc(en(uid), d));
+    }
+  });
+  test('no se borran', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'config/indices'), { ICL: 3, IPC: 4 }));
+    await assertFails(deleteDoc(en('emp1')));
+    await assertFails(deleteDoc(en('admin1')));
+  });
+  test('quien no está activo no los escribe, y el resto de la configuración sigue siendo del administrador', async () => {
+    await assertFails(setDoc(en('baja1'), { ICL: 3, IPC: 4 }));
+    await assertFails(setDoc(en('desconocido'), { ICL: 3, IPC: 4 }));
+    await assertFails(setDoc(doc(como('emp1'), 'config/caja'), { fechaArranque: '2026-12-01' }));
+    await assertSucceeds(setDoc(doc(como('admin1'), 'config/caja'), { fechaArranque: '2026-12-01' }));
+  });
+});
