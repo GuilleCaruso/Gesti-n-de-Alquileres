@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta y transferencias). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias y gastos). |
 
 ## Comandos
 
@@ -30,7 +30,8 @@ npm run build        # genera dist/ para Firebase Hosting
 | Colección | Contenido | Quién la ve |
 |---|---|---|
 | `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Cada uno el suyo; el administrador, todos |
-| `personas`, `propiedades`, `contratos`, `pagos`, `arreglos`, `serviciosPagados`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
+| `personas`, `propiedades`, `contratos`, `pagos`, `arreglos`, `deudasServicios`, `liquidaciones` | Operación diaria | Usuarios activos |
+| `serviciosPagados/{id}` | **Gastos de propiedades**: propertyId, ownerId (copiado de la propiedad; `null` si no tiene), contractId (el contrato de la propiedad en esa fecha, o `null`), tipo (`Luz` / `Gas` / `Agua` / `Municipal` / `Inmobiliario` / `Expensas` / `Otro`), detalle, monto, moneda (la de la cuenta), fecha, cuentaId, movimientoId, aCargo (por ahora siempre `propietario`), obs, creadoPor, creadoEn, anulado `{por, en, motivo}` | Usuarios activos. El empleado no carga ni anula gastos de cuentas en efectivo o `soloAdmin`. Solo se les puede agregar `anulado`; no se borran |
 | `cuentas/{id}` | nombre, tipo (`banco` / `billetera` / `efectivo`), efectivo (según el tipo), moneda (`ARS` / `USD`), soloAdmin, activa, orden | Empleado: solo las que no son `soloAdmin` (las consultas deben filtrar por ese campo). Escribe solo el administrador; no se borran |
 | `movimientos/{id}` | cuentaId, moneda y soloAdmin (copiados de la cuenta), tipo (`ingreso` / `egreso`), monto (siempre positivo), fecha, reparto `[{titular, monto}]` (`prop:<personaId>` / `honorarios` / `sinAsignar`), origen `{tipo, id, detalle}`, propertyId / contractId / periodo (en los cobros), creadoPor, anulado `{por, en, motivo}` | Empleado: solo `soloAdmin == false` (las consultas deben filtrar por ese campo). Solo se les puede agregar `anulado`; no se borran |
 | `config/indices` | ICL e IPC del mes | Usuarios activos |
@@ -41,6 +42,8 @@ El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no
 **Cobro con cuenta.** Desde `config/caja.fechaArranque` (según la fecha de pago), Cobranzas pide la cuenta y escribe el pago y su movimiento en un solo lote; cada elemento de `pagos.cobros[]` guarda `cuentaId` y `movimientoId`. El reparto es propietario del contrato = cobrado − honorarios, y `honorarios`: porcentaje sobre lo cobrado, o monto fijo, del que cada cobro del mes de alquiler descuenta lo que falte para completarlo (se calcula desde los movimientos no anulados de los cobros anteriores). Sin propietario en el contrato, todo va a `sinAsignar`. Deshacer o revertir un cobro anula sus movimientos en el mismo lote; restaurarlo crea movimientos nuevos. Sin fecha de arranque, o con fecha de pago anterior, el cobro no genera movimientos.
 
 **Transferencias y retiro de honorarios.** Desde Caja y bancos. Una transferencia son dos movimientos (egreso en el origen, ingreso en el destino) con el mismo `reparto`, el mismo `transferenciaId` (también en `origen.id`) y la misma fecha; se crean y se anulan en un solo lote. El nombre de la otra cuenta no se guarda: se busca por `transferenciaId` entre los movimientos que el usuario puede leer. En la transferencia de "todo", el `reparto` puede tener partes negativas (un titular que debía en esa cuenta). El retiro de honorarios es un egreso con reparto `honorarios`, solo del administrador.
+
+**Gastos de propiedades.** Menú Gastos, desde la fecha de arranque (fecha del gasto entre ese día y hoy). El gasto y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'gasto', id, detalle: "<Tipo> – <dirección>"}`) se crean y se anulan en un solo lote (`src/domain/gastos.js`). Se leen solo al entrar en Gastos. Una propiedad con gastos no se borra.
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 
