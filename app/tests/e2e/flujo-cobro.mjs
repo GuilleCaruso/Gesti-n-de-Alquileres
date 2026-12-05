@@ -63,7 +63,7 @@ try {
     const tenantId = await m.guardar('personas', null, { nombre: 'Juan', apellido: 'Prueba', roles: ['Inquilino'] });
     const fijo = { tipo: 'fijo', valor: 50000 };
     const casos = [['Calle Antes 10', 100000], ['Calle Uno 100', 500000], ['Calle Dos 200', 300000], ['Calle Dolar 300', 1200, 'USD'], ['Calle Suelta 400', 80000, 'ARS', ''], ['Calle Reservada 500', 200000],
-      ['Calle Fija 600', 100000, 'ARS', ownerId, fijo], ['Calle Fija 700', 100000, 'ARS', ownerId, fijo]];
+      ['Calle Fija 600', 100000, 'ARS', ownerId, fijo], ['Calle Fija 700', 100000, 'ARS', ownerId, fijo], ['Calle Doce 800', 130000], ['Calle Doce 900', 130000]];
     let n = 1;
     for (const [direccion, alquiler, moneda = 'ARS', dueno = ownerId, honorarios = { tipo: 'porcentaje', valor: 5 }] of casos) {
       const propertyId = await m.guardar('propiedades', null, { direccion, localidad: 'Moreno', tipo: 'Casa', ownerId: dueno, estado: 'Disponible' });
@@ -264,6 +264,58 @@ try {
   await fila(emp, 'Calle Dos 200').locator('[data-accion="cobrar"]').waitFor();
   await entrarCuenta(emp, 'Caja chica de prueba');
   ok('el empleado deshace su cobro y el saldo vuelve', (await texto(emp, '#cajaSaldo')).includes('$ 0'));
+
+  // ---------- un mes con 12 pagos: revertir y restaurar va en tandas ----------
+  for (const [pg, rol, direccion] of [[admin, 'el administrador', 'Calle Doce 800'], [emp, 'el empleado', 'Calle Doce 900']]) {
+    for (let i = 0; i < 12; i++) {
+      await abrirCobro(pg, direccion);
+      await pg.fill('#coMonto', '10000');
+      await pg.selectOption('#coMedio', 'Efectivo');
+      await pg.selectOption('#coCuenta', { label: 'Caja chica de prueba' });
+      await confirmarCobro(pg);
+    }
+    await abrirCobro(pg, direccion);
+    await pg.fill('#coMonto', '1000');
+    await pg.click('#coOk');
+    await pg.waitForSelector('#toast:has-text("máximo")');
+    await pg.click('#modalOverlay.show [data-cerrar]');
+    ok(`${rol}: el pago número 13 del mes se frena con un aviso`, (await pagoDe(direccion)).pago.cobros.length === 12);
+    await ir(pg, '#/cobranzas');
+    await fila(pg, direccion).locator('[data-accion="deshacer-cobro"]').click();
+    await pg.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
+    let doce = await pagoDe(direccion);
+    ok(`${rol}: revierte los 12 pagos y anula sus 12 movimientos`, doce.pago.estado === 'Pendiente' && doce.pago.cobros.length === 0 && doce.movs.length === 12 && doce.movs.every((m) => m.anulado));
+    await pg.click('#toastUndo');
+    await pg.waitForSelector('#toast:has-text("Cobro restaurado")');
+    doce = await pagoDe(direccion);
+    const vivos = doce.movs.filter((m) => !m.anulado);
+    ok(`${rol}: restaura los 12 pagos con movimientos nuevos`, doce.pago.estado === 'Parcial' && doce.pago.pagado === 120000 && doce.pago.cobros.length === 12 && vivos.length === 12 && doce.pago.cobros.every((x) => vivos.some((m) => m.id === x.movimientoId)));
+  }
+
+  // ---------- propietario y honorarios: los cambia solo el administrador ----------
+  const dos = (await pagoDe('Calle Dos 200')).contrato;
+  const otroDueno = await admin.evaluate(async ({ propertyId }) => {
+    const m = await import('/src/services/datos.js');
+    const id = await m.guardar('personas', null, { nombre: 'Beto', apellido: 'Cambio', roles: ['Propietario'] });
+    await m.actualizar('propiedades', propertyId, { ownerId: id });
+    return id;
+  }, dos);
+  await ir(emp, `#/propiedades/${dos.propertyId}?tab=contrato`);
+  await emp.click('[data-accion="editar-contrato"]');
+  ok('el empleado ve propietario y honorarios bloqueados, y por qué', await emp.locator('#ctHonValor').isDisabled() && await emp.locator('#ctHonTipo').isDisabled()
+    && (await texto(emp, '#ctOwnerNota')).includes('lo actualiza el administrador') && (await emp.inputValue('#ctOwner')).includes('Ejemplo'));
+  await emp.fill('#ctObs', 'editado por Laura');
+  await emp.click('#ctGuardar');
+  await emp.waitForSelector('#toast:has-text("Contrato actualizado")');
+  const editado = (await pagoDe('Calle Dos 200')).contrato;
+  ok('el empleado edita el resto del contrato sin tocar propietario ni honorarios', editado.obs === 'editado por Laura' && editado.ownerId === dos.ownerId && editado.ownerId !== otroDueno && JSON.stringify(editado.honorarios) === JSON.stringify(dos.honorarios));
+  await emp.click('[data-accion="editar-propiedad"]');
+  ok('el propietario de la propiedad también está bloqueado', await emp.locator('#prOwnerBuscar').isDisabled() && await emp.locator('#prNuevoOwner').isDisabled());
+  await emp.fill('#prObs', 'llaves en la oficina');
+  await emp.click('#prGuardar');
+  await emp.waitForSelector('#toast:has-text("Propiedad actualizada")');
+  const prop = (await base(admin)).propiedades.find((x) => x.id === dos.propertyId);
+  ok('el empleado edita la propiedad y el propietario queda igual', prop.obs === 'llaves en la oficina' && prop.ownerId === otroDueno);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

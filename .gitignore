@@ -1,0 +1,12 @@
+# El repo es público (PROJECT_RULES 17): nada de datos reales, claves ni copias de seguridad.
+caruso-copia-*
+contratos-para-completar-*.csv
+*.xlsx
+# datos de mentira de las pruebas
+!app/tests/e2e/datos/*.xlsx
+sa.json
+.env
+.env.*
+.claude/
+# capturas de pruebas corridas sin carpeta de destino
+app/undefined/

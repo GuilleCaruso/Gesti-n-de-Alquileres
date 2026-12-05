@@ -4,10 +4,10 @@ import { esc, fdate } from '../../domain/formato.js';
 import { saldoCuenta } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
-  ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
+  ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
   numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar,
 } from '../../domain/liquidaciones.js';
-import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, nuevoId, registrarPago } from '../../services/datos.js';
+import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { exacto } from './caja-operaciones.js';
@@ -135,6 +135,27 @@ function listos(id) {
   return { d, l };
 }
 
+// Lo que hay que mirar antes de pagar: quién la emitió y si el neto sale de los movimientos.
+const controlHtml = (d, l) => {
+  const real = diferenciaPendiente(l, d.liquidaciones, d.movimientos);
+  const montos = (t) => MONEDAS.filter(([m]) => t[m] || pendiente(l)[m]).map(([m]) => exacto(t[m], m)).join(' · ');
+  return `<div class="page-sub" id="pgEmitida" style="margin-bottom:8px;">Emitida por…</div>${real ? `<div class="note-banner" id="pgAviso" style="margin-bottom:12px;">
+    <div><b>Ojo: no coincide.</b> Según los movimientos, lo pendiente es ${montos(real)}; la liquidación dice ${montos(pendiente(l))}. Puede ser que se haya anulado algo después de emitirla. Revisala antes de pagar.</div></div>` : ''}`;
+};
+
+async function ponerEmisor(box, l) {
+  let texto;
+  try {
+    const u = l.creadaPor && await leer('usuarios', l.creadaPor);
+    texto = 'Emitida por ' + (u?.nombre || 'un usuario sin nombre cargado');
+  } catch (e) {
+    console.error(e);
+    texto = 'No se pudo leer quién la emitió.';
+  }
+  const donde = box.querySelector('#pgEmitida');
+  if (donde) donde.textContent = texto;
+}
+
 function pagar(perfil, id) {
   let inicio;
   try { inicio = listos(id); } catch (e) { aviso(e.message); return; }
@@ -144,6 +165,7 @@ function pagar(perfil, id) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:6px;">Pagar liquidación ${esc(numeroTexto(l.numero))}</div>
     <div class="page-sub" id="pgPendiente" style="margin-bottom:12px;">${esc(nombreDe(d, l.ownerId))} · pendiente ${falta}. Poné cuánto sale de cada cuenta.</div>
+    ${controlHtml(d, l)}
     <div class="field"><label for="pgFecha">Fecha del pago</label>${inputFecha('pgFecha', hoyIso())}</div>
     <table id="pgCuentas" style="margin-top:10px;"><thead><tr><th>Cuenta</th><th class="num">Tiene de este propietario</th><th class="num">Pagar (sin puntos de miles)</th></tr></thead><tbody>
     ${cuentas.map(({ cuenta, tiene }, i) => `<tr><td>${esc(cuenta.nombre)}</td>
@@ -151,6 +173,7 @@ function pagar(perfil, id) {
       <td class="num"><input type="number" min="0" step="0.01" id="pg_${esc(cuenta.id)}" aria-label="Pagar desde ${esc(cuenta.nombre)}" placeholder="Pagar" style="text-align:right;"></td></tr>`).join('')}
     </tbody></table>
     ${botonesModal('Continuar', 'pgOk')}`, true);
+  ponerEmisor(box, l);
   // "Usar": lo que hay en esa cuenta, sin pasarse de lo que falta
   box.querySelectorAll('[data-usar]').forEach((b) => {
     b.onclick = () => {
@@ -185,7 +208,9 @@ function resumenPago(perfil, id, dia, lineas) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Confirmar el pago</div>
     <div id="pgResumen">Se le paga a ${esc(nombreDe(d, l.ownerId))}:<ul>${lineasTexto}</ul>La liquidación queda <b>${armado.cambios.estado}</b>.</div>
+    ${controlHtml(d, l)}
     ${botonesModal('Registrar pago', 'pgConfirmar')}`);
+  ponerEmisor(box, l);
   const ok = box.querySelector('#pgConfirmar');
   ok.onclick = async () => {
     let ahora;

@@ -6,7 +6,7 @@ import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
-import { cuentasPara, cuentasVisibles, esAdmin } from './permisos.js';
+import { cuentasPara, cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
 export const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
@@ -167,6 +167,47 @@ export function restaurarCobros(cobros, anulados, uid, nuevoId) {
   return { cobros: lista, nuevos };
 }
 
+// Las reglas revisan los cobros de a uno: hasta 6 por escritura y 12 por mes.
+export const COBROS_POR_ESCRITURA = 6;
+export const COBROS_POR_MES = 12;
+
+// Estado de un mes con solo parte de sus cobros, entre una tanda y la siguiente.
+const aMedias = (cobros) => ({
+  estado: 'Parcial', pagado: cobros.reduce((s, x) => s + centavos(x.monto), 0) / 100,
+  fechaPago: cobros.at(-1).fecha || null, medio: cobros.at(-1).medio || null, cobros,
+});
+
+// Revertir un mes: se quitan cobros desde el final. Cada tanda: { pago a guardar, quitados, queda }.
+export function tandasRevertir(cobros, pendiente) {
+  const tandas = [];
+  let hay = cobros.length;
+  do {
+    const queda = Math.max(0, hay - COBROS_POR_ESCRITURA);
+    tandas.push({ pago: queda ? aMedias(cobros.slice(0, queda)) : pendiente, quitados: cobros.slice(queda, hay), queda });
+    hay = queda;
+  } while (hay);
+  return tandas;
+}
+
+// Volver al cobro `prev` cuando quedaron guardados sus primeros `desde` cobros. Cada tanda: { pago, agregados }.
+export function tandasRestaurar(prev, desde) {
+  const tandas = [];
+  let hay = desde;
+  do {
+    const hasta = Math.min(prev.cobros.length, hay + COBROS_POR_ESCRITURA);
+    tandas.push({ pago: hasta < prev.cobros.length ? aMedias(prev.cobros.slice(0, hasta)) : prev, agregados: prev.cobros.slice(hay, hasta) });
+    hay = hasta;
+  } while (hay < prev.cobros.length);
+  return tandas;
+}
+
+// Lo que la base no deja volver a guardar. Devuelve el motivo, o null si se puede restaurar.
+export function motivoSinRestaurar(cobros, anulados, fechaArranque) {
+  if (cobros.some((x) => !x.movimientoId && pideCuenta(fechaArranque, x.fecha))) return 'Ese cobro era anterior a la caja: cargalo de nuevo eligiendo la cuenta.';
+  if (cobros.some((x) => x.movimientoId && !anulados.some((m) => m.id === x.movimientoId))) return 'El movimiento de uno de esos cobros ya estaba anulado: no se puede restaurar. Cargalo de nuevo.';
+  return null;
+}
+
 // ---------- transferencias y retiro de honorarios (diseño, sección 4) ----------
 export const MODOS_TRANSFERENCIA = [['todo', 'Todo'], ['titular', 'Todo lo de un titular'], ['monto', 'Un monto de un titular']];
 
@@ -205,6 +246,9 @@ const movimientoPropio = (cuenta, tipo, monto, reparto, fecha, origen, uid) =>
   ({ cuentaId: cuenta.id, moneda: cuenta.moneda, tipo, monto, fecha, reparto, origen, soloAdmin: cuenta.soloAdmin, creadoPor: uid });
 
 // Una transferencia son dos movimientos con el mismo reparto: egreso en el origen e ingreso en el destino.
+// Las dos mitades se guardan con estos ids: así firestore.rules encuentra la otra.
+export const idMitad = (m) => `${m.transferenciaId}-${m.tipo}`;
+
 export function armarTransferencia({ origen, destino, modo, titular, monto, movimientos, usuario, fecha, transferenciaId }) {
   if (!origen || !cuentasOrigen([origen], usuario, movimientos).length) throw new Error('Elegí la cuenta de origen');
   if (!destino || !cuentasDestino([destino], usuario, origen).length) throw new Error('Elegí la cuenta de destino (otra cuenta activa, de la misma moneda)');
@@ -229,12 +273,13 @@ export function armarRetiroHonorarios({ cuenta, monto, movimientos, usuario, fec
 
 // Qué se anula desde Caja y bancos: ids de los movimientos, o null si ese movimiento no se anula acá.
 // Una transferencia se anula entera; los permisos del empleado son los mismos de firestore.rules.
-export function anulables(movimiento, movimientos, cuentas, usuario) {
+export function anulables(movimiento, movimientos, cuentas, usuario, ahora) {
   if (movimiento.anulado) return null;
   if (movimiento.origen?.tipo === 'retiroHonorarios') return esAdmin(usuario) ? [movimiento.id] : null;
   if (movimiento.origen?.tipo !== 'transferencia') return null;
   const par = movimientos.filter((m) => m.transferenciaId === movimiento.transferenciaId && !m.anulado);
-  const permitido = (m) => cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
+  // una transferencia con ids al azar (anterior a las reglas de pares) la anula solo el administrador
+  const permitido = (m) => (esAdmin(usuario) || m.id === idMitad(m)) && puedeAnularLoCargado(usuario, m, ahora) && cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
   if (par.length !== 2 || !par.every(permitido)) return null;
   return par.slice().sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'egreso' ? -1 : 1)).map((m) => m.id);
 }

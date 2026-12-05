@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, porTitular, saldoCuenta, titularesParaTransferir,
+  anulables, idMitad, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, porTitular, saldoCuenta, titularesParaTransferir,
 } from '../../src/domain/caja.js';
 
 const admin = { uid: 'a', rol: 'admin', activo: true };
@@ -132,11 +132,12 @@ describe('retiro de honorarios', () => {
 });
 
 describe('anular desde Caja', () => {
-  const par = (extra) => armarTransferencia(pedido(extra)).movimientos.map((m, i) => ({ id: 'p' + i, ...m }));
+  const par = (extra) => armarTransferencia(pedido(extra)).movimientos.map((m) => ({ id: idMitad(m), ...m }));
+  const ids = (l) => l.map((m) => m.id);
   test('una transferencia anula sus dos mitades, desde cualquiera', () => {
     const [sale, entra] = par();
-    expect(anulables(sale, [sale, entra], cuentas, admin)).toEqual(['p0', 'p1']);
-    expect(anulables(entra, [sale, entra], cuentas, admin)).toEqual(['p0', 'p1']);
+    expect(anulables(sale, [sale, entra], cuentas, admin)).toEqual(ids([sale, entra]));
+    expect(anulables(entra, [sale, entra], cuentas, admin)).toEqual(ids([sale, entra]));
   });
   test('sin las dos mitades a la vista, o ya anulada, no se anula', () => {
     const [sale, entra] = par();
@@ -146,7 +147,7 @@ describe('anular desde Caja', () => {
   });
   test('el empleado: solo si ninguna mitad es un egreso en efectivo ni está en una cuenta reservada', () => {
     const suya = par({ usuario: empleado, destino: chica });
-    expect(anulables(suya[0], suya, cuentas, empleado)).toEqual(['p0', 'p1']);
+    expect(anulables(suya[0], suya, cuentas, empleado)).toEqual(ids(suya));
     const deCaja = par({ origen: chica, destino: banco });
     expect(anulables(deCaja[1], deCaja, cuentas, empleado)).toBe(null);
     const aGrande = par();

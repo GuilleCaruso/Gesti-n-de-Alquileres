@@ -65,6 +65,16 @@ export function pendiente(l) {
   return Object.fromEntries(MONEDAS.map((mon) => [mon, (centavos(l.totales?.[mon]?.neto) - suma((l.pagos || []).filter((p) => moneda(p) === mon))) / 100]));
 }
 
+// Antes de pagar: lo pendiente rehecho desde los movimientos de sus liquidaciones vigentes hasta esta, menos sus pagos.
+// Devuelve null si coincide con lo que dice el papel; si no, lo que dan los movimientos.
+export function diferenciaPendiente(l, liquidaciones, movimientos) {
+  const hasta = propios(liquidaciones, l.ownerId).filter((x) => x.numero <= l.numero);
+  const ids = new Set(hasta.flatMap((x) => x.movimientos || []));
+  const real = saldoPropietario(l.ownerId, movimientos.filter((m) => ids.has(m.id)), hasta);
+  const dice = pendiente(l);
+  return MONEDAS.some((mon) => centavos(real[mon]) !== centavos(dice[mon])) ? real : null;
+}
+
 // La siguiente liquidación vigente del mismo propietario, o null: lo pendiente pasa a ella.
 export const incluidaEn = (l, liquidaciones) =>
   propios(liquidaciones, l.ownerId).filter((x) => x.numero > l.numero).sort((a, b) => a.numero - b.numero)[0] || null;

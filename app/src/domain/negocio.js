@@ -3,6 +3,9 @@
 
 import { nextPeriodo } from './formato.js';
 
+// El mismo rango que exige firestore.rules para ICL e IPC (en %).
+export const indiceValido = (v) => Number.isFinite(v) && v >= -100 && v <= 1000;
+
 export const HONORARIOS_DEFAULT = { tipo: 'porcentaje', valor: 5 };
 
 // Parte base del período (la que lleva honorarios): alquiler + expensas + servicios.

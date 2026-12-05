@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista, figuraEnMovimientos,
-  filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
+  filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, motivoSinRestaurar, tandasRestaurar, tandasRevertir, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -261,5 +261,38 @@ describe('cobros guardados', () => {
   test('no restaura un cobro que había entrado en una cuenta solo del administrador', () => {
     const cobros = [{ monto: 200, movimientoId: 'm1', cuentaId: 'grande' }];
     expect(() => restaurarCobros(cobros, [{ id: 'm1', monto: 200, soloAdmin: true }], 'u2', () => 'n')).toThrow(/solo del administrador/);
+  });
+});
+
+describe('cobros de un mes en tandas (las reglas admiten hasta 6 por escritura)', () => {
+  const cobros = Array.from({ length: 12 }, (_, i) => ({ fecha: '2026-12-02', monto: 100.1, medio: 'Efectivo', movimientoId: 'm' + i }));
+  const prev = { estado: 'Pagado', pagado: 1300, fechaPago: '2026-12-02', medio: 'Efectivo', cobros };
+  const pendiente = { estado: 'Pendiente', pagado: 0, cobros: [] };
+  test('revertir: una sola escritura hasta 6 cobros', () => {
+    expect(tandasRevertir(cobros.slice(0, 6), pendiente)).toEqual([{ pago: pendiente, quitados: cobros.slice(0, 6), queda: 0 }]);
+    expect(tandasRevertir([], pendiente)).toEqual([{ pago: pendiente, quitados: [], queda: 0 }]);
+  });
+  test('revertir 12: desde el final, y en el medio queda a medio pagar', () => {
+    const t = tandasRevertir(cobros, pendiente);
+    expect(t.map((x) => x.queda)).toEqual([6, 0]);
+    expect(t[0].quitados).toEqual(cobros.slice(6));
+    expect(t[0].pago).toEqual({ estado: 'Parcial', pagado: 600.6, fechaPago: '2026-12-02', medio: 'Efectivo', cobros: cobros.slice(0, 6) });
+  });
+  test('restaurar: desde el principio, y el estado original solo en la última', () => {
+    const t = tandasRestaurar(prev, 0);
+    expect(t.map((x) => x.pago.cobros.length)).toEqual([6, 12]);
+    expect(t[0].pago.estado).toBe('Parcial');
+    expect(t[1].pago).toEqual(prev);
+    expect(t.map((x) => x.agregados.length)).toEqual([6, 6]);
+    expect(tandasRestaurar(prev, 6)).toEqual([{ pago: prev, agregados: cobros.slice(6) }]);
+    expect(tandasRestaurar({ ...prev, cobros: [] }, 0)).toEqual([{ pago: { ...prev, cobros: [] }, agregados: [] }]);
+  });
+  test('no se restaura lo que la base va a rechazar', () => {
+    const anulados = [{ id: 'm1' }];
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02', movimientoId: 'm1' }], anulados, '2026-12-01')).toBe(null);
+    expect(motivoSinRestaurar([{ fecha: '2026-11-30' }], [], '2026-12-01')).toBe(null);
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02' }], [], undefined)).toBe(null);
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02' }], [], '2026-12-01')).toMatch(/anterior a la caja/);
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02', movimientoId: 'viejo' }], anulados, '2026-12-01')).toMatch(/ya estaba anulado/);
   });
 });
