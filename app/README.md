@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino y arreglos). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos y propietarios). |
 
 ## Comandos
 
@@ -51,6 +51,8 @@ El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no
 **Gastos de propiedades.** Menú Gastos, desde la fecha de arranque (fecha del gasto entre ese día y hoy). El gasto y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'gasto', id, detalle: "<Tipo> – <dirección>"}`) se crean y se anulan en un solo lote (`src/domain/gastos.js`). Se leen solo al entrar en Gastos. Una propiedad con gastos no se borra, ni un contrato con gastos o movimientos, ni una persona que figura en ellos.
 
 **Arreglos.** Menú Arreglos (`src/domain/arreglos.js`). Pendiente → En curso → Arreglado. "Arreglado" es terminado y ya pagado al especialista: el cambio y su movimiento (egreso, reparto `prop:<ownerId>` o `sinAsignar`, `origen {tipo:'arreglo'}`) se guardan en un solo lote, y la anulación también. "Pagado" se calcula: a cargo del propietario, cuando su movimiento está en una liquidación pagada; del inquilino, cuando ese mes no tiene saldo. Una propiedad, un contrato o una persona con arreglos no se borran.
+
+**Propietarios** (solo lectura, `src/domain/propietarios.js`). Saldo de un propietario = su parte `prop:<id>` en los movimientos no anulados de origen `cobro`, `gasto` y `arreglo`, menos los `pagos` de sus liquidaciones no anuladas. Las transferencias no lo cambian. Como esos movimientos nunca están en cuentas `soloAdmin`, el empleado llega al mismo número que el administrador; lo que está en cuentas que no ve aparece como "Otras cuentas". Los movimientos y las liquidaciones se leen solo mientras se está en estas pantallas.
 
 Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 

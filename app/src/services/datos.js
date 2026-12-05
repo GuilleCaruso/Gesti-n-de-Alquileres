@@ -17,6 +17,9 @@ let bajaGastos = null;
 const arreglosVacios = () => ({ arreglos: null, errorArreglos: false });
 Object.assign(estado, arreglosVacios());
 let bajaArreglos = null;
+const liquidacionesVacias = () => ({ liquidaciones: null, errorLiquidaciones: false });
+Object.assign(estado, liquidacionesVacias());
+let bajaLiquidaciones = null;
 // Lo cargado a inquilinos (gastos y arreglos) se lee siempre: sin eso los montos a cobrar estarían mal.
 const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
 Object.assign(estado, cargosVacios());
@@ -97,6 +100,17 @@ export function verArreglos(si) {
     (err) => { console.error('Error al leer arreglos', err); estado.errorArreglos = true; avisar(); });
 }
 
+// Las liquidaciones a propietarios, solo mientras se está en una pantalla que las usa.
+export function verLiquidaciones(si) {
+  if (si === !!bajaLiquidaciones) return;
+  if (bajaLiquidaciones) bajaLiquidaciones();
+  bajaLiquidaciones = null;
+  Object.assign(estado, liquidacionesVacias());
+  if (!si) return;
+  bajaLiquidaciones = onSnapshot(collection(db, 'liquidaciones'), (snap) => { estado.liquidaciones = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer liquidaciones', err); estado.errorLiquidaciones = true; avisar(); });
+}
+
 const soltarCargos = () => { bajasCargos.forEach((baja) => baja()); bajasCargos = []; };
 
 export function leerCargos() {
@@ -118,6 +132,7 @@ export function detenerDatos() {
   verMovimientos(null);
   verGastos(false);
   verArreglos(false);
+  verLiquidaciones(false);
   soltarCargos();
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
 }

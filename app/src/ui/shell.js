@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verGastos, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
@@ -20,8 +20,9 @@ import * as caja from './modulos/caja.js';
 import * as cuentas from './modulos/cuentas.js';
 import * as gastos from './modulos/gastos.js';
 import * as arreglos from './modulos/arreglos.js';
+import * as propietarios from './modulos/propietarios.js';
 
-const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, caja };
+const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas].map((m) => m.acciones || {}));
 
@@ -65,9 +66,12 @@ export function montarShell(root, perfil) {
   function render(volverArriba) {
     let { seccion, id, params } = leerRuta();
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
-    if (seccion !== 'caja' && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
-    if (seccion !== 'gastos') verGastos(false);
-    if (seccion !== 'arreglos') verArreglos(false);
+    // lo que se lee solo para algunas pantallas se suelta al salir de ellas (Propietarios usa de todo)
+    const fuera = (...usan) => !usan.includes(seccion);
+    if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
+    if (fuera('gastos', 'propietarios')) verGastos(false);
+    if (fuera('arreglos', 'propietarios')) verArreglos(false);
+    if (fuera('propietarios')) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params };
     // conservar el foco y el cursor si se está escribiendo en un filtro
