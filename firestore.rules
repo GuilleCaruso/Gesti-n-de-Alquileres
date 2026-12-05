@@ -20,6 +20,13 @@ service cloud.firestore {
     function sinTocarDueno() { return esAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'honorarios']); }
     // un campo clave que ya tenía valor no se puede vaciar
     function conserva(k) { return resource.data.get(k, null) in [null, ''] || !(request.resource.data.get(k, null) in [null, '']); }
+    // un gasto o un arreglo pagado va con su egreso: nace en el mismo lote y se anula junto
+    function conSuEgreso(tipo, id, d, monto) {
+      let m = getAfter(/databases/$(database)/documents/movimientos/$(d.movimientoId)).data;
+      return m.creadoEn == request.time && m.tipo == 'egreso' && m.origen.tipo == tipo && m.origen.id == id
+        && m.monto == monto && m.cuentaId == d.cuentaId && !('anulado' in m);
+    }
+    function egresoAnulado(d) { return 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(d.movimientoId)).data; }
     // mismo día de calendario en Argentina (UTC-3)
     function deHoy(t) { return t is timestamp && (t - duration.value(3, 'h')).date() == (request.time - duration.value(3, 'h')).date(); }
     // un cargo al inquilino (gasto o arreglo) no se anula si ese mes ya tiene cobros: primero hay que deshacerlos
@@ -307,15 +314,15 @@ service cloud.firestore {
           && firmada(nuevo().anulado);
       }
       allow read: if activo();
-      allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid;
-      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data)
+      allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid
+        && conSuEgreso('gasto', id, nuevo(), nuevo().monto);
+      allow update: if activo() && soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data)
         && (resource.data.aCargo != 'inquilino' || mesSinCobros(resource.data));
       allow delete: if false;
     }
 
     // ---------- arreglos ----------
     // se cargan y se cambian mientras no movieron plata; al pasar a "Arreglado" quedan fijos y solo se anulan.
-    // Límite conocido (igual que en gastos): no se exige que el arreglo y su movimiento se escriban juntos.
     match /arreglos/{id} {
       function nuevo() { return request.resource.data; }
       function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
@@ -349,8 +356,8 @@ service cloud.firestore {
       // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
       allow create: if activo() && abierto() && (nuevo().creadoPor == request.auth.uid || esAdmin());
       allow update: if activo() && (!('movimientoId' in resource.data)
-        ? abierto() || (arreglado() && cuentaPermitida(nuevo()))
-        : soloAnula() && cuentaPermitida(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
+        ? abierto() || (arreglado() && cuentaPermitida(nuevo()) && conSuEgreso('arreglo', id, nuevo(), nuevo().costo))
+        : soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
       // solo lo cargado por error: sin movimiento no tiene historia de plata
       allow delete: if esAdmin() && !('movimientoId' in resource.data);
     }
