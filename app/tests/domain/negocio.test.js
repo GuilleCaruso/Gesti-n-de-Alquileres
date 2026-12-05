@@ -116,17 +116,17 @@ describe('permisos en pantalla', () => {
   const cuentas = [
     { id: 'chica', efectivo: true, soloAdmin: false },
     { id: 'grande', efectivo: true, soloAdmin: true },
-    { id: 'icbc', efectivo: false, soloAdmin: false },
+    { id: 'bancouno', efectivo: false, soloAdmin: false },
   ];
   const admin = { rol: 'admin', activo: true };
   const emp = { rol: 'empleado', activo: true };
   test('el empleado no ve la caja grande', () => {
-    expect(cuentasVisibles(cuentas, emp).map((c) => c.id)).toEqual(['chica', 'icbc']);
+    expect(cuentasVisibles(cuentas, emp).map((c) => c.id)).toEqual(['chica', 'bancouno']);
     expect(cuentasVisibles(cuentas, admin)).toHaveLength(3);
   });
   test('el empleado cobra en efectivo pero paga solo por banco', () => {
-    expect(cuentasPara(cuentas, emp, 'ingreso').map((c) => c.id)).toEqual(['chica', 'icbc']);
-    expect(cuentasPara(cuentas, emp, 'egreso').map((c) => c.id)).toEqual(['icbc']);
+    expect(cuentasPara(cuentas, emp, 'ingreso').map((c) => c.id)).toEqual(['chica', 'bancouno']);
+    expect(cuentasPara(cuentas, emp, 'egreso').map((c) => c.id)).toEqual(['bancouno']);
   });
   test('un administrador dado de baja no es administrador', () => {
     expect(esAdmin({ rol: 'admin', activo: false })).toBe(false);
