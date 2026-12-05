@@ -2,6 +2,7 @@
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
 import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
+import { figuraEnMovimientos } from '../domain/caja.js';
 import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
@@ -178,6 +179,20 @@ export async function anularGasto(gasto, motivo) {
 export async function tieneGastos(propertyId) {
   const r = await getDocsFromServer(query(collection(db, 'serviciosPagados'), where('propertyId', '==', propertyId), limit(1)));
   return !r.empty;
+}
+
+// ---------- frenos de borrado (regla 12): solo borra el administrador, que puede leer todo ----------
+const hayAlguno = async (coleccion, campo, valor) => !(await getDocsFromServer(query(collection(db, coleccion), where(campo, '==', valor), limit(1)))).empty;
+
+// ¿El contrato tiene gastos o movimientos, anulados incluidos?
+export const contratoConHistoria = async (contratoId) =>
+  (await hayAlguno('serviciosPagados', 'contractId', contratoId)) || hayAlguno('movimientos', 'contractId', contratoId);
+
+// ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
+// si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
+export async function personaConHistoria(personaId) {
+  if (await hayAlguno('serviciosPagados', 'ownerId', personaId)) return true;
+  return figuraEnMovimientos(docs(await getDocsFromServer(collection(db, 'movimientos'))), personaId);
 }
 
 // Pregunta al servidor: sin conexión tiene que fallar, no responder "no tiene" desde la memoria.

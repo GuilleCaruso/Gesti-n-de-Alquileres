@@ -63,6 +63,9 @@ export function cambioBloqueado(antes, despues, tieneMovimientos) {
   return null;
 }
 
+// ¿La persona tiene una parte en algún movimiento? Los anulados también son historia (regla 12).
+export const figuraEnMovimientos = (movs, personaId) => movs.some((m) => (m.reparto || []).some((r) => r.titular === 'prop:' + personaId));
+
 export const saldoInicialVigente = (movs, cuentaId) => vigentes(movs, cuentaId).find((m) => m.origen?.tipo === 'saldoInicial') || null;
 
 export function armarSaldoInicial({ cuenta, monto, fecha, uid }) {
@@ -82,8 +85,9 @@ export function armarSaldoInicial({ cuenta, monto, fecha, uid }) {
 export const pideCuenta = (fechaArranque, fechaPago) => !!fechaArranque && fechaPago >= fechaArranque;
 
 // Cuentas donde puede entrar un cobro: activas, de la moneda del contrato y según el medio de pago.
+// Nunca las que son solo del administrador: el empleado tiene que poder calcular el saldo de cada propietario.
 export const cuentasDeCobro = (cuentas, usuario, medio, moneda) =>
-  ordenarCuentas(cuentasPara(cuentas, usuario, 'ingreso').filter((c) => c.activa !== false && c.moneda === moneda && !!c.efectivo === (medio === 'Efectivo')));
+  ordenarCuentas(cuentasPara(cuentas, usuario, 'ingreso').filter((c) => c.activa !== false && !c.soloAdmin && c.moneda === moneda && !!c.efectivo === (medio === 'Efectivo')));
 
 // Movimientos de cobros anteriores del mes que hacen falta para calcular los honorarios (solo con monto fijo).
 export const movimientosParaHonorarios = (contrato, cobros) =>
@@ -114,6 +118,7 @@ function repartoCobro(contrato, cobros, previos, monto) {
 // `previos`, los movimientos que pide movimientosParaHonorarios.
 export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid }) {
   const moneda = contrato.moneda || 'ARS';
+  if (cuenta.soloAdmin) throw new Error('No se cobra en una cuenta solo del administrador: cobrá en otra y después pasá la plata');
   if (cuenta.moneda !== moneda) throw new Error('La cuenta no es de la moneda del contrato');
   const mes = periodoLabel(pago.periodo).toLowerCase();
   const dueno = contrato.ownerId ? nombreCompleto(propietario) : 'sin propietario';
@@ -139,6 +144,7 @@ export const mismosCobros = (guardado, visto) => huella(guardado) === huella(vis
 // Restaurar cobros revertidos: cada movimiento que se anuló se reemplaza por una copia con id nuevo.
 export function restaurarCobros(cobros, anulados, uid, nuevoId) {
   const nuevos = [];
+  if (anulados.some((m) => m.soloAdmin)) throw new Error('Ese cobro había entrado en una cuenta solo del administrador y ahí ya no se cobra: cargalo de nuevo en otra cuenta');
   const lista = cobros.map((x) => {
     const original = anulados.find((m) => m.id === x.movimientoId);
     if (!original) return x;

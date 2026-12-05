@@ -233,7 +233,9 @@ async function restaurar(perfil, id, prev, anulados) {
   const actual = await cobroActual(id);
   if (actual === undefined) return;
   if (!actual || actual.estado !== 'Pendiente' || (actual.cobros || []).length) { aviso('Ese cobro cambió después: no se restauró.'); return; }
-  const { cobros, nuevos } = restaurarCobros(prev.cobros, anulados, perfil.uid, () => nuevoId('movimientos'));
+  let restaurado;
+  try { restaurado = restaurarCobros(prev.cobros, anulados, perfil.uid, () => nuevoId('movimientos')); } catch (e) { aviso(e.message); return; }
+  const { cobros, nuevos } = restaurado;
   await intentar(() => guardarCobro({ pagoId: id, pago: { ...prev, cobros }, nuevos }), 'Cobro restaurado');
 }
 

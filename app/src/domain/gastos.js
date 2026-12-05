@@ -9,8 +9,8 @@ export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', '
 // valor del filtro por propietario para los gastos de propiedades que no tienen uno
 export const SIN_PROPIETARIO = 'sinAsignar';
 
-// Cuentas desde las que se puede pagar: activas; el empleado, nunca efectivo ni las reservadas.
-export const cuentasDeGasto = (cuentas, usuario) => ordenarCuentas(cuentasPara(cuentas, usuario, 'egreso').filter((c) => c.activa !== false));
+// Cuentas desde las que se puede pagar: activas y nunca las solo del administrador; el empleado, nunca efectivo.
+export const cuentasDeGasto = (cuentas, usuario) => ordenarCuentas(cuentasPara(cuentas, usuario, 'egreso').filter((c) => c.activa !== false && !c.soloAdmin));
 
 // El contrato que tenía la propiedad en esa fecha. Un activo vencido sin renovar sigue contando: el inquilino está.
 export function contratoDeLaFecha(contratos, propertyId, fecha) {

@@ -109,6 +109,17 @@ try {
     if (fecha) await pg.fill('#gaFecha', fecha);
   };
 
+  // Dato viejo: antes de la Etapa 5 se podía usar una cuenta solo del administrador. Se arma salteando las reglas.
+  const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents';
+  const aValor = (v) => (v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(aValor) } }
+    : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, aValor(x)])) } }
+      : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: v });
+  const forzar = async (ruta, campos) => {
+    const mascara = Object.keys(campos).map((k) => 'updateMask.fieldPaths=' + k).join('&');
+    const r = await fetch(`${DOCS}/${ruta}?${mascara}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: aValor(campos).mapValue.fields }) });
+    if (!r.ok) throw new Error('No se pudo armar el dato viejo: ' + await r.text());
+  };
+
   // ---------- el empleado carga un gasto de luz en una propiedad sin inquilino ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
@@ -177,11 +188,14 @@ try {
   // ---------- el administrador sí paga en efectivo ----------
   await abrirAlta(admin);
   const cuentasAdmin = (await opciones(admin, '#gaCuenta')).join();
-  ok('el administrador puede elegir efectivo: ' + cuentasAdmin, cuentasAdmin === 'Banco Uno,Billetera Uno,Caja chica de prueba,Caja reservada');
-  await completar(admin, { propiedad: 'tres', tipo: 'Municipal', monto: '7000', cuenta: 'Caja reservada' });
+  ok('el administrador puede elegir efectivo, pero no la cuenta solo del administrador: ' + cuentasAdmin, cuentasAdmin === 'Banco Uno,Billetera Uno,Caja chica de prueba');
+  await completar(admin, { propiedad: 'tres', tipo: 'Municipal', monto: '7000', cuenta: 'Caja chica de prueba' });
   await admin.click('#gaGuardar');
   await admin.waitForSelector('#gastosLista td:has-text("Pasaje Tres 300")');
-  ok('el administrador carga un gasto desde la caja reservada', (await base()).serviciosPagados.some((x) => x.cuentaId === ids['Caja reservada']));
+  const enEfectivo = (await base()).serviciosPagados.find((x) => x.cuentaId === ids['Caja chica de prueba']);
+  ok('el administrador carga un gasto en efectivo', !!enEfectivo);
+  await forzar('serviciosPagados/' + enEfectivo.id, { cuentaId: ids['Caja reservada'] });
+  await forzar('movimientos/' + enEfectivo.movimientoId, { cuentaId: ids['Caja reservada'], soloAdmin: true });
   await ir(emp, '#/gastos');
   const filaTres = emp.locator('#gastosLista tr:has-text("Pasaje Tres 300")');
   await filaTres.waitFor();

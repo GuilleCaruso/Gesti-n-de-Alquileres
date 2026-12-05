@@ -75,6 +75,8 @@ service cloud.firestore {
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
           && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial']
+          // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
+          && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
           && !('anulado' in nuevo());
       }
       // empleado: nunca caja grande, pagos solo desde bancos o billeteras, y nada de lo reservado al administrador
@@ -109,6 +111,7 @@ service cloud.firestore {
           && nuevo().moneda in ['ARS', 'USD'] && nuevo().moneda == cuenta(nuevo().cuentaId).moneda
           && nuevo().tipo in ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro']
           && nuevo().aCargo == 'propietario'
+          && cuenta(nuevo().cuentaId).soloAdmin == false
           && !('anulado' in nuevo());
       }
       function soloAnula() {

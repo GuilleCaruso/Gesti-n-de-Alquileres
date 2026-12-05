@@ -134,7 +134,7 @@ describe('caja y bancos', () => {
     await assertFails(setDoc(doc(como('emp1'), 'movimientos/n6'), mov('admin1', 'bancouno', 'ingreso', false)));
   });
   test('el administrador paga desde la caja grande', async () => {
-    await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/n7'), mov('admin1', 'grande', 'egreso', true)));
+    await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/n7'), mov('admin1', 'grande', 'egreso', true, 'liquidacion')));
   });
   test('los movimientos no se borran: se anulan', async () => {
     await assertFails(deleteDoc(doc(como('admin1'), 'movimientos/m-bancouno')));
@@ -317,6 +317,26 @@ describe('transferencias y retiro de honorarios', () => {
   });
 });
 
+describe('cobros, gastos y arreglos nunca en cuentas solo del administrador', () => {
+  test('ni siquiera el administrador carga esos movimientos en la caja grande', async () => {
+    for (const t of ['cobro', 'gasto', 'arreglo']) {
+      await assertFails(setDoc(doc(como('admin1'), 'movimientos/sa-' + t), mov('admin1', 'grande', t === 'cobro' ? 'ingreso' : 'egreso', true, t)));
+      await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/ok-' + t), mov('admin1', 'chica', t === 'cobro' ? 'ingreso' : 'egreso', false, t)));
+    }
+  });
+  test('la caja grande sigue recibiendo transferencias y pagando liquidaciones y retiros', async () => {
+    for (const t of ['transferencia', 'liquidacion', 'retiroHonorarios', 'saldoInicial']) {
+      await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/g-' + t), mov('admin1', 'grande', 'egreso', true, t)));
+    }
+  });
+  test('un gasto no se carga desde la caja grande', async () => {
+    await assertFails(setDoc(doc(como('admin1'), 'serviciosPagados/sa'), {
+      propertyId: 'pr1', ownerId: 'ana', contractId: null, tipo: 'Luz', detalle: '', monto: 100, moneda: 'ARS', fecha: '2026-12-04',
+      cuentaId: 'grande', movimientoId: 'x', aCargo: 'propietario', obs: '', creadoPor: 'admin1',
+    }));
+  });
+});
+
 describe('gastos de propiedades (serviciosPagados)', () => {
   const gasto = (uid, cuentaId = 'bancouno', extra = {}) => ({
     propertyId: 'pr1', ownerId: 'ana', contractId: null, tipo: 'Luz', detalle: '', monto: 100, moneda: 'ARS', fecha: '2026-12-04',
@@ -378,11 +398,10 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     await assertFails(crear('admin1', gasto('admin1', 'bancouno', { anulado })));
     await assertFails(crear('emp1', gasto('admin1')));
   });
-  test('el empleado no paga gastos en efectivo ni desde la caja grande; el administrador sí', async () => {
+  test('el empleado no paga gastos en efectivo ni desde la caja grande; el administrador paga en efectivo', async () => {
     await assertFails(crear('emp1', gasto('emp1', 'chica')));
     await assertFails(crear('emp1', gasto('emp1', 'grande')));
     await assertSucceeds(crear('admin1', gasto('admin1', 'chica'), 'a1'));
-    await assertSucceeds(crear('admin1', gasto('admin1', 'grande'), 'a2'));
   });
   test('la única modificación es agregar anulado, una sola vez', async () => {
     await sembrar('g1', gasto('emp1'));

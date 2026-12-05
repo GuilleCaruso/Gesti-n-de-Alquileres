@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista,
+  armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista, figuraEnMovimientos,
   filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
@@ -152,9 +152,12 @@ describe('movimiento de un cobro', () => {
     });
   });
   test('en dólares: moneda del contrato', () => {
-    const m = cobro({ contrato: { ...contrato, moneda: 'USD' }, cuenta: { id: 'usd', moneda: 'USD', soloAdmin: true }, monto: 1200 });
-    expect(m).toMatchObject({ moneda: 'USD', soloAdmin: true, cuentaId: 'usd' });
+    const m = cobro({ contrato: { ...contrato, moneda: 'USD' }, cuenta: { id: 'usd', moneda: 'USD', soloAdmin: false }, monto: 1200 });
+    expect(m).toMatchObject({ moneda: 'USD', soloAdmin: false, cuentaId: 'usd' });
     expect(partes(m)).toEqual({ 'prop:ana': 1140, honorarios: 60 });
+  });
+  test('rechaza una cuenta solo del administrador', () => {
+    expect(() => cobro({ cuenta: { id: 'grande', moneda: 'ARS', soloAdmin: true } })).toThrow(/solo del administrador/);
   });
   test('rechaza una cuenta de otra moneda', () => {
     expect(() => cobro({ cuenta: { id: 'usd', moneda: 'USD', soloAdmin: false } })).toThrow('moneda');
@@ -215,7 +218,7 @@ describe('cuándo y en qué cuenta se cobra', () => {
   const cuentas = [c('banco', 'banco'), c('billetera', 'billetera'), c('chica', 'efectivo'), c('grande', 'efectivo', { soloAdmin: true }), c('vieja', 'banco', { activa: false }), c('usd', 'banco', { moneda: 'USD' })];
   const ids = (rol, medio, moneda) => cuentasDeCobro(cuentas, { rol, activo: true }, medio, moneda).map((x) => x.id).sort();
   test('efectivo: cajas activas que el usuario ve; transferencia: bancos y billeteras activas', () => {
-    expect(ids('admin', 'Efectivo', 'ARS')).toEqual(['chica', 'grande']);
+    expect(ids('admin', 'Efectivo', 'ARS')).toEqual(['chica']);
     expect(ids('empleado', 'Efectivo', 'ARS')).toEqual(['chica']);
     expect(ids('empleado', 'Transferencia', 'ARS')).toEqual(['banco', 'billetera']);
   });
@@ -232,6 +235,15 @@ describe('copia de un movimiento anulado (restaurar un cobro)', () => {
   });
 });
 
+describe('persona en movimientos', () => {
+  const movs = [{ reparto: [{ titular: 'prop:ana', monto: 1 }] }, { reparto: [{ titular: 'honorarios', monto: 1 }], anulado: { por: 'a' } }, { reparto: [{ titular: 'prop:beto', monto: 1 }], anulado: { por: 'a' } }, {}];
+  test('figura quien tiene una parte en algún movimiento, anulado también', () => {
+    expect(figuraEnMovimientos(movs, 'ana')).toBe(true);
+    expect(figuraEnMovimientos(movs, 'beto')).toBe(true);
+    expect(figuraEnMovimientos(movs, 'carla')).toBe(false);
+  });
+});
+
 describe('cobros guardados', () => {
   const pago = { pagado: 300, cobros: [{ fecha: '2026-12-02', monto: 300, movimientoId: 'm1' }] };
   test('detecta que el cobro cambió desde que se abrió la ventana', () => {
@@ -245,5 +257,9 @@ describe('cobros guardados', () => {
     const r = restaurarCobros(cobros, [{ id: 'm1', monto: 200, anulado: { por: 'a' } }], 'u2', () => 'nuevo1');
     expect(r.cobros).toEqual([{ monto: 100 }, { monto: 200, movimientoId: 'nuevo1', cuentaId: 'banco' }, { monto: 50, movimientoId: 'ya', cuentaId: 'banco' }]);
     expect(r.nuevos).toEqual([{ id: 'nuevo1', data: { monto: 200, creadoPor: 'u2' } }]);
+  });
+  test('no restaura un cobro que había entrado en una cuenta solo del administrador', () => {
+    const cobros = [{ monto: 200, movimientoId: 'm1', cuentaId: 'grande' }];
+    expect(() => restaurarCobros(cobros, [{ id: 'm1', monto: 200, soloAdmin: true }], 'u2', () => 'n')).toThrow(/solo del administrador/);
   });
 });

@@ -39,7 +39,7 @@ describe('gasto y su movimiento', () => {
   test('la moneda y "solo administrador" son los de la cuenta', () => {
     const usd = armarGasto(pedido({ cuenta: billetera }));
     expect([usd.gasto.moneda, usd.movimiento.moneda]).toEqual(['USD', 'USD']);
-    expect(armarGasto(pedido({ cuenta: grande, usuario: admin })).movimiento.soloAdmin).toBe(true);
+    expect(() => armarGasto(pedido({ cuenta: grande, usuario: admin }))).toThrow(/cuenta/);
   });
   test('propiedad sin propietario: va a "Sin asignar"', () => {
     const { gasto, movimiento } = armarGasto(pedido({ propiedad: { id: 'pr2', direccion: 'Calle Dos 2' } }));
@@ -78,7 +78,7 @@ describe('gasto y su movimiento', () => {
 describe('cuentas desde las que se paga', () => {
   test('empleado: bancos y billeteras activas; administrador: también efectivo', () => {
     expect(cuentasDeGasto(cuentas, empleado).map((c) => c.id)).toEqual(['bancouno', 'billeterauno']);
-    expect(cuentasDeGasto(cuentas, admin).map((c) => c.id)).toEqual(['bancouno', 'billeterauno', 'chica', 'grande']);
+    expect(cuentasDeGasto(cuentas, admin).map((c) => c.id)).toEqual(['bancouno', 'billeterauno', 'chica']);
   });
 });
 

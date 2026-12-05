@@ -1,7 +1,7 @@
 // Personas: una sola ficha por persona, con uno o más roles (PROJECT_RULES 8).
 import { esc } from '../../domain/formato.js';
 import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
-import { borrar, guardar } from '../../services/datos.js';
+import { borrar, guardar, personaConHistoria } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, lupa, soyAdmin } from '../base.js';
 import { icon } from '../icons.js';
 
@@ -87,7 +87,7 @@ function relacionesHtml(d, id) {
 export const acciones = {
   'nueva-persona': ({ d }) => personaModal(d, null),
   'ver-persona': ({ d, ds }) => personaModal(d, ds.id),
-  'borrar-persona': ({ d, ds }) => {
+  'borrar-persona': async ({ d, ds }) => {
     const p = d.personas.find((x) => x.id === ds.id);
     if (!soyAdmin() || !p) return;
     const usos = [
@@ -95,6 +95,12 @@ export const acciones = {
       ...d.contratos.filter((c) => [c.tenantId, c.tenantId2, c.guarantorId, c.ownerId].includes(p.id)).map((c) => 'figura en el contrato N° ' + (c.numero || '—')),
     ];
     if (usos.length) { aviso(`No se puede borrar: ${[...new Set(usos)].join('; ')}.`); return; }
+    // regla 12: los gastos y movimientos viejos a su nombre son historia
+    let conHistoria;
+    try { conHistoria = await personaConHistoria(p.id); } catch (e) {
+      console.error(e); aviso('No se pudo revisar si la persona tiene historia. Intentá de nuevo.'); return;
+    }
+    if (conHistoria) { aviso('No se puede borrar: figura en gastos o movimientos de caja.'); return; }
     confirmar(`¿Borrar a ${nombreCompleto(p)}? Usalo solo si se cargó por error.`, () => {
       const { id, ...copia } = p;
       intentar(() => borrar('personas', p.id), 'Persona borrada', () => intentar(() => guardar('personas', p.id, copia), 'Persona recuperada'));
