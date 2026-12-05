@@ -17,7 +17,7 @@ export function nombreTitular(d, t) {
 }
 
 // Como money(), pero sin redondear cuando hay centavos: lo que se confirma es el importe exacto.
-const exacto = (n, moneda) => (Number.isInteger(n) ? money(n, moneda)
+export const exacto = (n, moneda) => (Number.isInteger(n) ? money(n, moneda)
   : (moneda === 'USD' ? 'US$ ' : '$ ') + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 const opcion = (valor, texto, elegida) => `<option value="${esc(valor)}" ${valor === elegida ? 'selected' : ''}>${esc(texto)}</option>`;

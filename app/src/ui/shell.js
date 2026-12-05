@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verGastos, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
@@ -18,8 +18,9 @@ import * as importar from './modulos/importar.js';
 import * as deudores from './modulos/deudores.js';
 import * as caja from './modulos/caja.js';
 import * as cuentas from './modulos/cuentas.js';
+import * as gastos from './modulos/gastos.js';
 
-const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, caja };
+const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas].map((m) => m.acciones || {}));
 
@@ -64,6 +65,7 @@ export function montarShell(root, perfil) {
     let { seccion, id, params } = leerRuta();
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
     if (seccion !== 'caja' && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
+    if (seccion !== 'gastos') verGastos(false);
     const d = datos();
     const ctx = { d, perfil, id, params };
     // conservar el foco y el cursor si se está escribiendo en un filtro

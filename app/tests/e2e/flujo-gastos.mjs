@@ -1,0 +1,221 @@
+// Prueba de punta a punta de Gastos de propiedades (a cargo del propietario).
+// Corre contra los emuladores (auth + firestore): npm run test:e2e
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { readSheet } from 'read-excel-file/node';
+
+// Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
+const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
+const SHOTS = process.env.SHOTS || tmpdir();
+const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
+const BASE = 'http://127.0.0.1:5184/';
+const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
+
+async function crearUsuario(email, password, localId) {
+  const r = await fetch(`${AUTH}/projects/demo-caruso/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId, email, password }) });
+  const j = await r.json();
+  if (!j.localId) throw new Error('No se pudo crear ' + email + ': ' + JSON.stringify(j));
+}
+
+const dos = (n) => String(n).padStart(2, '0');
+const hoy = new Date();
+const ARRANQUE = `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-01`;
+const HOY = `${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}`;
+const aTexto = (iso) => iso.split('-').reverse().join('/');
+const vispera = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+const ANTES = `${dos(vispera.getDate())}/${dos(vispera.getMonth() + 1)}/${vispera.getFullYear()}`;
+
+const vite = spawn(process.execPath, [VITE_BIN, '--port', '5184', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
+try {
+  // cada prueba arranca con la base de prueba vacía
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-caruso/accounts', { method: 'DELETE' });
+  await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-caruso/databases/(default)/documents', { method: 'DELETE' });
+  for (let i = 0; i < 60; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
+  await crearUsuario('laura@test.com', 'clave-emp-1', 'empleadoGastos1');
+
+  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const errores = [];
+  const nueva = async (email, clave) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    const pg = await ctx.newPage();
+    pg.on('pageerror', (e) => errores.push(e.message));
+    await pg.goto(BASE);
+    await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
+    return pg;
+  };
+  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
+
+  const admin = await nueva('guillermo@test.com', 'clave-admin-1');
+  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await ir(admin, '#/usuarios');
+  await admin.fill('#nuUid', 'empleadoGastos1'); await admin.fill('#nuNombre', 'Laura');
+  await admin.click('#nuGuardar');
+  await admin.waitForSelector('td:has-text("Laura")');
+
+  // ---------- sin fecha de arranque ----------
+  await admin.click('.nav-item[data-nav="/gastos"]');
+  await admin.waitForSelector('#view .empty-state-title:has-text("Falta configurar la caja")');
+  ok('sin fecha de arranque la pantalla lo explica y no deja cargar', (await admin.locator('[data-accion="nuevo-gasto"]').count()) === 0);
+
+  // personas, propiedades (sin inquilino), cuentas y un cobro de mentira
+  const ids = await admin.evaluate(async (fecha) => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    const ids = {};
+    ids.ana = await m.guardar('personas', null, { nombre: 'Ana', apellido: 'Ejemplo', roles: ['Propietario'] });
+    ids.beto = await m.guardar('personas', null, { nombre: 'Beto', apellido: 'Ficticio', roles: ['Propietario'] });
+    ids.uno = await m.guardar('propiedades', null, { direccion: 'Calle Uno 100', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Disponible', ownerId: ids.ana });
+    ids.dos = await m.guardar('propiedades', null, { direccion: 'Calle Dos 200', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Disponible' });
+    ids.tres = await m.guardar('propiedades', null, { direccion: 'Pasaje Tres 300', localidad: 'Pueblo Prueba', tipo: 'Local comercial', estado: 'Disponible', ownerId: ids.beto });
+    let orden = 1;
+    for (const [nombre, tipo, soloAdmin] of [['Banco Uno', 'banco', false], ['Billetera Uno', 'billetera', false], ['Caja chica de prueba', 'efectivo', false], ['Caja reservada', 'efectivo', true]]) {
+      ids[nombre] = await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre, tipo, moneda: 'ARS', soloAdmin, activa: true }), orden: orden++ });
+    }
+    await m.guardarFechaArranque(fecha);
+    await m.crearMovimiento({ cuentaId: ids['Banco Uno'], moneda: 'ARS', tipo: 'ingreso', monto: 50000, fecha, soloAdmin: false,
+      reparto: [{ titular: 'prop:' + ids.ana, monto: 50000 }], origen: { tipo: 'cobro', id: 'ejemplo', detalle: 'Alquiler de ejemplo' } });
+    return ids;
+  }, ARRANQUE);
+
+  const base = () => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leerTodo())); });
+  const opciones = async (pg, sel) => (await pg.locator(sel + ' option').allInnerTexts()).filter((t) => !t.startsWith('Elegí'));
+  const entrarCuenta = async (pg, nombre) => {
+    await ir(pg, '#/caja');
+    await pg.click(`#view tr:has-text("${nombre}")`);
+    await pg.waitForSelector(`.page-title:has-text("${nombre}")`);
+    await pg.waitForSelector('#cajaSaldo');
+  };
+  const abrirAlta = async (pg) => {
+    await ir(pg, '#/gastos');
+    await pg.click('[data-accion="nuevo-gasto"]');
+    await pg.waitForSelector('#gaPropiedadBuscar');
+  };
+  const elegirPropiedad = async (pg, escrito) => {
+    await pg.fill('#gaPropiedadBuscar', escrito);
+    await pg.press('#gaPropiedadBuscar', 'Enter');
+  };
+  const completar = async (pg, { propiedad, tipo, monto, cuenta, detalle = '', fecha }) => {
+    await elegirPropiedad(pg, propiedad);
+    await pg.selectOption('#gaTipo', tipo);
+    await pg.fill('#gaMonto', monto);
+    await pg.selectOption('#gaCuenta', { label: cuenta });
+    await pg.fill('#gaDetalle', detalle);
+    if (fecha) await pg.fill('#gaFecha', fecha);
+  };
+
+  // ---------- el empleado carga un gasto de luz en una propiedad sin inquilino ----------
+  const emp = await nueva('laura@test.com', 'clave-emp-1');
+  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.click('.nav-item[data-nav="/gastos"]');
+  await emp.waitForSelector('#view .empty-state-title:has-text("No hay gastos")');
+  await abrirAlta(emp);
+  const cuentasEmp = (await opciones(emp, '#gaCuenta')).join();
+  ok('el empleado no puede elegir efectivo ni la caja reservada: ' + cuentasEmp, cuentasEmp === 'Banco Uno,Billetera Uno');
+  await emp.fill('#gaPropiedadBuscar', 'pueblo');
+  ok('el buscador muestra las propiedades que coinciden', (await emp.locator('.combo-lista.show .combo-op').count()) === 3);
+  await emp.fill('#gaPropiedadBuscar', 'pueblo ejem');
+  ok('y descarta por dirección, localidad o propietario', (await emp.locator('.combo-lista.show .combo-op').count()) === 1 && (await texto(emp, '.combo-lista.show')).includes('Calle Uno 100'));
+  ok('la fecha viene con la de hoy', (await emp.inputValue('#gaFecha')) === aTexto(HOY));
+  await completar(emp, { propiedad: 'uno', tipo: 'Luz', monto: '12000', cuenta: 'Banco Uno', detalle: 'Bimestre de prueba', fecha: ANTES });
+  ok('con propietario no hay aviso de "Sin asignar"', !(await emp.locator('#gaAviso').isVisible()));
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#toast:has-text("desde el")');
+  ok('no deja cargar un gasto anterior a la fecha de arranque', ((await base()).serviciosPagados.length) === 0);
+  await emp.fill('#gaFecha', aTexto(HOY));
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#toast:has-text("Gasto guardado")');
+  await emp.waitForSelector('#gastosLista td:has-text("Calle Uno 100")');
+  const lista = await texto(emp, '#gastosLista');
+  ok('aparece en el mes: ' + lista, lista.includes('Luz') && lista.includes('Bimestre de prueba') && lista.includes('Banco Uno') && lista.includes('Ana Ejemplo') && lista.includes('$ 12.000'));
+  ok('total del mes', (await texto(emp, '#gastosTotal')).includes('$ 12.000'));
+  let todo = await base();
+  const g = todo.serviciosPagados[0];
+  const mg = todo.movimientos.find((m) => m.id === g.movimientoId);
+  ok('el gasto guarda los datos del diseño', g.propertyId === ids.uno && g.ownerId === ids.ana && g.contractId === null && g.aCargo === 'propietario' && g.moneda === 'ARS' && g.cuentaId === ids['Banco Uno'] && g.creadoPor === 'empleadoGastos1');
+  ok('y su movimiento: ' + JSON.stringify(mg?.origen), mg?.tipo === 'egreso' && mg.origen.tipo === 'gasto' && mg.origen.id === g.id && mg.origen.detalle === 'Luz – Calle Uno 100' && mg.reparto[0].titular === 'prop:' + ids.ana && mg.periodo === HOY.slice(0, 7) && mg.propertyId === ids.uno);
+  await emp.screenshot({ path: SHOTS + '/gastos-empleado.png', fullPage: true });
+  await emp.click('[aria-label="Mes anterior"]');
+  await emp.waitForSelector('#view .empty-state-title:has-text("No hay gastos")');
+  ok('el mes anterior no tiene gastos', (await texto(emp, '#gastosTotal')).includes('$ 0'));
+  await emp.click('[aria-label="Mes siguiente"]');
+  await emp.waitForSelector('#gastosLista td:has-text("Calle Uno 100")');
+
+  await entrarCuenta(emp, 'Banco Uno');
+  ok('en Caja la fila del propietario baja', (await texto(emp, '#cajaTitulares')).includes('$ 38.000') && (await texto(emp, '#cajaSaldo')).includes('$ 38.000'));
+  ok('el movimiento dice de qué gasto es', (await texto(emp, '#cajaMovimientos')).includes('Gasto – Luz – Calle Uno 100'));
+  ok('un gasto no se anula desde Caja', (await emp.locator('#cajaMovimientos [data-accion="anular-movimiento"]').count()) === 0);
+
+  // ---------- anular ----------
+  await ir(emp, '#/gastos');
+  await emp.click('#gastosLista [data-accion="anular-gasto"]');
+  const pregunta = await texto(emp, '.modal-box');
+  ok('anular pide confirmación: ' + pregunta, pregunta.includes('¿Anular el gasto') && pregunta.includes('$ 12.000') && !(await base()).serviciosPagados[0].anulado);
+  await emp.click('#confirmarBtn');
+  await emp.waitForSelector('#gastosLista .badge:has-text("anulado")');
+  todo = await base();
+  ok('se anulan el gasto y el movimiento juntos, sin borrarlos', todo.serviciosPagados.length === 1 && todo.serviciosPagados[0].anulado?.por === 'empleadoGastos1' && todo.movimientos.find((m) => m.id === g.movimientoId).anulado?.por === 'empleadoGastos1');
+  ok('anulado no suma en el total ni se vuelve a anular', (await texto(emp, '#gastosTotal')).includes('$ 0') && (await emp.locator('[data-accion="anular-gasto"]').count()) === 0);
+  await entrarCuenta(emp, 'Banco Uno');
+  ok('anulado, la fila del propietario vuelve', (await texto(emp, '#cajaTitulares')).includes('$ 50.000') && (await texto(emp, '#cajaSaldo')).includes('$ 50.000'));
+
+  // ---------- propiedad sin propietario ----------
+  await abrirAlta(emp);
+  await completar(emp, { propiedad: 'calle dos', tipo: 'Agua', monto: '1500.50', cuenta: 'Billetera Uno' });
+  ok('avisa que la propiedad no tiene propietario', (await texto(emp, '#gaAviso')).includes('Sin asignar'));
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#gastosLista td:has-text("Calle Dos 200")');
+  todo = await base();
+  const sinDueno = todo.serviciosPagados.find((x) => x.propertyId === ids.dos);
+  ok('queda en "Sin asignar", con los centavos', sinDueno.ownerId === null && todo.movimientos.find((m) => m.id === sinDueno.movimientoId).reparto[0].titular === 'sinAsignar' && (await texto(emp, '#gastosTotal')).includes('$ 1.500,50'));
+
+  // ---------- el administrador sí paga en efectivo ----------
+  await abrirAlta(admin);
+  const cuentasAdmin = (await opciones(admin, '#gaCuenta')).join();
+  ok('el administrador puede elegir efectivo: ' + cuentasAdmin, cuentasAdmin === 'Banco Uno,Billetera Uno,Caja chica de prueba,Caja reservada');
+  await completar(admin, { propiedad: 'tres', tipo: 'Municipal', monto: '7000', cuenta: 'Caja reservada' });
+  await admin.click('#gaGuardar');
+  await admin.waitForSelector('#gastosLista td:has-text("Pasaje Tres 300")');
+  ok('el administrador carga un gasto desde la caja reservada', (await base()).serviciosPagados.some((x) => x.cuentaId === ids['Caja reservada']));
+  await ir(emp, '#/gastos');
+  const filaTres = emp.locator('#gastosLista tr:has-text("Pasaje Tres 300")');
+  await filaTres.waitFor();
+  ok('el empleado no ve el nombre de la caja reservada ni puede anular ese gasto', (await filaTres.innerText()).includes('otra cuenta') && !(await texto(emp, '#view')).includes('Caja reservada') && (await filaTres.locator('[data-accion="anular-gasto"]').count()) === 0);
+
+  // ---------- filtros ----------
+  await emp.selectOption('#gastosPropietario', { label: 'Beto Ficticio' });
+  await emp.waitForFunction(() => document.querySelectorAll('#gastosLista tbody tr').length === 1);
+  ok('filtro por propietario', (await texto(emp, '#gastosLista')).includes('Pasaje Tres 300') && (await texto(emp, '#gastosTotal')).includes('$ 7.000'));
+  await emp.selectOption('#gastosPropietario', '');
+  await emp.selectOption('#gastosPropiedad', { label: 'Calle Dos 200' });
+  await emp.waitForFunction(() => document.querySelectorAll('#gastosLista tbody tr').length === 1);
+  ok('filtro por propiedad', (await texto(emp, '#gastosLista')).includes('Calle Dos 200') && (await texto(emp, '#gastosTotal')).includes('$ 1.500,50'));
+
+  // ---------- una propiedad con gastos no se borra (regla 12) ----------
+  await ir(admin, '#/propiedades/' + ids.uno);
+  await admin.click('[data-accion="borrar-propiedad"]');
+  await admin.waitForSelector('#toast:has-text("tiene gastos")');
+  ok('no deja borrar una propiedad con gastos, aunque estén anulados', (await admin.locator('#modalOverlay.show').count()) === 0 && (await base()).propiedades.some((p) => p.id === ids.uno));
+
+  // ---------- copia de seguridad ----------
+  await ir(admin, '#/configuracion');
+  const bajadas = [];
+  admin.on('download', (dl) => bajadas.push(dl));
+  await admin.click('#cfgCopia');
+  for (let i = 0; i < 40 && bajadas.length < 2; i++) await admin.waitForTimeout(250);
+  const json = bajadas.find((x) => x.suggestedFilename().endsWith('.json'));
+  const copia = json ? JSON.parse(await readFile(await json.path(), 'utf8')) : {};
+  const excel = bajadas.find((x) => x.suggestedFilename().endsWith('.xlsx'));
+  const hoja = excel ? await readSheet(await excel.path(), 'Gastos') : [];
+  ok('la copia trae los gastos, en el Excel y en el .json', hoja.length === 4 && copia.serviciosPagados?.length === 3);
+
+  ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
+  await b.close();
+} finally {
+  vite.kill();
+}

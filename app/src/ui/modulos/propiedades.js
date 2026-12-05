@@ -2,7 +2,7 @@
 import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
-import { borrar, guardar } from '../../services/datos.js';
+import { borrar, guardar, tieneGastos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
 import { icon } from '../icons.js';
@@ -172,7 +172,7 @@ export function propiedadModal(d, id, alGuardar) {
 export const acciones = {
   'nueva-propiedad': ({ d }) => propiedadModal(d, null),
   'editar-propiedad': ({ d, ds }) => propiedadModal(d, ds.id),
-  'borrar-propiedad': ({ d, ds }) => {
+  'borrar-propiedad': async ({ d, ds }) => {
     const pr = d.propiedades.find((x) => x.id === ds.id);
     if (!soyAdmin() || !pr) return;
     const contratos = d.contratos.filter((c) => c.propertyId === pr.id);
@@ -180,6 +180,12 @@ export const acciones = {
       aviso(`Esta propiedad tiene ${contratos.length === 1 ? 'un contrato' : contratos.length + ' contratos'} (N° ${contratos.map((c) => c.numero || '—').join(', ')}). Borrá primero el contrato, o pasala a "Baja" desde Editar.`);
       return;
     }
+    // regla 12: los gastos son historia de la propiedad
+    let conGastos;
+    try { conGastos = await tieneGastos(pr.id); } catch (e) {
+      console.error(e); aviso('No se pudo revisar si la propiedad tiene gastos. Intentá de nuevo.'); return;
+    }
+    if (conGastos) { aviso('Esta propiedad tiene gastos registrados: no se borra. Pasala a "Baja" desde Editar.'); return; }
     confirmar(`¿Borrar la propiedad ${pr.direccion}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = pr;
       const ok = await intentar(() => borrar('propiedades', pr.id), 'Propiedad borrada', () => intentar(() => guardar('propiedades', pr.id, copia), 'Propiedad recuperada'));

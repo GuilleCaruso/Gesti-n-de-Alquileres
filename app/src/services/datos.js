@@ -10,6 +10,9 @@ const cajaVacia = () => ({ cuentas: [], cuentasListas: false, errorCuentas: fals
 const movimientosVacios = () => ({ movimientos: null, movimientosDe: null, errorMovimientos: false });
 Object.assign(estado, cajaVacia(), movimientosVacios());
 let bajaMovimientos = null;
+const gastosVacios = () => ({ gastos: null, errorGastos: false });
+Object.assign(estado, gastosVacios());
+let bajaGastos = null;
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -63,10 +66,22 @@ export function verMovimientos(modo) {
     (err) => { console.error('Error al leer movimientos', err); estado.errorMovimientos = true; avisar(); });
 }
 
+// Los gastos de propiedades (colección serviciosPagados) también se leen solo mientras se está en Gastos.
+export function verGastos(si) {
+  if (si === !!bajaGastos) return;
+  if (bajaGastos) bajaGastos();
+  bajaGastos = null;
+  Object.assign(estado, gastosVacios());
+  if (!si) return;
+  bajaGastos = onSnapshot(collection(db, 'serviciosPagados'), (snap) => { estado.gastos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer gastos', err); estado.errorGastos = true; avisar(); });
+}
+
 export function detenerDatos() {
   bajas.forEach((baja) => baja());
   bajas = [];
   verMovimientos(null);
+  verGastos(false);
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia());
 }
 
@@ -141,6 +156,28 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
   nuevos.forEach((n) => crearEnLote(lote, n));
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
   await lote.commit();
+}
+
+// ---------- gastos de propiedades ----------
+// El gasto y su movimiento se cargan, y se anulan, en un solo lote.
+export async function guardarGasto({ gastoId, gasto, movimientoId, movimiento }) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+  crearEnLote(lote, { id: movimientoId, data: movimiento });
+  await lote.commit();
+}
+
+export async function anularGasto(gasto, motivo) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'serviciosPagados', gasto.id), marcaAnulado(motivo));
+  lote.update(doc(db, 'movimientos', gasto.movimientoId), marcaAnulado(motivo));
+  await lote.commit();
+}
+
+// ¿La propiedad tiene gastos (anulados también)? Pregunta al servidor, como tieneMovimientos.
+export async function tieneGastos(propertyId) {
+  const r = await getDocsFromServer(query(collection(db, 'serviciosPagados'), where('propertyId', '==', propertyId), limit(1)));
+  return !r.empty;
 }
 
 // Pregunta al servidor: sin conexión tiene que fallar, no responder "no tiene" desde la memoria.
