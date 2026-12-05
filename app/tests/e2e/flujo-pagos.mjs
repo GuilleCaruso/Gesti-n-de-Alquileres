@@ -133,7 +133,7 @@ try {
     const de = (n) => t.cuentas.find((c) => c.id === x.ids[n]);
     const r = caja.armarTransferencia({ origen: de('Banco Uno'), destino: de('Caja grande de prueba'), modo: 'titular', titular: 'prop:' + x.ids.ana, movimientos: t.movimientos,
       usuario: { uid: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2', rol: 'admin', activo: true }, fecha: x.fecha, transferenciaId: m.nuevoId('movimientos') });
-    await m.guardarMovimientos(r.movimientos.map((mv) => ({ id: m.nuevoId('movimientos'), data: mv })));
+    await m.guardarMovimientos(r.movimientos.map((mv) => ({ id: caja.idMitad(mv), data: mv })));
   }, { ids, fecha: ARRANQUE });
   ok('la caja grande tiene lo que estaba de Ana en el banco', (await saldos()).caja['Caja grande de prueba'] === 483000);
 

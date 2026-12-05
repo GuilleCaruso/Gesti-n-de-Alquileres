@@ -246,6 +246,9 @@ const movimientoPropio = (cuenta, tipo, monto, reparto, fecha, origen, uid) =>
   ({ cuentaId: cuenta.id, moneda: cuenta.moneda, tipo, monto, fecha, reparto, origen, soloAdmin: cuenta.soloAdmin, creadoPor: uid });
 
 // Una transferencia son dos movimientos con el mismo reparto: egreso en el origen e ingreso en el destino.
+// Las dos mitades se guardan con estos ids: así firestore.rules encuentra la otra.
+export const idMitad = (m) => `${m.transferenciaId}-${m.tipo}`;
+
 export function armarTransferencia({ origen, destino, modo, titular, monto, movimientos, usuario, fecha, transferenciaId }) {
   if (!origen || !cuentasOrigen([origen], usuario, movimientos).length) throw new Error('Elegí la cuenta de origen');
   if (!destino || !cuentasDestino([destino], usuario, origen).length) throw new Error('Elegí la cuenta de destino (otra cuenta activa, de la misma moneda)');
@@ -275,7 +278,8 @@ export function anulables(movimiento, movimientos, cuentas, usuario, ahora) {
   if (movimiento.origen?.tipo === 'retiroHonorarios') return esAdmin(usuario) ? [movimiento.id] : null;
   if (movimiento.origen?.tipo !== 'transferencia') return null;
   const par = movimientos.filter((m) => m.transferenciaId === movimiento.transferenciaId && !m.anulado);
-  const permitido = (m) => puedeAnularLoCargado(usuario, m, ahora) && cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
+  // una transferencia con ids al azar (anterior a las reglas de pares) la anula solo el administrador
+  const permitido = (m) => (esAdmin(usuario) || m.id === idMitad(m)) && puedeAnularLoCargado(usuario, m, ahora) && cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
   if (par.length !== 2 || !par.every(permitido)) return null;
   return par.slice().sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'egreso' ? -1 : 1)).map((m) => m.id);
 }

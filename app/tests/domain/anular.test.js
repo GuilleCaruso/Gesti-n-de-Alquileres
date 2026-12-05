@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { anulables, armarTransferencia } from '../../src/domain/caja.js';
+import { anulables, armarTransferencia, idMitad } from '../../src/domain/caja.js';
 import { anularArregloPermitido } from '../../src/domain/arreglos.js';
 import { puedeAnularGasto } from '../../src/domain/gastos.js';
 import { cargadoHoy, puedeAnularLoCargado } from '../../src/domain/permisos.js';
@@ -42,11 +42,14 @@ describe('el empleado anula solo lo que cargó él, el mismo día', () => {
   test('transferencias: las dos mitades propias y de hoy', () => {
     const movs = [{ id: 'i', cuentaId: 'banco', tipo: 'ingreso', monto: 100, reparto: [{ titular: 'prop:x', monto: 100 }] }];
     const { movimientos } = armarTransferencia({ origen: cuentas[0], destino: cuentas[1], modo: 'todo', movimientos: movs, usuario: emp, fecha: '2026-12-05', transferenciaId: 't' });
-    const par = (extra) => movimientos.map((m, i) => ({ id: 'p' + i, ...m, creadoEn: marcaServidor(hoy), ...extra }));
+    const par = (extra) => movimientos.map((m) => ({ id: idMitad(m), ...m, creadoEn: marcaServidor(hoy), ...extra }));
     const puede = (l, u) => anulables(l[0], l, cuentas, u, ahora);
-    expect(puede(par(), emp)).toEqual(['p0', 'p1']);
+    expect(puede(par(), emp)).toEqual(['t-egreso', 't-ingreso']);
     expect(puede(par({ creadoPor: 'a' }), emp)).toBe(null);
     expect(puede(par({ creadoEn: marcaServidor(ayer) }), emp)).toBe(null);
-    expect(puede(par({ creadoPor: 'a', creadoEn: marcaServidor(ayer) }), admin)).toEqual(['p0', 'p1']);
+    expect(puede(par({ creadoPor: 'a', creadoEn: marcaServidor(ayer) }), admin)).toEqual(['t-egreso', 't-ingreso']);
+    const vieja = par().map((m, i) => ({ ...m, id: 'azar' + i }));
+    expect(puede(vieja, emp)).toBe(null);
+    expect(puede(vieja, admin)).toEqual(['azar0', 'azar1']);
   });
 });

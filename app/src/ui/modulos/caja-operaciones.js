@@ -2,7 +2,7 @@
 // Siempre se muestra un resumen o una confirmación antes de escribir.
 import { esc, money } from '../../domain/formato.js';
 import {
-  anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, MODOS_TRANSFERENCIA, porTitular, saldoCuenta, titularesParaTransferir,
+  anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, porTitular, saldoCuenta, titularesParaTransferir,
 } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
@@ -93,10 +93,9 @@ function transferirModal(perfil, cuentaId) {
       const que = pedido.modo === 'todo' ? `todo (${total})` : `${total} de ${nombreTitular(datos(), pedido.titular)}`;
       return `Pasa ${que} de ${o.nombre} a ${cuenta(pedido.destinoId).nombre}.`;
     };
-    const ids = [nuevoId('movimientos'), nuevoId('movimientos')];
     resumen({
       idResumen: 'trResumen', texto, boton: 'Confirmar transferencia', idBoton: 'trConfirmar', armar,
-      guardar: (t) => guardarMovimientos(t.movimientos.map((data, i) => ({ id: ids[i], data }))), mensajeOk: 'Transferencia hecha',
+      guardar: (t) => guardarMovimientos(t.movimientos.map((data) => ({ id: idMitad(data), data }))), mensajeOk: 'Transferencia hecha',
     });
   };
 }

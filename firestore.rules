@@ -67,12 +67,14 @@ service cloud.firestore {
           && m.cuentaId == c.cuentaId && math.abs(m.monto - c.monto) < 0.011 && !('anulado' in m);
       }
       function cobroNuevo(c) {
-        return c.fecha is string && c.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        return c.monto is number && c.monto >= 0 && c.monto < 1000000000000
+          && c.fecha is string && c.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && (c.get('movimientoId', null) == null ? sinCaja(c) : conMovimiento(c));
       }
-      // lo que no tiene movimiento nunca movió plata en la app: se puede quitar
+      // lo que no tiene movimiento (o apunta a uno que no existe) no mueve plata: se puede quitar
+      function movimientoSinEfecto(ruta) { return !existsAfter(ruta) || 'anulado' in getAfter(ruta).data; }
       function quitado(c) {
-        return c.get('movimientoId', null) == null || 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(c.movimientoId)).data;
+        return c.get('movimientoId', null) == null || movimientoSinEfecto(/databases/$(database)/documents/movimientos/$(c.movimientoId));
       }
       function idDe(l, i) { return i < l.size() && l[i].get('movimientoId', null) != null ? l[i].movimientoId : '-' + string(i); }
       // dos cobros agregados juntos no pueden apuntar al mismo movimiento
@@ -181,14 +183,47 @@ service cloud.firestore {
       function valido() {
         let c = cuenta(nuevo().cuentaId);
         return nuevo().tipo in ['ingreso', 'egreso']
-          && nuevo().monto is number && nuevo().monto > 0
+          && nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000
           && nuevo().soloAdmin == c.soloAdmin
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
           && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial']
           // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
           && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
-          && !('anulado' in nuevo());
+          && !('anulado' in nuevo())
+          && repartoValido(nuevo().origen.tipo, nuevo().reparto)
+          && (nuevo().origen.tipo != 'transferencia' || conSuOtraMitad());
+      }
+      // cobros, gastos y arreglos: cada parte mayor que cero, con titular conocido, y todas suman el monto.
+      // Un cobro con reintegros puede tener hasta 6 partes; gastos y arreglos, 2 y nada a honorarios.
+      function parte(r, i, titulares) {
+        return i >= r.size() || (r[i].monto is number && r[i].monto > 0 && r[i].titular is string && r[i].titular.matches(titulares));
+      }
+      function montoDe(r, i) { return i < r.size() ? r[i].monto : 0; }
+      function partes(r, titulares) {
+        return parte(r, 0, titulares) && parte(r, 1, titulares) && parte(r, 2, titulares) && parte(r, 3, titulares) && parte(r, 4, titulares) && parte(r, 5, titulares)
+          && math.abs(montoDe(r, 0) + montoDe(r, 1) + montoDe(r, 2) + montoDe(r, 3) + montoDe(r, 4) + montoDe(r, 5) - nuevo().monto) < 0.005;
+      }
+      function repartoValido(tipo, r) {
+        return tipo == 'cobro' ? r.size() <= 6 && partes(r, '^(prop:.+|honorarios|sinAsignar)$')
+          : !(tipo in ['gasto', 'arreglo']) || (r.size() <= 2 && partes(r, '^(prop:.+|sinAsignar)$'));
+      }
+      // transferencia: las dos mitades se llaman <transferenciaId>-egreso y -ingreso
+      function otraMitad(m) {
+        return /databases/$(database)/documents/movimientos/$(m.transferenciaId + (m.tipo == 'egreso' ? '-ingreso' : '-egreso'));
+      }
+      function esMitad(m) { return m.get('transferenciaId', null) is string && id == m.transferenciaId + '-' + m.tipo; }
+      // la otra mitad nace en el mismo lote y dice lo mismo: así una transferencia nunca cambia el total de un titular
+      // (el reparto puede tener partes negativas, en el modo "todo")
+      function conSuOtraMitad() {
+        let o = getAfter(otraMitad(nuevo())).data;
+        return esMitad(nuevo()) && o.creadoEn == request.time && o.origen.tipo == 'transferencia' && o.transferenciaId == nuevo().transferenciaId
+          && o.tipo in ['ingreso', 'egreso'] && o.tipo != nuevo().tipo && o.cuentaId != nuevo().cuentaId
+          && o.monto == nuevo().monto && o.moneda == nuevo().moneda && o.reparto == nuevo().reparto && !('anulado' in o);
+      }
+      // se anulan las dos juntas; una transferencia anterior a esta regla (ids al azar), solo el administrador
+      function mitadesJuntas(m) {
+        return m.origen.tipo != 'transferencia' || (esMitad(m) ? 'anulado' in getAfter(otraMitad(m)).data : esAdmin());
       }
       // empleado: nunca caja grande, pagos solo desde bancos o billeteras, y nada de lo reservado al administrador
       function permitidoEmpleado(m) {
@@ -219,7 +254,7 @@ service cloud.firestore {
       allow create: if activo() && valido() && (esAdmin() || permitidoEmpleado(nuevo()))
         && nuevo().creadoPor == request.auth.uid;
       // el empleado, además, solo lo que cargó él y el mismo día
-      allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen)
+      allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen) && mitadesJuntas(resource.data)
         && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)
           && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
       allow delete: if false;

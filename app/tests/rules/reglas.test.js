@@ -206,8 +206,13 @@ describe('movimientos: validación', () => {
   test('el origen tiene que ser de la lista del diseño', async () => {
     await assertFails(crear('admin1', sin('origen')));
     await assertFails(crear('admin1', { ...base(), origen: { tipo: 'oficina' } }));
-    const tipos = ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial'];
+    const tipos = ['cobro', 'gasto', 'arreglo', 'liquidacion', 'retiroHonorarios', 'saldoInicial'];
     for (const t of tipos) await assertSucceeds(crear('admin1', mov('admin1', 'bancouno', 'ingreso', false, t), 'o-' + t));
+    // una transferencia va de a pares
+    const db = como('admin1');
+    const lote = writeBatch(db);
+    [['bancouno', 'egreso'], ['chica', 'ingreso']].forEach(([c, tipo]) => lote.set(doc(db, 'movimientos/o-' + tipo), { ...mov('admin1', c, tipo, false, 'transferencia'), transferenciaId: 'o' }));
+    await assertSucceeds(lote.commit());
   });
   test('el empleado no crea saldo inicial, retiro de honorarios ni pagos de liquidación', async () => {
     for (const t of ['saldoInicial', 'retiroHonorarios', 'liquidacion']) {
@@ -256,18 +261,18 @@ describe('movimientos: solo se pueden anular', () => {
 
 describe('transferencias y retiro de honorarios', () => {
   // las dos mitades en un solo lote, como las escribe la app
-  const lado = (uid, cuentaId, tipo) => mov(uid, cuentaId, tipo, cuentaId === 'grande', 'transferencia');
+  const lado = (uid, cuentaId, tipo, id) => ({ ...mov(uid, cuentaId, tipo, cuentaId === 'grande', 'transferencia'), transferenciaId: id });
   const transferir = (uid, origen, destino, id = 't') => {
     const db = como(uid);
     const lote = writeBatch(db);
-    lote.set(doc(db, 'movimientos/' + id + '-sale'), lado(uid, origen, 'egreso'));
-    lote.set(doc(db, 'movimientos/' + id + '-entra'), lado(uid, destino, 'ingreso'));
+    lote.set(doc(db, 'movimientos/' + id + '-egreso'), lado(uid, origen, 'egreso', id));
+    lote.set(doc(db, 'movimientos/' + id + '-ingreso'), lado(uid, destino, 'ingreso', id));
     return lote.commit();
   };
   const anularPar = (uid, id = 't') => {
     const db = como(uid);
     const lote = writeBatch(db);
-    ['-sale', '-entra'].forEach((x) => lote.update(doc(db, 'movimientos/' + id + x), { anulado: marca(uid, 'Transferencia anulada') }));
+    ['-egreso', '-ingreso'].forEach((x) => lote.update(doc(db, 'movimientos/' + id + x), { anulado: marca(uid, 'Transferencia anulada') }));
     return lote.commit();
   };
   const guardado = async (id) => {
@@ -275,7 +280,7 @@ describe('transferencias y retiro de honorarios', () => {
     await env.withSecurityRulesDisabled(async (ctx) => { datos = (await getDoc(doc(ctx.firestore(), 'movimientos/' + id))).data(); });
     return datos;
   };
-  const nadaEscrito = async () => { expect(await guardado('t-sale')).toBeUndefined(); expect(await guardado('t-entra')).toBeUndefined(); };
+  const nadaEscrito = async () => { expect(await guardado('t-egreso')).toBeUndefined(); expect(await guardado('t-ingreso')).toBeUndefined(); };
 
   test('el empleado transfiere desde un banco a la caja chica o a otro banco', async () => {
     await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'cuentas/billetera'), cta('Billetera', 'billetera', false)));
@@ -308,12 +313,12 @@ describe('transferencias y retiro de honorarios', () => {
   test('el empleado no anula una transferencia que salió de efectivo: no se anula ninguna mitad', async () => {
     await transferir('admin1', 'chica', 'bancouno');
     await assertFails(anularPar('emp1'));
-    expect((await guardado('t-entra')).anulado).toBeUndefined();
+    expect((await guardado('t-ingreso')).anulado).toBeUndefined();
   });
   test('el empleado no anula una transferencia con una mitad en la caja grande', async () => {
     await transferir('admin1', 'bancouno', 'grande');
     await assertFails(anularPar('emp1'));
-    expect((await guardado('t-sale')).anulado).toBeUndefined();
+    expect((await guardado('t-egreso')).anulado).toBeUndefined();
   });
 });
 
@@ -325,7 +330,11 @@ describe('cobros, gastos y arreglos nunca en cuentas solo del administrador', ()
     }
   });
   test('la caja grande sigue recibiendo transferencias y pagando liquidaciones y retiros', async () => {
-    for (const t of ['transferencia', 'liquidacion', 'retiroHonorarios', 'saldoInicial']) {
+    const db = como('admin1');
+    const lote = writeBatch(db);
+    [['grande', 'egreso'], ['chica', 'ingreso']].forEach(([c, tipo]) => lote.set(doc(db, 'movimientos/g-' + tipo), { ...mov('admin1', c, tipo, c === 'grande', 'transferencia'), transferenciaId: 'g' }));
+    await assertSucceeds(lote.commit());
+    for (const t of ['liquidacion', 'retiroHonorarios', 'saldoInicial']) {
       await assertSucceeds(setDoc(doc(como('admin1'), 'movimientos/g-' + t), mov('admin1', 'grande', 'egreso', true, t)));
     }
   });
@@ -844,5 +853,88 @@ describe('A2 · anulaciones firmadas, y el empleado solo lo suyo de hoy', () => 
     await sembrar('serviciosPagados/g1', { movimientoId: 'otro' });
     await sembrar('movimientos/x1', suyo({ origen: { tipo: 'gasto', id: 'g1' } }));
     await assertSucceeds(anular('emp1', 'movimientos/x1'));
+  });
+});
+
+describe('A3 · movimientos: montos y repartos que cierran, transferencias de a pares', () => {
+  const sinReglas = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
+  const partes = (...l) => l.map(([titular, monto]) => ({ titular, monto }));
+  const suelto = (uid, origen, extra = {}) => ({ ...mov(uid, 'bancouno', origen === 'cobro' ? 'ingreso' : 'egreso', false, origen), ...extra });
+  const crear = (uid, datos, id = 'z') => setDoc(doc(como(uid), 'movimientos/' + id), datos);
+  const mitad = (tipo, extra = {}) => ({ ...mov('emp1', tipo === 'egreso' ? 'bancouno' : 'chica', tipo, false, 'transferencia'), transferenciaId: 't', ...extra });
+  const par = (uid, sale, entra, [a, b] = ['t-egreso', 't-ingreso']) => {
+    const db = como(uid);
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'movimientos/' + a), { ...sale, creadoPor: uid });
+    lote.set(doc(db, 'movimientos/' + b), { ...entra, creadoPor: uid });
+    return lote.commit();
+  };
+
+  test('monto finito y razonable, en cualquier movimiento', async () => {
+    for (const monto of [Infinity, 1e12, 0, -5, NaN]) await assertFails(crear('admin1', suelto('admin1', 'saldoInicial', { monto, reparto: partes(['sinAsignar', monto]) })));
+  });
+  test('cobro, gasto y arreglo: cada parte mayor que cero, con titular conocido, y suman el monto', async () => {
+    for (const origen of ['cobro', 'gasto', 'arreglo']) {
+      const malos = [partes(['cualquiera', 100]), partes(['prop:', 100]), partes(['prop:ana', 5]), partes(['prop:ana', 200], ['sinAsignar', -100]),
+        partes(['prop:ana', 100], ['sinAsignar', 0]), partes(['prop:ana', 60], ['sinAsignar', 60]), [{ titular: 'prop:ana', monto: '100' }], []];
+      for (const reparto of malos) await assertFails(crear('emp1', suelto('emp1', origen, { reparto }), origen + '-m'));
+      await assertSucceeds(crear('emp1', suelto('emp1', origen, { reparto: partes(['prop:ana', 33.34], ['prop:beto', 66.66]) }), origen + '-ok'));
+    }
+  });
+  test('gasto y arreglo: hasta 2 partes y nada a honorarios; el cobro, hasta 6', async () => {
+    const tres = partes(['prop:a', 50], ['prop:b', 25], ['sinAsignar', 25]);
+    const seis = partes(['prop:a', 50], ['honorarios', 10], ['prop:b', 10], ['prop:c', 10], ['prop:d', 10], ['sinAsignar', 10]);
+    for (const origen of ['gasto', 'arreglo']) {
+      await assertFails(crear('emp1', suelto('emp1', origen, { reparto: tres })));
+      await assertFails(crear('emp1', suelto('emp1', origen, { reparto: partes(['honorarios', 100]) })));
+    }
+    await assertFails(crear('emp1', suelto('emp1', 'cobro', { reparto: [...seis.slice(0, 5), { titular: 'prop:e', monto: 5 }, { titular: 'sinAsignar', monto: 5 }] })));
+    await assertSucceeds(crear('emp1', suelto('emp1', 'cobro', { reparto: seis })));
+  });
+  test('una mitad de transferencia sola no entra', async () => {
+    await assertFails(crear('emp1', mitad('egreso'), 't-egreso'));
+    await assertFails(crear('admin1', { ...mitad('egreso'), creadoPor: 'admin1' }, 'cualquiera'));
+  });
+  test('las dos mitades dicen lo mismo: no pasan saldo de un titular a otro', async () => {
+    const todo = partes(['prop:ana', -100000], ['prop:beto', 100001]);
+    const sale = mitad('egreso', { monto: 1, reparto: todo });
+    const entra = mitad('ingreso', { monto: 1, reparto: todo });
+    const malas = [{ monto: 2 }, { reparto: partes(['prop:beto', 1]) }, { tipo: 'egreso' }, { transferenciaId: 'u' }, { cuentaId: 'bancouno' }, { origen: { tipo: 'saldoInicial', id: 'x' } }];
+    for (const cambio of malas) await assertFails(par('admin1', sale, { ...entra, ...cambio }));
+    await assertFails(par('admin1', sale, entra, ['a', 'b']));
+    await assertFails(par('admin1', sale, { ...entra, cuentaId: 'dolares', moneda: 'USD' }));
+    await assertSucceeds(par('emp1', sale, entra));
+  });
+  test('no se completa más tarde con una mitad vieja', async () => {
+    await sinReglas((db) => setDoc(doc(db, 'movimientos/t-egreso'), mitad('egreso', { creadoEn: new Date('2026-01-01') })));
+    await assertFails(crear('emp1', mitad('ingreso'), 't-ingreso'));
+  });
+  test('se anulan las dos mitades juntas, nunca una', async () => {
+    await par('emp1', mitad('egreso'), mitad('ingreso'));
+    for (const uid of ['emp1', 'admin1']) {
+      await assertFails(updateDoc(doc(como(uid), 'movimientos/t-egreso'), { anulado: marca(uid) }));
+      await assertFails(updateDoc(doc(como(uid), 'movimientos/t-ingreso'), { anulado: marca(uid) }));
+    }
+  });
+  test('una transferencia vieja (ids al azar) la anula solo el administrador', async () => {
+    await sinReglas(async (db) => {
+      await setDoc(doc(db, 'movimientos/abc'), mitad('egreso'));
+      await setDoc(doc(db, 'movimientos/def'), mitad('ingreso'));
+    });
+    const anular = (uid) => {
+      const db = como(uid);
+      const lote = writeBatch(db);
+      ['abc', 'def'].forEach((m) => lote.update(doc(db, 'movimientos/' + m), { anulado: marca(uid) }));
+      return lote.commit();
+    };
+    await assertFails(anular('emp1'));
+    await assertSucceeds(anular('admin1'));
+  });
+  test('un cobro sin movimiento tampoco acepta un monto disparatado', async () => {
+    for (const monto of [Infinity, 1e12, '100', -1]) await assertFails(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [{ fecha: '2026-12-05', monto }] }));
+  });
+  test('un cobro viejo que apunta a un movimiento que no existe se puede quitar', async () => {
+    await sinReglas((db) => setDoc(doc(db, 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [{ fecha: '2026-12-05', monto: 1, movimientoId: 'fantasma' }] }));
+    await assertSucceeds(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [] }));
   });
 });
