@@ -77,8 +77,8 @@ service cloud.firestore {
       allow delete: if esAdmin();
     }
 
-    // con historia: nunca se borran
-    match /deudasServicios/{id}  { allow read, create, update: if activo(); allow delete: if false; }
+    // la app ya no la usa: queda solo para leer lo que haya
+    match /deudasServicios/{id}  { allow read: if activo(); allow write: if false; }
 
     // ---------- cobros del mes ----------
     // La lista `cobros` solo crece por el final, o se le quitan los últimos anulando sus movimientos en el mismo lote.

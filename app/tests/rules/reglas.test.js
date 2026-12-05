@@ -1123,3 +1123,15 @@ describe('L1 · quién cargó un arreglo no cambia', () => {
     await assertSucceeds(updateDoc(doc(como('emp1'), 'arreglos/a1'), { etapa: 'En curso' }));
   });
 });
+
+describe('L2 · deudasServicios no se usa: no se escribe', () => {
+  test('nadie escribe; los usuarios activos pueden leer', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'deudasServicios/x'), { a: 1 }));
+    for (const uid of ['emp1', 'admin1']) {
+      await assertFails(setDoc(doc(como(uid), 'deudasServicios/y'), { cualquier: 'cosa' }));
+      await assertFails(updateDoc(doc(como(uid), 'deudasServicios/x'), { a: 2 }));
+      await assertFails(deleteDoc(doc(como(uid), 'deudasServicios/x')));
+      await assertSucceeds(getDoc(doc(como(uid), 'deudasServicios/x')));
+    }
+  });
+});
