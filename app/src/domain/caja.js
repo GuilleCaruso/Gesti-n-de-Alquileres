@@ -161,7 +161,7 @@ export const cuentasDestino = (cuentas, usuario, origen) =>
 // Los que tienen algo a favor en la cuenta. Honorarios solo lo elige el administrador.
 export const titularesParaTransferir = (movs, cuentaId, admin) => filasTitulares(movs, cuentaId, admin).filter((f) => f.monto > 0);
 
-function montoValido(monto) {
+export function montoValido(monto) {
   if (!(monto > 0)) throw new Error('El monto tiene que ser mayor que cero');
   if (Math.abs(monto * 100 - centavos(monto)) > 1e-6) throw new Error('El monto no puede tener más de dos decimales');
   return centavos(monto) / 100;
