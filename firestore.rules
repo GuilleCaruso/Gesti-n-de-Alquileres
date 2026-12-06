@@ -86,17 +86,20 @@ service cloud.firestore {
     // (más que eso excede las lecturas que permite Firestore; la app lo hace en tandas).
     match /pagos/{id} {
       function nuevo() { return request.resource.data; }
-      function sinCaja(c) {
-        let ruta = /databases/$(database)/documents/config/caja;
-        return !exists(ruta) || get(ruta).data.get('fechaArranque', null) == null || c.fecha < get(ruta).data.fechaArranque;
-      }
       // el movimiento nace en este lote (no se reusa uno viejo) y coincide con el cobro (así el monto queda acotado)
       function conMovimiento(c) {
         let m = getAfter(/databases/$(database)/documents/movimientos/$(c.movimientoId)).data;
         return m.creadoEn == request.time && m.tipo == 'ingreso' && m.origen.tipo == 'cobro' && m.origen.id == id
           && m.cuentaId == c.cuentaId && math.abs(m.monto - c.monto) < 0.011 && c.monto >= 0 && !('anulado' in m);
       }
-      function sinMovimiento(c) { return c.monto is number && c.monto >= 0 && c.monto < 1000000000000 && sinCaja(c); }
+      // con la caja configurada, un cobro sin movimiento solo lo carga el administrador, y con fecha anterior a la de arranque
+      // (se pregunta solo el rol: que esté activo ya lo exige el permiso de escritura)
+      function sinMovimiento(c) {
+        let ruta = /databases/$(database)/documents/config/caja;
+        return c.monto is number && c.monto >= 0 && c.monto < 1000000000000
+          && (!exists(ruta) || (get(perfilPath()).data.rol == 'admin'
+            && (get(ruta).data.get('fechaArranque', null) == null || c.fecha < get(ruta).data.fechaArranque)));
+      }
       function cobroNuevo(c) {
         return c.fecha is string && c.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && (c.get('movimientoId', null) == null ? sinMovimiento(c) : conMovimiento(c));

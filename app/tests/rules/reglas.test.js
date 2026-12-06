@@ -740,14 +740,28 @@ describe('A1 · pagos: los cobros no se pierden ni se inventan', () => {
     await assertSucceeds(lote('emp1', pago([cobro('m0')]), { nuevos: movs('emp1', ['m0']) }));
     await assertSucceeds(lote('admin1', pago([cobro('m0'), cobro('m1')]), { nuevos: movs('admin1', ['m1']) }));
   });
-  test('sin movimiento: solo sin caja configurada o con fecha anterior a la de arranque', async () => {
+  test('sin movimiento: sin caja configurada, cualquiera; con ella, solo el administrador y antes de la fecha de arranque', async () => {
     await assertSucceeds(lote('emp1', pago([cobro(null)])));
     await sinReglas((db) => setDoc(doc(db, 'config/caja'), { otro: 1 }));
-    await assertSucceeds(lote('emp1', pago([cobro(null), cobro(null)])));
+    await assertFails(lote('emp1', pago([cobro(null), cobro(null)])));
+    await assertSucceeds(lote('admin1', pago([cobro(null), cobro(null)])));
     await arranque();
     await assertFails(lote('emp1', pago([cobro(null), cobro(null), cobro(null, 999999)])));
     await assertFails(lote('admin1', pago([cobro(null), cobro(null), cobro(null)])));
-    await assertSucceeds(lote('emp1', pago([cobro(null), cobro(null), cobro(null, 100, { fecha: '2026-11-30' })])));
+    const viejo = cobro(null, 100, { fecha: '2026-11-30' });
+    await assertFails(lote('emp1', pago([cobro(null), cobro(null), viejo])));
+    await assertSucceeds(lote('admin1', pago([cobro(null), cobro(null), viejo])));
+  });
+  test('con caja, el empleado no abre un mes con un cobro sin movimiento; con movimiento sí, también con fecha anterior', async () => {
+    await arranque();
+    await assertFails(lote('emp1', pago([cobro(null, 100, { fecha: '2020-01-01' })])));
+    await assertSucceeds(lote('emp1', pago([cobro('m0', 100, { fecha: '2020-01-01' })]), { nuevos: movs('emp1', ['m0']) }));
+  });
+  test('12 cobros anteriores a la caja: el administrador los carga en dos tandas', async () => {
+    await arranque();
+    const viejos = Array.from({ length: 12 }, () => cobro(null, 100, { fecha: '2026-11-30' }));
+    await assertSucceeds(lote('admin1', pago(viejos.slice(0, 6))));
+    await assertSucceeds(lote('admin1', pago(viejos)));
   });
   test('un mes nuevo tampoco se marca cobrado sin movimiento, ni con la fecha vacía o rara', async () => {
     await arranque();

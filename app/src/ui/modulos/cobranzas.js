@@ -4,7 +4,7 @@ import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas
 import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
-  armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
+  armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
 import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId } from '../../services/datos.js';
@@ -276,7 +276,7 @@ async function restaurar(perfil, id, prev, anulados, desde, dejado) {
   const sinCambios = desde ? mismosCobros(actual, dejado) : !!actual && !montoPagado(actual) && !(actual.cobros || []).length;
   if (!sinCambios) { aviso('Ese cobro cambió después: no se restauró.'); return; }
   const faltan = prev.cobros.slice(desde);
-  const motivo = motivoSinRestaurar(faltan, anulados, datos().caja?.fechaArranque);
+  const motivo = motivoSinRestaurar(faltan, anulados, datos().caja?.fechaArranque, cobroSinCuentaSoloAdmin(datos().caja, perfil));
   if (motivo) { aviso(motivo); return; }
   let restaurado;
   try { restaurado = restaurarCobros(faltan, anulados, perfil.uid, () => nuevoId('movimientos')); } catch (e) { aviso(e.message); return; }
@@ -382,6 +382,8 @@ function cobrarModal(d, perfil, p) {
       if (!lista.length) { aviso(textoSinCuenta(campo('coMedio'), moneda)); return; }
       cuenta = lista.find((x) => x.id === campo('coCuenta'));
       if (!cuenta) { refrescarCuenta(); aviso('Elegí la cuenta donde entra la plata'); return; }
+    } else if (cobroSinCuentaSoloAdmin(d.caja, perfil)) {
+      aviso(COBRO_DEL_ADMIN); return;
     } else if (cargos.length) {
       // sin movimiento, al propietario no le volvería lo que adelantó
       aviso('Este mes tiene reintegros: la fecha de pago tiene que ser desde la fecha de arranque de la caja'); return;

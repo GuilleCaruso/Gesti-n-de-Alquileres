@@ -277,6 +277,27 @@ try {
   await entrarCuenta(emp, 'Caja chica de prueba');
   ok('el empleado deshace su cobro y el saldo vuelve', (await texto(emp, '#cajaSaldo')).includes('$ 0'));
 
+  // ---------- con la caja en marcha, un cobro sin cuenta lo carga el administrador ----------
+  const antesDe = await pagoDe('Calle Dos 200');
+  await abrirCobro(emp, 'Calle Dos 200');
+  await emp.fill('#coFecha', aTexto(ANTES));
+  await emp.click('#coOk');
+  await emp.waitForSelector('#toast:has-text("Ese cobro lo carga el administrador")');
+  let viejo = await pagoDe('Calle Dos 200');
+  ok('el empleado no cobra con fecha anterior al arranque, y se lo dice', viejo.pago.cobros.length === 0 && viejo.movs.length === antesDe.movs.length);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  await abrirCobro(admin, 'Calle Dos 200');
+  await admin.fill('#coFecha', aTexto(ANTES));
+  await confirmarCobro(admin);
+  viejo = await pagoDe('Calle Dos 200');
+  ok('el administrador sí lo carga, sin movimiento', viejo.pago.cobros.length === 1 && !viejo.pago.cobros[0].movimientoId && viejo.movs.length === antesDe.movs.length);
+  await ir(emp, '#/cobranzas');
+  await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
+  await emp.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
+  await emp.click('#toastUndo');
+  await emp.waitForSelector('#toast:has-text("Ese cobro lo carga el administrador")');
+  ok('el empleado lo revierte, pero restaurarlo es del administrador', (await pagoDe('Calle Dos 200')).pago.cobros.length === 0);
+
   // ---------- un mes con 12 pagos: revertir y restaurar va en tandas ----------
   for (const [pg, rol, direccion] of [[admin, 'el administrador', 'Calle Doce 800'], [emp, 'el empleado', 'Calle Doce 900']]) {
     for (let i = 0; i < 12; i++) {

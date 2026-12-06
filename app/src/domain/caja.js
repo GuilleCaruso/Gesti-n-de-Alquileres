@@ -201,9 +201,14 @@ export function tandasRestaurar(prev, desde) {
   return tandas;
 }
 
+// Con la caja configurada (`caja`: config/caja, o null si no existe), un cobro sin cuenta lo carga solo el administrador.
+export const COBRO_DEL_ADMIN = 'Ese cobro lo carga el administrador';
+export const cobroSinCuentaSoloAdmin = (caja, usuario) => !!caja && !esAdmin(usuario);
+
 // Lo que la base no deja volver a guardar. Devuelve el motivo, o null si se puede restaurar.
-export function motivoSinRestaurar(cobros, anulados, fechaArranque) {
+export function motivoSinRestaurar(cobros, anulados, fechaArranque, sinCuentaSoloAdmin = false) {
   if (cobros.some((x) => !x.movimientoId && pideCuenta(fechaArranque, x.fecha))) return 'Ese cobro era anterior a la caja: cargalo de nuevo eligiendo la cuenta.';
+  if (sinCuentaSoloAdmin && cobros.some((x) => !x.movimientoId)) return COBRO_DEL_ADMIN;
   if (cobros.some((x) => x.movimientoId && !anulados.some((m) => m.id === x.movimientoId))) return 'El movimiento de uno de esos cobros ya estaba anulado: no se puede restaurar. Cargalo de nuevo.';
   return null;
 }

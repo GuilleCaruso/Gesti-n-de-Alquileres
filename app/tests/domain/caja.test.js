@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista, figuraEnMovimientos,
-  filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, motivoSinRestaurar, tandasRestaurar, tandasRevertir, saldoInicialVigente, totalesPorMoneda,
+  COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, motivoSinRestaurar, tandasRestaurar, tandasRevertir, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -286,6 +286,17 @@ describe('cobros de un mes en tandas (las reglas admiten hasta 6 por escritura)'
     expect(t.map((x) => x.agregados.length)).toEqual([6, 6]);
     expect(tandasRestaurar(prev, 6)).toEqual([{ pago: prev, agregados: cobros.slice(6) }]);
     expect(tandasRestaurar({ ...prev, cobros: [] }, 0)).toEqual([{ pago: { ...prev, cobros: [] }, agregados: [] }]);
+  });
+  test('con caja configurada, un cobro sin cuenta solo lo carga el administrador', () => {
+    const admin = { rol: 'admin', activo: true };
+    const empleado = { rol: 'empleado', activo: true };
+    expect(cobroSinCuentaSoloAdmin(null, empleado)).toBe(false);
+    expect(cobroSinCuentaSoloAdmin({ fechaArranque: '2026-12-01' }, empleado)).toBe(true);
+    expect(cobroSinCuentaSoloAdmin({}, empleado)).toBe(true);
+    expect(cobroSinCuentaSoloAdmin({ fechaArranque: '2026-12-01' }, admin)).toBe(false);
+    expect(motivoSinRestaurar([{ fecha: '2026-11-30' }], [], '2026-12-01', true)).toBe(COBRO_DEL_ADMIN);
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02' }], [], '2026-12-01', true)).toMatch(/anterior a la caja/);
+    expect(motivoSinRestaurar([{ fecha: '2026-12-02', movimientoId: 'm1' }], [{ id: 'm1' }], '2026-12-01', true)).toBe(null);
   });
   test('no se restaura lo que la base va a rechazar', () => {
     const anulados = [{ id: 'm1' }];
