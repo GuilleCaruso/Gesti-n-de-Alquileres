@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
@@ -72,6 +72,7 @@ export function montarShell(root, perfil) {
     if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
+    verArreglosAbiertos(seccion === 'inicio');
     if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params };

@@ -17,6 +17,10 @@ let bajaGastos = null;
 const arreglosVacios = () => ({ arreglos: null, errorArreglos: false });
 Object.assign(estado, arreglosVacios());
 let bajaArreglos = null;
+// Inicio lee solo los arreglos abiertos (Pendiente y En curso), no todo el historial.
+const abiertosVacios = () => ({ arreglosAbiertos: null, errorArreglosAbiertos: false });
+Object.assign(estado, abiertosVacios());
+let bajaAbiertos = null;
 const liquidacionesVacias = () => ({ liquidaciones: null, errorLiquidaciones: false });
 Object.assign(estado, liquidacionesVacias());
 let bajaLiquidaciones = null;
@@ -100,6 +104,17 @@ export function verArreglos(si) {
     (err) => { console.error('Error al leer arreglos', err); estado.errorArreglos = true; avisar(); });
 }
 
+// Los arreglos Pendiente y En curso, solo mientras se está en Inicio.
+export function verArreglosAbiertos(si) {
+  if (si === !!bajaAbiertos) return;
+  if (bajaAbiertos) bajaAbiertos();
+  bajaAbiertos = null;
+  Object.assign(estado, abiertosVacios());
+  if (!si) return;
+  bajaAbiertos = onSnapshot(query(collection(db, 'arreglos'), where('etapa', 'in', ['Pendiente', 'En curso'])), (snap) => { estado.arreglosAbiertos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer los arreglos abiertos', err); estado.errorArreglosAbiertos = true; avisar(); });
+}
+
 // Las liquidaciones a propietarios, solo mientras se está en una pantalla que las usa.
 export function verLiquidaciones(si) {
   if (si === !!bajaLiquidaciones) return;
@@ -132,6 +147,7 @@ export function detenerDatos() {
   verMovimientos(null);
   verGastos(false);
   verArreglos(false);
+  verArreglosAbiertos(false);
   verLiquidaciones(false);
   soltarCargos();
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());

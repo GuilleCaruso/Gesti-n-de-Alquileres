@@ -6,9 +6,10 @@ import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { verMovimientos } from '../../services/datos.js';
 import { periodoActual } from '../base.js';
 import { icon } from '../icons.js';
-import { nombreTitular } from './caja-operaciones.js';
+import { acciones as accionesOperaciones, nombreTitular } from './caja-operaciones.js';
+import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
 
-export { acciones } from './caja-operaciones.js';
+export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
 const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
@@ -25,7 +26,7 @@ function botones(d, perfil, c) {
     ${esAdmin(perfil) && d.cuentas.length ? `<button class="btn" data-accion="retirar-honorarios"${id}>Retirar honorarios</button>` : ''}`.trim();
 }
 
-function lista(d, perfil) {
+function lista(d, perfil, periodo) {
   const cuentas = cuentasEnLista(cuentasVisibles(d.cuentas, perfil), d.movimientos);
   const t = totalesPorMoneda(cuentas, d.movimientos);
   const filas = cuentas.map((c) => `<tr class="clickable" data-nav="/caja/${esc(c.id)}">
@@ -35,6 +36,7 @@ function lista(d, perfil) {
   </tr>`).join('');
   return `${encabezado('Caja y bancos', 'Saldo de cada cuenta. Tocá una para ver de quién es la plata.', botones(d, perfil))}
     ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div></div></div>` : ''}
+    ${cuentas.length ? tarjetaResumen(perfil, periodo) : ''}
     <div class="table-wrap">${cuentas.length
       ? `<table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table>`
       : vacio('No hay cuentas para mostrar', esAdmin(perfil) ? 'Cargalas en <b>Configuración → Cuentas</b>.' : 'Las carga el administrador.')}</div>`;
@@ -98,7 +100,7 @@ function detalle(d, perfil, c, periodo, pedido) {
 export function vista({ d, perfil, id, params }) {
   if (d.errorCuentas || d.errorMovimientos) return encabezado('Caja y bancos', '') + vacio('No se pudo leer la caja', 'Revisá la conexión y volvé a entrar.');
   if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return encabezado('Caja y bancos', '') + '<div class="empty-state">Cargando…</div>';
-  if (!id) return lista(d, perfil);
+  if (!id) return lista(d, perfil, params.get('p') || periodoActual());
   const c = cuentasVisibles(d.cuentas, perfil).find((x) => x.id === id);
   if (!c) return encabezado('Caja y bancos', '') + vacio('No se encontró la cuenta', '<a data-nav="/caja" style="text-decoration:underline; cursor:pointer;">Volver a la lista</a>');
   return detalle(d, perfil, c, params.get('p') || periodoActual(), params.get('t'));

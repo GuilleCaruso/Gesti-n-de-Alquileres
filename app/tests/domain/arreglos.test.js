@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { anularArregloPermitido, armarArreglado, armarArreglo, arregladosDelMes, arreglosPorEtapa, cambiarEtapa, estadoArreglo } from '../../src/domain/arreglos.js';
+import { anularArregloPermitido, armarArreglado, armarArreglo, arregladosDelMes, arreglosPorEtapa, cambiarEtapa, diasDesde, estadoArreglo, resumenAbiertos, textoHace } from '../../src/domain/arreglos.js';
 import { cargosDelMes, conCargos } from '../../src/domain/cargos.js';
 import { cobrosDelMes, deudas } from '../../src/domain/consultas.js';
 
@@ -151,5 +151,46 @@ describe('listas', () => {
     expect(anularArregloPermitido(x('chica'), cuentas, admin)).toBe(true);
     expect(anularArregloPermitido(x('banco', { anulado: {} }), cuentas, admin)).toBe(false);
     expect(anularArregloPermitido({ etapa: 'Pendiente' }, cuentas, admin)).toBe(false);
+  });
+});
+
+describe('tarjeta de Arreglos en Inicio', () => {
+  const ab = (id, extra = {}) => ({ id, propertyId: 'pr1', descripcion: 'Algo', etapa: 'Pendiente', urgente: false, fechaAviso: '2026-12-10', ...extra });
+
+  test('diasDesde cuenta días de calendario y nunca es negativo', () => {
+    expect(diasDesde('2026-12-10', '2026-12-20')).toBe(10);
+    expect(diasDesde('2026-12-20', '2026-12-20')).toBe(0);
+    expect(diasDesde('2026-11-30', '2026-12-01')).toBe(1);
+    expect(diasDesde('2025-12-20', '2026-12-20')).toBe(365);
+    expect(diasDesde('2026-12-25', '2026-12-20')).toBe(0);
+    expect(diasDesde('', '2026-12-20')).toBe(0);
+  });
+
+  test('textoHace', () => {
+    expect(textoHace(0)).toBe('hoy');
+    expect(textoHace(1)).toBe('hace 1 día');
+    expect(textoHace(12)).toBe('hace 12 días');
+  });
+
+  test('cuenta pendientes y en curso, sin anulados ni arreglados', () => {
+    const r = resumenAbiertos([ab('1'), ab('2', { etapa: 'En curso' }), ab('3', { anulado: { por: 'a' } }), ab('4', { etapa: 'Arreglado' }), ab('5', { urgente: true })], HOY);
+    expect(r.pendientes).toBe(2);
+    expect(r.enCurso).toBe(1);
+    expect(r.urgentes).toBe(1);
+    expect(r.destacados.map((a) => a.id)).toEqual(['5', '1', '2']);
+  });
+
+  test('primero los urgentes y después el aviso más viejo; tope de 5', () => {
+    const lista = [ab('v', { fechaAviso: '2026-11-01' }), ab('u2', { urgente: true, fechaAviso: '2026-12-05' }), ab('u1', { urgente: true, fechaAviso: '2026-12-01', etapa: 'En curso' }),
+      ab('n', { fechaAviso: '2026-12-15' }), ab('m', { fechaAviso: '2026-12-02' }), ab('z', { fechaAviso: '2026-12-18' })];
+    const r = resumenAbiertos(lista, HOY);
+    expect(r.destacados.map((a) => a.id)).toEqual(['u1', 'u2', 'v', 'm', 'n']);
+    expect(r.pendientes + r.enCurso).toBe(6);
+    expect(r.destacados[0]).toMatchObject({ propertyId: 'pr1', descripcion: 'Algo', etapa: 'En curso', urgente: true, dias: 19 });
+  });
+
+  test('empates por fecha: orden estable por id; sin arreglos abiertos todo en cero', () => {
+    expect(resumenAbiertos([ab('b'), ab('a')], HOY).destacados.map((a) => a.id)).toEqual(['a', 'b']);
+    expect(resumenAbiertos([], HOY)).toEqual({ pendientes: 0, enCurso: 0, urgentes: 0, destacados: [] });
   });
 });

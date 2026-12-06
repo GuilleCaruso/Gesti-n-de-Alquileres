@@ -92,6 +92,24 @@ export const arreglosPorEtapa = (arreglos, etapa, filtro) => arreglos
   .filter((a) => a.etapa === etapa && !a.anulado).filter(filtrar(filtro))
   .sort((a, b) => Number(!!b.urgente) - Number(!!a.urgente) || String(a.fechaAviso).localeCompare(String(b.fechaAviso)));
 
+// ---------- tarjeta de Inicio ----------
+// Días de calendario entre dos fechas aaaa-mm-dd, sin zona horaria. Nunca negativo.
+const diaNumero = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+export const diasDesde = (desde, hoy) => (desde && hoy ? Math.max(0, Math.round(diaNumero(hoy) - diaNumero(desde))) : 0);
+export const textoHace = (dias) => (dias === 0 ? 'hoy' : dias === 1 ? 'hace 1 día' : `hace ${dias} días`);
+
+// Pendientes y En curso (sin anulados), con los `max` más importantes: urgentes primero y después el aviso más viejo.
+export function resumenAbiertos(arreglos, hoy, max = 5) {
+  const abiertos = arreglos.filter((a) => ETAPAS_ABIERTAS.includes(a.etapa) && !a.anulado)
+    .sort((a, b) => Number(!!b.urgente) - Number(!!a.urgente) || String(a.fechaAviso).localeCompare(String(b.fechaAviso)) || String(a.id).localeCompare(String(b.id)));
+  return {
+    pendientes: abiertos.filter((a) => a.etapa === 'Pendiente').length,
+    enCurso: abiertos.filter((a) => a.etapa === 'En curso').length,
+    urgentes: abiertos.filter((a) => a.urgente).length,
+    destacados: abiertos.slice(0, max).map((a) => ({ id: a.id, propertyId: a.propertyId, descripcion: a.descripcion, etapa: a.etapa, urgente: !!a.urgente, dias: diasDesde(a.fechaAviso, hoy) })),
+  };
+}
+
 // Historial de un mes (por fecha de arreglado), el más nuevo primero, con los anulados (se muestran marcados).
 export const arregladosDelMes = (arreglos, periodo, filtro) => arreglos
   .filter((a) => a.etapa === 'Arreglado' && String(a.fechaArreglado || '').startsWith(periodo)).filter(filtrar(filtro))
