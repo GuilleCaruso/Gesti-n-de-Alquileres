@@ -195,6 +195,17 @@ try {
   uno = await pagoDe('Calle Uno 100');
   ok('"Deshacer" del aviso vuelve el pago y anula su movimiento', uno.pago.estado === 'Pendiente' && uno.pago.cobros.length === 0 && uno.movs.length === 3 && uno.movs.every((m) => m.anulado));
 
+  // ---------- unos centavos de más: lo pagado sigue siendo la suma de los cobros ----------
+  await abrirCobro(admin, 'Calle Uno 100');
+  await admin.fill('#coMonto', '500000.4');
+  await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.selectOption('#coCuenta', { label: 'Billetera A' });
+  await confirmarCobro(admin);
+  uno = await pagoDe('Calle Uno 100');
+  ok('cobrando centavos de más, lo pagado es exactamente lo cobrado', uno.pago.estado === 'Pagado' && uno.pago.pagado === 500000.4);
+  await admin.click('#toastUndo');
+  await admin.waitForSelector('#toast:has-text("Cobro deshecho")');
+
   // ---------- sin cuenta posible / sin propietario ----------
   await abrirCobro(admin, 'Calle Dolar 300');
   ok('sin cuentas en dólares lo avisa en la ventana', (await texto(admin, '#coCuentaNota')).includes('No hay ninguna cuenta'));

@@ -170,6 +170,29 @@ describe('deudores', () => {
   });
 });
 
+describe('el estado sale de los montos, no del guardado', () => {
+  const c = { id: 'a', estado: 'Activo', inicio: '2026-01-01', fin: '2027-12-31', alquilerActual: 100000, historial: [], deudaDesde: '2026-10', diaVencimiento: 10 };
+  const guardado = (estado, montos, extra = {}) => ({ id: 'a_2026-10', contractId: 'a', periodo: '2026-10', importe: 100000, moneda: 'ARS', estado, pagado: montos.reduce((s, x) => s + x, 0), cobros: montos.map((monto) => ({ monto })), ...extra });
+  const delMes = (p) => cobrosDelMes([c], [p], '2026-10', '2026-11-11')[0];
+
+  test('marcado pagado sin cobros: está pendiente y se debe entero', () => {
+    const falso = guardado('Pagado', [], { pagado: 100000 });
+    expect([delMes(falso).estado, delMes(falso).pagado]).toEqual(['Pendiente', 0]);
+    expect(deudas([c], [falso], '2026-11-05')[0].items[0]).toMatchObject({ periodo: '2026-10', saldo: 100000 });
+  });
+  test('lo pagado es la suma de los cobros, diga lo que diga el documento', () => {
+    expect([delMes(guardado('Pendiente', [60000, 40000])).estado, delMes(guardado('Pagado', [30000])).estado]).toEqual(['Pagado', 'Parcial']);
+    expect(delMes(guardado('Pagado', [30000], { pagado: 100000 })).pagado).toBe(30000);
+    expect(delMes(guardado('Parcial', [0.1, 0.2], { importe: 0.3 })).estado).toBe('Pagado');
+  });
+  test('contrato finalizado: lo que quedó a medio pagar se ve por los montos', () => {
+    const fin = { ...c, estado: 'Finalizado' };
+    expect(deudas([fin], [guardado('Pagado', [10000])], '2026-11-05')[0].saldo).toBe(90000);
+    expect(deudas([fin], [guardado('Parcial', [100000])], '2026-11-05')).toEqual([]);
+    expect(deudas([fin], [guardado('Parcial', [], { pagado: 5000 })], '2026-11-05')).toEqual([]);
+  });
+});
+
 describe('expensas y servicios fijos del contrato', () => {
   test('el cobro del mes arranca con las expensas y los servicios que tiene el contrato', () => {
     const c = { id: 'a', estado: 'Activo', inicio: '2026-01-01', fin: '2027-12-31', alquilerActual: 100, historial: [], expensas: { aplica: true, monto: 30 }, serviciosMes: 20 };
@@ -178,7 +201,7 @@ describe('expensas y servicios fijos del contrato', () => {
   });
   test('un cobro ya guardado no cambia aunque cambie el contrato', () => {
     const c = { id: 'a', estado: 'Activo', inicio: '2026-01-01', fin: '2027-12-31', alquilerActual: 100, historial: [], serviciosMes: 20 };
-    const [p] = cobrosDelMes([c], [{ id: 'a_2026-11', contractId: 'a', periodo: '2026-11', estado: 'Pagado', importe: 100, servicios: 5, moneda: 'ARS' }], '2026-11', '2026-11-11');
+    const [p] = cobrosDelMes([c], [{ id: 'a_2026-11', contractId: 'a', periodo: '2026-11', estado: 'Pagado', pagado: 105, importe: 100, servicios: 5, moneda: 'ARS' }], '2026-11', '2026-11-11');
     expect(p.servicios).toBe(5);
   });
 });

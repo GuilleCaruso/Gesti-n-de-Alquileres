@@ -1,7 +1,7 @@
 // Cargos al inquilino (docs/etapas-5-a-10.md, Etapa 5): lo que la inmobiliaria pagó y se le suma a un mes del alquiler.
 // Se calculan desde los gastos y los arreglos; no se copian al pago (PROJECT_RULES, regla 9).
 
-import { pagoBase, sumaCargos } from './negocio.js';
+import { conEstado } from './negocio.js';
 
 const centavos = (n) => Math.round((n || 0) * 100);
 const concepto = (tipo, detalle) => (detalle ? `${tipo} – ${detalle}` : tipo);
@@ -22,17 +22,11 @@ export const cargosDelMes = (contractId, periodo, gastos, arreglos) =>
 // En qué meses de qué contratos hay cargos: [{ contractId, periodo }]. `fuentes`: { gastos, arreglos }.
 export const mesesConCargos = (fuentes) => vigentes(fuentes?.gastos, fuentes?.arreglos).map(({ contractId, periodo }) => ({ contractId, periodo }));
 
-// El cobro de un mes con sus cargos. Con cargos, lo pagado y el estado salen de los montos:
+// El cobro de un mes con sus cargos. Lo pagado y el estado salen siempre de los montos:
 // un mes ya pagado al que se le agrega un cargo vuelve a tener saldo.
 export function conCargos(pago, fuentes) {
   const cargos = cargosDelMes(pago.contractId, pago.periodo, fuentes?.gastos, fuentes?.arreglos);
-  if (!cargos.length) return pago;
-  const base = pagoBase(pago);
-  const pagado = pago.estado === 'Pagado' ? Math.max(pago.pagado || 0, base) : pago.estado === 'Parcial' ? pago.pagado || 0 : 0;
-  const conTodo = { ...pago, cargos };
-  const total = base + sumaCargos(conTodo);
-  const estado = pagado <= 0 ? 'Pendiente' : centavos(pagado) >= centavos(total) ? 'Pagado' : 'Parcial';
-  return { ...conTodo, pagado, estado };
+  return conEstado(cargos.length ? { ...pago, cargos } : pago);
 }
 
 // Cuánto de este pago va a los cargos: en proporción entre lo que falta de la base y lo que falta de los cargos.

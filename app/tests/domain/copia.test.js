@@ -18,6 +18,12 @@ describe('copia de seguridad', () => {
     expect(contrato).toContain('8% fijo');
     expect(hojas[1].data[1]).toContain('10/11/2026: 300000 (Efectivo)');
   });
+  test('Excel: el estado y lo pagado de un cobro salen de los cobros', () => {
+    const falso = { ...datos, pagos: [{ ...datos.pagos[0], estado: 'Pagado', pagado: 630000 }] };
+    const fila = hojasCopia(falso)[1].data[1];
+    expect([fila[4], fila[9]]).toEqual(['Parcial', 300000]);
+    expect(JSON.parse(copiaCompleta(falso, '2026-11-11T12:00:00.000Z')).pagos[0].estado).toBe('Pagado');
+  });
   test('archivo completo: conserva los ids y convierte las fechas internas', () => {
     const j = JSON.parse(copiaCompleta(datos, '2026-11-11T12:00:00.000Z'));
     expect(j.contratos[0].id).toBe('c1');

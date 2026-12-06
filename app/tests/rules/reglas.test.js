@@ -971,11 +971,46 @@ describe('A3 · movimientos: montos y repartos que cierran, transferencias de a 
     await assertSucceeds(anular('admin1'));
   });
   test('un cobro sin movimiento tampoco acepta un monto disparatado', async () => {
-    for (const monto of [Infinity, 1e12, '100', -1]) await assertFails(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [{ fecha: '2026-12-05', monto }] }));
+    for (const monto of [Infinity, 1e12, '100', -1]) await assertFails(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', pagado: monto, cobros: [{ fecha: '2026-12-05', monto }] }));
   });
   test('un cobro viejo que apunta a un movimiento que no existe se puede quitar', async () => {
     await sinReglas((db) => setDoc(doc(db, 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [{ fecha: '2026-12-05', monto: 1, movimientoId: 'fantasma' }] }));
     await assertSucceeds(setDoc(doc(como('emp1'), 'pagos/c1_2026-12'), { contractId: 'c1', periodo: '2026-12', cobros: [] }));
+  });
+});
+
+describe('pagos: "pagado" es la suma de los cobros', () => {
+  const ID = 'c1_2026-12';
+  const cobro = (monto) => ({ fecha: '2026-12-05', monto, medio: 'Efectivo' });
+  const pago = (cobros, pagado, estado) => ({ contractId: 'c1', periodo: '2026-12', estado, pagado, cobros });
+  const en = (uid) => doc(como(uid), 'pagos/' + ID);
+  const sembrar = (data) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'pagos/' + ID), data));
+
+  test('no se marca pagado sin cobros, ni al crear el mes ni después', async () => {
+    for (const uid of ['emp1', 'admin1']) await assertFails(setDoc(en(uid), pago([], 100000, 'Pagado')));
+    await assertFails(setDoc(en('emp1'), { contractId: 'c1', periodo: '2026-12', estado: 'Pagado', pagado: 100000 }));
+    await sembrar(pago([], 0, 'Pendiente'));
+    for (const uid of ['emp1', 'admin1']) await assertFails(updateDoc(en(uid), { estado: 'Pagado', pagado: 100000 }));
+  });
+  test('lo pagado no puede ser ni más ni menos que los cobros, ni otra cosa que un número', async () => {
+    for (const pagado of [100000, 99, 101, '100', null]) await assertFails(setDoc(en('emp1'), pago([cobro(100)], pagado, 'Pagado')));
+    await assertFails(setDoc(en('emp1'), { contractId: 'c1', periodo: '2026-12', cobros: [cobro(100)] }));
+    await sembrar(pago([cobro(100)], 100, 'Parcial'));
+    await assertFails(updateDoc(en('admin1'), { pagado: 100000 }));
+    await assertFails(updateDoc(en('admin1'), { pagado: deleteField() }));
+  });
+  test('un cobro normal, deshacerlo y revertir a pendiente', async () => {
+    await assertSucceeds(setDoc(en('emp1'), pago([cobro(60000.1)], 60000.1, 'Parcial')));
+    await assertSucceeds(setDoc(en('emp1'), pago([cobro(60000.1), cobro(39999.2)], 99999.3, 'Pagado')));
+    await assertSucceeds(setDoc(en('emp1'), pago([cobro(60000.1)], 60000.1, 'Parcial')));
+    await assertSucceeds(setDoc(en('emp1'), pago([], 0, 'Pendiente')));
+  });
+  test('se suman los 12 cobros del mes', async () => {
+    const doce = Array.from({ length: 12 }, (_, i) => cobro(i + 1));
+    await sembrar(pago(doce.slice(0, 6), 21, 'Parcial'));
+    await assertFails(setDoc(en('emp1'), pago(doce, 66, 'Parcial')));
+    await assertSucceeds(setDoc(en('emp1'), pago(doce, 78, 'Parcial')));
+    await assertSucceeds(setDoc(en('emp1'), pago(doce.slice(0, 6), 21, 'Parcial')));
   });
 });
 

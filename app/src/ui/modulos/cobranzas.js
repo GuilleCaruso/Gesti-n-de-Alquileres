@@ -1,7 +1,7 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
-import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
+import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
@@ -234,7 +234,8 @@ async function unaVez(id, fn) {
   try { await fn(); } finally { revirtiendo.delete(id); }
 }
 
-const antesDeRevertir = (p) => ({ estado: p.estado, pagado: p.pagado || 0, fechaPago: p.fechaPago || null, medio: p.medio || null, cobros: p.cobros || [] });
+// lo que se vuelve a guardar al deshacer: lo pagado, siempre desde los cobros (la base lo exige)
+const antesDeRevertir = (p) => ({ estado: conEstado(p).estado, pagado: montoPagado(p), fechaPago: p.fechaPago || null, medio: p.medio || null, cobros: p.cobros || [] });
 
 const revertirConCuenta = (d, perfil, id) => unaVez(id, async () => {
   const actual = await cobroActual(id);
@@ -272,7 +273,7 @@ async function revertir(perfil, id, prev, movimientos) {
 async function restaurar(perfil, id, prev, anulados, desde, dejado) {
   const actual = await cobroActual(id);
   if (actual === undefined) return;
-  const sinCambios = desde ? mismosCobros(actual, dejado) : !!actual && actual.estado === 'Pendiente' && !(actual.cobros || []).length;
+  const sinCambios = desde ? mismosCobros(actual, dejado) : !!actual && !montoPagado(actual) && !(actual.cobros || []).length;
   if (!sinCambios) { aviso('Ese cobro cambió después: no se restauró.'); return; }
   const faltan = prev.cobros.slice(desde);
   const motivo = motivoSinRestaurar(faltan, anulados, datos().caja?.fechaArranque);
@@ -386,17 +387,19 @@ function cobrarModal(d, perfil, p) {
       aviso('Este mes tiene reintegros: la fecha de pago tiene que ser desde la fecha de arranque de la caja'); return;
     }
     const nuevoTotal = total();
-    const pagado = pagadoYa + monto;
-    const completo = pagado >= nuevoTotal;
+    const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio') }];
+    const pagado = montoPagado({ cobros });
+    const completo = Math.round(pagado * 100) >= Math.round(nuevoTotal * 100);
     const g = guardado;
-    const prev = g ? { estado: g.estado, pagado: g.pagado || 0, fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+    const prev = g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
     const aCargos = parteDeCargos({ monto, base: base(), cargos: aCobrarCargos, pagadoYa, cobros: p.cobros });
+    if (aCargos) cobros.at(-1).cargos = aCargos;
     const registro = {
       contractId: p.contractId, periodo: p.periodo, importe: importe(), vencimiento: p.vencimiento, moneda: p.moneda || 'ARS',
       expensas: numero('coExp'), servicios: numero('coServ'),
-      estado: completo ? 'Pagado' : 'Parcial', pagado: completo ? nuevoTotal : pagado,
+      estado: completo ? 'Pagado' : 'Parcial', pagado,
       fechaPago: fechaPago || hoyIso(), medio: campo('coMedio'),
-      cobros: [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(aCargos ? { cargos: aCargos } : {}) }],
+      cobros,
     };
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;

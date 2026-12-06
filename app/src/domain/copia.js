@@ -1,5 +1,6 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+import { conCargos } from './cargos.js';
 import { estadoLiquidacion, hayEnMoneda, pendiente } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -44,8 +45,8 @@ function hojasGastos({ personas, propiedades, contratos, cuentas = [], servicios
   if (!serviciosPagados.length) return [];
   const buscar = (lista, id) => lista.find((x) => x.id === id);
   // la columna del mes aparece cuando hay algún gasto a cargo del inquilino
-  const conCargos = serviciosPagados.some((g) => g.periodoCargo);
-  const columna = (valor) => (conCargos ? [valor] : []);
+  const hayCargos = serviciosPagados.some((g) => g.periodoCargo);
+  const columna = (valor) => (hayCargos ? [valor] : []);
   return [{ sheet: 'Gastos', data: [
     ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado', ...columna('Mes del cargo')],
     ...serviciosPagados.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((g) => [
@@ -81,7 +82,7 @@ function hojasLiquidaciones({ personas, liquidaciones = [] }) {
 }
 
 export function hojasCopia(datos) {
-  const { personas, propiedades, contratos, pagos } = datos;
+  const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
   const PR = (id) => propiedades.find((x) => x.id === id) || {};
   const C = (id) => contratos.find((x) => x.id === id) || {};
@@ -97,7 +98,7 @@ export function hojasCopia(datos) {
     ] },
     { sheet: 'Cobros', data: [
       ['N° contrato', 'Dirección', 'Inquilino', 'Período', 'Estado', 'Moneda', 'Alquiler', 'Expensas', 'Servicios', 'Pagado', 'Fecha de pago', 'Medio', 'Detalle de pagos'],
-      ...pagos.slice().sort((a, b) => String(b.periodo).localeCompare(String(a.periodo)) || porNumero(C(a.contractId), C(b.contractId))).map((p) => {
+      ...pagos.map((x) => conCargos(x, { gastos: serviciosPagados, arreglos })).sort((a, b) => String(b.periodo).localeCompare(String(a.periodo)) || porNumero(C(a.contractId), C(b.contractId))).map((p) => {
         const c = C(p.contractId);
         return [c.numero || '', PR(c.propertyId).direccion || '', nombre(P(c.tenantId)), p.periodo || '', p.estado || '', (p.moneda || c.moneda) === 'USD' ? 'Dólares' : 'Pesos',
           p.importe ?? null, p.expensas || null, p.servicios || null, p.pagado ?? null, fechaTexto(p.fechaPago), p.medio || '',

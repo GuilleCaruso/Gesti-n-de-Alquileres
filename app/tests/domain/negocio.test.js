@@ -21,7 +21,7 @@ describe('honorarios (PROJECT_RULES 20)', () => {
 });
 
 describe('cobros y liquidación', () => {
-  const pago = { importe: 690000, expensas: 15000, servicios: 8000, estado: 'Pagado' };
+  const pago = { importe: 690000, expensas: 15000, servicios: 8000, estado: 'Pagado', pagado: 713000 };
   test('total = alquiler + expensas + servicios', () => {
     expect(pagoTotal(pago)).toBe(713000);
   });
@@ -32,6 +32,9 @@ describe('cobros y liquidación', () => {
   });
   test('pago parcial liquida lo cobrado', () => {
     expect(montoLiquidable({ importe: 560000, estado: 'Parcial', pagado: 300000 })).toBe(300000);
+  });
+  test('marcado pagado sin cobros no liquida nada', () => {
+    expect(montoLiquidable({ ...pago, cobros: [] })).toBe(0);
   });
   test('pendiente no liquida nada', () => {
     expect(montoLiquidable({ importe: 560000, estado: 'Pendiente' })).toBe(0);
