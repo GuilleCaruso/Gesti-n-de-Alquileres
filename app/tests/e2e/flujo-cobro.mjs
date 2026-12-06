@@ -81,6 +81,14 @@ try {
     const c = d.contratos.find((x) => x.propertyId === pr.id);
     return { contrato: c, pago: d.pagos.find((x) => x.contractId === c.id), movs: d.movimientos.filter((x) => x.contractId === c.id) };
   };
+  // La página del administrador lee con una escucha en vivo: lo que otra persona acaba de guardar le llega unos instantes
+  // después del aviso. Se espera a que el cambio se vea (hasta 10 s) antes de comprobarlo; si no llega, la comprobación falla.
+  const cuandoSeVea = async (leer, listo) => {
+    const limite = Date.now() + 10000;
+    let valor = await leer();
+    while (!listo(valor) && Date.now() < limite) { await admin.waitForTimeout(200); valor = await leer(); }
+    return valor;
+  };
   const fila = (pg, direccion) => pg.locator(`#view tr:has-text("${direccion}")`);
   const abrirCobro = async (pg, direccion) => {
     await ir(pg, '#/cobranzas');
@@ -340,14 +348,14 @@ try {
   await emp.fill('#ctObs', 'editado por Laura');
   await emp.click('#ctGuardar');
   await emp.waitForSelector('#toast:has-text("Contrato actualizado")');
-  const editado = (await pagoDe('Calle Dos 200')).contrato;
+  const editado = await cuandoSeVea(async () => (await pagoDe('Calle Dos 200')).contrato, (c) => c.obs === 'editado por Laura');
   ok('el empleado edita el resto del contrato sin tocar propietario ni honorarios', editado.obs === 'editado por Laura' && editado.ownerId === dos.ownerId && editado.ownerId !== otroDueno && JSON.stringify(editado.honorarios) === JSON.stringify(dos.honorarios));
   await emp.click('[data-accion="editar-propiedad"]');
   ok('el propietario de la propiedad también está bloqueado', await emp.locator('#prOwnerBuscar').isDisabled() && await emp.locator('#prNuevoOwner').isDisabled());
   await emp.fill('#prObs', 'llaves en la oficina');
   await emp.click('#prGuardar');
   await emp.waitForSelector('#toast:has-text("Propiedad actualizada")');
-  const prop = (await base(admin)).propiedades.find((x) => x.id === dos.propertyId);
+  const prop = await cuandoSeVea(async () => (await base(admin)).propiedades.find((x) => x.id === dos.propertyId), (x) => x.obs === 'llaves en la oficina');
   ok('el empleado edita la propiedad y el propietario queda igual', prop.obs === 'llaves en la oficina' && prop.ownerId === otroDueno);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
