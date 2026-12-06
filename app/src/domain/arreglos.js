@@ -8,7 +8,7 @@ import { contratoVigente } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { movimientoPagado } from './liquidaciones.js';
 import { cargoAlInquilino, contratoDeLaFecha, cuentasDeGasto, QUIEN_PAGA, SIN_PROPIETARIO, validarFecha } from './gastos.js';
-import { cuentasPara, esAdmin } from './permisos.js';
+import { cargadoHoy, cuentasPara, esAdmin } from './permisos.js';
 
 export const ETAPAS = ['Pendiente', 'En curso', 'Arreglado'];
 export const ETAPAS_ABIERTAS = ['Pendiente', 'En curso'];
@@ -97,6 +97,10 @@ export const arregladosDelMes = (arreglos, periodo, filtro) => arreglos
   .filter((a) => a.etapa === 'Arreglado' && String(a.fechaArreglado || '').startsWith(periodo)).filter(filtrar(filtro))
   .sort((a, b) => String(b.fechaArreglado).localeCompare(String(a.fechaArreglado)));
 
-// Los mismos permisos de firestore.rules.
-export const anularArregloPermitido = (a, cuentas, usuario) =>
-  a.etapa === 'Arreglado' && !a.anulado && (esAdmin(usuario) || cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === a.cuentaId));
+// Los mismos permisos de firestore.rules. El empleado: solo el pago que registró él (el paso a Arreglado), el mismo día.
+const pagadoPorEl = (a, usuario, ahora) => {
+  const paso = (a.historial || []).findLast((h) => h.etapa === 'Arreglado');
+  return !!paso && paso.por === usuario.uid && cargadoHoy(paso.fecha + 'T12:00:00-03:00', ahora);
+};
+export const anularArregloPermitido = (a, cuentas, usuario, ahora) => a.etapa === 'Arreglado' && !a.anulado
+  && (esAdmin(usuario) || (pagadoPorEl(a, usuario, ahora) && cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === a.cuentaId)));

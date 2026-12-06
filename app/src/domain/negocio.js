@@ -3,6 +3,9 @@
 
 import { nextPeriodo } from './formato.js';
 
+// El mismo rango que exige firestore.rules para ICL e IPC (en %).
+export const indiceValido = (v) => Number.isFinite(v) && v >= -100 && v <= 1000;
+
 export const HONORARIOS_DEFAULT = { tipo: 'porcentaje', valor: 5 };
 
 // Parte base del período (la que lleva honorarios): alquiler + expensas + servicios.
@@ -12,12 +15,23 @@ export const sumaCargos = (p) => (p.cargos || []).reduce((s, c) => s + Math.roun
 // Total del período: base + cargos.
 export const pagoTotal = (p) => pagoBase(p) + sumaCargos(p);
 
+// Lo pagado de un mes es la suma de sus cobros. Sin lista de cobros (dato muy viejo), el monto guardado.
+export const montoPagado = (p) => (p.cobros ? p.cobros.reduce((s, x) => s + Math.round((x.monto || 0) * 100), 0) / 100 : p.pagado || 0);
+
+// El cobro con lo pagado y el estado calculados desde los montos: el `estado` guardado no se mira.
+export function conEstado(p) {
+  const pagado = montoPagado(p);
+  const estado = pagado <= 0 ? 'Pendiente' : Math.round(pagado * 100) >= Math.round(pagoTotal(p) * 100) ? 'Pagado' : 'Parcial';
+  return p.estado === estado && (p.pagado || 0) === pagado ? p : { ...p, pagado, estado };
+}
+
 // Lo cobrado que NO va al propietario (expensas/servicios destildados al cobrar).
 export const noLiquida = (p) =>
   (p.expensas && p.expensasLiq === false ? p.expensas : 0) + (p.servicios && p.serviciosLiq === false ? p.servicios : 0);
 
 // Lo que entra en la liquidación del propietario por ese pago.
-export function montoLiquidable(p) {
+export function montoLiquidable(pago) {
+  const p = conEstado(pago);
   const bruto = p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0;
   return Math.max(0, bruto - (bruto > 0 ? noLiquida(p) : 0));
 }

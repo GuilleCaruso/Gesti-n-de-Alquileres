@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ZONA } from './zona.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -33,7 +34,7 @@ try {
 
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errores = [];
-  const nueva = async () => { const ctx = await b.newContext(); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errores.push(e.message)); await pg.goto(URL); return pg; };
+  const nueva = async () => { const ctx = await b.newContext({ timezoneId: ZONA }); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errores.push(e.message)); await pg.goto(URL); return pg; };
   const login = async (pg, email, clave) => { await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn'); };
 
   // contraseña incorrecta

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { calcHonorarios, montoLiquidable, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
+import { indiceValido, calcHonorarios, montoLiquidable, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
 import { numeroALetras, nextPeriodo, periodoLabel, money, totalMonedas, nombreMoneda, leerFecha, isoATexto } from '../../src/domain/formato.js';
 import { cuentasPara, cuentasVisibles, esAdmin, puedeEntrar } from '../../src/domain/permisos.js';
 
@@ -21,7 +21,7 @@ describe('honorarios (PROJECT_RULES 20)', () => {
 });
 
 describe('cobros y liquidación', () => {
-  const pago = { importe: 690000, expensas: 15000, servicios: 8000, estado: 'Pagado' };
+  const pago = { importe: 690000, expensas: 15000, servicios: 8000, estado: 'Pagado', pagado: 713000 };
   test('total = alquiler + expensas + servicios', () => {
     expect(pagoTotal(pago)).toBe(713000);
   });
@@ -32,6 +32,9 @@ describe('cobros y liquidación', () => {
   });
   test('pago parcial liquida lo cobrado', () => {
     expect(montoLiquidable({ importe: 560000, estado: 'Parcial', pagado: 300000 })).toBe(300000);
+  });
+  test('marcado pagado sin cobros no liquida nada', () => {
+    expect(montoLiquidable({ ...pago, cobros: [] })).toBe(0);
   });
   test('pendiente no liquida nada', () => {
     expect(montoLiquidable({ importe: 560000, estado: 'Pendiente' })).toBe(0);
@@ -137,5 +140,12 @@ describe('permisos en pantalla', () => {
     expect(puedeEntrar('cobranzas', emp)).toBe(true);
     expect(puedeEntrar('importar', emp)).toBe(false);
     expect(puedeEntrar('importar', admin)).toBe(true);
+  });
+});
+
+describe('rango de los índices', () => {
+  test('un porcentaje entre -100 y 1000', () => {
+    for (const v of [-100, 0, 7.5, 1000]) expect(indiceValido(v)).toBe(true);
+    for (const v of [-101, 1001, Infinity, NaN, undefined]) expect(indiceValido(v)).toBe(false);
   });
 });

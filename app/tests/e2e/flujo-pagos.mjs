@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ZONA } from './zona.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -34,7 +35,7 @@ try {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errores = [];
   const nueva = async (email, clave) => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { window.impresiones = 0; window.print = () => { window.impresiones += 1; }; });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => errores.push(e.message));
@@ -133,7 +134,7 @@ try {
     const de = (n) => t.cuentas.find((c) => c.id === x.ids[n]);
     const r = caja.armarTransferencia({ origen: de('Banco Uno'), destino: de('Caja grande de prueba'), modo: 'titular', titular: 'prop:' + x.ids.ana, movimientos: t.movimientos,
       usuario: { uid: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2', rol: 'admin', activo: true }, fecha: x.fecha, transferenciaId: m.nuevoId('movimientos') });
-    await m.guardarMovimientos(r.movimientos.map((mv) => ({ id: m.nuevoId('movimientos'), data: mv })));
+    await m.guardarMovimientos(r.movimientos.map((mv) => ({ id: caja.idMitad(mv), data: mv })));
   }, { ids, fecha: ARRANQUE });
   ok('la caja grande tiene lo que estaba de Ana en el banco', (await saldos()).caja['Caja grande de prueba'] === 483000);
 
@@ -141,6 +142,23 @@ try {
   await abrirFicha(emp);
   await emp.waitForSelector('#fichaLiquidaciones tr:has-text("N° 0001")');
   ok('el empleado no ve pagar, deshacer ni anular', (await emp.locator('[data-accion="pagar-liquidacion"], [data-accion="deshacer-pago"], [data-accion="anular-liquidacion"]').count()) === 0);
+
+  // ---------- aviso si el neto no sale de los movimientos ----------
+  // se anula por fuera de las reglas un movimiento ya liquidado, y después se repone
+  const liquidado = (await base()).movimientos.find((m) => m.origen.tipo === 'gasto').id;
+  const marcar = async (fields) => {
+    const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/movimientos/${liquidado}?updateMask.fieldPaths=anulado`,
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields }) });
+    if (!r.ok) throw new Error('No se pudo armar el caso: ' + await r.text());
+    await admin.waitForTimeout(500);
+  };
+  await marcar({ anulado: { mapValue: { fields: { motivo: { stringValue: 'prueba' } } } } });
+  await abrirFicha(admin);
+  await admin.click('[data-accion="pagar-liquidacion"]');
+  await admin.waitForSelector('#pgAviso');
+  ok('avisa si lo pendiente no coincide con los movimientos: ' + await texto(admin, '#pgAviso'), (await texto(admin, '#pgAviso')).includes('$ 768.000') && (await texto(admin, '#pgAviso')).includes('$ 756.000'));
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await marcar({});
 
   // ---------- pagar desde dos cuentas ----------
   await abrirFicha(admin);
@@ -157,6 +175,8 @@ try {
   ok('"Usar" pone lo que hay sin pasarse', (await admin.inputValue(`#pg_${ids['Caja grande de prueba']}`)) === '483000' && (await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)) === '273000');
   await admin.screenshot({ path: SHOTS + '/pago.png' });
   await admin.click('#pgOk');
+  await admin.waitForSelector('#pgEmitida:not(:has-text("…"))');
+  ok('antes de registrar el pago dice quién la emitió y, si coincide, no avisa nada: ' + await texto(admin, '#pgEmitida'), (await texto(admin, '#pgEmitida')).startsWith('Emitida por ') && (await admin.locator('#pgAviso').count()) === 0);
   const resumen = await texto(admin, '#pgResumen');
   ok('muestra el resumen antes de guardar: ' + resumen, resumen.includes('$ 483.000') && resumen.includes('$ 273.000') && resumen.includes('Pagada') && (await base()).liquidaciones[0].pagos.length === 0);
   await admin.click('#pgConfirmar');

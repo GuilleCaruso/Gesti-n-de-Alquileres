@@ -1,9 +1,12 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
-import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
+import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
-import { armarMovimientoCobro, cuentasDeCobro, mismosCobros, movimientosParaHonorarios, pideCuenta, restaurarCobros } from '../../domain/caja.js';
+import {
+  armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
+} from '../../domain/caja.js';
+import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -51,8 +54,9 @@ export function vista({ d, params }) {
     const c = C(p.contractId); const pr = PR(c?.propertyId); const est = estadoCobro(p, hoy);
     const $ = (n) => money(n, p.moneda);
     const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null, p.cargos ? 'reintegros ' + $(sumaCargos(p)) : null].filter(Boolean).join(' + ');
-    // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo
-    const deshacerParcial = p.cargos && p.estado === 'Parcial' ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
+    // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo.
+    // Lo mismo uno que llegó al máximo de pagos sin completarse.
+    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub" style="color:var(--warn-600);">${icon('alert')} actualización pendiente</div>` : '';
     return `<tr>
       <td class="cell-title tnum">${esc(c?.numero || '—')}${textoMesContrato(mesDelContrato(c, periodo)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, periodo))}</div>` : ''}</td>
@@ -224,36 +228,68 @@ async function deshacerCobroNuevo(id, anterior, movimientoId) {
 
 // "Deshacer" de un cobro que generó movimientos: pago a pendiente y movimientos anulados, todo junto.
 const revirtiendo = new Set();
-async function revertirConCuenta(d, perfil, id) {
+async function unaVez(id, fn) {
   if (revirtiendo.has(id)) return;
   revirtiendo.add(id);
-  try {
-    const actual = await cobroActual(id);
-    if (!actual) return;
-    const conCuenta = (actual.cobros || []).filter((x) => x.movimientoId);
-    if (!d.cuentasListas) { aviso('Todavía no se pudieron leer las cuentas. Intentá de nuevo.'); return; }
-    // las reglas no le dejan al empleado anular lo que entró en una cuenta reservada
-    if (conCuenta.some((x) => !d.cuentas.some((c) => c.id === x.cuentaId))) { aviso('Este cobro entró en una cuenta que maneja solo el administrador: lo tiene que deshacer él.'); return; }
-    const prev = { estado: actual.estado, pagado: actual.pagado || 0, fechaPago: actual.fechaPago || null, medio: actual.medio || null, cobros: actual.cobros || [] };
-    let anulados = [];
-    await intentar(async () => {
-      const movs = await Promise.all(idsMovimientos(actual.cobros).map((m) => leer('movimientos', m)));
-      anulados = movs.filter((m) => m && !m.anulado);
-      await guardarCobro({ pagoId: id, pago: pendiente(), anular: anulados.map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
-    }, 'Cobro revertido a pendiente', () => restaurar(perfil, id, prev, anulados));
-  } finally {
-    revirtiendo.delete(id);
-  }
+  try { await fn(); } finally { revirtiendo.delete(id); }
 }
 
-async function restaurar(perfil, id, prev, anulados) {
+// lo que se vuelve a guardar al deshacer: lo pagado, siempre desde los cobros (la base lo exige)
+const antesDeRevertir = (p) => ({ estado: conEstado(p).estado, pagado: montoPagado(p), fechaPago: p.fechaPago || null, medio: p.medio || null, cobros: p.cobros || [] });
+
+const revertirConCuenta = (d, perfil, id) => unaVez(id, async () => {
+  const actual = await cobroActual(id);
+  if (!actual) return;
+  const conCuenta = (actual.cobros || []).filter((x) => x.movimientoId);
+  if (!d.cuentasListas) { aviso('Todavía no se pudieron leer las cuentas. Intentá de nuevo.'); return; }
+  // las reglas no le dejan al empleado anular lo que entró en una cuenta reservada
+  if (conCuenta.some((x) => !d.cuentas.some((c) => c.id === x.cuentaId))) { aviso('Este cobro entró en una cuenta que maneja solo el administrador: lo tiene que deshacer él.'); return; }
+  let movs = [];
+  if (!(await intentar(async () => { movs = await Promise.all(idsMovimientos(actual.cobros).map((m) => leer('movimientos', m))); }))) return;
+  const vigentes = movs.filter((m) => m && !m.anulado);
+  if (!vigentes.every((m) => puedeAnularLoCargado(perfil, m))) { aviso(SOLO_LO_DE_HOY); return; }
+  await revertir(perfil, id, antesDeRevertir(actual), vigentes);
+});
+
+// Pasa el mes a pendiente. Con muchos cobros va en tandas: si una falla, se avisa cómo quedó.
+async function revertir(perfil, id, prev, movimientos) {
+  const anulados = [];
+  let queda = prev.cobros.length;
+  let dejado = null;
+  const volver = () => unaVez(id, () => restaurar(perfil, id, prev, anulados, queda, dejado));
+  const ok = await intentar(async () => {
+    for (const tanda of tandasRevertir(prev.cobros, pendiente())) {
+      const suyos = movimientos.filter((m) => tanda.quitados.some((x) => x.movimientoId === m.id));
+      await guardarCobro({ pagoId: id, pago: tanda.pago, anular: suyos.map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
+      anulados.push(...suyos);
+      queda = tanda.queda;
+      dejado = tanda.pago;
+    }
+  }, 'Cobro revertido a pendiente', volver);
+  if (!ok && dejado) aviso(`Se revirtió solo una parte: quedan ${queda} cobros de este mes.`, volver);
+}
+
+// Vuelve al cobro `prev`. `desde`: cuántos de sus cobros siguen guardados; `dejado`: cómo quedó el mes al revertir.
+async function restaurar(perfil, id, prev, anulados, desde, dejado) {
   const actual = await cobroActual(id);
   if (actual === undefined) return;
-  if (!actual || actual.estado !== 'Pendiente' || (actual.cobros || []).length) { aviso('Ese cobro cambió después: no se restauró.'); return; }
+  const sinCambios = desde ? mismosCobros(actual, dejado) : !!actual && !montoPagado(actual) && !(actual.cobros || []).length;
+  if (!sinCambios) { aviso('Ese cobro cambió después: no se restauró.'); return; }
+  const faltan = prev.cobros.slice(desde);
+  const motivo = motivoSinRestaurar(faltan, anulados, datos().caja?.fechaArranque, cobroSinCuentaSoloAdmin(datos().caja, perfil));
+  if (motivo) { aviso(motivo); return; }
   let restaurado;
-  try { restaurado = restaurarCobros(prev.cobros, anulados, perfil.uid, () => nuevoId('movimientos')); } catch (e) { aviso(e.message); return; }
-  const { cobros, nuevos } = restaurado;
-  await intentar(() => guardarCobro({ pagoId: id, pago: { ...prev, cobros }, nuevos }), 'Cobro restaurado');
+  try { restaurado = restaurarCobros(faltan, anulados, perfil.uid, () => nuevoId('movimientos')); } catch (e) { aviso(e.message); return; }
+  const completo = { ...prev, cobros: [...prev.cobros.slice(0, desde), ...restaurado.cobros] };
+  let escritas = 0;
+  const ok = await intentar(async () => {
+    for (const tanda of tandasRestaurar(completo, desde)) {
+      const nuevos = restaurado.nuevos.filter((n) => tanda.agregados.some((x) => x.movimientoId === n.id));
+      await guardarCobro({ pagoId: id, pago: tanda.pago, nuevos });
+      escritas += 1;
+    }
+  }, 'Cobro restaurado');
+  if (!ok && escritas) aviso('Se restauró solo una parte de los cobros de este mes: revisalo en Cobranzas.');
 }
 
 function cobrarModal(d, perfil, p) {
@@ -321,9 +357,10 @@ function cobrarModal(d, perfil, p) {
   refrescarCuenta();
   const boton = box.querySelector('#coOk');
   boton.onclick = async () => {
-    const monto = numero('coMonto');
+    const monto = Math.round(numero('coMonto') * 100) / 100;
     if (monto <= 0) { aviso('Ingresá el monto cobrado'); return; }
     if (importe() <= 0 && !(p.soloCargos && importe() === 0)) { aviso('Revisá el alquiler del mes'); return; }
+    if ((p.cobros || []).length >= COBROS_POR_MES) { aviso(`Este mes ya tiene ${COBROS_POR_MES} pagos cargados, que es el máximo. Deshacé el cobro y cargalo en menos pagos.`); return; }
     const saldoAntes = total() - pagadoYa;
     if (monto > saldoAntes + 0.5) {
       aviso(`Estás cobrando ${money(monto - saldoAntes, p.moneda)} más que lo que debe. Si el alquiler de este mes es mayor, cambialo en "Alquiler"; si es otro concepto, sumalo en "Servicios".`);
@@ -345,22 +382,26 @@ function cobrarModal(d, perfil, p) {
       if (!lista.length) { aviso(textoSinCuenta(campo('coMedio'), moneda)); return; }
       cuenta = lista.find((x) => x.id === campo('coCuenta'));
       if (!cuenta) { refrescarCuenta(); aviso('Elegí la cuenta donde entra la plata'); return; }
+    } else if (cobroSinCuentaSoloAdmin(d.caja, perfil)) {
+      aviso(COBRO_DEL_ADMIN); return;
     } else if (cargos.length) {
       // sin movimiento, al propietario no le volvería lo que adelantó
       aviso('Este mes tiene reintegros: la fecha de pago tiene que ser desde la fecha de arranque de la caja'); return;
     }
     const nuevoTotal = total();
-    const pagado = pagadoYa + monto;
-    const completo = pagado >= nuevoTotal;
+    const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio') }];
+    const pagado = montoPagado({ cobros });
+    const completo = Math.round(pagado * 100) >= Math.round(nuevoTotal * 100);
     const g = guardado;
-    const prev = g ? { estado: g.estado, pagado: g.pagado || 0, fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+    const prev = g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
     const aCargos = parteDeCargos({ monto, base: base(), cargos: aCobrarCargos, pagadoYa, cobros: p.cobros });
+    if (aCargos) cobros.at(-1).cargos = aCargos;
     const registro = {
       contractId: p.contractId, periodo: p.periodo, importe: importe(), vencimiento: p.vencimiento, moneda: p.moneda || 'ARS',
       expensas: numero('coExp'), servicios: numero('coServ'),
-      estado: completo ? 'Pagado' : 'Parcial', pagado: completo ? nuevoTotal : pagado,
+      estado: completo ? 'Pagado' : 'Parcial', pagado,
       fechaPago: fechaPago || hoyIso(), medio: campo('coMedio'),
-      cobros: [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(aCargos ? { cargos: aCargos } : {}) }],
+      cobros,
     };
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;
@@ -448,10 +489,8 @@ export const acciones = {
   'deshacer-cobro': ({ d, perfil, ds }) => {
     const p = d.pagos.find((x) => x.id === ds.id);
     if (!p) return;
-    if (idsMovimientos(p.cobros).length) { revertirConCuenta(d, perfil, p.id); return; }
-    const prev = { estado: p.estado, pagado: p.pagado || 0, fechaPago: p.fechaPago || null, medio: p.medio || null, cobros: p.cobros || [] };
-    intentar(() => guardar('pagos', p.id, { estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] }), 'Cobro revertido a pendiente',
-      () => intentar(() => guardar('pagos', p.id, prev), 'Cobro restaurado'));
+    if (idsMovimientos(p.cobros).length) revertirConCuenta(d, perfil, p.id);
+    else unaVez(p.id, () => revertir(perfil, p.id, antesDeRevertir(p), []));
   },
 };
 

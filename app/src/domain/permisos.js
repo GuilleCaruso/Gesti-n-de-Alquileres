@@ -3,6 +3,18 @@
 
 export const esAdmin = (usuario) => !!usuario && usuario.rol === 'admin' && usuario.activo === true;
 
+// Día de calendario en Argentina (UTC-3), igual que lo cuenta firestore.rules.
+const diaArgentina = (d) => new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
+// Lo que se acaba de guardar todavía no tiene la hora del servidor: cuenta como de ahora.
+export const cargadoHoy = (creadoEn, ahora = new Date()) => !creadoEn
+  || diaArgentina(typeof creadoEn.toDate === 'function' ? creadoEn.toDate() : new Date(creadoEn)) === diaArgentina(ahora);
+
+// El empleado anula solo lo que cargó él, el mismo día; lo demás, el administrador.
+export const puedeAnularLoCargado = (usuario, { creadoPor, creadoEn }, ahora) => esAdmin(usuario) || (creadoPor === usuario.uid && cargadoHoy(creadoEn, ahora));
+
+export const SOLO_LO_DE_HOY = 'Solo el administrador puede anular lo que cargó otra persona o lo de otro día.';
+
 // El empleado no ve la caja grande (cuentas soloAdmin).
 export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdmin(usuario) || !c.soloAdmin);
 

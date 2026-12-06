@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ZONA } from './zona.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -31,7 +32,7 @@ try {
 
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errores = [];
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(() => { window.__impresiones = 0; window.print = () => { window.__impresiones++; }; window.__abiertos = []; window.open = (u) => { window.__abiertos.push(u); }; });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => errores.push(e.message));

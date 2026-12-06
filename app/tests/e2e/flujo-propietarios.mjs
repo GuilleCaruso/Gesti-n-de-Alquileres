@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { ZONA } from './zona.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -34,7 +35,7 @@ try {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const errores = [];
   const nueva = async (email, clave) => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => errores.push(e.message));
     await pg.goto(BASE);
@@ -86,7 +87,7 @@ try {
     await mov('Banco Uno', 'egreso', [[ana, 30000]], 'arreglo', 'Plomero');
     await mov('Banco Dólar', 'ingreso', [[ana, 200]], 'cobro', 'Alquiler en dólares');
     // lo de Ana en el banco pasa a la caja reservada
-    const par = [['Banco Uno', 'egreso'], ['Caja reservada', 'ingreso']].map(([nombre, tipo]) => ({ id: m.nuevoId('movimientos'), data: {
+    const par = [['Banco Uno', 'egreso'], ['Caja reservada', 'ingreso']].map(([nombre, tipo]) => ({ id: 't1-' + tipo, data: {
       cuentaId: ids[nombre], moneda: 'ARS', soloAdmin: cuentas[nombre].soloAdmin, tipo, fecha, monto: 483000, reparto: [{ titular: ana, monto: 483000 }], transferenciaId: 't1', origen: { tipo: 'transferencia', id: 't1', detalle: 'Transferencia' } } }));
     await m.guardarMovimientos(par);
     const gastoId = m.nuevoId('serviciosPagados'); const movimientoId = m.nuevoId('movimientos');

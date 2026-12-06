@@ -143,7 +143,8 @@ describe('listas', () => {
     expect(ids(arregladosDelMes(lista, '2026-11', { ownerId: 'ana' }))).toEqual(['nov']);
   });
   test('quién anula', () => {
-    const x = (cuentaId, extra = {}) => ({ etapa: 'Arreglado', cuentaId, ...extra });
+    const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    const x = (cuentaId, extra = {}) => ({ etapa: 'Arreglado', cuentaId, historial: [{ etapa: 'Arreglado', fecha: hoy, por: 'e' }], ...extra });
     const cuentas = [banco, chica, grande];
     expect(anularArregloPermitido(x('banco'), cuentas, empleado)).toBe(true);
     expect(anularArregloPermitido(x('chica'), cuentas, empleado)).toBe(false);

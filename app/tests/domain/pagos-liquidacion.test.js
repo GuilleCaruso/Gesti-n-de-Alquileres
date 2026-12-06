@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { anulables, armarTransferencia, porTitular, saldoCuenta } from '../../src/domain/caja.js';
 import { estadoArreglo } from '../../src/domain/arreglos.js';
-import { armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, puedeAnular, puedeDeshacerPago, puedePagar } from '../../src/domain/liquidaciones.js';
+import { armarAnulacion, armarDeshacerPago, diferenciaPendiente, armarLiquidacion, armarPago, cuentasParaPagar, puedeAnular, puedeDeshacerPago, puedePagar } from '../../src/domain/liquidaciones.js';
 import { saldoPropietario } from '../../src/domain/propietarios.js';
 
 const admin = { uid: 'a', rol: 'admin', activo: true };
@@ -145,5 +145,32 @@ describe('un arreglo del propietario figura Pagado', () => {
     expect(pagado([primera, l(2, 'Pagada', 50, [], { ownerId: 'beto' })])).toBe(false);
     expect(pagado([primera, l(2, 'Anulada', 50, [], { anulada: {} })])).toBe(false);
     expect(pagado([l(1, 'Anulada', 100, ['m9'], { anulada: {} }), l(2, 'Pagada', 100)])).toBe(false);
+  });
+});
+
+describe('antes de pagar: lo que dice la liquidación contra los movimientos', () => {
+  test('una liquidación sana coincide, también con pagos hechos', () => {
+    const { movs, l } = escenario();
+    expect(diferenciaPendiente(l, [l], movs)).toBe(null);
+    const p = aplicar(movs, l, pagar(l, [['grande', 483000]]));
+    expect(diferenciaPendiente(p.l, [p.l], p.movs)).toBe(null);
+  });
+  test('un neto inflado se detecta: se informa lo que dan los movimientos', () => {
+    const { movs, l } = escenario();
+    const inflada = { ...l, totales: { ...l.totales, ARS: { ...l.totales.ARS, neto: 9999999 } } };
+    expect(diferenciaPendiente(inflada, [inflada], movs)).toEqual({ ARS: 756000, USD: 0 });
+  });
+  test('un movimiento anulado después de emitir también', () => {
+    const { movs, l } = escenario();
+    const sin = movs.map((m) => (m.id === l.movimientos[0] ? { ...m, anulado: { por: 'a' } } : m));
+    expect(diferenciaPendiente(l, [l], sin)).toEqual({ ARS: 756000 - 513000, USD: 0 });
+  });
+  test('la segunda liquidación cuenta lo que arrastra de la primera; lo cargado después no entra', () => {
+    const { movs, l } = escenario();
+    const nuevos = [...movs, mov('banco', 'ingreso', [['prop:ana', 1000]], 'cobro')];
+    const { id, liquidacion } = armarLiquidacion({ ownerId: 'ana', movimientos: nuevos, contratos: [], liquidaciones: [l], usuario: admin, fecha: '2026-12-06' });
+    const l2 = { id, ...liquidacion };
+    const despues = [...nuevos, mov('banco', 'ingreso', [['prop:ana', 5000]], 'cobro')];
+    expect(diferenciaPendiente(l2, [l, l2], despues)).toBe(null);
   });
 });

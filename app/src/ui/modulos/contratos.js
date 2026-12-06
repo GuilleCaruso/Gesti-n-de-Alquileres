@@ -110,6 +110,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
     .sort((a, b) => a.direccion.localeCompare(b.direccion));
   const selPersona = (idSel, valor, rol) => `<div style="display:flex; gap:8px;">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
   const h = v.honorarios || HONORARIOS_DEFAULT;
+  // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
+  const reservado = !!id && !soyAdmin();
+  const noEditar = reservado ? 'disabled' : '';
   // meses posibles para arrancar el control de deuda: los últimos 12 (y el que ya tenga, si es más viejo)
   const deudaActual = id ? deudaDesde(c, hoyIso()) : null;
   const mesesDeuda = [];
@@ -120,7 +123,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
     <div class="page-sub" style="margin-bottom:14px;">${id ? 'El alquiler se puede corregir acá si se cargó mal. Un aumento se aplica desde Aumentos, para que quede en el historial.' : 'Para un contrato que ya viene corriendo, cargá el alquiler actual y la fecha de la próxima actualización.'}</div>
     <div class="form-grid" style="margin-bottom:12px;">
       <div class="field" style="grid-column:1/-1;"><label for="ctProp">Propiedad</label><select id="ctProp" ${id ? 'disabled' : ''}><option value="">Elegir…</option>${disponibles.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === v.propertyId ? 'selected' : ''}>${esc(pr.direccion)} — ${esc(pr.localidad)}</option>`).join('')}</select></div>
-      <div class="field"><label>Propietario</label><input id="ctOwner" disabled></div>
+      <div class="field"><label>Propietario</label><input id="ctOwner" disabled><span class="cell-sub" id="ctOwnerNota"></span></div>
       <div class="field"><label for="ctNumero">N° de contrato</label><input id="ctNumero" value="${esc(v.numero || '')}" placeholder="Número interno"></div>
       <div class="field"><label for="ctTenantBuscar">Inquilino</label>${selPersona('ctTenant', v.tenantId, 'Inquilino')}</div>
       <div class="field"><label for="ctTenant2Buscar">Inquilino 2 (opcional)</label>${selPersona('ctTenant2', v.tenantId2, 'Inquilino')}</div>
@@ -144,7 +147,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
     <div class="form-grid" style="margin-bottom:12px;">
       <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="ctExpAplica" ${v.expensas && v.expensas.aplica ? 'checked' : ''}> Paga expensas</label><input type="number" id="ctExpMonto" min="0" step="100" value="${(v.expensas && v.expensas.monto) || ''}" placeholder="Monto de expensas"></div>
       <div class="field"><label for="ctServ">Servicios por mes (opcional)</label><input type="number" id="ctServ" min="0" step="100" value="${v.serviciosMes || ''}" placeholder="Monto fijo que se suma cada mes"></div>
-      <div class="field"><label for="ctHonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="ctHonTipo"><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="ctHonValor" min="0" step="0.5" value="${h.valor}" style="flex:1;"></div></div>
+      <div class="field"><label for="ctHonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="ctHonTipo" ${noEditar}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="ctHonValor" min="0" step="0.5" value="${h.valor}" style="flex:1;" ${noEditar}></div>${reservado ? '<span class="cell-sub">Los cambia el administrador.</span>' : ''}</div>
       <div class="field" style="grid-column:1/-1;"><label for="ctObs">Observaciones</label><input id="ctObs" value="${esc(v.obs || '')}" placeholder="Opcional"></div>
     </div>
     ${botonesModal(id ? 'Guardar cambios' : 'Crear contrato', 'ctGuardar')}`, true);
@@ -152,8 +155,11 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const propSel = box.querySelector('#ctProp');
   const pintarOwner = () => {
     const pr = d.propiedades.find((x) => x.id === propSel.value);
-    const o = pr && d.personas.find((x) => x.id === pr.ownerId);
+    const dueno = reservado ? c.ownerId : pr?.ownerId;
+    const o = dueno && d.personas.find((x) => x.id === dueno);
     box.querySelector('#ctOwner').value = o ? nombreCompleto(o) : '';
+    box.querySelector('#ctOwnerNota').textContent = reservado && pr && (pr.ownerId || null) !== (c.ownerId || null)
+      ? 'Es distinto del dueño de la propiedad: el propietario del contrato lo actualiza el administrador.' : '';
   };
   propSel.addEventListener('change', pintarOwner);
   pintarOwner();
@@ -204,7 +210,8 @@ export function contratoModal(d, id, propiedadId, borrador) {
     // pasar a 24 meses sin tocar la fecha: el próximo aumento se recalcula desde el inicio (cae al terminar el contrato)
     if (id && x.frecuencia === 24 && Number(c.frecuencia) !== 24 && x.proxAct === c.proxAct) x.proxAct = '';
     if (!x.proxAct) x.proxAct = addMonths(x.inicio, x.frecuencia);
-    x.ownerId = pr.ownerId;
+    if (reservado) delete x.honorarios;
+    else x.ownerId = id ? pr.ownerId || c.ownerId || null : pr.ownerId ?? null;
     // en una edición el monto solo se corrige (un aumento se carga desde Aumentos, para que quede en el historial)
     if (id && x.alquilerActual === c.alquilerActual) delete x.alquilerActual;
     if (id && campo('ctDeuda') && campo('ctDeuda') !== deudaActual) x.deudaDesde = campo('ctDeuda');

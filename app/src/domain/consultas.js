@@ -2,7 +2,7 @@
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
 import { conCargos, mesesConCargos } from './cargos.js';
-import { pagoTotal } from './negocio.js';
+import { pagoTotal, conEstado } from './negocio.js';
 
 export const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || '—' : '—');
 
@@ -170,13 +170,13 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
         if (vencido(p)) sumar(p);
       }
     } else {
-      pagos.filter((p) => p.contractId === c.id && p.estado === 'Parcial').forEach((p) => { vistos.add(p.periodo); sumar(conCargos(p, fuentes)); });
+      pagos.filter((p) => p.contractId === c.id && conEstado(p).estado === 'Parcial').forEach((p) => { vistos.add(p.periodo); sumar(conCargos(p, fuentes)); });
     }
     // meses con cargos que quedaron afuera: se debe lo registrado más los cargos, o los cargos solos
     cargados.filter((m) => m.contractId === c.id && m.periodo <= mesActual).forEach(({ periodo }) => {
       if (vistos.has(periodo)) return;
       vistos.add(periodo);
-      const registrado = pagos.find((p) => p.contractId === c.id && p.periodo === periodo && (p.estado === 'Pagado' || p.estado === 'Parcial'));
+      const registrado = pagos.find((p) => p.contractId === c.id && p.periodo === periodo && conEstado(p).estado !== 'Pendiente');
       const p = conCargos(registrado || cobroSoloCargos(c, periodo), fuentes);
       if (registrado || vencido(p)) sumar(p);
     });
