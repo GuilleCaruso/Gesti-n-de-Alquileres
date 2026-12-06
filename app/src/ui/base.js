@@ -93,6 +93,15 @@ export function aviso(msg, deshacer) {
   timer = setTimeout(() => t.classList.remove('show'), deshacer ? 7000 : 2800);
 }
 
+// Baja un archivo a la computadora.
+export function descargar(blob, nombreArchivo) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombreArchivo;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 // ---------- impresión ----------
 export function imprimir(paginas) {
   document.getElementById('printArea').innerHTML = `<div class="doc">${paginas.map((h) => `<div class="doc-page">${h}</div>`).join('')}</div>`;

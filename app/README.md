@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos tomados del prototipo. |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones y un mes completo). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, un mes completo y la tarjeta de arreglos con el resumen mensual). |
 
 ## Comandos
 
@@ -45,7 +45,9 @@ npm run build        # genera dist/ para Firebase Hosting
 
 La copia de seguridad (Configuración, solo el administrador) baja todas estas colecciones menos `usuarios` y `deudasServicios` (que la app no usa): un `.json` completo y un Excel para leer.
 
-El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
+El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. **Resumen del mes** (`src/domain/resumen.js`, solo administrador, en Caja y bancos): Excel de un mes con saldo inicial, entradas, salidas y saldo final por cuenta, los movimientos del mes y lo de cada titular al cierre; y la hoja Resumen para imprimir. Se calcula de los movimientos ya leídos; no se guarda nada. **Inicio** lee solo los arreglos abiertos (`etapa in [Pendiente, En curso]`) para su tarjeta de Arreglos.
+
+Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
 **Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino, o un arreglo ya Arreglado que paga el inquilino, se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos y los arreglos (se leen siempre, solo los que son a cargo del inquilino). Lo pagado y el estado de un mes (con o sin cargos) salen siempre de los montos de sus cobros. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.
 
