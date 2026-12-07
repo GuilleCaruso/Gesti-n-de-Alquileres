@@ -1,68 +1,17 @@
-// Vistas generales: Inicio, Usuarios y Configuración.
-import { esc, periodoLabel, totalMonedas } from '../domain/formato.js';
-import { deudas, cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido } from '../domain/consultas.js';
-import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
-import { copiaCompleta, diasSinCopia, hojasCopia } from '../domain/copia.js';
+// Vistas generales: Usuarios y Configuración (Inicio está en inicio.js).
+import { esc } from '../domain/formato.js';
+import { copiaCompleta, hojasCopia } from '../domain/copia.js';
 import { leerTodo } from '../services/datos.js';
 import { esAdmin } from '../domain/permisos.js';
-import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuarios.js';
-import { avisoSinCargos, descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp, periodoActual } from './base.js';
+import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp } from './base.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 
-export function vistaInicio(perfil, d) {
-  const periodo = periodoActual();
-  const hoy = hoyIso();
-  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
-  const porVencer = contratosPorVencer(d.contratos, hoy);
-  const yaVencidos = porVencer.filter((c) => contratoVencido(c, hoy)).length;
-  const sinCopia = diasSinCopia(ultimaCopia(), hoy);
-  const conDeuda = deudas(d.contratos, d.pagos, hoy, d.cargos).length;
-  const pagados = cobros.filter((p) => p.estado === 'Pagado').length;
-  const falta = totalMonedas(cobros.map((p) => [p.estado === 'Pagado' ? 0 : pagoTotal(p) - (p.estado === 'Parcial' ? p.pagado || 0 : 0), p.moneda]));
-  const aumentos = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy)).length;
-  const tile = (valor, label, nav, tono) => `<button class="stat-tile" data-nav="${nav}" style="cursor:pointer; text-align:left; font:inherit; color:inherit;"><div class="stat-value tnum" style="color:var(--${tono}-600);">${valor}</div><div class="stat-label">${label}</div></button>`;
-  return `
-    <div class="page-head"><div><h1 class="page-title">Hola, ${esc(perfil.nombre)}</h1><div class="page-sub">${esAdmin(perfil) ? 'Administrador' : 'Empleado'} · ${periodoLabel(periodo)}</div></div></div>
-    ${!d.listo || (!d.cargosListos && !d.errorCargos) ? '<div class="empty-state">Cargando datos…</div>' : `
-    ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="stat-grid">
-      ${tile(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', '/cobranzas', 'ok')}
-      ${tile(conDeuda, 'Inquilinos con deuda', '/deudores', conDeuda ? 'danger' : 'ok')}
-      ${esAdmin(perfil) ? tile(falta, 'Falta cobrar este mes', '/cobranzas', 'warn') : tile(cobros.length - pagados, 'Alquileres por cobrar este mes', '/cobranzas', 'warn')}
-      ${tile(aumentos, 'Aumentos pendientes', '/aumentos', aumentos ? 'warn' : 'ok')}
-    </div>
-    ${tarjetaArreglos(d, hoy)}
-    ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}" style="margin-bottom:12px;">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
-    ${esAdmin(perfil) && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}
-    ${d.contratos.length ? '' : `<div class="note-banner info">${icon('alert')}<div>Todavía no hay contratos cargados. ${esAdmin(perfil) ? 'Podés importarlos desde <b>Importar datos</b> o cargarlos a mano en <b>Contratos</b>.' : 'Pedile al administrador que importe los datos.'}</div></div>`}`}
-    ${esAdmin(perfil) && d.cajaLista && !d.errorCaja && !d.caja?.fechaArranque ? `<div class="note-banner" id="avisoCaja" style="margin-top:12px;">${icon('alert')}<div><b>Caja sin configurar:</b> falta la fecha de arranque. Hasta cargarla no se anotan movimientos. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : ''}`;
-}
-
-// Tarjeta de Arreglos: abiertos (Pendiente y En curso) y los 5 más importantes. Con urgentes, color de alerta.
-const corto = (t) => (String(t).length > 70 ? String(t).slice(0, 67).trimEnd() + '…' : String(t));
-const PESTANA = { Pendiente: 'pendientes', 'En curso': 'encurso' };
-function tarjetaArreglos(d, hoy) {
-  const marco = (cuerpo) => `<div class="card card-pad" id="inicioArreglos" style="margin-bottom:12px;">${cuerpo}</div>`;
-  if (d.errorArreglosAbiertos) return marco(`<div class="section-title">Arreglos</div><div class="cell-sub">No se pudieron leer los arreglos. Revisá la conexión y volvé a entrar.</div>`);
-  if (!d.arreglosAbiertos) return marco(`<div class="section-title">Arreglos</div><div class="cell-sub">Cargando…</div>`);
-  const r = resumenAbiertos(d.arreglosAbiertos, hoy);
-  const cabecera = `<div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; cursor:pointer;" data-nav="/arreglos"><div class="section-title">Arreglos</div>
-    <div class="cell-sub"><b>${r.pendientes}</b> pendiente${r.pendientes === 1 ? '' : 's'} · <b>${r.enCurso}</b> en curso${r.urgentes ? ` · <b style="color:var(--danger-600);">${r.urgentes} urgente${r.urgentes === 1 ? '' : 's'}</b>` : ''}</div></div>`;
-  if (!r.destacados.length) return marco(`${cabecera}<div class="cell-sub" style="margin-top:6px;">Sin arreglos pendientes</div>`);
-  const dir = (id) => d.propiedades.find((p) => p.id === id)?.direccion || 'Propiedad sin dirección';
-  const filas = r.destacados.map((a) => `<button class="stat-tile" data-nav="/arreglos?t=${PESTANA[a.etapa]}&pr=${encodeURIComponent(a.propertyId || '')}" style="cursor:pointer; text-align:left; font:inherit; color:inherit; width:100%; margin-top:8px; ${a.urgente ? 'border-color:var(--danger-600);' : ''}">
-      <div class="cell-title">${esc(dir(a.propertyId))}${a.urgente ? ' <span class="badge badge-danger">urgente</span>' : ''}</div>
-      <div>${esc(corto(a.descripcion))}</div>
-      <div class="cell-sub">${esc(a.etapa)} · ${textoHace(a.dias)}</div></button>`).join('');
-  return marco(cabecera + filas);
-}
-
 // La fecha de la última copia se recuerda en esta computadora.
 const CLAVE_COPIA = 'caruso.ultimaCopia';
-const ultimaCopia = () => { try { return localStorage.getItem(CLAVE_COPIA); } catch { return null; } };
+export const ultimaCopia = () => { try { return localStorage.getItem(CLAVE_COPIA); } catch { return null; } };
 
 export function vistaConfiguracion(perfil, d) {
   const ult = ultimaCopia();

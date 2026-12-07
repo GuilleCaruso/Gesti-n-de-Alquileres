@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos en `styles.css`; **todos los colores están en `tema.css`** (tema claro por defecto y oscuro con el botón de arriba a la derecha, que se recuerda por computadora; la impresión no depende del tema). |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, un mes completo y la tarjeta de arreglos con el resumen mensual, y el tema claro/oscuro con la impresión). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión y el nuevo Inicio). |
 
 ## Comandos
 
@@ -45,7 +45,7 @@ npm run build        # genera dist/ para Firebase Hosting
 
 La copia de seguridad (Configuración, solo el administrador) baja todas estas colecciones menos `usuarios` y `deudasServicios` (que la app no usa): un `.json` completo y un Excel para leer.
 
-El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. **Resumen del mes** (`src/domain/resumen.js`, solo administrador, en Caja y bancos): Excel de un mes con saldo inicial, entradas, salidas y saldo final por cuenta, los movimientos del mes y lo de cada titular al cierre; y la hoja Resumen para imprimir. Se calcula de los movimientos ya leídos; no se guarda nada. **Inicio** lee solo los arreglos abiertos (`etapa in [Pendiente, En curso]`) para su tarjeta de Arreglos.
+El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. **Resumen del mes** (`src/domain/resumen.js`, solo administrador, en Caja y bancos): Excel de un mes con saldo inicial, entradas, salidas y saldo final por cuenta, los movimientos del mes y lo de cada titular al cierre; y la hoja Resumen para imprimir. Se calcula de los movimientos ya leídos; no se guarda nada. **Inicio** lee solo los arreglos abiertos (`etapa in [Pendiente, En curso]`) para su tarjeta de Arreglos. Para la tarjeta **Caja y bancos** y el gráfico, Inicio (`src/domain/inicio.js`, `src/ui/inicio.js`) usa los movimientos: **solo el administrador los lee** al entrar en Inicio y los conserva mientras dure la sesión; el empleado nunca. Nada de Inicio se guarda (salvo la selección de la tarjeta de caja, por computadora en `localStorage`).
 
 Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 

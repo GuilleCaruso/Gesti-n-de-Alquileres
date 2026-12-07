@@ -9,7 +9,8 @@ import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { botonTema, montarBotonTema } from './tema.js';
-import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaInicio, vistaUsuarios } from './vistas.js';
+import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
+import { montarInicio, vistaInicio } from './inicio.js';
 import * as personas from './modulos/personas.js';
 import * as propiedades from './modulos/propiedades.js';
 import * as contratos from './modulos/contratos.js';
@@ -60,6 +61,7 @@ export function montarShell(root, perfil) {
     return { seccion: seccion || 'inicio', id, params: new URLSearchParams(qs || '') };
   };
 
+  let leyoInicio = false;
   function pintarMenu(activa) {
     const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
     document.getElementById('navList').innerHTML = SECCIONES.map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
@@ -70,7 +72,11 @@ export function montarShell(root, perfil) {
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
     // lo que se lee solo para algunas pantallas se suelta al salir de ellas (Propietarios usa de todo)
     const fuera = (...usan) => !usan.includes(seccion);
-    if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
+    // El administrador, al entrar en Inicio, lee los movimientos (para la tarjeta de caja) y los conserva mientras dure la sesión:
+    // Inicio es a donde más se vuelve y cada lectura completa cuenta contra el cupo diario. El empleado nunca los lee en Inicio.
+    if (esAdmin(perfil) && seccion === 'inicio') { leyoInicio = true; verMovimientos('caja'); }
+    else if (esAdmin(perfil) && leyoInicio && datos().movimientosDe === 'caja') { /* se conservan */ }
+    else if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
     verArreglosAbiertos(seccion === 'inicio');
@@ -84,7 +90,7 @@ export function montarShell(root, perfil) {
     const view = document.getElementById('view');
     // conservar lo que el usuario escribió en campos editables (ej.: montos en Aumentos) si la pantalla se redibuja
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
-    if (seccion === 'inicio') view.innerHTML = vistaInicio(perfil, d);
+    if (seccion === 'inicio') { view.innerHTML = vistaInicio(perfil, d); montarInicio(() => render()); }
     else if (seccion === 'usuarios') { view.innerHTML = vistaUsuarios(); montarUsuarios(perfil, () => render()); }
     else if (seccion === 'configuracion') { view.innerHTML = vistaConfiguracion(perfil, d); montarConfiguracion(perfil, () => render()); }
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);

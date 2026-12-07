@@ -99,7 +99,8 @@ try {
 
   // ---------- Caja y bancos (administrador) ----------
   await ir(admin, '#/');
-  ok('los movimientos no se cargan fuera de Caja', (await admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().movimientos; })) === null);
+  // Cambiado a propósito con el nuevo Inicio: el administrador lee los movimientos en Inicio (tarjeta Caja y bancos). El empleado no: ver flujo-inicio.mjs.
+  ok('el administrador lee los movimientos en Inicio, para la tarjeta de caja', (await admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().movimientosDe; })) === 'caja');
   await admin.click('.nav-item[data-nav="/caja"]');
   await admin.waitForSelector('#cajaTotal');
   ok('el administrador ve saldo y total: ' + (await texto(admin, '#cajaTotal')).replace(/\s+/g, ' '), (await texto(admin, '#view tr:has-text("Banco de prueba")')).includes('$ 1.500.000') && (await texto(admin, '#cajaTotal')).includes('$ 1.500.000'));
