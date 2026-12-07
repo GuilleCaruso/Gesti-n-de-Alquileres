@@ -1,4 +1,5 @@
 // Punto de entrada: decide qué pantalla mostrar según la sesión.
+import './ui/tema.css';
 import './ui/styles.css';
 import { configurado } from './services/firebase.js';
 import { pantallaIngreso, pantallaSinAcceso, pantallaSinConfigurar } from './ui/pantallas-sesion.js';

@@ -74,7 +74,7 @@ try {
   ok('el empleado NO ve "Importar datos"', await emp.locator('[data-nav="/importar"]').count() === 0);
   ok('el empleado ve Cobranzas y Aumentos', await emp.locator('.nav-item[data-nav="/cobranzas"]').count() === 1 && await emp.locator('.nav-item[data-nav="/aumentos"]').count() === 1);
   await emp.goto(URL + '#/'); await emp.waitForSelector('.stat-tile');
-  ok('Inicio del empleado: cuántos faltan cobrar, sin plata', (await emp.locator('.stat-grid').innerText()).includes('Alquileres por cobrar') && !(await emp.locator('.stat-grid').innerText()).includes('$'));
+  ok('Inicio del empleado: cuántos faltan cobrar, sin plata', (await emp.locator('.stat-grid').innerText()).includes('Arreglos abiertos') && !(await emp.locator('.stat-grid').innerText()).includes('$'));
   await emp.goto(URL + '#/cobranzas'); await emp.waitForSelector('.stat-tile');
   await emp.goto(URL + '#/deudores'); await emp.waitForSelector('.stat-tile');
   ok('Deudores del empleado: sin la deuda total', !(await emp.locator('.stat-grid').innerText()).includes('Deuda total'));

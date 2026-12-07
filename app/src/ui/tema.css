@@ -1,0 +1,65 @@
+/* ÚNICO lugar con valores de color de la app. Dos juegos: claro (por defecto) y oscuro (atributo data-theme=dark).
+   Paleta tomada de las maquetas aprobadas por Guillermo. El bloque final fija la impresión en blanco y negro. */
+:root{
+  /* marca */
+  --pine-900:#004E3F; --pine-800:#0A5E4D; --pine-700:#1A6153;
+  --saffron-500:#F19749; --saffron-600:#F5AE6B; --saffron-100:#FFE9CF;
+  --sidebar-fg:#E7EFEA; --sidebar-fg-muted:#C2D5CD;
+  --on-primary:#3A2405; --on-pine:#FFFFFF; --orange-on-pine:#F8B87E;
+
+  /* fondos, bordes y textos */
+  --paper-0:#F2F6F4; --paper-50:#E8EEEA; --surface:#FFFFFF; --surface-2:#F7FAF8;
+  --border:#E0E7E2; --border-strong:#C3CFC7;
+  --ink-900:#16211B; --ink-600:#56635B; --ink-400:#5C6A62;
+
+  /* estados: texto (-600) sobre su fondo (-100) */
+  --ok-600:#17714A; --ok-100:#DDF1E6;
+  --warn-600:#7A4300; --warn-100:#FFF4E3;
+  --danger-600:#B42318; --danger-100:#FCE3DF;
+  --info-600:#2F5FA3; --info-100:#E6EEF8;
+  --violet-600:#6B46B8; --violet-100:#EFE9FB;
+
+  /* Inicio */
+  --accent:#004E3F; --house:#004E3F;
+  --danger-bg:#FDF1EF; --danger-border:#F6D3CE;
+  --bar:#004E3F; --bar-soft:#9CC3B5;
+
+  --overlay:rgba(10,20,15,.45);
+  --shadow-1:0 1px 2px rgba(20,30,20,.06), 0 1px 1px rgba(20,30,20,.04);
+  --shadow-2:0 12px 32px rgba(13,40,30,.18), 0 2px 8px rgba(13,40,30,.10);
+}
+:root[data-theme="dark"]{
+  --paper-0:#0A1613; --paper-50:#24332B; --surface:#17221D; --surface-2:#1B2823;
+  --border:#27362E; --border-strong:#3A4C42;
+  --ink-900:#E6EDE9; --ink-600:#9DAAA2; --ink-400:#8E9B93;
+
+  --ok-600:#5FC795; --ok-100:#1B3A2C;
+  --warn-600:#F6C680; --warn-100:#33260F;
+  --danger-600:#FF8A7A; --danger-100:#4A2420;
+  --info-600:#8DB4F0; --info-100:#1F2F47;
+  --violet-600:#B9A2F0; --violet-100:#2E2646;
+
+  --accent:#5FC795; --house:#8FD3B1;
+  --danger-bg:#2A1715; --danger-border:#4A2420;
+  --bar:#5FC795; --bar-soft:#2F5E47;
+
+  --overlay:rgba(0,0,0,.6);
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 12px 32px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.3);
+}
+
+/* ---------- impresión: siempre igual que antes del cambio de diseño, con cualquier tema ---------- */
+#printArea, .doc, .receipt-box, .receipt-print, .doc-preview{
+  --paper-0:#faf7f2; --paper-50:#f1ecdf; --surface:#ffffff; --surface-2:#fbf9f4;
+  --border:#e4dcc9; --border-strong:#d3c8ac;
+  --ink-900:#20261f; --ink-600:#5b6357; --ink-400:#8c9184;
+  --ok-600:#2f8f5b; --ok-100:#e1f2e7;
+  --warn-600:#a3690f; --warn-100:#f8ecd6;
+  --danger-600:#c0392b; --danger-100:#fbe6e2;
+  --info-600:#3b6fb4; --info-100:#e6eef8;
+  --violet-600:#7d5bc7; --violet-100:#efe9fb;
+  --saffron-500:#f0a13a; --saffron-600:#b5711a; --saffron-100:#fbe8cd;
+  --pine-900:#0d3d33; --pine-800:#12483c; --pine-700:#175947;
+  --shadow-1:0 1px 2px rgba(20,30,20,.06), 0 1px 1px rgba(20,30,20,.04);
+  --shadow-2:0 12px 32px rgba(13,40,30,.18), 0 2px 8px rgba(13,40,30,.10);
+}

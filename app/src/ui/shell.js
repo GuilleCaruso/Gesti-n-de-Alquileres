@@ -8,7 +8,9 @@ import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
 import { icon } from './icons.js';
-import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaInicio, vistaUsuarios } from './vistas.js';
+import { botonTema, montarBotonTema } from './tema.js';
+import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
+import { montarInicio, vistaInicio } from './inicio.js';
 import * as personas from './modulos/personas.js';
 import * as propiedades from './modulos/propiedades.js';
 import * as contratos from './modulos/contratos.js';
@@ -41,13 +43,13 @@ export function montarShell(root, perfil) {
       <aside class="sidebar" id="sidebar">
         <div class="brand"><img class="brand-logo" src="/logo-caruso.png" alt="Caruso Propiedades" style="display:block; width:100%; max-width:170px; border-radius:8px;"></div>
         <nav class="nav" id="navList"></nav>
-        <div class="sidebar-foot">${esPruebas ? '<div class="proto-tag" id="avisoPruebas" style="margin-bottom:8px; color:#f3a33b; font-weight:700;">PRUEBAS · datos de mentira</div>' : ''}<div class="proto-tag"><span class="proto-dot"></span>${esc(perfil.nombre)} · ${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</div></div>
+        <div class="sidebar-foot">${esPruebas ? '<div class="proto-tag" id="avisoPruebas" style="margin-bottom:8px; color:var(--orange-on-pine); font-weight:700;">PRUEBAS · datos de mentira</div>' : ''}<div class="proto-tag"><span class="proto-dot"></span>${esc(perfil.nombre)} · ${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</div></div>
       </aside>
       <div class="main">
         <div class="topbar">
           <button class="hamburger" id="hamburgerBtn" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
           <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
-          <div class="topbar-right"><button class="btn btn-sm" id="salirBtn">Salir</button></div>
+          <div class="topbar-right">${botonTema()}<button class="btn btn-sm" id="salirBtn">Salir</button></div>
         </div>
         <div class="content"><div class="content-inner" id="view"></div></div>
       </div>
@@ -59,6 +61,7 @@ export function montarShell(root, perfil) {
     return { seccion: seccion || 'inicio', id, params: new URLSearchParams(qs || '') };
   };
 
+  let leyoInicio = false;
   function pintarMenu(activa) {
     const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
     document.getElementById('navList').innerHTML = SECCIONES.map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
@@ -69,7 +72,11 @@ export function montarShell(root, perfil) {
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
     // lo que se lee solo para algunas pantallas se suelta al salir de ellas (Propietarios usa de todo)
     const fuera = (...usan) => !usan.includes(seccion);
-    if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
+    // El administrador, al entrar en Inicio, lee los movimientos (para la tarjeta de caja) y los conserva mientras dure la sesión:
+    // Inicio es a donde más se vuelve y cada lectura completa cuenta contra el cupo diario. El empleado nunca los lee en Inicio.
+    if (esAdmin(perfil) && seccion === 'inicio') { leyoInicio = true; verMovimientos('caja'); }
+    else if (esAdmin(perfil) && leyoInicio && datos().movimientosDe === 'caja') { /* se conservan */ }
+    else if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
     verArreglosAbiertos(seccion === 'inicio');
@@ -83,7 +90,7 @@ export function montarShell(root, perfil) {
     const view = document.getElementById('view');
     // conservar lo que el usuario escribió en campos editables (ej.: montos en Aumentos) si la pantalla se redibuja
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
-    if (seccion === 'inicio') view.innerHTML = vistaInicio(perfil, d);
+    if (seccion === 'inicio') { view.innerHTML = vistaInicio(perfil, d); montarInicio(() => render()); }
     else if (seccion === 'usuarios') { view.innerHTML = vistaUsuarios(); montarUsuarios(perfil, () => render()); }
     else if (seccion === 'configuracion') { view.innerHTML = vistaConfiguracion(perfil, d); montarConfiguracion(perfil, () => render()); }
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
@@ -141,6 +148,7 @@ export function montarShell(root, perfil) {
   });
   resultados.addEventListener('click', () => { buscador.value = ''; setTimeout(ocultarResultados, 0); });
 
+  montarBotonTema(root.querySelector('#temaBtn'));
   root.querySelector('#salirBtn').addEventListener('click', () => { detenerDatos(); salir(); });
   root.querySelector('#hamburgerBtn').addEventListener('click', () => document.body.classList.add('sidebar-open'));
   root.querySelector('#navOverlay').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
