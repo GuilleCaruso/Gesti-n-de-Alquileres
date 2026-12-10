@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { mensajeAlGuardar } from '../../src/domain/errores.js';
 import { cobrosDeFicha } from '../../src/domain/consultas.js';
 import { fechaPosteriorAHoy } from '../../src/domain/permisos.js';
 import { periodoDesdeNecesario } from '../../src/domain/consultas.js';
@@ -50,5 +51,16 @@ describe('M2 · cobros de la ficha', () => {
   test('vencido sin renovar: se sigue cobrando hasta hoy, y a lo sumo 12 meses', () => {
     expect(meses(c({ fin: '2026-10-31', deudaDesde: '2026-10' }))).toEqual(['2026-12', '2026-11', '2026-10']);
     expect(meses(c({ deudaDesde: '2025-01' }))).toHaveLength(12);
+  });
+});
+
+describe('M4 · sin permiso no es sin conexión', () => {
+  test('un rechazo de la base lo dice', () => {
+    expect(mensajeAlGuardar({ code: 'permission-denied' })).toContain('La base no permite este cambio');
+    expect(mensajeAlGuardar({ code: 'permission-denied' })).not.toContain('conexión');
+  });
+  test('el resto sigue como hoy', () => {
+    expect(mensajeAlGuardar({ code: 'unavailable' })).toBe('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
+    expect(mensajeAlGuardar(undefined)).toBe('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
   });
 });

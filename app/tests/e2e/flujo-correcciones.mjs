@@ -125,6 +125,16 @@ try {
   await admin.waitForSelector('#view tbody tr');
   ok('M2: la ficha no marca como vencidos meses anteriores al control de deuda', (await admin.locator('#view tbody tr').count()) === 1);
 
+  // ---------- M4: un rechazo de la base no se disfraza de falta de conexión ----------
+  const emp = await nueva('laura@test.com', 'clave-emp-1');
+  await emp.waitForSelector('.page-title:has-text("Hola")');
+  await emp.evaluate(async () => {
+    const { intentar } = await import('/src/ui/base.js');
+    const m = await import('/src/services/datos.js');
+    await intentar(() => m.guardar('cuentas', null, { nombre: 'No puedo', tipo: 'banco' }), 'Guardado');
+  });
+  ok('M4: al empleado le dice que la base no lo permite', (await texto(emp, '#toast')).includes('La base no permite este cambio'));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

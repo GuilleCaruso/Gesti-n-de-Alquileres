@@ -1,5 +1,6 @@
 // Piezas comunes de pantalla: ventanas emergentes, avisos con "Deshacer", impresión y links de WhatsApp.
 import { esc, fdate } from '../domain/formato.js';
+import { mensajeAlGuardar } from '../domain/errores.js';
 import { icon } from './icons.js';
 import { prepararCampos } from './campos.js';
 
@@ -77,7 +78,7 @@ export async function intentar(fn, mensajeOk, deshacer) {
     return true;
   } catch (e) {
     console.error(e);
-    aviso('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
+    aviso(mensajeAlGuardar(e));
     return false;
   }
 }
