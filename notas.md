@@ -57,7 +57,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 
 - No se administran propiedades en venta: solo alquiladas y disponibles (más reservada / en mantenimiento / baja).
 - Cada contrato tiene un N° interno de la inmobiliaria, editable y único. En el recibo reemplaza al antiguo "Número".
-- Expensas y servicios cobrados van por defecto a la liquidación del propietario; se pueden excluir con el tilde.
+- Expensas y servicios cobrados van a la liquidación del propietario. (El tilde para excluirlos era del prototipo: en la app real no existe y no se agrega.)
 
 - Datos de la inmobiliaria: tel. 11 3449-8819 · info@carusopropiedades.com.
 - Recibos **sin duplicado**. Individual: 1 recibo. Recibos del mes: 2 por hoja A4 con línea de corte.
@@ -106,7 +106,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [x] Impresiones: recibo, recibos del mes con planilla de control, ficha de propiedad, liquidación (individual y todas).
 - [x] Teléfono y mail reales en impresos y Configuración.
 - [x] Al cobrar se pueden cargar expensas y servicios.
-- [x] Tilde "Sumar a la liquidación del propietario" para expensas y servicios (por defecto tildado).
+- [x] Tilde "Sumar a la liquidación del propietario" para expensas y servicios (por defecto tildado). Solo en el prototipo: en la app real no existe y no se agrega.
 - [x] N° de contrato interno editable; aparece en recibos, planilla, contratos y ficha impresa.
 - [x] Altas funcionando: nueva propiedad, nueva persona, registrar arreglo (desde Arreglos y desde la ficha).
 - [x] Se quitó "En venta" de Propiedades.
