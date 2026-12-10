@@ -1,7 +1,7 @@
 // Configuración → Cuentas (solo el administrador): alta y edición, fecha de arranque y saldo inicial.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { armarCuenta, armarSaldoInicial, cambioBloqueado, MONEDAS, ordenarCuentas, saldoInicialVigente, TIPOS_CUENTA } from '../../domain/caja.js';
-import { anularMovimiento, crearMovimiento, datos, guardar, guardarFechaArranque, tieneMovimientos, verMovimientos } from '../../services/datos.js';
+import { hayMovimientos, anularMovimiento, crearMovimiento, datos, guardar, guardarFechaArranque, tieneMovimientos, verMovimientos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, numero, soyAdmin, tildado } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -91,7 +91,21 @@ function arranqueModal(d) {
   box.querySelector('#faOk').onclick = async () => {
     const f = fecha('faFecha');
     if (!f) { aviso('Escribí la fecha como dd/mm/aaaa'); return; }
-    if (await intentar(() => guardarFechaArranque(f), 'Fecha de arranque guardada')) cerrarModal();
+    const guardarla = () => intentar(() => guardarFechaArranque(f), 'Fecha de arranque guardada');
+    const antes = d.caja?.fechaArranque;
+    if (antes && f !== antes) {
+      let hay;
+      try { hay = await hayMovimientos(); } catch (e) {
+        console.error(e);
+        aviso('No se pudo revisar si ya hay movimientos. Revisá la conexión e intentá de nuevo.');
+        return;
+      }
+      if (hay) {
+        confirmar(`Ya hay movimientos cargados. Si cambiás la fecha de arranque del ${fdate(antes)} al ${fdate(f)}, no se mueve ni se borra ningún movimiento y los saldos iniciales conservan su fecha. Cambia qué cobros piden cuenta: los de fecha de pago desde el ${fdate(f)}. Los anteriores se cargan sin movimiento (solo el administrador), y gastos, arreglos y pagos de liquidaciones no aceptan fechas anteriores.`, guardarla);
+        return;
+      }
+    }
+    if (await guardarla()) cerrarModal();
   };
 }
 

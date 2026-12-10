@@ -5,6 +5,8 @@ export const esAdmin = (usuario) => !!usuario && usuario.rol === 'admin' && usua
 
 // Día de calendario en Argentina (UTC-3), igual que lo cuenta firestore.rules.
 const diaArgentina = (d) => new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+// Para las fechas que no pueden ser futuras (cobros): hoy es el día de Argentina.
+export const fechaPosteriorAHoy = (fecha, ahora = new Date()) => fecha > diaArgentina(ahora);
 
 // Lo que se acaba de guardar todavía no tiene la hora del servidor: cuenta como de ahora.
 export const cargadoHoy = (creadoEn, ahora = new Date()) => !creadoEn
@@ -22,7 +24,7 @@ export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdm
 export const cuentasPara = (cuentas, usuario, modo) =>
   cuentasVisibles(cuentas, usuario).filter((c) => modo === 'ingreso' || esAdmin(usuario) || !c.efectivo);
 
-// Secciones del menú (solo lo que ya está construido; el resto se suma en próximas entregas).
+// Secciones del menú.
 export const SECCIONES = [
   { key: 'inicio', label: 'Inicio', icon: 'dashboard' },
   { key: 'cobranzas', label: 'Cobranzas y recibos', icon: 'cobranzas' },

@@ -6,7 +6,7 @@ import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/per
 import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
-import { cerrarModal, fijarPerfil, lupa, periodoActual } from './base.js';
+import { cerrarModal, fijarPerfil, hoyIso, lupa, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { botonTema, montarBotonTema } from './tema.js';
 import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
@@ -158,6 +158,6 @@ export function montarShell(root, perfil) {
   let pendiente = false;
   if (bajaCambios) bajaCambios();
   bajaCambios = alCambiar(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; render(); }); });
-  iniciarDatos(perfil, desdeUnAnio());
+  iniciarDatos(perfil, desdeUnAnio(), hoyIso());
   render(true);
 }

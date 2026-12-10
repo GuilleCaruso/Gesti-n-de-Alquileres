@@ -1,20 +1,19 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
-import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
-import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
+import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
+import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDeFicha, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
 import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
-import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
+import { fechaPosteriorAHoy, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId, pagosAnteriores } from '../../services/datos.js';
-import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, esperaPagos, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 
-const prevPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 const lineaCargo = (c, moneda) => `Reintegro – ${c.concepto} – ${money(c.monto, moneda)}`;
 // sin los cargos leídos no se sabe cuánto se debe
 const faltanCargos = (d) => {
@@ -31,6 +30,7 @@ export function vista({ d, params }) {
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—', localidad: '' };
   if (!d.cargosListos && !d.errorCargos) return '<div class="empty-state">Cargando…</div>';
+  if (esperaPagos(d)) return esperaPagos(d);
   let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const cobradoDe = (p) => (p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0);
   const total = totalMonedas(cobros.map((p) => [pagoTotal(p), p.moneda]));
@@ -83,9 +83,9 @@ export function vista({ d, params }) {
       <button class="btn" data-accion="recibos-del-mes" data-p="${esc(periodo)}">${icon('printer')}Imprimir recibos del mes</button>
     </div>
     ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);">${soyAdmin() ? `
+    <div class="stat-grid">${soyAdmin() ? `
       <div class="stat-tile"><div class="stat-value tnum">${total}</div><div class="stat-label">Total del mes</div></div>
-      <div class="stat-tile"><div class="stat-value tnum">${cobrado}</div><div class="stat-label">Cobrado</div></div>
+      <div class="stat-tile"><div class="stat-value tnum">${cobrado}</div><div class="stat-label">Cobrado de este mes de alquiler</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${falta}</div><div class="stat-label">Falta cobrar</div></div>` : `
       <div class="stat-tile"><div class="stat-value tnum">${nPagados} / ${cobros.length}</div><div class="stat-label">Alquileres cobrados</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${cobros.length - nPagados}</div><div class="stat-label">Falta cobrar</div></div>
@@ -102,11 +102,9 @@ export function vista({ d, params }) {
 
 // Historial de cobros de un contrato, para la ficha de la propiedad.
 export function cobrosContratoHtml(d, c) {
+  if (esperaPagos(d)) return esperaPagos(d);
   const hoy = hoyIso();
-  const periodos = [];
-  for (let p = c.inicio.slice(0, 7), i = 0; p <= periodoActual() && i < 120; p = nextPeriodo(p), i++) periodos.push(p);
-  const suyos = d.pagos.filter((x) => x.contractId === c.id);
-  const lista = periodos.slice(-12).reverse().map((per) => cobrosDelMes([c], suyos, per, undefined, d.cargos)[0]).filter(Boolean);
+  const lista = cobrosDeFicha(c, d.pagos, hoy, d.cargos);
   return `<div class="table-wrap"><table><thead><tr><th>Mes</th><th class="num">Importe</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody>
     ${lista.map((p) => `<tr><td>${periodoLabel(p.periodo)}</td><td class="num tnum">${money(pagoTotal(p), c.moneda)}</td><td>${badgeEstado(estadoCobro(p, hoy))}</td><td class="tnum">${fdate(p.fechaPago)}</td>
       <td class="row-actions">${p.estado === 'Pagado' || p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">${icon('printer')}Recibo</button>` : ''}
@@ -220,12 +218,12 @@ async function movimientosPrevios(d, contrato, cobros) {
   return null;
 }
 
-// "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento.
+// "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento. true si se deshizo.
 async function deshacerCobroNuevo(id, anterior, movimientoId) {
   const actual = await cobroActual(id);
   if (actual === undefined) return;
   if (actual?.cobros?.at(-1)?.movimientoId !== movimientoId) { aviso('Ese cobro cambió después: revisalo en Cobranzas.'); return; }
-  await intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
+  return intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
 }
 
 // "Deshacer" de un cobro que generó movimientos: pago a pendiente y movimientos anulados, todo junto.
@@ -382,6 +380,7 @@ function cobrarModal(d, perfil, p) {
     }
     const fechaPago = fecha('coFecha');
     if (fechaPago === null) { aviso('La fecha de pago está mal escrita: usá dd/mm/aaaa'); return; }
+    if (fechaPago && fechaPosteriorAHoy(fechaPago)) { aviso('La fecha de pago no puede ser posterior a hoy'); return; }
     const ahora = datos();
     if (faltanCargos(ahora)) return;
     const ahoraCargos = conCargos({ ...p, cargos: undefined }, ahora.cargos).cargos;
@@ -449,8 +448,19 @@ function cobrarModal(d, perfil, p) {
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;
     const fijos = { expensas: { aplica: registro.expensas > 0, monto: registro.expensas }, serviciosMes: registro.servicios };
+    // lo que el contrato traía antes, por si se deshace el cobro que lo cambió
+    const fijosAntes = { expensas: c.expensas || { aplica: false, monto: 0 }, serviciosMes: c.serviciosMes || 0 };
+    const devolverFijos = async () => {
+      const x = datos().contratos.find((y) => y.id === c.id);
+      // si alguien los cambió después, no se pisan
+      if (!recordar || !x || (x.expensas?.monto || 0) !== fijos.expensas.monto || (x.serviciosMes || 0) !== fijos.serviciosMes) return;
+      try { await actualizar('contratos', c.id, fijosAntes); } catch (e) {
+        console.error(e);
+        aviso('El cobro se deshizo, pero las expensas y servicios del contrato no volvieron: corregilos en Editar contrato.');
+      }
+    };
     let escribir = () => guardar('pagos', id, registro);
-    let deshacer = () => intentar(() => guardar('pagos', id, prev || pendiente()), 'Cobro deshecho');
+    let deshacer = async () => { if (await intentar(() => guardar('pagos', id, prev || pendiente()), 'Cobro deshecho')) await devolverFijos(); };
     if (cuenta) {
       boton.disabled = true; // un doble clic dejaría un movimiento sin cobro
       const actual = await cobroActual(id);
@@ -466,7 +476,7 @@ function cobrarModal(d, perfil, p) {
       });
       Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });
       escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
-      deshacer = () => deshacerCobroNuevo(id, prev || pendiente(), movimientoId);
+      deshacer = async () => { if (await deshacerCobroNuevo(id, prev || pendiente(), movimientoId)) await devolverFijos(); };
     }
     const ok = await intentar(async () => { await escribir(); if (recordar) await actualizar('contratos', c.id, fijos); },
       completo ? 'Cobro registrado' : `Pago parcial registrado — faltan ${money(nuevoTotal - pagado, p.moneda)}`, deshacer);

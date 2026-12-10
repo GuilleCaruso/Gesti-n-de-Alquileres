@@ -191,8 +191,15 @@ try {
   ok('anular pide confirmación', (await texto(emp, '.modal-box')).includes('¿Anular el arreglo'));
   await emp.click('#confirmarBtn');
   await fila(emp, 'Vidrio roto').locator('.badge:has-text("anulado")').waitFor();
+  // La página del administrador lee con una escucha en vivo: lo que anuló el empleado le llega unos instantes después
+  // de verse en su pantalla. Se espera a que el cambio se vea (hasta 10 s); si no llega, la comprobación falla.
+  const limite = Date.now() + 10000;
+  const anulados = () => {
+    a = todo.arreglos.find((x) => x.descripcion === 'Vidrio roto');
+    return a.anulado && todo.movimientos.find((m) => m.id === a.movimientoId).anulado;
+  };
   todo = await base();
-  a = todo.arreglos.find((x) => x.descripcion === 'Vidrio roto');
+  while (!anulados() && Date.now() < limite) { await admin.waitForTimeout(200); todo = await base(); }
   ok('se anulan el arreglo y su movimiento, sin borrarlos', a.anulado && todo.movimientos.find((m) => m.id === a.movimientoId).anulado);
   await ir(emp, '#/cobranzas');
   await cobro(emp).waitFor();

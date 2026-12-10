@@ -8,11 +8,11 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | Carpeta | Qué hay |
 |---|---|
 | `src/domain/` | Reglas de negocio puras (honorarios, arreglos, liquidaciones, permisos, formatos). Sin base de datos. |
-| `src/services/` | Acceso a Firebase (sesión, usuarios y, en las próximas etapas, cada módulo). |
+| `src/services/` | Acceso a Firebase (sesión, usuarios y datos de cada módulo). |
 | `src/ui/` | Pantallas. Estilos en `styles.css`; **todos los colores están en `tema.css`** (tema claro por defecto y oscuro con el botón de arriba a la derecha, que se recuerda por computadora; la impresión no depende del tema). |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión, el nuevo Inicio y el N° de operación). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión, el nuevo Inicio, el N° de operación y las correcciones de la revisión general). |
 
 ## Comandos
 
@@ -33,7 +33,7 @@ npm run build        # genera dist/ para Firebase Hosting
 | `personas/{id}` | nombre, apellido, dni, cuit, telefono, email, domicilio, roles `[...]` y observaciones | Usuarios activos; no se pueden vaciar nombre ni apellido. Solo el administrador borra (la app no deja si figura en gastos, arreglos o movimientos) |
 | `propiedades/{id}` | direccion, localidad, tipo, estado, ownerId y el resto de la ficha | Usuarios activos; `ownerId` lo cambia solo el administrador y no se vacían dirección, localidad ni propietario. Solo el administrador borra (la app no deja si tiene contratos, gastos o arreglos) |
 | `contratos/{id}` | numero, propertyId, ownerId, tenantId, estado, moneda, alquilerActual, tenantId2, guarantorId, inicio, fin, proxAct, frecuencia, tipoAumento, pctFijo, diaVencimiento, expensas `{aplica, monto}`, serviciosMes, honorarios `{tipo, valor}`, deudaDesde, obs | Usuarios activos; `ownerId` y `honorarios` los cambia solo el administrador (el contrato que crea un empleado lleva el dueño de la propiedad); no se vacían propiedad, inquilino, fechas, estado, alquiler ni propietario. Solo el administrador borra (la app no deja si tiene cobros, gastos, arreglos o movimientos) |
-| `pagos/{contratoId_aaaa-mm}` | contractId, periodo, moneda, alquiler, expensas, servicios, pagado, estado, cobros `[{monto, fecha, medio, operacion, cuentaId, movimientoId, cargos}]` | Usuarios activos; no se borran. `contractId` y `periodo` no cambian. `pagado` tiene que ser la suma de `cobros[].monto`; la app calcula lo pagado y el estado desde esos montos y no usa el `estado` guardado. `cobros` solo crece por el final, o se le quitan los últimos anulando sus movimientos en el mismo lote; cada cobro nuevo exige su movimiento (salvo sin `config/caja`; con ella, sin movimiento solo lo carga el administrador y sin fecha de arranque o con fecha anterior). Hasta 6 cobros por escritura y 12 por mes |
+| `pagos/{contratoId_aaaa-mm}` | contractId, periodo, moneda, importe (el alquiler de ese mes), vencimiento, expensas, servicios, pagado, estado, fechaPago, medio, cobros `[{monto, fecha, medio, operacion, cuentaId, movimientoId, cargos}]` | Usuarios activos; no se borran. `contractId` y `periodo` no cambian. `pagado` tiene que ser la suma de `cobros[].monto`; la app calcula lo pagado y el estado desde esos montos y no usa el `estado` guardado. `cobros` solo crece por el final, o se le quitan los últimos anulando sus movimientos en el mismo lote; cada cobro nuevo exige su movimiento (salvo sin `config/caja`; con ella, sin movimiento solo lo carga el administrador y sin fecha de arranque o con fecha anterior). Hasta 6 cobros por escritura y 12 por mes |
 | `deudasServicios/{id}` | Deudas de servicios de las propiedades (la app no la usa) | Usuarios activos la leen; nadie la escribe |
 | `liquidaciones/{numero}` | ownerId, numero (correlativo; es el id), fecha, creadaPor, movimientos `[ids]`, totales `{ARS, USD: {cobrado, honorarios, gastos, arreglos, saldoAnterior, neto}}`, pagos `[{fecha, cuentaId, moneda, monto, movimientoId, por}]`, estado (`Emitida` / `Pagada parcial` / `Pagada` / `Anulada`), anulada | Usuarios activos las leen y las emiten (`Emitida`, sin pagos, número menor que 1.000.000). Pagar, deshacer el último pago y anular (solo sin pagos): solo el administrador; la base exige que cada pago entre con su egreso y que al deshacerlo el egreso quede anulado. Nunca se borran ni se pisa un número |
 | `arreglos/{id}` | propertyId, ownerId (de la propiedad; `null` si no tiene), contractId, descripcion, especialista, urgente, etapa (`Pendiente` / `En curso` / `Arreglado`), costo, moneda, pagaQuien (`propietario` / `inquilino`), fechaAviso, obs, historial `[{etapa, fecha, por}]`; al pasar a Arreglado: fechaArreglado, cuentaId, movimientoId y, si paga el inquilino, periodoCargo; anulado `{por, en, motivo}` | Usuarios activos. Arreglado: nunca desde cuentas `soloAdmin` (el empleado tampoco desde efectivo) y solo se le puede agregar `anulado`. Solo el administrador borra, y solo lo que no tiene movimiento |
@@ -45,9 +45,11 @@ npm run build        # genera dist/ para Firebase Hosting
 
 La copia de seguridad (Configuración, solo el administrador) baja todas estas colecciones menos `usuarios` y `deudasServicios` (que la app no usa): un `.json` completo y un Excel para leer.
 
+**Cobros que se leen al entrar.** Los de un año para atrás o, si algún contrato activo controla la deuda desde antes, desde ese mes (`periodoDesdeNecesario`). Mientras no llegan, las pantallas que muestran deuda dicen "Cargando…".
+
 El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no anulados (`src/domain/caja.js`); no se guardan. **Resumen del mes** (`src/domain/resumen.js`, solo administrador, en Caja y bancos): Excel de un mes con saldo inicial, entradas, salidas y saldo final por cuenta, los movimientos del mes y lo de cada titular al cierre; y la hoja Resumen para imprimir. Se calcula de los movimientos ya leídos; no se guarda nada. **Inicio** lee solo los arreglos abiertos (`etapa in [Pendiente, En curso]`) para su tarjeta de Arreglos. Para la tarjeta **Caja y bancos** y el gráfico, Inicio (`src/domain/inicio.js`, `src/ui/inicio.js`) usa los movimientos: **solo el administrador los lee** al entrar en Inicio y los conserva mientras dure la sesión; el empleado nunca. Nada de Inicio se guarda (salvo la selección de la tarjeta de caja, por computadora en `localStorage`).
 
-Los movimientos se leen solo al entrar en Caja y bancos (y, en Configuración → Cuentas, los saldos iniciales). Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
+Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio (solo el administrador) y, en Configuración → Cuentas, los saldos iniciales. Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
 **Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino, o un arreglo ya Arreglado que paga el inquilino, se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos y los arreglos (se leen siempre, solo los que son a cargo del inquilino). Lo pagado y el estado de un mes (con o sin cargos) salen siempre de los montos de sus cobros. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.
 
@@ -77,7 +79,7 @@ Nada con historia se borra: se marca `anulado` (PROJECT_RULES, regla 12).
 - Administrador inicial: el UID de `ADMIN_INICIAL_UID` y `adminInicial()` en `../firestore.rules` (deben coincidir).
 - Publicación: secreto `FIREBASE_SERVICE_ACCOUNT` en GitHub (`.github/workflows/firebase.yml`).
 
-Importante: los links de vista previa usan la misma base de datos que la app publicada. Antes de importar datos reales hay que crear un segundo proyecto de Firebase para pruebas.
+Los links de vista previa de cada pull request usan el proyecto `caruso-pruebas`, con datos de mentira: no tocan la base de la app publicada.
 
 ## Dos proyectos de Firebase
 
