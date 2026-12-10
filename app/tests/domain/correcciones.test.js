@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { numeroALetras } from '../../src/domain/formato.js';
 import { cobradoPorMes } from '../../src/domain/inicio.js';
 import { compararDeuda } from '../../src/domain/consultas.js';
 import { honorariosLabel } from '../../src/domain/negocio.js';
@@ -104,5 +105,15 @@ describe('B3 · un pago sin moneda es de la moneda de su contrato', () => {
     const r = cobradoPorMes([{ contractId: 'u', cobros: [{ monto: 300, fecha: '2026-12-01' }] }], '2026-12-10', 6, [{ id: 'u', moneda: 'USD' }]);
     expect(r.meses.at(-1).pesos).toBe(0);
     expect(r.hayDolares).toBe(true);
+  });
+});
+
+describe('B5 · monto en letras con tildes', () => {
+  test('veintiún, veintidós, veintitrés, veintiséis', () => {
+    expect(numeroALetras(21000)).toBe('veintiún mil');
+    expect(numeroALetras(22000)).toBe('veintidós mil');
+    expect(numeroALetras(23023)).toBe('veintitrés mil veintitrés');
+    expect(numeroALetras(26000000)).toBe('veintiséis millones');
+    expect(numeroALetras(124)).toBe('ciento veinticuatro');
   });
 });
