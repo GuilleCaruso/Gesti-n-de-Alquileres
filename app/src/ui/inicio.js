@@ -4,6 +4,7 @@ import { esc, money, periodoLabel, totalMonedas } from '../domain/formato.js';
 import { cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido, deudas } from '../domain/consultas.js';
 import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
 import { diasSinCopia } from '../domain/copia.js';
+import { cuentasEnLista } from '../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
 import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
@@ -44,7 +45,8 @@ function tarjetaCaja(d, perfil, hoy) {
   const marco = (cuerpo) => `<section class="ini-card" id="inicioCaja"><h2>Caja y bancos</h2>${cuerpo}</section>`;
   if (d.errorCuentas || d.errorMovimientos) return marco(vacioTarjeta('No se pudo leer la caja. Revisá la conexión y volvé a entrar.'));
   if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return marco(vacioTarjeta('Cargando…'));
-  const visibles = cuentasVisibles(d.cuentas, perfil);
+  // las mismas que se suman: las inactivas sin saldo no se ofrecen
+  const visibles = cuentasEnLista(cuentasVisibles(d.cuentas, perfil), d.movimientos);
   const r = cajaElegida(visibles, d.movimientos, seleccionCajaValida(seleccionGuardada(), visibles));
   const opciones = SELECCIONES_CAJA.map(([k, l]) => `<option value="${k}" ${k === r.seleccion ? 'selected' : ''}>${l}</option>`).join('')
     + (visibles.length ? `<optgroup label="Una cuenta">${visibles.map((c) => `<option value="cuenta:${esc(c.id)}" ${'cuenta:' + c.id === r.seleccion ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>` : '');

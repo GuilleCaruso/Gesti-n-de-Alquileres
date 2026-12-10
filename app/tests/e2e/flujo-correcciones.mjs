@@ -257,6 +257,17 @@ try {
   }
   await admin.setViewportSize({ width: 1280, height: 900 });
 
+  // ---------- B10: la tarjeta de caja no ofrece cuentas inactivas sin saldo ----------
+  await admin.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre: 'Cuenta vieja', tipo: 'banco', moneda: 'ARS', soloAdmin: false, activa: false }), orden: 2 });
+  });
+  await ir(admin, '#/');
+  await admin.waitForSelector('#inicioCajaSel optgroup option:has-text("Banco A")', { state: 'attached' });
+  await admin.waitForTimeout(800);
+  ok('B10: la cuenta inactiva sin saldo no se ofrece', (await admin.locator('#inicioCajaSel option:has-text("Cuenta vieja")').count()) === 0);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
