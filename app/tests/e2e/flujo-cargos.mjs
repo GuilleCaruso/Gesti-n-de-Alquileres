@@ -156,6 +156,7 @@ try {
     await pg.waitForSelector('#coOk');
     if (monto) await pg.fill('#coMonto', monto);
     await pg.selectOption('#coMedio', 'Transferencia');
+    await pg.fill('#coOperacion', 'OP' + Date.now());
     await pg.selectOption('#coCuenta', { label: 'Banco Uno' });
   };
   await cobrar(emp);

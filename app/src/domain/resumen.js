@@ -69,7 +69,8 @@ function textoOrigen(m, movs, cuentas) {
 }
 
 // `usuarios`: { uid: nombre }. Sin el nombre, va el código.
-export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}, periodo }) {
+// `operaciones`: { movimientoId: N° de operación } de los cobros por transferencia (ver operacion.js).
+export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}, periodo, operaciones = {} }) {
   return movimientos.filter((m) => delMes(m, periodo))
     .sort((a, b) => fechaDe(a).localeCompare(fechaDe(b)) || String(a.id).localeCompare(String(b.id)))
     .map((m) => {
@@ -78,7 +79,7 @@ export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}
         : reparto.map((r) => `${nombreTitular(r.titular, personas)}: ${r.monto}`).join(' | ');
       return {
         fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.tipo === 'egreso' ? 'Salida' : 'Entrada',
-        monto: m.monto ?? null, origen: textoOrigen(m, movimientos, cuentas), titulares, cargo: usuarios[m.creadoPor] || m.creadoPor || '', anulado: !!m.anulado,
+        monto: m.monto ?? null, origen: textoOrigen(m, movimientos, cuentas), titulares, cargo: usuarios[m.creadoPor] || m.creadoPor || '', anulado: !!m.anulado, operacion: operaciones[m.id] || '',
       };
     });
 }
@@ -106,7 +107,7 @@ export function porPropietarioAlCierre({ cuentas, movimientos, personas, periodo
 }
 
 // ---------- hojas para write-excel-file ----------
-export function hojasResumen({ cuentas, movimientos, personas, usuarios, periodo }) {
+export function hojasResumen({ cuentas, movimientos, personas, usuarios, periodo, operaciones }) {
   const r = resumenCuentas(cuentas, movimientos, periodo);
   const pie = (moneda, texto) => (r.filas.some((f) => f.moneda === moneda)
     ? [[texto, pesosODolares(moneda), r.totales[moneda].inicio, r.totales[moneda].entradas, r.totales[moneda].salidas, r.totales[moneda].final]] : []);
@@ -117,6 +118,10 @@ export function hojasResumen({ cuentas, movimientos, personas, usuarios, periodo
     p.filas.filter((f) => f.titular === t).forEach((f) => porTitularFilas.push([f.nombre, f.cuenta, pesosODolares(f.moneda), f.monto]));
     p.totales.filter((x) => x.titular === t).forEach((x) => porTitularFilas.push([`Total ${x.nombre}`, '', pesosODolares(x.moneda), x.monto]));
   }
+  const delPeriodo = filasMovimientos({ cuentas, movimientos, personas, usuarios, periodo, operaciones });
+  // la columna aparece cuando hay algún cobro con número
+  const conOperacion = delPeriodo.some((m) => m.operacion);
+  const columna = (valor) => (conOperacion ? [valor] : []);
   return [
     { sheet: 'Resumen', data: [
       ['Cuenta', 'Moneda', 'Saldo al inicio', 'Entradas', 'Salidas', 'Saldo al final'],
@@ -124,8 +129,8 @@ export function hojasResumen({ cuentas, movimientos, personas, usuarios, periodo
       ...pie('ARS', 'Total pesos'), ...pie('USD', 'Total dólares'),
     ] },
     { sheet: 'Movimientos', data: [
-      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Titular', 'Cargó', 'Estado'],
-      ...filasMovimientos({ cuentas, movimientos, personas, usuarios, periodo }).map((m) => [fechaTexto(m.fecha), m.cuenta, pesosODolares(m.moneda), m.tipo, m.monto, m.origen, m.titulares, m.cargo, m.anulado ? 'ANULADO' : '']),
+      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Titular', 'Cargó', 'Estado', ...columna('N° de operación')],
+      ...delPeriodo.map((m) => [fechaTexto(m.fecha), m.cuenta, pesosODolares(m.moneda), m.tipo, m.monto, m.origen, m.titulares, m.cargo, m.anulado ? 'ANULADO' : '', ...columna(m.operacion)]),
     ] },
     { sheet: 'Por propietario', data: [['Titular', 'Cuenta', 'Moneda', 'Monto'], ...porTitularFilas] },
   ];

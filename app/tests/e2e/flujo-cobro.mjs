@@ -154,6 +154,7 @@ try {
   ok('desde la fecha de arranque pide la cuenta', await admin.locator('#coCuenta').isVisible());
   ok('efectivo ofrece las cajas, nunca la solo del administrador: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Caja chica de prueba');
   await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.fill('#coOperacion', 'OP' + Date.now());
   ok('transferencia ofrece bancos y billeteras: ' + (await opciones(admin)).join(', '), (await opciones(admin)).join() === 'Banco A,Billetera A');
   await admin.click('#coOk');
   await admin.waitForSelector('#toast:has-text("Elegí la cuenta")');
@@ -196,6 +197,7 @@ try {
   await abrirCobro(admin, 'Calle Uno 100');
   await admin.fill('#coMonto', '200000');
   await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.fill('#coOperacion', 'OP' + Date.now());
   await admin.selectOption('#coCuenta', { label: 'Billetera A' });
   await confirmarCobro(admin);
   await admin.click('#toastUndo');
@@ -207,6 +209,7 @@ try {
   await abrirCobro(admin, 'Calle Uno 100');
   await admin.fill('#coMonto', '500000.4');
   await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.fill('#coOperacion', 'OP' + Date.now());
   await admin.selectOption('#coCuenta', { label: 'Billetera A' });
   await confirmarCobro(admin);
   uno = await pagoDe('Calle Uno 100');
@@ -224,6 +227,7 @@ try {
   await abrirCobro(admin, 'Calle Suelta 400');
   ok('avisa que el contrato no tiene propietario', (await texto(admin, '#coSinDueno')).includes('Sin asignar'));
   await admin.selectOption('#coMedio', 'Transferencia');
+  await admin.fill('#coOperacion', 'OP' + Date.now());
   await admin.selectOption('#coCuenta', { label: 'Banco A' });
   await confirmarCobro(admin);
   const suelta = await pagoDe('Calle Suelta 400');
@@ -240,6 +244,7 @@ try {
     await abrirCobro(admin, direccion);
     await admin.fill('#coMonto', monto);
     await admin.selectOption('#coMedio', cuenta === 'Banco A' ? 'Transferencia' : 'Efectivo');
+    if (cuenta === 'Banco A') await admin.fill('#coOperacion', 'OP' + Date.now());
     await admin.selectOption('#coCuenta', { label: cuenta });
     await confirmarCobro(admin);
   };
