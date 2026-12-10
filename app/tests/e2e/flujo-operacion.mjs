@@ -155,6 +155,7 @@ try {
   ok('el total se recalcula al sumar servicios', (await pg.inputValue('#coTotal')) === '$ 493.000');
   ok('al cambiar servicios ofrece usarlos los próximos meses (tildado)', (await pg.locator('#coRecordarFila').isVisible()) && (await pg.isChecked('#coRecordar')));
   await pg.selectOption('#coMedio', 'Transferencia');
+  await pg.fill('#coOperacion', 'OP' + Date.now());
   await pg.click('#coOk');
   await pg.waitForSelector('.receipt-box');
   ok('recibo con monto en letras', (await pg.locator('.modal-box').innerText()).includes('Cuatrocientos noventa y tres mil pesos'));

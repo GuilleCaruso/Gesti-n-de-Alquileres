@@ -171,6 +171,7 @@ try {
   await emp.waitForSelector('#coOk');
   ok('la ventana de cobro nombra el arreglo', (await texto(emp, '#coCargos')).includes('Reintegro – Arreglo – Vidrio roto'));
   await emp.selectOption('#coMedio', 'Transferencia');
+  await emp.fill('#coOperacion', 'OP' + Date.now());
   await emp.selectOption('#coCuenta', { label: 'Banco Uno' });
   await emp.click('#coOk');
   await emp.waitForSelector('#modalOverlay.show .receipt-box');

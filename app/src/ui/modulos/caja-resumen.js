@@ -3,6 +3,8 @@
 import { esc, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { resumenCuentas, hojasResumen } from '../../domain/resumen.js';
 import { esAdmin } from '../../domain/permisos.js';
+import { operacionesPorMovimiento } from '../../domain/operacion.js';
+import { leer } from '../../services/datos.js';
 import { listarUsuarios } from '../../services/usuarios.js';
 import { aviso, descargar, docFoot, docHead, imprimir, soyAdmin } from '../base.js';
 import { icon } from '../icons.js';
@@ -35,13 +37,21 @@ async function nombresDeUsuarios() {
   }
 }
 
+// Los cobros del mes con su N° de operación. En pantalla hay un año de pagos: los que falten se leen de a uno.
+async function operacionesDelMes(d, periodo) {
+  const cargados = new Set(d.pagos.map((p) => p.id));
+  const faltan = [...new Set(d.movimientos.filter((m) => m.origen?.tipo === 'cobro' && String(m.fecha || '').startsWith(periodo) && !cargados.has(m.origen.id)).map((m) => m.origen.id))];
+  const viejos = await Promise.all(faltan.map((id) => leer('pagos', id)));
+  return operacionesPorMovimiento([...d.pagos, ...viejos.filter(Boolean)]);
+}
+
 async function excel({ d, ds, el }) {
   if (!soyAdmin() || !listo(d)) return;
   el.disabled = true;
   try {
     const usuarios = await nombresDeUsuarios();
     const { default: escribirExcel } = await import('write-excel-file/universal');
-    const hojas = hojasResumen({ cuentas: d.cuentas, movimientos: d.movimientos, personas: d.personas, usuarios, periodo: ds.periodo });
+    const hojas = hojasResumen({ cuentas: d.cuentas, movimientos: d.movimientos, personas: d.personas, usuarios, periodo: ds.periodo, operaciones: await operacionesDelMes(d, ds.periodo) });
     descargar(await escribirExcel(hojas).toBlob(), `caruso-resumen-${ds.periodo}.xlsx`);
     aviso(`Resumen de ${periodoLabel(ds.periodo).toLowerCase()} listo`);
   } catch (e) {

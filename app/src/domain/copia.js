@@ -87,6 +87,10 @@ export function hojasCopia(datos) {
   const PR = (id) => propiedades.find((x) => x.id === id) || {};
   const C = (id) => contratos.find((x) => x.id === id) || {};
   const porNumero = (a, b) => String(a.numero || '').localeCompare(String(b.numero || ''), undefined, { numeric: true });
+  // la columna del N° de operación aparece cuando algún cobro lo tiene
+  const operaciones = (p) => (p.cobros || []).map((x) => x.operacion).filter(Boolean).join(' | ');
+  const hayOperaciones = pagos.some(operaciones);
+  const columna = (valor) => (hayOperaciones ? [valor] : []);
   const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}% fijo` : c.tipoAumento || '');
   const hon = (h) => (!h ? '' : h.tipo === 'fijo' ? `$ ${h.valor} fijo` : `${h.valor}%`);
   return [
@@ -97,12 +101,12 @@ export function hojasCopia(datos) {
         c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : null, hon(c.honorarios), c.diaVencimiento ?? null, c.obs || '']),
     ] },
     { sheet: 'Cobros', data: [
-      ['N° contrato', 'Dirección', 'Inquilino', 'Período', 'Estado', 'Moneda', 'Alquiler', 'Expensas', 'Servicios', 'Pagado', 'Fecha de pago', 'Medio', 'Detalle de pagos'],
+      ['N° contrato', 'Dirección', 'Inquilino', 'Período', 'Estado', 'Moneda', 'Alquiler', 'Expensas', 'Servicios', 'Pagado', 'Fecha de pago', 'Medio', 'Detalle de pagos', ...columna('N° de operación')],
       ...pagos.map((x) => conCargos(x, { gastos: serviciosPagados, arreglos })).sort((a, b) => String(b.periodo).localeCompare(String(a.periodo)) || porNumero(C(a.contractId), C(b.contractId))).map((p) => {
         const c = C(p.contractId);
         return [c.numero || '', PR(c.propertyId).direccion || '', nombre(P(c.tenantId)), p.periodo || '', p.estado || '', (p.moneda || c.moneda) === 'USD' ? 'Dólares' : 'Pesos',
           p.importe ?? null, p.expensas || null, p.servicios || null, p.pagado ?? null, fechaTexto(p.fechaPago), p.medio || '',
-          (p.cobros || []).map((x) => `${fechaTexto(x.fecha)}: ${x.monto} (${x.medio || ''})`).join(' | ')];
+          (p.cobros || []).map((x) => `${fechaTexto(x.fecha)}: ${x.monto} (${x.medio || ''})`).join(' | '), ...columna(operaciones(p))];
       }),
     ] },
     { sheet: 'Propiedades', data: [

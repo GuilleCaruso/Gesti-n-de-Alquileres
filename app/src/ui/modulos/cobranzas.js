@@ -6,9 +6,10 @@ import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
+import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
 import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
-import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId } from '../../services/datos.js';
-import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
+import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId, pagosAnteriores } from '../../services/datos.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
@@ -125,11 +126,11 @@ function cobroPorId(d, id, periodo) {
 // Recibo de un cobro. Sin `opc`, es el último cobro registrado (o el mes entero si no hay cobros).
 // `opc.monto` = lo que certifica este recibo; `opc.previo` = lo pagado antes en el mismo mes.
 function datosRecibo(p, opc) {
-  if (opc) return { monto: opc.monto, previo: opc.previo || 0 };
+  if (opc) return { monto: opc.monto, previo: opc.previo || 0, operacion: opc.operacion };
   const cobros = p.cobros || [];
   if (!cobros.length) return { monto: pagoTotal(p), previo: 0 };
   const ultimo = cobros[cobros.length - 1];
-  return { monto: ultimo.monto, previo: cobros.slice(0, -1).reduce((s, x) => s + (x.monto || 0), 0), fecha: ultimo.fecha };
+  return { monto: ultimo.monto, previo: cobros.slice(0, -1).reduce((s, x) => s + (x.monto || 0), 0), fecha: ultimo.fecha, operacion: ultimo.operacion };
 }
 
 export function reciboHtml(d, p, opc) {
@@ -140,7 +141,7 @@ export function reciboHtml(d, p, opc) {
   const [y, m] = p.periodo.split('-').map(Number);
   const desde = new Date(y, m - 1, 1).toLocaleDateString('es-AR');
   const hasta = new Date(y, m, 0).toLocaleDateString('es-AR');
-  const { monto, previo, fecha: fechaCobro } = datosRecibo(p, opc);
+  const { monto, previo, fecha: fechaCobro, operacion } = datosRecibo(p, opc);
   const total = pagoTotal(p);
   const saldo = Math.max(0, total - previo - monto);
   const parcial = saldo > 0 || previo > 0;
@@ -165,7 +166,8 @@ export function reciboHtml(d, p, opc) {
         <div class="receipt-row"><span class="rl">La suma de ${p.moneda === 'USD' ? 'US$' : '$'}</span><span class="rv tnum">${Math.round(monto).toLocaleString('es-AR')}${nota}</span></div>
         <div class="receipt-row"><span class="rl" style="white-space:normal;">${esc(letras.charAt(0).toUpperCase() + letras.slice(1))} ${nombreMoneda(p.moneda)}</span></div>
         <div class="receipt-row"><span class="rl">Por alquiler de</span><span class="rv">${esc(pr.direccion)}, ${esc(pr.localidad)}</span></div>
-        <div class="receipt-row"><span class="rl">Correspondiente a</span><span class="rv">${periodoLabel(p.periodo)} (del ${desde} al ${hasta})${textoMesContrato(mesDelContrato(c, p.periodo)) ? ` · <b>${textoMesContrato(mesDelContrato(c, p.periodo)).replace(/^mes/, 'Mes')} del contrato</b>` : ''}</span></div>
+        <div class="receipt-row"><span class="rl">Correspondiente a</span><span class="rv">${periodoLabel(p.periodo)} (del ${desde} al ${hasta})${textoMesContrato(mesDelContrato(c, p.periodo)) ? ` · <b>${textoMesContrato(mesDelContrato(c, p.periodo)).replace(/^mes/, 'Mes')} del contrato</b>` : ''}</span></div>${operacion ? `
+        <div class="receipt-row"><span class="rl">Medio de pago</span><span class="rv">Transferencia – Op. N° ${esc(operacion)}</span></div>` : ''}
         <div class="receipt-breakdown">${desglose}
         </div>${p.cargos ? `
         <div class="receipt-mini receipt-cargos">${p.cargos.map((x) => `<div class="tnum">${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div class="tnum"><b>Total del mes ${$(total)}</b></div></div>` : ''}
@@ -312,9 +314,11 @@ function cobrarModal(d, perfil, p) {
       <div class="field"><label>Total del mes</label><input id="coTotal" disabled style="text-align:right; font-weight:700;"></div>
       <div class="field"><label for="coMonto" id="coMontoLabel">Cobrado ahora</label><input type="number" id="coMonto" min="0" style="text-align:right;"></div>
       <div class="field"><label for="coMedio">Medio de pago</label><select id="coMedio"><option>Efectivo</option><option>Transferencia</option></select></div>
+      <div class="field" id="coOperacionFila" style="display:none;"><label for="coOperacion">N° de operación</label><input id="coOperacion" autocomplete="off"><span class="cell-sub">El del comprobante del inquilino.</span></div>
       <div class="field"><label for="coFecha">Fecha de pago</label>${inputFecha('coFecha', hoyIso())}</div>
       <div class="field" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
     </div>
+    <div class="note-banner warn" id="coDup" style="display:none; margin-bottom:12px;">${icon('alert')}<div><b id="coDupTexto"></b><div style="margin-top:6px;"><button type="button" class="btn btn-sm" id="coDupOk">Registrar igual</button></div></div></div>
     ${cargos.length ? `<div id="coCargos" class="cell-sub" style="margin-bottom:12px;">${cargos.map((x) => `<div>${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div>Se suman al total del mes.</div></div>` : ''}
     <div class="cell-sub" id="coSinDueno" style="display:none; color:var(--warn-600); margin-bottom:12px;">${icon('alert')} Este contrato no tiene propietario cargado: la plata queda como «Sin asignar».</div>
     ${c.estado === 'Activo' && !p.soloCargos ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked style="margin-top:3px;"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
@@ -353,6 +357,16 @@ function cobrarModal(d, perfil, p) {
     box.querySelector('#coCuentaNota').textContent = !d.cuentasListas ? 'Leyendo las cuentas…' : lista.length ? '' : textoSinCuenta(campo('coMedio'), moneda);
   };
   box.querySelector('#coMedio').addEventListener('change', refrescarCuenta);
+  // el número repetido se registra solo si se confirma ese mismo número
+  let confirmada = null;
+  const sinAvisoDuplicado = () => { box.querySelector('#coDup').style.display = 'none'; };
+  const refrescarOperacion = () => {
+    box.querySelector('#coOperacionFila').style.display = campo('coMedio') === 'Transferencia' ? '' : 'none';
+    sinAvisoDuplicado();
+  };
+  box.querySelector('#coMedio').addEventListener('change', refrescarOperacion);
+  box.querySelector('#coOperacion').addEventListener('input', sinAvisoDuplicado);
+  refrescarOperacion();
   ['input', 'change'].forEach((ev) => box.querySelector('#coFecha').addEventListener(ev, refrescarCuenta));
   refrescarCuenta();
   const boton = box.querySelector('#coOk');
@@ -388,8 +402,37 @@ function cobrarModal(d, perfil, p) {
       // sin movimiento, al propietario no le volvería lo que adelantó
       aviso('Este mes tiene reintegros: la fecha de pago tiene que ser desde la fecha de arranque de la caja'); return;
     }
+    let operacion = null;
+    if (campo('coMedio') === 'Transferencia') {
+      operacion = normalizarOperacion(campo('coOperacion'));
+      if (!operacionValida(operacion)) {
+        aviso(operacion ? 'El N° de operación tiene que tener de 4 a 30 letras o números' : 'Cargá el N° de operación del comprobante');
+        return;
+      }
+      if (operacion !== confirmada) {
+        boton.disabled = true;
+        let viejos;
+        try { viejos = await pagosAnteriores(); } catch (e) {
+          console.error(e);
+          aviso('No se pudo revisar si ese comprobante ya se registró. Revisá la conexión e intentá de nuevo.');
+          boton.disabled = false;
+          return;
+        }
+        boton.disabled = false;
+        // mientras se leía pudieron cerrar la ventana
+        if (!boton.isConnected || !modalAbierto()) return;
+        const repetido = buscarOperacion([...datos().pagos, ...viejos], operacion);
+        if (repetido) {
+          const numeroContrato = d.contratos.find((x) => x.id === repetido.contractId)?.numero || '—';
+          box.querySelector('#coDupTexto').textContent = `Este comprobante ya se registró en el contrato N° ${numeroContrato}, ${periodoLabel(repetido.periodo)}`;
+          box.querySelector('#coDup').style.display = '';
+          box.querySelector('#coDupOk').onclick = () => { confirmada = operacion; sinAvisoDuplicado(); boton.onclick(); };
+          return;
+        }
+      }
+    }
     const nuevoTotal = total();
-    const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio') }];
+    const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(operacion ? { operacion } : {}) }];
     const pagado = montoPagado({ cobros });
     const completo = Math.round(pagado * 100) >= Math.round(nuevoTotal * 100);
     const g = guardado;
@@ -430,7 +473,7 @@ function cobrarModal(d, perfil, p) {
     if (!ok) boton.disabled = false;
     if (ok) {
       cerrarModal();
-      verRecibo(d, { ...p, ...registro, id }, { monto, previo: pagadoYa });
+      verRecibo(d, { ...p, ...registro, id }, { monto, previo: pagadoYa, operacion });
     }
   };
 }

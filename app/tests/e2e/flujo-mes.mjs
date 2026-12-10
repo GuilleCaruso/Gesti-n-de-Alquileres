@@ -173,6 +173,7 @@ try {
     await admin.waitForSelector('#coOk');
     if (monto) await admin.fill('#coMonto', monto);
     await admin.selectOption('#coMedio', medio);
+    if (medio === 'Transferencia') await admin.fill('#coOperacion', 'OP' + Date.now());
     await admin.selectOption('#coCuenta', { label: cuenta });
     await admin.click('#coOk');
     await admin.waitForSelector('#modalOverlay.show .receipt-box');

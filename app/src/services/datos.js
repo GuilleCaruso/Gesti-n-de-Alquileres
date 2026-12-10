@@ -31,6 +31,11 @@ let bajasCargos = [];
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
+// Cobros anteriores a `desde` (no están en `estado.pagos`): se leen una vez, recién cuando hacen falta.
+let desde = null;
+let anteriores = null;
+// si se toca un mes viejo, lo leído queda desactualizado
+const olvidarAnteriores = (pagoId) => { if (pagoId.slice(-7) < desde) anteriores = null; };
 
 export const datos = () => estado;
 export const alCambiar = (fn) => { oyentes.add(fn); return () => oyentes.delete(fn); };
@@ -40,6 +45,7 @@ const avisar = () => oyentes.forEach((fn) => fn());
 export function iniciarDatos(perfil, periodoDesde) {
   detenerDatos();
   usuario = perfil;
+  desde = periodoDesde;
   const cargadas = new Set();
   const suscribir = (nombre, q) => onSnapshot(q, (snap) => {
     estado[nombre] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -150,6 +156,7 @@ export function detenerDatos() {
   verArreglosAbiertos(false);
   verLiquidaciones(false);
   soltarCargos();
+  anteriores = null;
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
 }
 
@@ -160,7 +167,14 @@ export async function guardar(coleccion, id, data) {
   const ref = id ? doc(db, coleccion, id) : doc(collection(db, coleccion));
   const extra = id ? firma() : { ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() };
   await setDoc(ref, { ...data, ...extra }, { merge: true });
+  if (coleccion === 'pagos') olvidarAnteriores(ref.id);
   return ref.id;
+}
+
+// Los cobros de más de un año atrás (falla sin conexión, en vez de contestar con lo que haya en memoria).
+export async function pagosAnteriores() {
+  if (!anteriores) anteriores = docs(await getDocsFromServer(query(collection(db, 'pagos'), where('periodo', '<', desde))));
+  return anteriores;
 }
 
 export const actualizar = (coleccion, id, cambios) => updateDoc(doc(db, coleccion, id), { ...cambios, ...firma() });
@@ -230,6 +244,7 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
   nuevos.forEach((n) => crearEnLote(lote, n));
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
   await lote.commit();
+  olvidarAnteriores(pagoId);
 }
 
 // ---------- gastos de propiedades ----------
