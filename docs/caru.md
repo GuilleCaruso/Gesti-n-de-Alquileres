@@ -232,3 +232,15 @@ WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos 
 | 4 | Editor de flujos | El administrador crea un flujo y lo usa |
 | 5 | Tasación con memoria de ventas, planilla imprimible, alertas de 3 reprogramaciones y vista de todos para el administrador | Una tasación sin respuesta termina como lead inactivo |
 | 6 | Repaso: README, guías, `notas.md` y e2e de una semana simulada | Recorrido completo |
+
+## 11. Detalles de implementación (de la revisión del arquitecto)
+1. Lectura de casos y tareas: la regla admite que el documento no exista (resource == null || esAdmin() || resource.data.soloAdmin == false), así el motor puede comprobar si un caso rec_ o renov_ ya existe.
+2. Recordatorio y reprogramar: la tarea es la misma y sigue pendiente con otra fecha. El recordatorio del flujo (y el reintento) cambia solo vence (e intento), sin sumar a reprogramaciones; tiene su propia forma permitida en la regla. Reprogramar (persona) suma 1 y actualiza alerta.
+3. Consultas del empleado: siempre con soloAdmin == false. Índices: (soloAdmin, responsableUid, estado, vence) y (soloAdmin, grupo, responsableUid, estado, vence). Reemplazan los de la tabla de la sección 5.
+4. Deshacer la respuesta que cerró un caso: en el mismo lote el caso vuelve a abierto, sin resultado. Solo se puede deshacer si la tarea siguiente sigue pendiente (o si la respuesta cerró el caso).
+5. Cancelar un caso (solo admin): en el mismo lote, sus tareas pendientes pasan a cancelada, con su evento.
+6. Crear casos: la regla comprueba con un get de caruFlujos que el soloAdmin del caso sea igual al del flujo; las tareas, que su soloAdmin sea igual al del caso. Dentro del límite de 20 lecturas por lote.
+7. Derivar: una tarea soloAdmin no se puede derivar a un empleado.
+8. La respuesta se guarda solo en el evento (regla 8). La tarea guarda estado, respondidaPor y respondidaEn; "Ver caso" y la tarjeta leen la respuesta del evento.
+9. El editor no permite el responsable "iniciador" en flujos recurrentes ni de renovación.
+10. Renovación: el motor saltea los contratos que ya tienen un caso de renovación abierto (aunque haya cambiado la fecha de fin), con una consulta de casos abiertos de origen renovación.
