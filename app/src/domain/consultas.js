@@ -147,6 +147,11 @@ export function deudaDesde(c, hoyIso) {
   return mesAlta > mesInicio ? mesAlta : mesInicio;
 }
 
+// Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato activo controla la deuda desde antes.
+// Sin eso, un mes ya cobrado que no se leyó figuraría como deuda.
+export const periodoDesdeNecesario = (contratos, haceUnAnio, hoyIso) =>
+  contratosActivos(contratos).reduce((min, c) => { const d = deudaDesde(c, hoyIso); return d < min ? d : min; }, haceUnAnio);
+
 // Lo que debe cada contrato: meses anteriores con saldo, y el mes actual si ya pasó el día de vencimiento.
 // Contratos finalizados: solo lo que quedó registrado a medio pagar. Los cargos al inquilino se deben siempre.
 export function deudas(contratos, pagos, hoyIso, fuentes) {

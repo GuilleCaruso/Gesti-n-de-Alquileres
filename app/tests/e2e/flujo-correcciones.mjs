@@ -1,0 +1,95 @@
+// Prueba de punta a punta de las correcciones de la revisión general (un bloque por punto del informe).
+// Corre contra los emuladores (auth + firestore): npm run test:e2e
+import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { ZONA } from './zona.mjs';
+
+const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
+const SHOTS = process.env.SHOTS || tmpdir();
+const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
+const BASE = 'http://127.0.0.1:5198/';
+const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
+
+async function crearUsuario(email, password, localId) {
+  const r = await fetch(`${AUTH}/projects/demo-caruso/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId, email, password }) });
+  const j = await r.json();
+  if (!j.localId) throw new Error('No se pudo crear ' + email + ': ' + JSON.stringify(j));
+}
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const hoy = new Date();
+const HOY = iso(hoy);
+const PERIODO = HOY.slice(0, 7);
+const mesesAtras = (n) => iso(new Date(hoy.getFullYear(), hoy.getMonth() - n, 1)).slice(0, 7);
+const aTexto = (s) => s.split('-').reverse().join('/');
+
+const vite = spawn(process.execPath, [VITE_BIN, '--port', '5198', '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
+let b;
+try {
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-caruso/accounts', { method: 'DELETE' });
+  await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-caruso/databases/(default)/documents', { method: 'DELETE' });
+  for (let i = 0; i < 60; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
+  await crearUsuario('laura@test.com', 'clave-emp-1', 'empleadoCorr1');
+
+  b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const errores = [];
+  const nueva = async (email, clave) => {
+    const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(() => { window.print = () => {}; });
+    const pg = await ctx.newPage();
+    pg.on('pageerror', (e) => errores.push(e.message));
+    await pg.goto(BASE);
+    await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
+    return pg;
+  };
+  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const texto = (pg, sel) => pg.locator(sel).innerText();
+
+  const admin = await nueva('guillermo@test.com', 'clave-admin-1');
+  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await ir(admin, '#/usuarios');
+  await admin.fill('#nuUid', 'empleadoCorr1'); await admin.fill('#nuNombre', 'Laura');
+  await admin.click('#nuGuardar');
+  await admin.waitForSelector('td:has-text("Laura")');
+
+  // contratos de mentira, uno por caso
+  const ids = await admin.evaluate(async (anio) => {
+    const m = await import('/src/services/datos.js');
+    const ownerId = await m.guardar('personas', null, { nombre: 'Ana', apellido: 'Ejemplo', roles: ['Propietario'] });
+    const tenantId = await m.guardar('personas', null, { nombre: 'Juan', apellido: 'Prueba', telefono: '11 0000-0000', roles: ['Inquilino'] });
+    const ids = { ownerId, tenantId };
+    for (const [clave, numero, direccion, extra = {}] of [['uno', '1', 'Calle Uno 100'], ['dos', '10', 'Calle Dos 200']]) {
+      const propertyId = await m.guardar('propiedades', null, { direccion, localidad: 'Moreno', tipo: 'Casa', ownerId, estado: 'Disponible' });
+      ids[clave] = await m.guardar('contratos', null, { numero, propertyId, ownerId, tenantId, estado: 'Activo', moneda: 'ARS', alquilerActual: 100000,
+        inicio: `${anio - 3}-01-01`, fin: `${anio + 2}-12-31`, proxAct: `${anio + 2}-12-01`, frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28,
+        honorarios: { tipo: 'porcentaje', valor: 5 }, ...extra });
+      ids[clave + 'Prop'] = propertyId;
+    }
+    return ids;
+  }, hoy.getFullYear());
+
+  // ---------- A1: la deuda controlada desde hace más de un año ----------
+  const VIEJO = mesesAtras(15);
+  await admin.evaluate(async ({ id, periodo }) => {
+    const m = await import('/src/services/datos.js');
+    await m.guardar('pagos', `${id}_${periodo}`, { contractId: id, periodo, moneda: 'ARS', importe: 100000, expensas: 0, servicios: 0, pagado: 100000, estado: 'Pagado',
+      fechaPago: `${periodo}-10`, medio: 'Efectivo', cobros: [{ monto: 100000, fecha: `${periodo}-10`, medio: 'Efectivo' }] });
+    await m.actualizar('contratos', id, { deudaDesde: periodo });
+  }, { id: ids.uno, periodo: VIEJO });
+  await admin.reload();
+  await admin.waitForSelector('.page-title');
+  await ir(admin, '#/deudores');
+  await admin.waitForSelector('#view tr:has-text("Calle Uno 100")');
+  ok('A1: el mes cobrado hace 15 meses no figura como deuda', (await admin.locator(`#view [data-nav*="p=${VIEJO}"]`).count()) === 0);
+  ok('A1: los meses sin cobrar sí', (await admin.locator(`#view tr:has-text("Calle Uno 100") [data-nav*="p=${mesesAtras(14)}"]`).count()) === 1);
+
+  // ---------- fin ----------
+  ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
+} finally {
+  await b?.close();
+  vite.kill();
+}

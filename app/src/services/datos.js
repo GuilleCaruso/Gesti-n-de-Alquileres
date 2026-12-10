@@ -3,6 +3,7 @@
 import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
+import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
@@ -34,6 +35,7 @@ let usuario = null;
 // Cobros anteriores a `desde` (no están en `estado.pagos`): se leen una vez, recién cuando hacen falta.
 let desde = null;
 let anteriores = null;
+let bajaPagos = null;
 // si se toca un mes viejo, lo leído queda desactualizado
 const olvidarAnteriores = (pagoId) => { if (pagoId.slice(-7) < desde) anteriores = null; };
 
@@ -41,23 +43,32 @@ export const datos = () => estado;
 export const alCambiar = (fn) => { oyentes.add(fn); return () => oyentes.delete(fn); };
 const avisar = () => oyentes.forEach((fn) => fn());
 
-// `periodoDesde`: se cargan los cobros desde ese mes (un año para atrás alcanza para el día a día).
-export function iniciarDatos(perfil, periodoDesde) {
+// Los cobros se cargan desde `haceUnAnio` (alcanza para el día a día), o antes si algún contrato controla la deuda
+// desde antes: por eso su consulta se arma recién cuando llegan los contratos.
+export function iniciarDatos(perfil, haceUnAnio, hoy) {
   detenerDatos();
   usuario = perfil;
-  desde = periodoDesde;
   const cargadas = new Set();
-  const suscribir = (nombre, q) => onSnapshot(q, (snap) => {
+  const suscribir = (nombre, q, despues) => onSnapshot(q, (snap) => {
     estado[nombre] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     cargadas.add(nombre);
     estado.listo = cargadas.size >= 4;
+    if (despues) despues();
     avisar();
   }, (err) => console.error('Error al leer ' + nombre, err));
+  // una sola consulta; se vuelve a armar solo si aparece un mes más viejo que el que ya se está leyendo
+  const leerPagos = () => {
+    const necesario = periodoDesdeNecesario(estado.contratos, haceUnAnio, hoy);
+    if (bajaPagos && necesario >= desde) return;
+    if (bajaPagos) bajaPagos();
+    desde = necesario;
+    anteriores = null;
+    bajaPagos = suscribir('pagos', query(collection(db, 'pagos'), where('periodo', '>=', desde)));
+  };
   bajas = [
     suscribir('personas', collection(db, 'personas')),
     suscribir('propiedades', collection(db, 'propiedades')),
-    suscribir('contratos', collection(db, 'contratos')),
-    suscribir('pagos', query(collection(db, 'pagos'), where('periodo', '>=', periodoDesde))),
+    suscribir('contratos', collection(db, 'contratos'), leerPagos),
     onSnapshot(doc(db, 'config', 'indices'), (s) => { estado.indices = s.exists() ? s.data() : { ICL: 0, IPC: 0 }; avisar(); }),
     // el empleado tiene que filtrar por soloAdmin: sin ese filtro las reglas rechazan la consulta
     onSnapshot(visibles('cuentas'), (snap) => {
@@ -150,6 +161,8 @@ export function leerCargos() {
 export function detenerDatos() {
   bajas.forEach((baja) => baja());
   bajas = [];
+  if (bajaPagos) bajaPagos();
+  bajaPagos = null;
   verMovimientos(null);
   verGastos(false);
   verArreglos(false);
