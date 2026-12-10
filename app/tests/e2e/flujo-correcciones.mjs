@@ -246,6 +246,17 @@ try {
   await admin.waitForTimeout(500);
   ok('B8: escribiendo otra cosa vuelve la búsqueda normal', (await admin.locator('#view tbody tr').count()) >= 2);
 
+  // ---------- B9: en el celular, las tarjetas de Cobranzas y Deudores van de a dos ----------
+  await admin.setViewportSize({ width: 390, height: 844 });
+  for (const [ruta, nombre] of [['#/cobranzas', 'Cobranzas'], ['#/deudores', 'Deudores']]) {
+    await ir(admin, ruta);
+    await admin.waitForSelector('#view .stat-tile');
+    const cajas = await admin.locator('#view .stat-tile').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), der: r.right }; }));
+    ok(`B9: ${nombre}, de a dos y dentro de la pantalla`, new Set(cajas.map((c) => c.x)).size <= 2 && cajas.every((c) => c.der <= 390));
+    await admin.screenshot({ path: join(SHOTS, `correcciones-b9-${nombre.toLowerCase()}.png`) });
+  }
+  await admin.setViewportSize({ width: 1280, height: 900 });
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

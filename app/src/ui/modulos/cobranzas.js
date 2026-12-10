@@ -84,7 +84,7 @@ export function vista({ d, params }) {
       <button class="btn" data-accion="recibos-del-mes" data-p="${esc(periodo)}">${icon('printer')}Imprimir recibos del mes</button>
     </div>
     ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);">${soyAdmin() ? `
+    <div class="stat-grid">${soyAdmin() ? `
       <div class="stat-tile"><div class="stat-value tnum">${total}</div><div class="stat-label">Total del mes</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${cobrado}</div><div class="stat-label">Cobrado de este mes de alquiler</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${falta}</div><div class="stat-label">Falta cobrar</div></div>` : `

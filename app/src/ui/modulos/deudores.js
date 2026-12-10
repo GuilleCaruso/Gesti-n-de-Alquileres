@@ -40,7 +40,7 @@ export function vista({ d, params }) {
   return `
     <div class="page-head"><div><h1 class="page-title">Deudores</h1><div class="page-sub">Alquileres impagos de meses anteriores y los de este mes que ya vencieron. Tocá un mes para ir a cobrarlo.</div></div></div>
     ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="stat-grid" style="grid-template-columns:repeat(${soyAdmin() ? 3 : 2},1fr);">
+    <div class="stat-grid">
       <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${todas.length ? 'danger' : 'ok'}-600);">${todas.length}</div><div class="stat-label">Inquilinos con deuda</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${meses}</div><div class="stat-label">Meses adeudados</div></div>
       ${soyAdmin() ? `<div class="stat-tile"><div class="stat-value tnum">${totalMonedas(todas.map((x) => [x.saldo, x.moneda]))}</div><div class="stat-label">Deuda total</div></div>` : ''}
