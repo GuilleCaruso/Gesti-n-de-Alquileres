@@ -125,6 +125,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [ ] Recorrer el prototipo pantalla por pantalla y anotar ajustes.
 - [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el número de liquidación no tiene control de secuencia (se puede usar un número salteado, como el 999999, y trabar la numeración).
 - [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el reparto de una transferencia puede no sumar el monto (el total de cada titular igual se conserva).
+- [ ] Caru: la forma permitida para el recordatorio (cambia solo vence e intento) también permite a un usuario activo, escribiendo por fuera de la app, postergar una tarea sin sumar a la alerta; la base no puede verificar que el paso tenga un destino recordatorio.
 - [ ] Definir cómo se guardan los datos (sin esto la app no sirve para uso real).
 
 ## Historial

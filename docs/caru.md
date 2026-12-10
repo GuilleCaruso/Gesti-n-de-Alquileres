@@ -90,7 +90,7 @@ Destino = { accion: 'ir', paso }
 ```
 { casoId, pasoId, titulo, pregunta, soloAdmin, grupo?, responsableUid: uid | null,
   vence: 'aaaa-mm-dd', hora?, atrasada?: bool,
-  estado: 'pendiente'|'hecha'|'cancelada', respuesta?, respondidaPor?, respondidaEn?,
+  estado: 'pendiente'|'hecha'|'cancelada', respondidaPor?, respondidaEn?,
   reprogramaciones: n, alerta: bool, intento? }
 ```
 - `responsableUid` **siempre se escribe** (en `null` si es del grupo sin tomar): una consulta por `null` no encuentra documentos que no tengan el campo.
