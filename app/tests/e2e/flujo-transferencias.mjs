@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -214,7 +215,8 @@ try {
   await emp.click('#cajaMovimientos [data-accion="anular-movimiento"]');
   await emp.click('#confirmarBtn');
   await emp.waitForSelector('#cajaSaldo:has-text("$ 0")');
-  ok('el empleado anula su transferencia', (await transferencias()).filter((m) => m.anulado).length === 4);
+  const anulados = await cuandoSeVea(async () => (await transferencias()).filter((m) => m.anulado), (x) => x.length === 4);
+  ok('el empleado anula su transferencia', anulados.length === 4);
 
   // ---------- el administrador anula un retiro ----------
   await entrarCuenta(admin, 'Banco A');

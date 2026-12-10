@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -150,7 +151,8 @@ try {
     const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/movimientos/${liquidado}?updateMask.fieldPaths=anulado`,
       { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields }) });
     if (!r.ok) throw new Error('No se pudo armar el caso: ' + await r.text());
-    await admin.waitForTimeout(500);
+    // lo escrito por fuera le llega unos instantes después a la página del administrador
+    await cuandoSeVea(() => admin.evaluate(async (id) => { const m = await import('/src/services/datos.js'); const x = m.datos().movimientos?.find((y) => y.id === id); return x && !!x.anulado; }, liquidado), (x) => x === !!fields.anulado);
   };
   await marcar({ anulado: { mapValue: { fields: { motivo: { stringValue: 'prueba' } } } } });
   await abrirFicha(admin);

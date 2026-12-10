@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -126,7 +127,7 @@ try {
   await emp.screenshot({ path: SHOTS + '/liquidacion-papel.png', fullPage: true });
   await emp.emulateMedia({ media: 'screen' });
   await emp.setViewportSize({ width: 1280, height: 900 });
-  let todo = await base();
+  let todo = await cuandoSeVea(base, (t) => t.liquidaciones.length === 1);
   const l = todo.liquidaciones[0];
   ok('queda guardada como Emitida, sin pagos y sin mover plata', l.id === '1' && l.estado === 'Emitida' && l.pagos.length === 0 && l.movimientos.length === 5 && l.totales.ARS.neto === 756000 && l.creadaPor === 'empleadoLiquida1' && todo.movimientos.length === 5);
   await emp.click('#modalOverlay.show [data-cerrar]');

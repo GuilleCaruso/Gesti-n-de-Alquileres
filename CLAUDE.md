@@ -15,6 +15,7 @@ Leé siempre, antes de tocar nada:
 - Antes de commitear, desde `app/`: `npm test`, `npm run test:rules` y `npm run test:e2e`. La variable `SHOTS` tiene que apuntar a una carpeta temporal que exista. No se commitea nada con pruebas en rojo, ni nuevas ni viejas.
 - Anotá cada decisión nueva en `notas.md` (historial, con fecha).
 - Nunca subas datos reales, claves ni copias de seguridad (regla 17). El repo es público.
+- Las pruebas e2e con dos navegadores esperan el cambio antes de leer (`cuandoSeVea`, en `app/tests/e2e/esperas.mjs`).
 
 ## Git
 - Trabajá en una rama creada desde `main` actualizado. Nunca en `main` ni en `claude/continue-previous-page-2vgz2p`.
