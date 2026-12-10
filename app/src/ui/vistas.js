@@ -5,9 +5,8 @@ import { copiaCompleta, hojasCopia } from '../domain/copia.js';
 import { leerTodo } from '../services/datos.js';
 import { esAdmin } from '../domain/permisos.js';
 import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuarios.js';
-import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp } from './base.js';
+import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp, aviso } from './base.js';
 import { icon } from './icons.js';
-import { toast } from './toast.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 
 // La fecha de la última copia se recuerda en esta computadora.
@@ -51,7 +50,7 @@ export function montarConfiguracion(perfil, alTerminar) {
   if (copia) copia.onclick = async () => {
     copia.disabled = true;
     try {
-      toast('Preparando la copia…');
+      aviso('Preparando la copia…');
       const datos = await leerTodo();
       const ahora = new Date();
       const dia = hoyIso();
@@ -60,17 +59,17 @@ export function montarConfiguracion(perfil, alTerminar) {
       descargar(excel, `caruso-copia-${dia}.xlsx`);
       descargar(new Blob([copiaCompleta(datos, ahora.toISOString())], { type: 'application/json' }), `caruso-copia-${dia}.json`);
       try { localStorage.setItem(CLAVE_COPIA, dia); } catch { /* sin almacenamiento: no se recuerda la fecha */ }
-      toast(`Copia lista: ${datos.contratos.length} contratos y ${datos.pagos.length} cobros`);
+      aviso(`Copia lista: ${datos.contratos.length} contratos y ${datos.pagos.length} cobros`);
       if (alTerminar) alTerminar();
     } catch (e) {
       console.error(e);
-      toast('No se pudo hacer la copia. Revisá la conexión e intentá de nuevo.');
+      aviso('No se pudo hacer la copia. Revisá la conexión e intentá de nuevo.');
     } finally {
       copia.disabled = false;
     }
   };
   const sel = document.getElementById('cfgWhatsapp');
-  if (sel) sel.onchange = () => { fijarModoWhatsApp(sel.value); toast('Listo: WhatsApp se abre en ' + (sel.value === 'app' ? 'la aplicación de escritorio' : 'WhatsApp Web')); };
+  if (sel) sel.onchange = () => { fijarModoWhatsApp(sel.value); aviso('Listo: WhatsApp se abre en ' + (sel.value === 'app' ? 'la aplicación de escritorio' : 'WhatsApp Web')); };
 }
 
 export function vistaUsuarios() {
@@ -96,10 +95,10 @@ export async function montarUsuarios(perfil, refrescar) {
   const cambiar = async (uid, cambios, mensaje) => {
     try {
       await actualizarUsuario(uid, cambios);
-      toast(mensaje);
+      aviso(mensaje);
     } catch (e) {
       console.error(e);
-      toast(mensajeAlGuardar(e));
+      aviso(mensajeAlGuardar(e));
     }
     refrescar();
   };
@@ -116,13 +115,13 @@ export async function montarUsuarios(perfil, refrescar) {
   };
   document.getElementById('nuGuardar').onclick = async () => {
     const v = (id) => document.getElementById(id).value.trim();
-    if (!v('nuUid') || !v('nuNombre')) { toast('Completá UID y nombre'); return; }
+    if (!v('nuUid') || !v('nuNombre')) { aviso('Completá UID y nombre'); return; }
     try {
       await darAcceso(v('nuUid'), { nombre: v('nuNombre'), email: v('nuEmail'), rol: v('nuRol') });
-      toast('Acceso dado a ' + v('nuNombre'));
+      aviso('Acceso dado a ' + v('nuNombre'));
       refrescar();
     } catch {
-      toast('No se pudo guardar. Revisá el UID.');
+      aviso('No se pudo guardar. Revisá el UID.');
     }
   };
   try {

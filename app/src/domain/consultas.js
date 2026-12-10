@@ -1,6 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
+import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado } from './negocio.js';
 
@@ -90,7 +91,7 @@ export function cobrosDeFicha(c, pagos, hoyIso, fuentes, cantidad = 12) {
   const suyos = pagos.filter((x) => x.contractId === c.id);
   const desde = deudaDesde(c, hoyIso);
   const lista = [];
-  for (let per = c.inicio.slice(0, 7), i = 0; per <= hoyIso.slice(0, 7) && i < 240; per = sigPeriodo(per), i++) {
+  for (let per = c.inicio.slice(0, 7), i = 0; per <= hoyIso.slice(0, 7) && i < 240; per = nextPeriodo(per), i++) {
     const p = cobrosDelMes([c], suyos, per, hoyIso, fuentes)[0];
     if (p && (per >= desde || !p.nuevo || p.cargos)) lista.push(p);
   }
@@ -182,7 +183,7 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
     };
     if (c.estado === 'Activo') {
       const hasta = c.fin && c.fin >= hoyIso ? c.fin.slice(0, 7) : mesActual; // vencido sin renovar: se sigue cobrando
-      for (let per = deudaDesde(c, hoyIso), i = 0; per <= mesActual && per <= hasta && i < 240; per = sigPeriodo(per), i++) {
+      for (let per = deudaDesde(c, hoyIso), i = 0; per <= mesActual && per <= hasta && i < 240; per = nextPeriodo(per), i++) {
         vistos.add(per);
         const p = conCargos(cobroDelMes(c, per, pagos), fuentes);
         if (vencido(p)) sumar(p);
@@ -206,7 +207,6 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
   // primero los que deben más meses; a igualdad, la deuda más vieja
   return lista.sort((a, b) => b.items.length - a.items.length || a.items[0].periodo.localeCompare(b.items[0].periodo));
 }
-const sigPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 
 // "Mayor deuda": pesos y dólares no se comparan entre sí; primero los pesos.
 export const compararDeuda = (a, b) => Number(a.moneda === 'USD') - Number(b.moneda === 'USD') || b.saldo - a.saldo;
