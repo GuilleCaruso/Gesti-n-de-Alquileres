@@ -93,7 +93,7 @@ export function vistaInicio(perfil, d) {
   const abiertos = d.arreglosAbiertos ? resumenAbiertos(d.arreglosAbiertos, hoy) : null;
 
   const t1 = tarjeta(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', `${cobros.length - pagados} por cobrar`, '/cobranzas', 'accent');
-  const t2 = tarjeta(listaDeudas.length, 'Inquilinos con deuda', 'Meses anteriores impagos', '/deudores', listaDeudas.length ? 'danger-600' : 'accent');
+  const t2 = tarjeta(listaDeudas.length, 'Inquilinos con deuda', 'Alquileres vencidos sin pagar', '/deudores', listaDeudas.length ? 'danger-600' : 'accent');
   const t4 = tarjeta(aumentos, 'Aumentos pendientes', '', '/aumentos', aumentos ? 'warn-600' : 'accent');
   let t3;
   if (admin) {
@@ -126,7 +126,7 @@ export function vistaInicio(perfil, d) {
     cuerpo = `<div class="ini-grid">
         ${tarjetaArreglos(d, hoy, true)}
         <section class="ini-card ini-card-peligro" id="inicioDeudores"><h2 style="color:var(--danger-600);">Inquilinos con deuda</h2>
-          ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie debe meses anteriores')}
+          ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie tiene alquileres vencidos')}
           <button class="ini-link" style="color:var(--danger-600);" data-nav="/deudores">Ver deudores →</button></section>
         <section class="ini-card" id="inicioPorTerminar"><h2>Contratos por terminar</h2>
           ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>Termina el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}

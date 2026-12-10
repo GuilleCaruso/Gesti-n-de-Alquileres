@@ -212,6 +212,16 @@ try {
   ok('M10: avisa que no se pudo', /No se pudo|no permite/.test(await texto(admin, '#toast')));
   ok('M10: y la lista queda como está en la base', (await admin.locator('td:has-text("Fantasma")').count()) === 0);
 
+  // ---------- B6: Inicio también cuenta el mes actual vencido ----------
+  const textosDeuda = await admin.evaluate(async () => {
+    const { vistaInicio } = await import('/src/ui/inicio.js');
+    const { datos } = await import('/src/services/datos.js');
+    const d = { ...datos(), contratos: [], pagos: [], arreglosAbiertos: [] };
+    const perfil = (rol) => ({ rol, activo: true, nombre: 'X', uid: 'x' });
+    return vistaInicio(perfil('admin'), d) + vistaInicio(perfil('empleado'), d);
+  });
+  ok('B6: no dice "meses anteriores"', !/meses anteriores/i.test(textosDeuda) && textosDeuda.includes('Alquileres vencidos sin pagar') && textosDeuda.includes('Nadie tiene alquileres vencidos'));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
