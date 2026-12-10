@@ -1,5 +1,6 @@
 // Piezas comunes de pantalla: ventanas emergentes, avisos con "Deshacer", impresión y links de WhatsApp.
 import { esc, fdate } from '../domain/formato.js';
+import { mensajeAlGuardar } from '../domain/errores.js';
 import { icon } from './icons.js';
 import { prepararCampos } from './campos.js';
 
@@ -77,7 +78,7 @@ export async function intentar(fn, mensajeOk, deshacer) {
     return true;
   } catch (e) {
     console.error(e);
-    aviso('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
+    aviso(mensajeAlGuardar(e));
     return false;
   }
 }
@@ -142,5 +143,9 @@ export function abrirWhatsApp(telefono, mensaje) {
 
 // Aviso cuando no se pudieron leer los cargos a inquilinos: los montos no serían los reales.
 export const avisoSinCargos = () => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer los cargos a inquilinos (gastos y arreglos): los montos pueden estar incompletos y no se puede cobrar ni imprimir. <button class="btn btn-sm" data-accion="reintentar-cargos">Reintentar</button></div></div>`;
+
+// Mientras no estén los cobros no se puede mostrar quién debe: se dice qué pasa en su lugar ('' = ya están).
+export const esperaPagos = (d) => (d.errorPagos ? `<div class="empty-state">No se pudieron leer los cobros. Revisá la conexión y volvé a entrar.</div>`
+  : !d.pagosListos ? '<div class="empty-state">Cargando…</div>' : '');
 
 export const lupa = '<svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';

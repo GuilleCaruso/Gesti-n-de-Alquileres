@@ -10,6 +10,9 @@ const centavos = (n) => Math.round((n || 0) * 100);
 const moneda = (m) => (m === 'USD' ? 'USD' : 'ARS');
 const dos = (n) => String(n).padStart(2, '0');
 
+// El buscador filtra por parte del texto; `n` pide ese contrato y no "los que contienen" su número (1, 10, 21…).
+const alContrato = (c) => { const n = encodeURIComponent(c.numero || ''); return `q=${n}&n=${n}`; };
+
 // ---------- Atención inmediata ----------
 const ultimoDia = (periodo) => { const [y, m] = periodo.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 
@@ -38,7 +41,7 @@ export function atencionInmediata({ deudas, arreglos, contratos, personas, propi
     const nombre = nombreCompleto(persona(d.contrato.tenantId));
     const monto = conMontos ? ` · ${money(d.saldo, d.moneda)}` : '';
     items.push({ tipo: 'deuda', id: d.contrato.id, rojo: d.items.length >= 2 || atraso >= 30, puntos: atraso, orden: 0, ini: iniciales(nombre), titulo: nombre,
-      detalle: `Debe ${meses(d.items.length)}${monto}`, chip: textoHaceDias(atraso), nav: `/deudores?q=${encodeURIComponent(d.contrato.numero || '')}` });
+      detalle: `Debe ${meses(d.items.length)}${monto}`, chip: textoHaceDias(atraso), nav: `/deudores?${alContrato(d.contrato)}` });
   });
   (arreglos || []).filter((a) => a.urgente && !a.anulado).forEach((a) => {
     const dias = diasDesde(a.fechaAviso, hoy);
@@ -49,7 +52,7 @@ export function atencionInmediata({ deudas, arreglos, contratos, personas, propi
     const vencido = contratoVencido(c, hoy);
     const dias = diasParaVencer(c, hoy);
     items.push({ tipo: 'contrato', id: c.id, rojo: vencido, puntos: vencido ? -dias : 60 - dias, orden: 2, ini: 'C', titulo: `Contrato N° ${c.numero || '—'}`,
-      detalle: `${vencido ? 'Venció' : 'Termina'} el ${c.fin.split('-').reverse().join('/')} · renovar o finalizar`, chip: vencido ? 'Vencido' : textoEn(dias), nav: `/contratos?filtro=porvencer&q=${encodeURIComponent(c.numero || '')}` });
+      detalle: `${vencido ? 'Venció' : 'Termina'} el ${c.fin.split('-').reverse().join('/')} · renovar o finalizar`, chip: vencido ? 'Vencido' : textoEn(dias), nav: `/contratos?filtro=porvencer&${alContrato(c)}` });
   });
   return items
     .sort((a, b) => Number(b.rojo) - Number(a.rojo) || b.puntos - a.puntos || a.orden - b.orden || String(a.id).localeCompare(String(b.id)))
@@ -63,7 +66,7 @@ export function deudoresSinMontos({ deudas, personas, propiedades, hoy, max = 4 
     const atraso = diasDeAtraso(d, hoy);
     const nombre = nombreCompleto(personas.find((p) => p.id === d.contrato.tenantId));
     const dir = propiedades.find((p) => p.id === d.contrato.propertyId)?.direccion || 'Propiedad sin dirección';
-    return { id: d.contrato.id, ini: iniciales(nombre), nombre, detalle: `Debe ${meses(d.items.length)} · ${dir}`, nav: `/deudores?q=${encodeURIComponent(d.contrato.numero || '')}`, chip: textoHaceDias(atraso), tono: d.items.length >= 2 || atraso >= 30 ? 'rojo' : 'ambar' };
+    return { id: d.contrato.id, ini: iniciales(nombre), nombre, detalle: `Debe ${meses(d.items.length)} · ${dir}`, nav: `/deudores?${alContrato(d.contrato)}`, chip: textoHaceDias(atraso), tono: d.items.length >= 2 || atraso >= 30 ? 'rojo' : 'ambar' };
   });
 }
 
@@ -71,19 +74,19 @@ export function deudoresSinMontos({ deudas, personas, propiedades, hoy, max = 4 
 export function contratosPorTerminar({ contratos, propiedades, hoy, max = 3 }) {
   return contratosPorVencer(contratos || [], hoy).slice(0, max)
     .map((c) => ({ id: c.id, numero: c.numero || '—', direccion: propiedades.find((p) => p.id === c.propertyId)?.direccion || 'Propiedad sin dirección',
-      fin: c.fin.split('-').reverse().join('/'), nav: `/contratos?filtro=porvencer&q=${encodeURIComponent(c.numero || '')}`, chip: contratoVencido(c, hoy) ? 'Vencido' : textoEn(diasParaVencer(c, hoy)), tono: contratoVencido(c, hoy) ? 'rojo' : 'ambar' }));
+      fin: c.fin.split('-').reverse().join('/'), nav: `/contratos?filtro=porvencer&${alContrato(c)}`, chip: contratoVencido(c, hoy) ? 'Vencido' : textoEn(diasParaVencer(c, hoy)), tono: contratoVencido(c, hoy) ? 'rojo' : 'ambar' }));
 }
 
 // ---------- Cobrado por mes ----------
 // Suma de los cobros (cada cobro, por su fecha) de los últimos `cantidad` meses, el actual incluido ("hasta hoy").
 // Pesos y dólares nunca se suman: el gráfico es en pesos y se avisa si hubo dólares.
-export function cobradoPorMes(pagos, hoy, cantidad = 6) {
+export function cobradoPorMes(pagos, hoy, cantidad = 6, contratos = []) {
   const [y, m] = hoy.slice(0, 7).split('-').map(Number);
   const periodos = Array.from({ length: cantidad }, (_, i) => { const t = y * 12 + (m - 1) - (cantidad - 1 - i); return `${Math.floor(t / 12)}-${dos((t % 12) + 1)}`; });
   const por = Object.fromEntries(periodos.map((p) => [p, { ARS: 0, USD: 0 }]));
   (pagos || []).forEach((p) => {
     const cobros = Array.isArray(p.cobros) && p.cobros.length ? p.cobros : (p.pagado > 0 && p.fechaPago ? [{ monto: p.pagado, fecha: p.fechaPago }] : []);
-    cobros.forEach((c) => { const mes = String(c.fecha || '').slice(0, 7); if (por[mes]) por[mes][moneda(p.moneda)] += centavos(c.monto); });
+    cobros.forEach((c) => { const mes = String(c.fecha || '').slice(0, 7); if (por[mes]) por[mes][moneda(p.moneda || contratos.find((x) => x.id === p.contractId)?.moneda)] += centavos(c.monto); });
   });
   return {
     meses: periodos.map((periodo) => ({ periodo, etiqueta: periodoLabel(periodo).split(' ')[0].slice(0, 3).replace(/^./, (c) => c.toUpperCase()), pesos: por[periodo].ARS / 100, actual: periodo === hoy.slice(0, 7) })),

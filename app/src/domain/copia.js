@@ -92,13 +92,13 @@ export function hojasCopia(datos) {
   const hayOperaciones = pagos.some(operaciones);
   const columna = (valor) => (hayOperaciones ? [valor] : []);
   const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}% fijo` : c.tipoAumento || '');
-  const hon = (h) => (!h ? '' : h.tipo === 'fijo' ? `$ ${h.valor} fijo` : `${h.valor}%`);
+  const hon = (h, m) => (!h ? '' : h.tipo === 'fijo' ? `${m === 'USD' ? 'US$' : '$'} ${h.valor} fijo` : `${h.valor}%`);
   return [
     { sheet: 'Contratos', data: [
       ['N°', 'Estado', 'Dirección', 'Localidad', 'Inquilino', 'Inquilino 2', 'Garante', 'Propietario', 'Inicio', 'Fin', 'Moneda', 'Alquiler actual', 'Depósito', 'Tipo de aumento', 'Cada (meses)', 'Próximo aumento', 'Expensas', 'Honorarios', 'Vence el día', 'Observaciones'],
       ...contratos.slice().sort(porNumero).map((c) => [c.numero || '', c.estado || '', PR(c.propertyId).direccion || '', PR(c.propertyId).localidad || '', nombre(P(c.tenantId)), nombre(P(c.tenantId2)), nombre(P(c.guarantorId)), nombre(P(c.ownerId)),
         fechaTexto(c.inicio), fechaTexto(c.fin), c.moneda === 'USD' ? 'Dólares' : 'Pesos', c.alquilerActual ?? null, c.deposito ?? null, tipo(c), c.frecuencia ?? null, fechaTexto(c.proxAct),
-        c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : null, hon(c.honorarios), c.diaVencimiento ?? null, c.obs || '']),
+        c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : null, hon(c.honorarios, c.moneda), c.diaVencimiento ?? null, c.obs || '']),
     ] },
     { sheet: 'Cobros', data: [
       ['N° contrato', 'Dirección', 'Inquilino', 'Período', 'Estado', 'Moneda', 'Alquiler', 'Expensas', 'Servicios', 'Pagado', 'Fecha de pago', 'Medio', 'Detalle de pagos', ...columna('N° de operación')],

@@ -1,6 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
+import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado } from './negocio.js';
 
@@ -84,6 +85,19 @@ export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes) {
   });
 }
 
+// "Cobros y recibos" de la ficha: los últimos `cantidad` meses del contrato, del más nuevo al más viejo, con el mismo
+// criterio que Cobranzas (un vencido sin renovar se sigue cobrando). Antes de "Controlar deuda desde" solo lo registrado o con cargos.
+export function cobrosDeFicha(c, pagos, hoyIso, fuentes, cantidad = 12) {
+  const suyos = pagos.filter((x) => x.contractId === c.id);
+  const desde = deudaDesde(c, hoyIso);
+  const lista = [];
+  for (let per = c.inicio.slice(0, 7), i = 0; per <= hoyIso.slice(0, 7) && i < 240; per = nextPeriodo(per), i++) {
+    const p = cobrosDelMes([c], suyos, per, hoyIso, fuentes)[0];
+    if (p && (per >= desde || !p.nuevo || p.cargos)) lista.push(p);
+  }
+  return lista.slice(-cantidad).reverse();
+}
+
 // Estado para mostrar: un pendiente con vencimiento pasado es "Vencido".
 export function estadoCobro(pago, hoyIso) {
   if (pago.estado === 'Pagado' || pago.estado === 'Parcial') return pago.estado;
@@ -147,6 +161,11 @@ export function deudaDesde(c, hoyIso) {
   return mesAlta > mesInicio ? mesAlta : mesInicio;
 }
 
+// Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato activo controla la deuda desde antes.
+// Sin eso, un mes ya cobrado que no se leyó figuraría como deuda.
+export const periodoDesdeNecesario = (contratos, haceUnAnio, hoyIso) =>
+  contratosActivos(contratos).reduce((min, c) => { const d = deudaDesde(c, hoyIso); return d < min ? d : min; }, haceUnAnio);
+
 // Lo que debe cada contrato: meses anteriores con saldo, y el mes actual si ya pasó el día de vencimiento.
 // Contratos finalizados: solo lo que quedó registrado a medio pagar. Los cargos al inquilino se deben siempre.
 export function deudas(contratos, pagos, hoyIso, fuentes) {
@@ -164,7 +183,7 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
     };
     if (c.estado === 'Activo') {
       const hasta = c.fin && c.fin >= hoyIso ? c.fin.slice(0, 7) : mesActual; // vencido sin renovar: se sigue cobrando
-      for (let per = deudaDesde(c, hoyIso), i = 0; per <= mesActual && per <= hasta && i < 240; per = sigPeriodo(per), i++) {
+      for (let per = deudaDesde(c, hoyIso), i = 0; per <= mesActual && per <= hasta && i < 240; per = nextPeriodo(per), i++) {
         vistos.add(per);
         const p = conCargos(cobroDelMes(c, per, pagos), fuentes);
         if (vencido(p)) sumar(p);
@@ -188,7 +207,12 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
   // primero los que deben más meses; a igualdad, la deuda más vieja
   return lista.sort((a, b) => b.items.length - a.items.length || a.items[0].periodo.localeCompare(b.items[0].periodo));
 }
-const sigPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+
+// "Mayor deuda": pesos y dólares no se comparan entre sí; primero los pesos.
+export const compararDeuda = (a, b) => Number(a.moneda === 'USD') - Number(b.moneda === 'USD') || b.saldo - a.saldo;
+
+// El N° que se pide exacto desde un enlace: vale mientras el buscador siga diciendo ese número.
+export const numeroExacto = (params) => { const n = params.get('n'); return n && params.get('q') === n ? n : null; };
 
 // ---------- mes del contrato ----------
 // Qué mes del contrato corresponde a un período: el mes de inicio es el 1.

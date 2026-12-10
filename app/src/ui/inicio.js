@@ -4,10 +4,11 @@ import { esc, money, periodoLabel, totalMonedas } from '../domain/formato.js';
 import { cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido, deudas } from '../domain/consultas.js';
 import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
 import { diasSinCopia } from '../domain/copia.js';
+import { cuentasEnLista } from '../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
 import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
-import { avisoSinCargos, hoyIso, periodoActual } from './base.js';
+import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { ultimaCopia } from './vistas.js';
 
@@ -44,7 +45,8 @@ function tarjetaCaja(d, perfil, hoy) {
   const marco = (cuerpo) => `<section class="ini-card" id="inicioCaja"><h2>Caja y bancos</h2>${cuerpo}</section>`;
   if (d.errorCuentas || d.errorMovimientos) return marco(vacioTarjeta('No se pudo leer la caja. Revisá la conexión y volvé a entrar.'));
   if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return marco(vacioTarjeta('Cargando…'));
-  const visibles = cuentasVisibles(d.cuentas, perfil);
+  // las mismas que se suman: las inactivas sin saldo no se ofrecen
+  const visibles = cuentasEnLista(cuentasVisibles(d.cuentas, perfil), d.movimientos);
   const r = cajaElegida(visibles, d.movimientos, seleccionCajaValida(seleccionGuardada(), visibles));
   const opciones = SELECCIONES_CAJA.map(([k, l]) => `<option value="${k}" ${k === r.seleccion ? 'selected' : ''}>${l}</option>`).join('')
     + (visibles.length ? `<optgroup label="Una cuenta">${visibles.map((c) => `<option value="cuenta:${esc(c.id)}" ${'cuenta:' + c.id === r.seleccion ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</optgroup>` : '');
@@ -64,10 +66,10 @@ function tarjetaCaja(d, perfil, hoy) {
 
 // ---------- Cobrado por mes (solo administrador) ----------
 function tarjetaGrafico(d, hoy) {
-  const g = cobradoPorMes(d.pagos, hoy);
+  const g = cobradoPorMes(d.pagos, hoy, 6, d.contratos);
   const max = Math.max(...g.meses.map((m) => m.pesos), 1);
   return `<section class="ini-card ini-grafico" id="inicioGrafico">
-    <div class="ini-cab"><h2>Cobrado por mes</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
+    <div class="ini-cab"><h2>Cobrado por mes (por fecha de pago)</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
     <div class="ini-barras">${g.meses.map((m) => `<div class="ini-barra" title="${esc(periodoLabel(m.periodo))}: ${money(m.pesos)}"><span class="tnum">${textoMillones(m.pesos)}</span><div style="height:${m.pesos ? Math.max(3, Math.round((m.pesos / max) * 150)) : 0}px; background:var(${m.actual ? '--bar-soft' : '--bar'});"></div></div>`).join('')}</div>
     <div class="ini-meses">${g.meses.map((m) => `<span>${m.etiqueta}${m.actual ? ' (hoy)' : ''}</span>`).join('')}</div>
     ${g.hayDolares ? '<div class="cell-sub" style="margin-top:8px;">Los cobros en dólares no están en el gráfico.</div>' : ''}</section>`;
@@ -80,7 +82,8 @@ export function vistaInicio(perfil, d) {
   const periodo = periodoActual();
   const hoy = hoyIso();
   const cabecera = `<div class="ini-head">${CASA}<div><h1 class="page-title">Hola, ${esc(perfil.nombre)}</h1><div class="page-sub">${admin ? 'Administrador' : 'Empleado'} · ${periodoLabel(periodo)}</div></div></div>`;
-  if (!d.listo || (!d.cargosListos && !d.errorCargos)) return `${cabecera}<div class="empty-state">Cargando datos…</div>`;
+  if (d.errorPagos) return `${cabecera}${esperaPagos(d)}`;
+  if (!d.listo || !d.pagosListos || (!d.cargosListos && !d.errorCargos)) return `${cabecera}<div class="empty-state">Cargando datos…</div>`;
 
   const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const listaDeudas = deudas(d.contratos, d.pagos, hoy, d.cargos);
@@ -92,7 +95,7 @@ export function vistaInicio(perfil, d) {
   const abiertos = d.arreglosAbiertos ? resumenAbiertos(d.arreglosAbiertos, hoy) : null;
 
   const t1 = tarjeta(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', `${cobros.length - pagados} por cobrar`, '/cobranzas', 'accent');
-  const t2 = tarjeta(listaDeudas.length, 'Inquilinos con deuda', 'Meses anteriores impagos', '/deudores', listaDeudas.length ? 'danger-600' : 'accent');
+  const t2 = tarjeta(listaDeudas.length, 'Inquilinos con deuda', 'Alquileres vencidos sin pagar', '/deudores', listaDeudas.length ? 'danger-600' : 'accent');
   const t4 = tarjeta(aumentos, 'Aumentos pendientes', '', '/aumentos', aumentos ? 'warn-600' : 'accent');
   let t3;
   if (admin) {
@@ -125,10 +128,10 @@ export function vistaInicio(perfil, d) {
     cuerpo = `<div class="ini-grid">
         ${tarjetaArreglos(d, hoy, true)}
         <section class="ini-card ini-card-peligro" id="inicioDeudores"><h2 style="color:var(--danger-600);">Inquilinos con deuda</h2>
-          ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie debe meses anteriores')}
+          ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie tiene alquileres vencidos')}
           <button class="ini-link" style="color:var(--danger-600);" data-nav="/deudores">Ver deudores →</button></section>
         <section class="ini-card" id="inicioPorTerminar"><h2>Contratos por terminar</h2>
-          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>Termina el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
+          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>${c.chip === 'Vencido' ? 'Venció' : 'Termina'} el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
           <button class="ini-link" data-nav="/contratos?filtro=porvencer">Ver contratos →</button></section>
       </div>
       ${rapidos([['Cobranzas', '/cobranzas'], ['Gastos', '/gastos'], ['Arreglos', '/arreglos'], ['Propietarios', '/propietarios']])}`;

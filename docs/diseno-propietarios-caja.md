@@ -1,6 +1,7 @@
 # Diseño — Propietarios, Gastos, Arreglos, Liquidaciones y Caja y bancos
 
-Estado: **propuesta para aprobar por Guillermo** (04/12/2026). Autor: Mariano, con Claude como arquitecto.
+Estado: **aprobado e implementado** (propuesta del 04/12/2026; autor: Mariano, con Claude como arquitecto).
+Las etapas 5 a 10 se detallan en `docs/etapas-5-a-10.md`.
 Respeta `PROJECT_RULES.md`. Si algo de acá choca con esas reglas, mandan las reglas y se consulta.
 
 ---
@@ -146,7 +147,7 @@ Límite conocido: Firestore no oculta campos. El empleado podría sumar honorari
 ## 6. Pantallas
 
 - **Configuración → Cuentas** (admin): alta y edición, activar o desactivar, fecha de arranque, saldo inicial.
-- **Caja y bancos** (menú): cuentas con su saldo. El admin ve además el total general por moneda. Al entrar en una cuenta: cuánto hay de cada propietario y de Honorarios (esta última línea solo la ve el admin), y los movimientos del mes con origen ("Alquiler nov – Rivadavia 123 – Ana Pérez"). Acciones: Transferir, Retirar honorarios (admin), Anular movimiento manual.
+- **Caja y bancos** (menú): cuentas con su saldo. El admin ve además el total general por moneda. Al entrar en una cuenta: cuánto hay de cada propietario y de Honorarios (esta última línea solo la ve el admin), y los movimientos del mes con origen ("Alquiler nov – Rivadavia 123 – Ana Pérez"). Acciones: Transferir, Retirar honorarios (admin) y anular una transferencia o un retiro.
 - **Cobranzas**: al cobrar se elige la cuenta. Efectivo → cajas que el usuario ve; transferencia → bancos y billeteras de la moneda del contrato. Nada más cambia.
 - **Gastos** (menú): alta e historial por mes (selector de mes, filtro por propiedad o propietario) y anular.
 - **Arreglos** (menú): alta, lista por etapa, historial por mes y botones de etapa. "Arreglado" pide fecha, costo, cuenta y quién paga.

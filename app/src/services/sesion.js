@@ -4,7 +4,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { ADMIN_INICIAL_UID } from '../firebase-config.js';
 
-// cb recibe: {estado:'fuera'} | {estado:'sinAcceso', user} | {estado:'dentro', user, perfil}
+// cb recibe: {estado:'fuera'} | {estado:'sinAcceso', user} | {estado:'sinConexion'} | {estado:'dentro', user, perfil}
 export function escucharSesion(cb) {
   return onAuthStateChanged(auth, async (user) => {
     if (!user) return cb({ estado: 'fuera' });
@@ -20,8 +20,10 @@ export function escucharSesion(cb) {
       if (!perfil || perfil.activo !== true) return cb({ estado: 'sinAcceso', user });
       cb({ estado: 'dentro', user, perfil });
     } catch (e) {
-      // sin perfil, las reglas niegan la lectura: es un usuario sin acceso todavía
-      cb({ estado: 'sinAcceso', user });
+      console.error(e);
+      // las reglas niegan la lectura a quien no tiene acceso; cualquier otra falla es de conexión
+      if (e.code === 'permission-denied') cb({ estado: 'sinAcceso', user });
+      else cb({ estado: 'sinConexion' });
     }
   });
 }

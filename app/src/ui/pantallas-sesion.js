@@ -1,5 +1,6 @@
 // Pantallas fuera del sistema: falta configurar, ingreso y "sin acceso".
 import { esc } from '../domain/formato.js';
+import { mensajeAlIngresar } from '../domain/errores.js';
 import { entrar, recuperarClave, salir } from '../services/sesion.js';
 
 const marco = (contenido) => `<div class="login-wrap"><div class="login-box"><img class="login-logo" src="/logo-caruso.png" alt="Caruso Propiedades">${contenido}</div></div>`;
@@ -27,7 +28,8 @@ export function pantallaIngreso(root) {
     try {
       await entrar(root.querySelector('#loginEmail').value, root.querySelector('#loginClave').value);
     } catch (err) {
-      error.textContent = 'Email o contraseña incorrectos.';
+      console.error(err);
+      error.textContent = mensajeAlIngresar(err);
       btn.disabled = false;
     }
   });
@@ -37,6 +39,16 @@ export function pantallaIngreso(root) {
     try { await recuperarClave(email); } catch { /* no revelamos si el email existe */ }
     error.textContent = 'Si el email está registrado, te llega un correo para elegir una contraseña nueva.';
   });
+}
+
+export function pantallaSinConexion(root) {
+  root.innerHTML = marco(`
+    <div class="section-title" style="margin-bottom:8px;">No se pudo conectar</div>
+    <div class="page-sub" style="margin-bottom:16px;">No se pudo leer tu usuario. Revisá la conexión a internet y volvé a intentar.</div>
+    <button class="btn btn-primary btn-block" id="reintentarBtn">Reintentar</button>
+    <button class="btn btn-block" id="salirBtn" style="margin-top:8px;">Salir</button>`);
+  root.querySelector('#reintentarBtn').addEventListener('click', () => location.reload());
+  root.querySelector('#salirBtn').addEventListener('click', () => salir());
 }
 
 export function pantallaSinAcceso(root, user) {

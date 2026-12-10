@@ -62,6 +62,8 @@ export function numeroALetras(n) {
   const DIECI = ['diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve'];
   const DECENAS = ['', '', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
   const CENTENAS = ['', 'ciento', 'doscientos', 'trescientos', 'cuatrocientos', 'quinientos', 'seiscientos', 'setecientos', 'ochocientos', 'novecientos'];
+  // estos llevan tilde al unirse con "veinti"
+  const VEINTI = { 1: 'veintiún', 2: 'veintidós', 3: 'veintitrés', 6: 'veintiséis' };
   const tres = (x) => {
     if (x === 0) return '';
     if (x === 100) return 'cien';
@@ -73,7 +75,7 @@ export function numeroALetras(n) {
       else if (r < 20) out += DIECI[r - 10];
       else {
         const d = Math.floor(r / 10), u = r % 10;
-        if (d === 2 && u > 0) out += 'veinti' + UNIDADES[u];
+        if (d === 2 && u > 0) out += VEINTI[u] || 'veinti' + UNIDADES[u];
         else { out += DECENAS[d]; if (u > 0) out += ' y ' + UNIDADES[u]; }
       }
     }
