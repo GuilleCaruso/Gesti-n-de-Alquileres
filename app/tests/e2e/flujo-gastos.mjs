@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -146,7 +147,7 @@ try {
   const lista = await texto(emp, '#gastosLista');
   ok('aparece en el mes: ' + lista, lista.includes('Luz') && lista.includes('Bimestre de prueba') && lista.includes('Banco Uno') && lista.includes('Ana Ejemplo') && lista.includes('$ 12.000'));
   ok('total del mes', (await texto(emp, '#gastosTotal')).includes('$ 12.000'));
-  let todo = await base();
+  let todo = await cuandoSeVea(base, (t) => t.movimientos.some((m) => m.id === t.serviciosPagados[0]?.movimientoId));
   const g = todo.serviciosPagados[0];
   const mg = todo.movimientos.find((m) => m.id === g.movimientoId);
   ok('el gasto guarda los datos del diseño', g.propertyId === ids.uno && g.ownerId === ids.ana && g.contractId === null && g.aCargo === 'propietario' && g.moneda === 'ARS' && g.cuentaId === ids['Banco Uno'] && g.creadoPor === 'empleadoGastos1');
@@ -170,7 +171,7 @@ try {
   ok('anular pide confirmación: ' + pregunta, pregunta.includes('¿Anular el gasto') && pregunta.includes('$ 12.000') && !(await base()).serviciosPagados[0].anulado);
   await emp.click('#confirmarBtn');
   await emp.waitForSelector('#gastosLista .badge:has-text("anulado")');
-  todo = await base();
+  todo = await cuandoSeVea(base, (t) => t.serviciosPagados[0].anulado && t.movimientos.find((m) => m.id === g.movimientoId)?.anulado);
   ok('se anulan el gasto y el movimiento juntos, sin borrarlos', todo.serviciosPagados.length === 1 && todo.serviciosPagados[0].anulado?.por === 'empleadoGastos1' && todo.movimientos.find((m) => m.id === g.movimientoId).anulado?.por === 'empleadoGastos1');
   ok('anulado no suma en el total ni se vuelve a anular', (await texto(emp, '#gastosTotal')).includes('$ 0') && (await emp.locator('[data-accion="anular-gasto"]').count()) === 0);
   await entrarCuenta(emp, 'Banco Uno');
@@ -182,7 +183,7 @@ try {
   ok('avisa que la propiedad no tiene propietario', (await texto(emp, '#gaAviso')).includes('Sin asignar'));
   await emp.click('#gaGuardar');
   await emp.waitForSelector('#gastosLista td:has-text("Calle Dos 200")');
-  todo = await base();
+  todo = await cuandoSeVea(base, (t) => t.movimientos.some((m) => m.id === t.serviciosPagados.find((x) => x.propertyId === ids.dos)?.movimientoId));
   const sinDueno = todo.serviciosPagados.find((x) => x.propertyId === ids.dos);
   ok('queda en "Sin asignar", con los centavos', sinDueno.ownerId === null && todo.movimientos.find((m) => m.id === sinDueno.movimientoId).reparto[0].titular === 'sinAsignar' && (await texto(emp, '#gastosTotal')).includes('$ 1.500,50'));
 
@@ -200,6 +201,7 @@ try {
   await ir(emp, '#/gastos');
   const filaTres = emp.locator('#gastosLista tr:has-text("Pasaje Tres 300")');
   await filaTres.waitFor();
+  await cuandoSeVea(() => filaTres.innerText(), (t) => t.includes('otra cuenta'));
   ok('el empleado no ve el nombre de la caja reservada ni puede anular ese gasto', (await filaTres.innerText()).includes('otra cuenta') && !(await texto(emp, '#view')).includes('Caja reservada') && (await filaTres.locator('[data-accion="anular-gasto"]').count()) === 0);
 
   // ---------- filtros ----------

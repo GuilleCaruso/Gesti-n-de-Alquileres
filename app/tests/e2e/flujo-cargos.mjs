@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -140,7 +141,7 @@ try {
   ok('el mes del cargo viene con el actual', (await emp.inputValue('#gaMes')) === PERIODO);
   await emp.click('#gaGuardar');
   await emp.waitForSelector('#gastosLista td:has-text("a cargo del inquilino")');
-  let todo = await base();
+  let todo = await cuandoSeVea(base, (t) => t.serviciosPagados.some((g) => g.tipo === 'Luz'));
   const luz = todo.serviciosPagados.find((g) => g.tipo === 'Luz');
   ok('el gasto guarda quién paga, el contrato y el mes', luz.aCargo === 'inquilino' && luz.contractId === ids.contrato && luz.periodoCargo === PERIODO);
 
@@ -177,9 +178,9 @@ try {
     t.movimientos.filter((m) => !m.anulado && ['cobro', 'gasto'].includes(m.origen.tipo) && m.propertyId === ids.casa).forEach((m) => m.reparto.forEach((r) => { t2[r.titular] = (t2[r.titular] || 0) + (m.tipo === 'egreso' ? -r.monto : r.monto); }));
     return t2;
   };
-  let t = await cuentaDe();
+  let t = await cuandoSeVea(cuentaDe, (x) => x['prop:' + ids.ana] === 95000 && x.honorarios === 5000);
   ok('el propietario queda neto y Honorarios solo sobre el alquiler: ' + JSON.stringify(t), t['prop:' + ids.ana] === 95000 && t.honorarios === 5000);
-  todo = await base();
+  todo = await cuandoSeVea(base, (x) => x.pagos[0]?.cobros[0]?.cargos === 12000);
   ok('el pago anota cuánto fue a reintegros, sin copiar el gasto', todo.pagos[0].cobros[0].cargos === 12000 && todo.pagos[0].cargos === undefined);
 
   // ---------- no se anula con cobros ----------
@@ -204,6 +205,8 @@ try {
   await emp.click('#coOk');
   await emp.waitForSelector('#modalOverlay.show .receipt-box');
   await emp.click('#modalOverlay.show [data-cerrar]');
+  // los importes no cambian con este pago: se espera a que llegue antes de mirar que sigan iguales
+  await cuandoSeVea(base, (x) => x.pagos[0]?.cobros.length === 2 && x.movimientos.filter((m) => !m.anulado && m.origen.tipo === 'cobro' && m.propertyId === ids.casa).length === 2);
   t = await cuentaDe();
   ok('el segundo pago es todo reintegro: sin honorarios nuevos ' + JSON.stringify(t), t['prop:' + ids.ana] === 95000 && t.honorarios === 5000);
   await ir(emp, '#/deudores');
@@ -211,6 +214,8 @@ try {
   ok('cobrado, deja de deber', true);
 
   // ---------- recibos del mes por el importe completo ----------
+  // la página del administrador tiene que tener el cargo y el segundo cobro del empleado antes de imprimir y de deshacer
+  await cuandoSeVea(() => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); const d = m.datos(); return d.cargos.gastos.some((g) => g.tipo === 'Gas') && d.pagos.some((p) => p.cobros?.length === 2); }), Boolean);
   await ir(admin, '#/cobranzas');
   await admin.click('[data-accion="recibos-del-mes"]');
   await admin.click('#rcOk');

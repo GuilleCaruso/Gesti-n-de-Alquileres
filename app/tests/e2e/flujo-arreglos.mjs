@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -121,11 +122,12 @@ try {
   ok('el empleado no puede borrar', (await emp.locator('[data-accion="borrar-arreglo"]').count()) === 0);
   await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-listo"]').click();
   await emp.waitForSelector('#toast:has-text("fecha de arranque")');
-  ok('sin fecha de arranque no se puede dar por arreglado', !(await arreglo('Pérdida de gas')).movimientoId);
+  const sinFecha = await cuandoSeVea(() => arreglo('Pérdida de gas'), Boolean);
+  ok('sin fecha de arranque no se puede dar por arreglado', !sinFecha.movimientoId);
   await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-en-curso"]').click();
   await emp.click('[data-param="t"][data-valor="encurso"]');
   await fila(emp, 'Pérdida de gas').waitFor();
-  let a = await arreglo('Pérdida de gas');
+  let a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.etapa === 'En curso');
   ok('pasa a En curso y queda en el historial', a.etapa === 'En curso' && a.historial.length === 2 && a.ownerId === ids.beto);
 
   await admin.evaluate(async (f) => { const m = await import('/src/services/datos.js'); await m.guardarFechaArranque(f); }, ARRANQUE);
@@ -144,7 +146,7 @@ try {
   await emp.click('[data-param="t"][data-valor="arreglados"]');
   await fila(emp, 'Pérdida de gas').waitFor();
   ok('arreglado, falta descontarlo en la liquidación', (await fila(emp, 'Pérdida de gas').innerText()).includes('se descuenta en la próxima liquidación'));
-  let todo = await base();
+  let todo = await cuandoSeVea(base, (t) => t.movimientos.some((m) => m.id === t.arreglos.find((x) => x.descripcion === 'Pérdida de gas')?.movimientoId));
   a = todo.arreglos.find((x) => x.descripcion === 'Pérdida de gas');
   const mov = todo.movimientos.find((m) => m.id === a.movimientoId);
   ok('su egreso baja la parte del propietario: ' + JSON.stringify(mov?.origen), mov?.tipo === 'egreso' && mov.monto === 8000 && mov.origen.tipo === 'arreglo' && mov.origen.detalle === 'Pérdida de gas – Pasaje Tres 300' && mov.reparto[0].titular === 'prop:' + ids.beto);
@@ -181,25 +183,24 @@ try {
   ok('cobrado el mes, el arreglo figura Pagado', true);
   await fila(emp, 'Vidrio roto').locator('[data-accion="anular-arreglo"]').click();
   await emp.waitForSelector('#toast:has-text("Primero deshacé los cobros")');
-  ok('no se anula si ese mes tiene cobros', !(await arreglo('Vidrio roto')).anulado);
+  const cobrado = await cuandoSeVea(() => arreglo('Vidrio roto'), (x) => !!x?.movimientoId);
+  ok('no se anula si ese mes tiene cobros', !cobrado.anulado);
   await ir(admin, '#/cobranzas');
   await cobro(admin).locator('[data-accion="deshacer-cobro"]').click();
   await cobro(admin).locator('[data-accion="cobrar"]').waitFor();
+  // el empleado no puede anular hasta que le llegue que el administrador deshizo el cobro
+  await cuandoSeVea(() => emp.evaluate(async (id) => { const m = await import('/src/services/datos.js'); return m.datos().pagos.find((p) => p.id === id)?.cobros?.length; }, `${ids.contrato}_${PERIODO}`), (n) => n === 0);
   await ir(emp, '#/arreglos?t=arreglados');
   await fila(emp, 'Vidrio roto').locator('[data-accion="anular-arreglo"]').click();
   await emp.waitForSelector('#confirmarBtn');
   ok('anular pide confirmación', (await texto(emp, '.modal-box')).includes('¿Anular el arreglo'));
   await emp.click('#confirmarBtn');
   await fila(emp, 'Vidrio roto').locator('.badge:has-text("anulado")').waitFor();
-  // La página del administrador lee con una escucha en vivo: lo que anuló el empleado le llega unos instantes después
-  // de verse en su pantalla. Se espera a que el cambio se vea (hasta 10 s); si no llega, la comprobación falla.
-  const limite = Date.now() + 10000;
-  const anulados = () => {
-    a = todo.arreglos.find((x) => x.descripcion === 'Vidrio roto');
-    return a.anulado && todo.movimientos.find((m) => m.id === a.movimientoId).anulado;
-  };
-  todo = await base();
-  while (!anulados() && Date.now() < limite) { await admin.waitForTimeout(200); todo = await base(); }
+  todo = await cuandoSeVea(base, (t) => {
+    const x = t.arreglos.find((y) => y.descripcion === 'Vidrio roto');
+    return x.anulado && t.movimientos.find((m) => m.id === x.movimientoId).anulado;
+  });
+  a = todo.arreglos.find((x) => x.descripcion === 'Vidrio roto');
   ok('se anulan el arreglo y su movimiento, sin borrarlos', a.anulado && todo.movimientos.find((m) => m.id === a.movimientoId).anulado);
   await ir(emp, '#/cobranzas');
   await cobro(emp).waitFor();

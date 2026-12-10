@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -155,7 +156,6 @@ try {
 
   // ---------- M5: "Deshacer" un cobro también devuelve las expensas y servicios del contrato ----------
   const contrato = (id) => admin.evaluate(async (x) => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leer('contratos', x))); }, id);
-  const cuandoSeVea = async (leer, listo) => { const limite = Date.now() + 10000; let v = await leer(); while (!listo(v) && Date.now() < limite) { await admin.waitForTimeout(200); v = await leer(); } return v; };
   await abrirCobro(admin, 'Calle Dos 200');
   await admin.fill('#coExp', '7000');
   await admin.fill('#coServ', '3000');

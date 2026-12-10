@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -133,6 +134,8 @@ try {
   ok('con la fecha cargada el aviso desaparece', (await admin.locator('#avisoCaja').count()) === 0);
 
   // ---------- gastos (el empleado) ----------
+  // al empleado le tienen que haber llegado las cuentas y la fecha que cargó el administrador (no ve la caja grande)
+  await cuandoSeVea(() => emp.evaluate(async () => { const m = await import('/src/services/datos.js'); const d = m.datos(); return !!d.caja?.fechaArranque && d.cuentas.length === 4; }), Boolean);
   const gasto = async (propiedad, tipo, monto, cuenta, paga) => {
     await ir(emp, '#/gastos');
     await emp.click('[data-accion="nuevo-gasto"]');
@@ -181,6 +184,8 @@ try {
     await admin.click('#modalOverlay.show [data-cerrar]');
     return recibo;
   };
+  // el cobro se arma con lo que tiene la página del administrador: primero le tiene que llegar el cargo del empleado
+  await cuandoSeVea(() => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().cargos.gastos.some((g) => g.tipo === 'Agua'); }), Boolean);
   const recibo = await cobrar('Casa A', { medio: 'Transferencia', cuenta: 'Banco Inventado' });
   ok('el recibo muestra el cargo al inquilino: ' + recibo, recibo.includes('Reintegro – Agua – $ 8.000') && recibo.includes('508.000'));
   await cobrar('Depto B', { monto: '200000', medio: 'Efectivo', cuenta: 'Caja chica de prueba' });
@@ -202,11 +207,12 @@ try {
     return r;
   };
   const igual = (a, b) => { const orden = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)); return orden(a) === orden(b); };
-  let s = await saldos();
-  ok('después de cobrar: ' + JSON.stringify(s), igual(s, {
+  const despuesDeCobrar = {
     'Banco Inventado': { Ana: 445000, honorarios: 25000 }, 'Billetera Inventada': { Ana: -12000 },
     'Caja chica de prueba': { Ana: 190000, honorarios: 10000 }, 'Banco Dólar Inventado': { Beto: 950, honorarios: 50 },
-  }));
+  };
+  let s = await cuandoSeVea(saldos, (x) => igual(x, despuesDeCobrar));
+  ok('después de cobrar: ' + JSON.stringify(s), igual(s, despuesDeCobrar));
 
   // ---------- transferencia a la caja grande ----------
   const entrarCuenta = async (nombre) => {
@@ -215,6 +221,8 @@ try {
     await admin.waitForSelector(`.page-title:has-text("${nombre}")`);
     await admin.waitForSelector('#cajaSaldo');
   };
+  // la ventana de transferir usa los movimientos de la página: tienen que estar los de los gastos y el arreglo del empleado
+  await cuandoSeVea(() => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); const origenes = (m.datos().movimientos || []).map((x) => x.origen.tipo); return origenes.filter((x) => x === 'gasto').length === 2 && origenes.includes('arreglo'); }), Boolean);
   await entrarCuenta('Banco Inventado');
   await admin.click('#view [data-accion="transferir"]');
   await admin.selectOption('#trDestino', { label: 'Caja grande de prueba' });

@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cuandoSeVea } from './esperas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -80,14 +81,6 @@ try {
     const pr = d.propiedades.find((x) => x.direccion === direccion);
     const c = d.contratos.find((x) => x.propertyId === pr.id);
     return { contrato: c, pago: d.pagos.find((x) => x.contractId === c.id), movs: d.movimientos.filter((x) => x.contractId === c.id) };
-  };
-  // La página del administrador lee con una escucha en vivo: lo que otra persona acaba de guardar le llega unos instantes
-  // después del aviso. Se espera a que el cambio se vea (hasta 10 s) antes de comprobarlo; si no llega, la comprobación falla.
-  const cuandoSeVea = async (leer, listo) => {
-    const limite = Date.now() + 10000;
-    let valor = await leer();
-    while (!listo(valor) && Date.now() < limite) { await admin.waitForTimeout(200); valor = await leer(); }
-    return valor;
   };
   const fila = (pg, direccion) => pg.locator(`#view tr:has-text("${direccion}")`);
   const abrirCobro = async (pg, direccion) => {
@@ -291,7 +284,7 @@ try {
   ok('el empleado deshace su cobro y el saldo vuelve', (await texto(emp, '#cajaSaldo')).includes('$ 0'));
 
   // ---------- con la caja en marcha, un cobro sin cuenta lo carga el administrador ----------
-  const antesDe = await pagoDe('Calle Dos 200');
+  const antesDe = await cuandoSeVea(() => pagoDe('Calle Dos 200'), (x) => x.pago?.estado === 'Pendiente' && x.pago.cobros.length === 0 && x.movs.length === 1 && x.movs.every((m) => m.anulado));
   await abrirCobro(emp, 'Calle Dos 200');
   await emp.fill('#coFecha', aTexto(ANTES));
   await emp.click('#coOk');
@@ -309,7 +302,8 @@ try {
   await emp.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
   await emp.click('#toastUndo');
   await emp.waitForSelector('#toast:has-text("Ese cobro lo carga el administrador")');
-  ok('el empleado lo revierte, pero restaurarlo es del administrador', (await pagoDe('Calle Dos 200')).pago.cobros.length === 0);
+  const revertido = await cuandoSeVea(() => pagoDe('Calle Dos 200'), (x) => x.pago.cobros.length === 0);
+  ok('el empleado lo revierte, pero restaurarlo es del administrador', revertido.pago.cobros.length === 0);
 
   // ---------- un mes con 12 pagos: revertir y restaurar va en tandas ----------
   for (const [pg, rol, direccion] of [[admin, 'el administrador', 'Calle Doce 800'], [emp, 'el empleado', 'Calle Doce 900']]) {
@@ -325,15 +319,16 @@ try {
     await pg.click('#coOk');
     await pg.waitForSelector('#toast:has-text("máximo")');
     await pg.click('#modalOverlay.show [data-cerrar]');
-    ok(`${rol}: el pago número 13 del mes se frena con un aviso`, (await pagoDe(direccion)).pago.cobros.length === 12);
+    const lleno = await cuandoSeVea(() => pagoDe(direccion), (x) => x.pago?.cobros.length === 12);
+    ok(`${rol}: el pago número 13 del mes se frena con un aviso`, lleno.pago.cobros.length === 12);
     await ir(pg, '#/cobranzas');
     await fila(pg, direccion).locator('[data-accion="deshacer-cobro"]').click();
     await pg.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
-    let doce = await pagoDe(direccion);
+    let doce = await cuandoSeVea(() => pagoDe(direccion), (x) => x.pago.cobros.length === 0 && x.movs.length === 12 && x.movs.every((m) => m.anulado));
     ok(`${rol}: revierte los 12 pagos y anula sus 12 movimientos`, doce.pago.estado === 'Pendiente' && doce.pago.cobros.length === 0 && doce.movs.length === 12 && doce.movs.every((m) => m.anulado));
     await pg.click('#toastUndo');
     await pg.waitForSelector('#toast:has-text("Cobro restaurado")');
-    doce = await pagoDe(direccion);
+    doce = await cuandoSeVea(() => pagoDe(direccion), (x) => x.pago.cobros.length === 12 && x.movs.filter((m) => !m.anulado).length === 12);
     const vivos = doce.movs.filter((m) => !m.anulado);
     ok(`${rol}: restaura los 12 pagos con movimientos nuevos`, doce.pago.estado === 'Parcial' && doce.pago.pagado === 120000 && doce.pago.cobros.length === 12 && vivos.length === 12 && doce.pago.cobros.every((x) => vivos.some((m) => m.id === x.movimientoId)));
   }
@@ -346,6 +341,8 @@ try {
     await m.actualizar('propiedades', propertyId, { ownerId: id });
     return id;
   }, dos);
+  // el formulario se arma con lo que el empleado ya tiene: se espera a que le llegue el propietario nuevo
+  await cuandoSeVea(() => emp.evaluate(async (id) => { const m = await import('/src/services/datos.js'); return m.datos().propiedades.find((x) => x.id === id)?.ownerId; }, dos.propertyId), (x) => x === otroDueno);
   await ir(emp, `#/propiedades/${dos.propertyId}?tab=contrato`);
   await emp.click('[data-accion="editar-contrato"]');
   ok('el empleado ve propietario y honorarios bloqueados, y por qué', await emp.locator('#ctHonValor').isDisabled() && await emp.locator('#ctHonTipo').isDisabled()
