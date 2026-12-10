@@ -15,7 +15,7 @@ Bitácora de lo que vamos trabajando. Se actualiza en cada sesión.
 | `PROJECT_RULES.md` | Reglas que tiene que respetar cualquier persona o IA que modifique la app. |
 | `docs/recordar-app-inmobiliaria.pdf` | Informe base del proyecto (hecho con ChatGPT). Es la especificación funcional. |
 | `docs/diseno-propietarios-caja.md` | Diseño de Propietarios, Gastos, Arreglos, Liquidaciones y Caja y bancos (pendiente de aprobación de Guillermo). |
-| `docs/caru.md` | Diseño del módulo Caru, asistente de flujos de trabajo (pendiente de aprobación de Guillermo). |
+| `docs/caru.md` | Diseño de Carmencita (módulo Caru), asistente de flujos de trabajo (aprobado por Guillermo, versión 3). |
 | `assets/logo-caruso.png` | Logo oficial. |
 
 ## Estado actual de `caruso-propiedades.html` (30/09/2026)
@@ -129,6 +129,8 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [ ] Definir cómo se guardan los datos (sin esto la app no sirve para uso real).
 
 ## Historial
+- **10/12/2026** – Carmencita: el responsable por defecto de Tasación es el administrador (Guillermo hace las tasaciones en persona); la ven y la usan todos los usuarios activos.
+- **10/12/2026** – Carmencita: diseño aprobado por Guillermo (versión 3). Decisiones en la sección 8 de `docs/caru.md`.
 - **10/12/2026** – El asistente se llama Carmencita (nombre visible); los nombres técnicos siguen como caru.
 - **10/12/2026** – Caru: diseño versión 2 con la revisión del arquitecto. Decisión de Mariano: etapas 1 a 6 en un solo PR, como el #24 (excepción a 'un PR por etapa' de CLAUDE.md).
 - **10/12/2026** – Diseño del módulo Caru en docs/caru.md (pendiente de aprobación de Guillermo). Regla 23: Caru gestiona tareas de tasación y ventas y una memoria de leads propia; no administra propiedades en venta.

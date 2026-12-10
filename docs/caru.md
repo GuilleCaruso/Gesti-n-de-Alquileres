@@ -1,6 +1,6 @@
 # Carmencita — asistente de flujos de trabajo (módulo Caru)
 
-Estado: **versión 2, propuesta para aprobar por Guillermo** (10/12/2026). Incorpora la revisión del arquitecto sobre la versión 1. Respeta `PROJECT_RULES.md`: si algo de acá choca con esas reglas, mandan las reglas y se consulta.
+Estado: **versión 3, aprobado por Guillermo (10/12/2026)**. Incorpora la revisión del arquitecto y las decisiones de Guillermo (sección 8). Respeta `PROJECT_RULES.md`: si algo de acá choca con esas reglas, mandan las reglas y se consulta.
 
 ---
 
@@ -12,13 +12,13 @@ Estado: **versión 2, propuesta para aprobar por Guillermo** (10/12/2026). Incor
 | 2 | Regla 23 | Carmencita gestiona **tareas** de tasación y ventas y una **memoria de ventas** propia (leads). No crea propiedades en venta. La regla 23 no cambia (anotado en `notas.md`). |
 | 3 | Plazos | Días corridos. Si un plazo cae **domingo**, pasa al lunes. El sábado es laborable. |
 | 4 | Contratos al arrancar | La renovación automática toma solo los contratos que cruzan los 60 días **después** de la fecha de arranque de Carmencita. Los que ya están más cerca se inician **a mano** desde la ficha del contrato, con el mismo id que el automático. |
-| 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo**. Renovación aceptada → los pasos de papeles de un contrato nuevo (redacción, firmas, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo, incluido el depósito. |
+| 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo**. Renovación aceptada → los pasos de papeles de la renovación (redacción, firmas, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo. El depósito siempre se entrega al propietario. |
 | 6 | Reparaciones | Se arrancan a mano (desde el arreglo o desde Carmencita). Id fijo `rep_<arregloId>`. |
 | 7 | Recurrentes | Avisos de portales: lunes. Aumentos: día 1. Deudores: día 11. Facturación ARCA: día 25, al administrador, que la **deriva**. Liquidaciones: checklist que se arranca a mano. |
 | 8 | Dispositivo | Computadora. Para las visitas de tasación, una **planilla imprimible** con los mismos campos que después se cargan en la app. |
 | 9 | Grupos | Editables por el admin en Usuarios. En la versión 1, uno solo: "Administración". |
 | 10 | Editor | Pasos con pregunta, tipo, responsable, plazo y destino de cada respuesta. Los arranques automáticos (renovación) quedan fijos en la app; sus pasos sí se editan. |
-| 11 | Visibilidad | Los empleados ven **todos** los casos y tareas, **salvo** los de flujos marcados "solo administrador" (Tasación). Es el mismo patrón que `soloAdmin` en cuentas y movimientos. |
+| 11 | Visibilidad | Los usuarios activos ven **todos** los casos y tareas, Tasación incluida. Un flujo puede marcarse "Solo lo ve el administrador" (campo `soloAdmin`, el mismo patrón que en cuentas y movimientos); en la versión 1 ninguno lo está. La memoria de ventas la ven y usan todos los usuarios activos. |
 | 12 | Tareas del grupo | Responder una tarea del grupo la **toma** automáticamente (en la misma escritura). Para cambiarle la fecha, primero hay que tomarla. |
 | 13 | Alerta de 3 | Solo cuentan las postergaciones que hace una persona ("Reprogramar"). Los "No → recordatorio en N días" del flujo no cuentan. |
 | 14 | Forma de trabajo | Un PR para las etapas 1 a 6, como en el PR #24 (anotado en `notas.md`). |
@@ -55,8 +55,9 @@ Los nombres técnicos conservan el prefijo caru; el nombre visible es Carmencita
 
 Paso = { id, titulo, pregunta,
   tipo: 'sino'|'fecha'|'fechaHora'|'texto'|'monto'|'usuario'|'opciones'|'formulario'|'checklist'|'tilde',
+  opcional?: bool,                       // la respuesta puede quedar vacía: igual deja su evento y sigue por `luego`
   campos?: [{ id, etiqueta, tipo: 'texto'|'numero'|'monto'|'fecha'|'telefono', obligatorio }],  // formulario
-  crearLead?: bool,                      // formulario que crea o vincula el lead (solo en flujos soloAdmin)
+  crearLead?: bool,                      // formulario que crea o vincula el lead
   opciones?: [{ valor, destino: Destino }],
   items?: [texto],                       // checklist
   enlace?: { modulo: 'contratos'|'arreglos'|'cobranzas'|'aumentos'|'deudores'|'propietarios'|'gastos', accion?: 'nuevo'|'editar' },
@@ -72,6 +73,7 @@ Destino = { accion: 'ir', paso }
         | { accion: 'terminar', resultado, lead?: 'inactivo'|'convertido' }
 ```
 - `tipo: 'usuario'` es **un usuario de la app** (quién va a la firma). Un técnico o una persona de afuera es `texto`.
+- **Solo lo ve el administrador** (`soloAdmin`): es una opción del editor, solo para flujos con `arranque: 'manual'`; el editor no la ofrece en recurrentes, renovación ni reparación (a esos casos los crea el motor o un empleado, que no podrían crearlos). En esos flujos el editor fija el responsable `admin` en todos los pasos.
 - **Plazo vencido al arrancar:** si al iniciar un caso a mano la fecha de un paso ya pasó (por ejemplo, el paso de −45 días en un contrato a −30), la tarea vence **hoy** y se marca "atrasada".
 
 ### `caruCasos/{id}`
@@ -102,8 +104,8 @@ Destino = { accion: 'ir', paso }
 - **Responder:** en un lote, la tarea pasa a `hecha`, se escribe el evento y se crea la tarea siguiente o se cierra el caso. **Límite conocido:** la base no puede verificar que la tarea siguiente sea la que dice el flujo; lo garantiza la app (se anota en `notas.md`).
 - **Deshacer una respuesta** (regla 5): la tarea vuelve a `pendiente`, la siguiente pasa a `cancelada` y queda un evento. El empleado puede deshacer lo suyo y del mismo día; el admin, siempre.
 
-### `caruLeads/{id}` (solo el admin)
-`{ direccion, contacto: { nombre, telefono }, origen: 'tasacion'|'manual', estado: 'activo'|'inactivo'|'convertido', motivo, casos: [casoId] }`, con notas en la subcolección `caruLeads/{id}/notas/{auto}` (solo se crean, con `por` y `en`). No crea propiedades (regla 23).
+### `caruLeads/{id}` (leen y escriben los usuarios activos; nunca se borran)
+`{ direccion, contacto: { nombre, telefono }, origen: 'tasacion'|'manual', estado: 'activo'|'inactivo'|'convertido', motivo, casos: [casoId] }`, con notas en la subcolección `caruLeads/{id}/notas/{auto}` (solo se crean, con `por` y `en`). El teléfono del contacto lo ven todos. El lead lo ven todos aunque lo haya creado un flujo "Solo lo ve el administrador". No crea propiedades (regla 23).
 
 Carmencita no duplica datos de otros módulos (regla 8): guarda ids (`contractId`, `arregloId`) y solo lo que esos módulos no tienen (presupuesto, aprobación del propietario, lecturas de medidores).
 
@@ -113,10 +115,11 @@ Carmencita no duplica datos de otros módulos (regla 8): guarda ids (`contractId
 |---|---|---|
 | Flujos, grupos, `fechaArranque` | Edita | Lee |
 | `config/caru.ultimaCorrida` | Sí | Sí, solo con el día de hoy |
-| Casos y tareas que no son soloAdmin | Ve y responde todo; deriva y cancela | Ve todo; responde, toma y reprograma según la sección 3 |
-| Casos y tareas soloAdmin (Tasación) | Sí | No los ve ni los crea |
+| Casos y tareas que no son soloAdmin (todos los de la versión 1, Tasación incluida) | Ve y responde todo; deriva y cancela | Ve todo; crea, responde, toma y reprograma según la sección 3 |
+| Casos y tareas "Solo lo ve el administrador" (flujos futuros) | Sí | No los ve ni los crea |
 | Eventos | Crea a su nombre | Crea a su nombre, en casos que ve |
-| Memoria de ventas | Sí | No |
+| Memoria de ventas (leads y notas) | Lee y escribe | Lee y escribe |
+| Perfiles del equipo (nombre, mail, rol, activo) | Lee y modifica | Lee; no modifica |
 | Borrar | Nunca | Nunca |
 
 **Consultas:** las del empleado llevan el filtro que exige la regla (`soloAdmin == false`); si no, la base las rechaza enteras.
@@ -134,7 +137,7 @@ Corre en el navegador de cualquier usuario activo, al abrir la app, si `ultimaCo
 3. **Renovación:** por cada contrato activo cuyo `fin − 60 días` cae entre `fechaArranque` y hoy, crea `renov_<contractId>_<fin>` si no existe. Los contratos ya están en memoria.
 4. Al terminar sin errores, escribe `ultimaCorrida = hoy`. Si falla a la mitad, al día siguiente se pone al día. Si dos personas lo corren a la vez, las transacciones evitan duplicados. **No se silencia ningún error.**
 
-El motor nunca crea casos soloAdmin (Tasación es siempre manual), por eso el empleado puede leer cada id que verifica.
+El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranque: 'manual'`), por eso el empleado puede leer cada id que verifica.
 
 **Avisos dentro de la app:**
 - **Hoy** y el **badge** comparten las mismas dos escuchas: mis tareas, y las de mi grupo sin tomar, pendientes hasta hoy + 7. El badge cuenta en pantalla las que vencen hasta hoy.
@@ -156,18 +159,19 @@ El motor nunca crea casos soloAdmin (Tasación es siempre manual), por eso el em
 
 - **Carmencita → Hoy** (todos): vencidas en rojo, hoy, y los próximos 7 días. Cada tarea es una tarjeta con la pregunta de Carmencita ("¿Enviaste la tasación al propietario?"), sus botones o campos, y además Reprogramar, Tomar (si es del grupo), Ver caso y, si tiene, el acceso directo al módulo. Responder pide confirmación o muestra "Deshacer" (regla 5). El administrador tiene un selector "Mías / de cada persona / Todos" y la lista de **Alertas**.
 - **Carmencita → Casos:** abiertos y cerrados, con filtros; "Ver caso" muestra los eventos.
-- **Carmencita → Nuevo:** arranca un flujo manual. Tasación aparece solo para el admin.
-- **Carmencita → Ventas** (admin): leads activos, inactivos y convertidos; reactivar un lead y arrancar una tasación nueva.
-- **Carmencita → Flujos** (admin): el editor (lista de pasos, tipo, responsable, plazo, destino de cada respuesta, reintentos, reordenar, activar o desactivar). Valida que cada "ir a" apunte a un paso que existe y avisa si un paso queda inalcanzable.
+- **Carmencita → Nuevo:** arranca un flujo manual. Los flujos "Solo lo ve el administrador" aparecen solo para el admin.
+- **Carmencita → Ventas** (todos): leads activos, inactivos y convertidos; reactivar un lead y arrancar una tasación nueva. A un empleado no se le abren los casos que no puede ver ("Solo lo ve el administrador").
+- **Carmencita → Flujos** (admin): el editor (lista de pasos, tipo, responsable, plazo, destino de cada respuesta, reintentos, reordenar, activar o desactivar, y la opción "Solo lo ve el administrador"). Valida que cada "ir a" apunte a un paso que existe y avisa si un paso queda inalcanzable.
 - **Planilla de tasación:** "Imprimir planilla de visita" arma una hoja A4 con los campos del formulario de la visita.
 - **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Carmencita" en el arreglo; tarjeta "Carmencita: hoy" en Inicio.
 - **Usuarios:** edición de grupos (etapa 1).
+- **Configuración** (solo admin): fecha de arranque de Carmencita; no se puede adelantar una vez puesta (etapa 3).
 
 ## 7. Flujos de la versión 1 (se cargan como datos)
 
 En el código no van nombres ni UID de personas (regla 17). La carga inicial pide al admin el responsable de cada flujo; por defecto, "el administrador" o "el grupo Administración".
 
-### Tasación (manual, soloAdmin, responsable: el administrador)
+### Tasación (manual, la ven y usan todos; responsable: el administrador)
 1. **Pedido** (formulario, `crearLead`): dirección, contacto (nombre, teléfono), tipo de propiedad y motivo (venta, alquiler, sucesión).
 2. **Fecha y hora de la visita** → recordatorio para ese día.
 3. **¿Se hizo la visita?** Sí → 4. No → reprogramar.
@@ -184,7 +188,7 @@ En el código no van nombres ni UID de personas (regla 17). La carga inicial pid
 4. **¿Está redactado el contrato nuevo?** Sí → 5. No → recordatorio en 2 días.
 5. **Fecha, hora y quién va a la firma** (usuario) → recordatorio para ese día.
 6. **¿Firmaron las dos partes?** Sí → 7. No → reprogramar.
-7. **Registrar la renovación en la app** (tilde + acceso a Contratos → editar): según la pregunta 4 de la sección 8.
+7. **Registrar la renovación en la app** (tilde + acceso a Contratos → editar): editando el mismo contrato (nueva fecha de fin y nuevo alquiler).
 8. **¿Se avisó al propietario y al inquilino?** Sí → terminar "Renovado".
 
 Entrega de llaves:
@@ -192,7 +196,7 @@ Entrega de llaves:
 - E2. **¿Se hizo la inspección?** + estado de la propiedad (texto).
 - E3. **Lecturas de medidores** (formulario: luz, gas, agua).
 - E4. **¿Se recibieron las llaves?** Sí → E5. No → reprogramar.
-- E5. **Depósito** (formulario): monto devuelto, descuentos y motivo.
+- E5. (opcional) **¿Queda algo por resolver al final del contrato (descuentos, daños)?** (texto). El depósito siempre se entrega al propietario.
 - E6. **Finalizar el contrato en la app** (tilde + acceso) → terminar "Entregado".
 
 ### Reparación (a mano, `rep_<arregloId>`; responsable: grupo Administración)
@@ -212,25 +216,25 @@ Entrega de llaves:
 | Facturación ARCA | Día 25 | El administrador (deriva) | Derivar · emitir facturas · confirmar |
 | Liquidaciones del mes | A mano | Grupo Administración | Cobros del mes cargados · gastos y arreglos cargados · emitir liquidaciones · imprimir y firmar · avisar al administrador para pagar · retiro de honorarios |
 
-## 8. Para confirmar con Guillermo
-1. **Nombres de los compañeros.** Para ver quién tomó una tarea o elegir quién va a una firma, el empleado tiene que ver los nombres de los demás. Opciones: **(a, recomendada)** cualquier usuario activo puede leer los perfiles del equipo (nombre, mail, rol y si está activo), pero sigue sin poder modificarlos; **(b)** un directorio aparte con solo los nombres, que el admin mantiene (repite datos).
-2. **Tasación y teléfonos.** Propuesta: la Tasación la arranca, responde y cierra **solo el administrador** (no se deriva), y el teléfono del contacto lo ve solo él. ¿De acuerdo?
-3. **Depósito en la entrega (E5):** queda registrado en Carmencita, pero no mueve plata en Caja (hoy los depósitos no están en las cuentas). ¿Alcanza?
-4. **Cómo se registra una renovación en la app.** Hoy se edita el mismo contrato (nueva fecha de fin y nuevo alquiler). Un contrato nuevo chocaría con el N° de carpeta único (regla 18) y obligaría a finalizar el viejo. **Recomendado:** seguir editando el mismo contrato; los papeles (redacción, firmas, avisos) se siguen igual en Carmencita.
-5. **Campos de la planilla de tasación** (paso 4) y **pasos de las recurrentes**: ¿agregar o sacar algo?
-6. **Fecha de arranque de Carmencita:** la pone el administrador en Configuración.
+## 8. Decisiones de Guillermo (10/12/2026)
+1. **Perfiles del equipo.** Los empleados leen los perfiles (nombre, mail, rol y si está activo) pero no los modifican; modificar, solo el administrador.
+2. **Tasación y memoria de ventas.** Las ven y usan todos los usuarios activos, incluido el teléfono del contacto. Tasación deja de ser "solo administrador"; los leads nunca se borran. El campo `soloAdmin` queda en el modelo y en el editor como la opción "Solo lo ve el administrador", para flujos futuros.
+3. **Depósito.** Siempre se entrega al propietario: se saca el paso del depósito y en su lugar va un paso opcional de texto, "¿Queda algo por resolver al final del contrato (descuentos, daños)?".
+4. **Renovación.** Se registra editando el mismo contrato; los papeles (redacción, firmas, avisos) se siguen en Carmencita.
+5. **Pasos y planilla** de tasación y de las recurrentes: aprobados.
+6. **Fecha de arranque de Carmencita:** lunes 14/12/2026 (`fechaArranque: "2026-12-14"`; la pone el administrador en Configuración).
 
 ## 9. Fuera de alcance (versión 1)
 WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos desde el editor, propiedades en venta (regla 23), depósitos en Caja y días hábiles con feriados.
 
-## 10. Plan por etapas (un PR para las etapas 1 a 6, después de aprobar este diseño)
+## 10. Plan por etapas (un PR para las etapas 1 a 6; diseño aprobado)
 
 | Etapa | Qué | Cómo se verifica en el link |
 |---|---|---|
-| 0 | Este diseño al repo (PR #29) | El administrador lo lee y aprueba |
-| 1 | Grupos (la única pantalla: en Usuarios), colecciones, reglas, índices, motor puro (`domain/caru.js`) y copia de seguridad de las colecciones nuevas, incluidas las subcolecciones (`collectionGroup`) | Pruebas de reglas y de dominio; editar el grupo |
+| 0 | Este diseño al repo (PR #29) | Aprobado por Guillermo |
+| 1 | Grupos (la única pantalla: en Usuarios), colecciones, reglas (incluida la lectura de los perfiles del equipo), índices, motor puro (`domain/caru.js`) y copia de seguridad de las colecciones nuevas, incluidas las subcolecciones (`collectionGroup`) | Pruebas de reglas y de dominio; editar el grupo |
 | 2 | Hoy, tarjeta de Carmencita (responder con confirmación o Deshacer, reprogramar, tomar, derivar), badge, avisos, tarjeta en Inicio, arranque manual y carga de los flujos de la versión 1 (eligiendo responsables) | Arrancar una reparación y recorrerla entera |
-| 3 | Motor diario (ponerse al día, recurrentes, renovación automática); "Iniciar renovación" desde el contrato y "Seguir con Carmencita" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
+| 3 | Fecha de arranque de Carmencita en Configuración; motor diario (ponerse al día, recurrentes, renovación automática); "Iniciar renovación" desde el contrato y "Seguir con Carmencita" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
 | 4 | Editor de flujos | El administrador crea un flujo y lo usa |
 | 5 | Tasación con memoria de ventas, planilla imprimible, alertas de 3 reprogramaciones y vista de todos para el administrador | Una tasación sin respuesta termina como lead inactivo |
 | 6 | Repaso: README, guías, `notas.md` y e2e de una semana simulada | Recorrido completo |
