@@ -129,6 +129,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [ ] Definir cómo se guardan los datos (sin esto la app no sirve para uso real).
 
 ## Historial
+- **10/12/2026** – Carmencita: se agrega la medición de uso al diseño (sección 12 de `docs/caru.md`), para decidir después dónde sumar IA.
 - **10/12/2026** – Carmencita: el responsable por defecto de Tasación es el administrador (Guillermo hace las tasaciones en persona); la ven y la usan todos los usuarios activos.
 - **10/12/2026** – Carmencita: diseño aprobado por Guillermo (versión 3). Decisiones en la sección 8 de `docs/caru.md`.
 - **10/12/2026** – El asistente se llama Carmencita (nombre visible); los nombres técnicos siguen como caru.

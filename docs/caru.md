@@ -88,7 +88,7 @@ Destino = { accion: 'ir', paso }
 - Reglas: la copia de `pasos` se valida solo como lista con tamaño máximo, para no gastar expresiones.
 
 ### `caruCasos/{id}/eventos/{auto}` (solo se crean)
-`{ tareaId?, pasoId?, tipo: 'respuesta'|'reprogramacion'|'derivacion'|'toma'|'deshacer'|'cierre'|'cancelacion', valor?, por: uid, en: request.time }`. La lectura hace un `get()` del caso padre para respetar `soloAdmin`.
+`{ tareaId?, pasoId?, tipo: 'respuesta'|'reprogramacion'|'derivacion'|'toma'|'deshacer'|'cierre'|'cancelacion'|'pedidoAyuda', valor?, por: uid, en: request.time }`. La lectura hace un `get()` del caso padre para respetar `soloAdmin`.
 
 ### `caruTareas/{id}`
 ```
@@ -250,3 +250,8 @@ WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos 
 8. La respuesta se guarda solo en el evento (regla 8). La tarea guarda estado, respondidaPor y respondidaEn; "Ver caso" y la tarjeta leen la respuesta del evento.
 9. El editor no permite el responsable "iniciador" en flujos recurrentes ni de renovación.
 10. Renovación: el motor saltea los contratos que ya tienen un caso de renovación abierto (aunque haya cambiado la fecha de fin), con una consulta de casos abiertos de origen renovación.
+
+## 12. Medición de uso (para decidir después dónde sumar IA)
+- `caruTareas` lleva `creadaEn == request.time` (hora del servidor). Etapa 1.
+- En cada tarjeta de tarea, un botón **"Carmencita, esto me cuesta"**: un clic más un texto opcional de una línea; se guarda como evento de tipo `'pedidoAyuda'` en `caruCasos/{id}/eventos` (mismas reglas que los demás eventos). Sin pantalla aparte. Etapa 2.
+- En el Excel del "Resumen del mes" (solo admin), hoja **"Uso de Carmencita"**, calculada de los eventos del mes (nada se guarda aparte): por flujo y paso, cantidad, mediana de días entre creada y respondida, reprogramaciones, respuestas "No" y pedidos de ayuda (con su texto); y los casos abiertos hace más de 14 días. Etapa 6.
