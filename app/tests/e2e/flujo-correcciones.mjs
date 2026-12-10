@@ -168,6 +168,14 @@ try {
   c = await cuandoSeVea(() => contrato(ids.dos), (x) => !x.serviciosMes);
   ok('M5: "Deshacer" los devuelve como estaban', !c.expensas?.aplica && !c.expensas?.monto && !c.serviciosMes);
 
+  // ---------- M8: qué es "cobrado" en cada pantalla ----------
+  await ir(admin, '#/');
+  await admin.waitForSelector('#inicioGrafico');
+  ok('M8: Inicio aclara que es por fecha de pago', (await texto(admin, '#inicioGrafico h2')).includes('por fecha de pago'));
+  await ir(admin, '#/cobranzas');
+  await admin.waitForSelector('#view .stat-grid');
+  ok('M8: Cobranzas aclara que es por mes de alquiler', (await texto(admin, '#view .stat-grid')).toLowerCase().includes('cobrado de este mes de alquiler'));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

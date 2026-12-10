@@ -67,7 +67,7 @@ function tarjetaGrafico(d, hoy) {
   const g = cobradoPorMes(d.pagos, hoy);
   const max = Math.max(...g.meses.map((m) => m.pesos), 1);
   return `<section class="ini-card ini-grafico" id="inicioGrafico">
-    <div class="ini-cab"><h2>Cobrado por mes</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
+    <div class="ini-cab"><h2>Cobrado por mes (por fecha de pago)</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
     <div class="ini-barras">${g.meses.map((m) => `<div class="ini-barra" title="${esc(periodoLabel(m.periodo))}: ${money(m.pesos)}"><span class="tnum">${textoMillones(m.pesos)}</span><div style="height:${m.pesos ? Math.max(3, Math.round((m.pesos / max) * 150)) : 0}px; background:var(${m.actual ? '--bar-soft' : '--bar'});"></div></div>`).join('')}</div>
     <div class="ini-meses">${g.meses.map((m) => `<span>${m.etiqueta}${m.actual ? ' (hoy)' : ''}</span>`).join('')}</div>
     ${g.hayDolares ? '<div class="cell-sub" style="margin-top:8px;">Los cobros en dólares no están en el gráfico.</div>' : ''}</section>`;
