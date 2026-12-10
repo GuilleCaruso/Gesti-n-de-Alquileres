@@ -77,13 +77,13 @@ export function contratosPorTerminar({ contratos, propiedades, hoy, max = 3 }) {
 // ---------- Cobrado por mes ----------
 // Suma de los cobros (cada cobro, por su fecha) de los últimos `cantidad` meses, el actual incluido ("hasta hoy").
 // Pesos y dólares nunca se suman: el gráfico es en pesos y se avisa si hubo dólares.
-export function cobradoPorMes(pagos, hoy, cantidad = 6) {
+export function cobradoPorMes(pagos, hoy, cantidad = 6, contratos = []) {
   const [y, m] = hoy.slice(0, 7).split('-').map(Number);
   const periodos = Array.from({ length: cantidad }, (_, i) => { const t = y * 12 + (m - 1) - (cantidad - 1 - i); return `${Math.floor(t / 12)}-${dos((t % 12) + 1)}`; });
   const por = Object.fromEntries(periodos.map((p) => [p, { ARS: 0, USD: 0 }]));
   (pagos || []).forEach((p) => {
     const cobros = Array.isArray(p.cobros) && p.cobros.length ? p.cobros : (p.pagado > 0 && p.fechaPago ? [{ monto: p.pagado, fecha: p.fechaPago }] : []);
-    cobros.forEach((c) => { const mes = String(c.fecha || '').slice(0, 7); if (por[mes]) por[mes][moneda(p.moneda)] += centavos(c.monto); });
+    cobros.forEach((c) => { const mes = String(c.fecha || '').slice(0, 7); if (por[mes]) por[mes][moneda(p.moneda || contratos.find((x) => x.id === p.contractId)?.moneda)] += centavos(c.monto); });
   });
   return {
     meses: periodos.map((periodo) => ({ periodo, etiqueta: periodoLabel(periodo).split(' ')[0].slice(0, 3).replace(/^./, (c) => c.toUpperCase()), pesos: por[periodo].ARS / 100, actual: periodo === hoy.slice(0, 7) })),

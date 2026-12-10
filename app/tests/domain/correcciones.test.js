@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { cobradoPorMes } from '../../src/domain/inicio.js';
 import { compararDeuda } from '../../src/domain/consultas.js';
 import { honorariosLabel } from '../../src/domain/negocio.js';
 import { hojasCopia } from '../../src/domain/copia.js';
@@ -95,5 +96,13 @@ describe('B2 · "Mayor deuda" por moneda', () => {
   test('primero pesos y después dólares, cada uno de mayor a menor', () => {
     const l = [{ moneda: 'USD', saldo: 500 }, { moneda: 'ARS', saldo: 100 }, { moneda: 'USD', saldo: 900 }, { moneda: 'ARS', saldo: 100000 }];
     expect(l.sort(compararDeuda).map((x) => x.moneda + x.saldo)).toEqual(['ARS100000', 'ARS100', 'USD900', 'USD500']);
+  });
+});
+
+describe('B3 · un pago sin moneda es de la moneda de su contrato', () => {
+  test('el gráfico no suma dólares viejos como pesos', () => {
+    const r = cobradoPorMes([{ contractId: 'u', cobros: [{ monto: 300, fecha: '2026-12-01' }] }], '2026-12-10', 6, [{ id: 'u', moneda: 'USD' }]);
+    expect(r.meses.at(-1).pesos).toBe(0);
+    expect(r.hayDolares).toBe(true);
   });
 });

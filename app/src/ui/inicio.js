@@ -64,7 +64,7 @@ function tarjetaCaja(d, perfil, hoy) {
 
 // ---------- Cobrado por mes (solo administrador) ----------
 function tarjetaGrafico(d, hoy) {
-  const g = cobradoPorMes(d.pagos, hoy);
+  const g = cobradoPorMes(d.pagos, hoy, 6, d.contratos);
   const max = Math.max(...g.meses.map((m) => m.pesos), 1);
   return `<section class="ini-card ini-grafico" id="inicioGrafico">
     <div class="ini-cab"><h2>Cobrado por mes (por fecha de pago)</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
