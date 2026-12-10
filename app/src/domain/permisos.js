@@ -24,7 +24,7 @@ export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdm
 export const cuentasPara = (cuentas, usuario, modo) =>
   cuentasVisibles(cuentas, usuario).filter((c) => modo === 'ingreso' || esAdmin(usuario) || !c.efectivo);
 
-// Secciones del menú (solo lo que ya está construido; el resto se suma en próximas entregas).
+// Secciones del menú.
 export const SECCIONES = [
   { key: 'inicio', label: 'Inicio', icon: 'dashboard' },
   { key: 'cobranzas', label: 'Cobranzas y recibos', icon: 'cobranzas' },
