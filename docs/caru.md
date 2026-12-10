@@ -1,189 +1,234 @@
 # Caru — asistente de flujos de trabajo
 
-Estado: **propuesta para aprobar por Guillermo** (10/12/2026). Respeta `PROJECT_RULES.md`. Si algo de acá choca con esas reglas, mandan las reglas y se consulta.
+Estado: **versión 2, propuesta para aprobar por Guillermo** (10/12/2026). Incorpora la revisión del arquitecto sobre la versión 1. Respeta `PROJECT_RULES.md`: si algo de acá choca con esas reglas, mandan las reglas y se consulta.
 
 ---
 
-## 1. Decisiones de partida (Mariano y Guillermo, 10/12/2026)
+## 1. Decisiones de partida
 
 | # | Tema | Decisión |
 |---|---|---|
-| 1 | Servidor | Versión 1 **sin servidor**: Caru genera las tareas y revisa los plazos cuando alguien abre la app. La lógica queda en funciones puras para poder moverla después a un servidor (plan Blaze) sin rehacerla. |
-| 2 | Regla 23 | Caru gestiona **tareas** de tasación y ventas, no propiedades en venta. Lleva una **memoria de ventas** propia (leads), separada del módulo Propiedades. La regla 23 no cambia; se anota en `notas.md`. |
+| 1 | Servidor | Versión 1 **sin servidor**: Caru genera las tareas y revisa los plazos cuando alguien abre la app. La lógica va en funciones puras (`domain/caru.js`) para poder moverla después a un servidor (plan Blaze) sin rehacerla. |
+| 2 | Regla 23 | Caru gestiona **tareas** de tasación y ventas y una **memoria de ventas** propia (leads). No crea propiedades en venta. La regla 23 no cambia (anotado en `notas.md`). |
 | 3 | Plazos | Días corridos. Si un plazo cae **domingo**, pasa al lunes. El sábado es laborable. |
-| 4 | Contratos al arrancar | La renovación automática toma solo los contratos que cruzan los 60 días **después** de la fecha de arranque de Caru. Para los que ya están más cerca, se puede iniciar la renovación **a mano** desde la ficha del contrato. |
-| 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo** en la memoria de ventas. Renovación aceptada → los pasos de un contrato nuevo (redacción, firmas, alta, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo, incluido el depósito. |
-| 6 | Reparaciones | El seguimiento se arranca **a mano** (desde un arreglo o desde Caru), y Caru acompaña los pasos. |
-| 7 | Recurrentes | Avisos de portales: lunes, Juan. Aumentos: día 1. Deudores: día 11. Facturación ARCA: día 25, a Guillermo, que la **deriva**. Liquidaciones: checklist que se arranca a mano al empezar, para que no se olvide ningún paso. |
-| 8 | Dispositivo | Computadora. Para tasaciones sin buena conexión, una **planilla imprimible** con los mismos campos que después se cargan en la app. |
-| 9 | Grupos | Editables por el admin en Usuarios. En la versión 1, uno solo: "Administración" (Anto y Juan). |
-| 10 | Editor | Pasos con pregunta, tipo de respuesta, responsable, plazo y qué pasa con cada respuesta. Los arranques automáticos (renovación) están fijos en la app; sus pasos sí se editan. |
+| 4 | Contratos al arrancar | La renovación automática toma solo los contratos que cruzan los 60 días **después** de la fecha de arranque de Caru. Los que ya están más cerca se inician **a mano** desde la ficha del contrato, con el mismo id que el automático. |
+| 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo**. Renovación aceptada → los pasos de papeles de un contrato nuevo (redacción, firmas, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo, incluido el depósito. |
+| 6 | Reparaciones | Se arrancan a mano (desde el arreglo o desde Caru). Id fijo `rep_<arregloId>`. |
+| 7 | Recurrentes | Avisos de portales: lunes. Aumentos: día 1. Deudores: día 11. Facturación ARCA: día 25, al administrador, que la **deriva**. Liquidaciones: checklist que se arranca a mano. |
+| 8 | Dispositivo | Computadora. Para las visitas de tasación, una **planilla imprimible** con los mismos campos que después se cargan en la app. |
+| 9 | Grupos | Editables por el admin en Usuarios. En la versión 1, uno solo: "Administración". |
+| 10 | Editor | Pasos con pregunta, tipo, responsable, plazo y destino de cada respuesta. Los arranques automáticos (renovación) quedan fijos en la app; sus pasos sí se editan. |
+| 11 | Visibilidad | Los empleados ven **todos** los casos y tareas, **salvo** los de flujos marcados "solo administrador" (Tasación). Es el mismo patrón que `soloAdmin` en cuentas y movimientos. |
+| 12 | Tareas del grupo | Responder una tarea del grupo la **toma** automáticamente (en la misma escritura). Para cambiarle la fecha, primero hay que tomarla. |
+| 13 | Alerta de 3 | Solo cuentan las postergaciones que hace una persona ("Reprogramar"). Los "No → recordatorio en N días" del flujo no cuentan. |
+| 14 | Forma de trabajo | Un PR para las etapas 1 a 6, como en el PR #24 (anotado en `notas.md`). |
 
-## 2. Cómo funciona (idea central)
+## 2. Cómo funciona
 
-- **Flujo** = la receta, que Guillermo edita (por ejemplo, "Tasación"). Es un dato, no código.
-- **Caso** = una vez que se usa la receta (por ejemplo, "Tasación – Av. Rivadavia 1200").
+- **Flujo** = la receta que edita el admin (por ejemplo, "Tasación"). Es un dato, no código.
+- **Caso** = cada vez que se usa la receta ("Tasación – Av. Rivadavia 1200"). Guarda una copia de los pasos con los que arrancó, así editar el flujo no rompe los casos en curso.
 - **Tarea** = el paso pendiente de un caso, con fecha y responsable. Es lo que aparece en "Hoy" y lo que pregunta Caru.
+- **Evento** = cada cosa que pasó en un caso: una respuesta, un cambio de fecha, una derivación, un cierre. Solo se agregan, nunca se cambian ni se borran (regla 12).
 
-Al responder una tarea (Sí/No, una fecha, un monto, un formulario), el motor mira el flujo y decide qué sigue: crear la tarea siguiente con su plazo, un recordatorio para dentro de N días o cerrar el caso con un resultado. Todo eso queda en el historial del caso, con quién lo hizo y cuándo (regla 12).
+Al responder, el motor lee el paso y su destino y, en **una sola escritura**, marca la tarea como hecha, agrega el evento y crea la tarea siguiente o cierra el caso.
 
 ## 3. Modelo de datos (Firestore)
 
 ### `config/grupos` (escribe solo el admin)
-`{ grupos: { administracion: { nombre: "Administración", miembros: [uid, uid] } } }`
+`{ grupos: { administracion: { nombre: "Administración", miembros: [uid, …] } } }`
 
-### `config/caru` (escribe solo el admin, salvo `ultimaCorrida`)
-`{ fechaArranque: "aaaa-mm-dd", ultimaCorrida: "aaaa-mm-dd" }`. Sin `fechaArranque`, el motor no genera nada.
+### `config/caru`
+`{ fechaArranque: "aaaa-mm-dd", ultimaCorrida: "aaaa-mm-dd" }`.
+- El admin escribe todo. `fechaArranque` no se puede adelantar una vez puesta: si no, el motor generaría de golpe todas las renovaciones atrasadas.
+- El empleado puede cambiar **solo** `ultimaCorrida` (más `actualizadoPor` y `actualizadoEn`), y solo con el día de hoy en Argentina según el servidor.
+- Bloque propio en las reglas: se agrega `id != 'caru'` al bloque general de `config`.
+- Sin `fechaArranque`, el motor no genera nada.
 
-### `caruFlujos/{id}` (escribe solo el admin)
+### `caruFlujos/{id}` (escribe solo el admin; nunca se borran, se desactivan)
 ```
-{ nombre, descripcion, activo: bool, version: n,
+{ nombre, descripcion, activo, version, soloAdmin: bool,
   arranque: 'manual' | 'recurrente' | 'renovacion' | 'reparacion',
-  recurrencia?: { frecuencia: 'semanal'|'mensual', dia: 1-7 | 1-31, responsable },
-  pasos: [{ id, titulo, pregunta,
-            tipo: 'sino'|'fecha'|'fechaHora'|'texto'|'monto'|'persona'|'opciones'|'formulario'|'checklist'|'tilde',
-            campos?: [{ id, etiqueta, tipo, obligatorio }],   // formulario
-            opciones?: [{ valor, siguiente }],                // opciones
-            items?: [texto],                                  // checklist
-            enlace?: { modulo: 'contratos'|'arreglos'|'cobranzas'|'aumentos'|'deudores'|'propietarios'|'gastos', accion?: 'nuevo' },
-            responsable: { tipo: 'usuario'|'grupo'|'iniciador'|'respuesta', valor },
-            plazo: { dias, desde: 'creacion'|'pasoAnterior'|'respuesta:<pasoId>' },
-            si?: Destino, no?: Destino, luego?: Destino,
-            reintentos?: { max: 3, cadaDias: 3, alAgotar: Destino } }],
-  actualizadoPor, actualizadoEn }
-Destino = { accion: 'ir', paso } | { accion: 'recordatorio', dias } | { accion: 'terminar', resultado, lead?: 'inactivo'|'convertido' }
+  recurrencia?: { frecuencia: 'semanal'|'mensual', dia, responsable: Responsable },
+  pasos: [Paso], actualizadoPor, actualizadoEn }
+
+Paso = { id, titulo, pregunta,
+  tipo: 'sino'|'fecha'|'fechaHora'|'texto'|'monto'|'usuario'|'opciones'|'formulario'|'checklist'|'tilde',
+  campos?: [{ id, etiqueta, tipo: 'texto'|'numero'|'monto'|'fecha'|'telefono', obligatorio }],  // formulario
+  crearLead?: bool,                      // formulario que crea o vincula el lead (solo en flujos soloAdmin)
+  opciones?: [{ valor, destino: Destino }],
+  items?: [texto],                       // checklist
+  enlace?: { modulo: 'contratos'|'arreglos'|'cobranzas'|'aumentos'|'deudores'|'propietarios'|'gastos', accion?: 'nuevo'|'editar' },
+  responsable: Responsable,
+  plazo: { dias, desde: 'creacion'|'pasoAnterior'|'respuesta:<pasoId>'|'finContrato' },   // finContrato admite días negativos
+  si?: Destino, no?: Destino, luego?: Destino,
+  reintentos?: { max, cadaDias, alAgotar: Destino } }
+
+Responsable = { tipo: 'admin'|'grupo'|'usuario'|'iniciador'|'respuesta', valor? }
+Destino = { accion: 'ir', paso }
+        | { accion: 'recordatorio', dias }        // lo posterga el motor; no suma a la alerta
+        | { accion: 'reprogramar' }               // pide una fecha nueva a la persona; suma a la alerta
+        | { accion: 'terminar', resultado, lead?: 'inactivo'|'convertido' }
 ```
-Un flujo con casos abiertos no se borra: se desactiva. **Cada caso guarda una copia de los pasos con los que arrancó**, así que editar un flujo no rompe los casos en curso.
+- `tipo: 'usuario'` es **un usuario de la app** (quién va a la firma). Un técnico o una persona de afuera es `texto`.
+- **Plazo vencido al arrancar:** si al iniciar un caso a mano la fecha de un paso ya pasó (por ejemplo, el paso de −45 días en un contrato a −30), la tarea vence **hoy** y se marca "atrasada".
 
 ### `caruCasos/{id}`
 ```
-{ flujoId, flujoVersion, pasos: [copia], titulo, estado: 'abierto'|'cerrado', resultado?,
+{ flujoId, flujoVersion, pasos: [copia], titulo, soloAdmin, grupo?,
+  estado: 'abierto'|'cerrado'|'cancelado', resultado?,
   origen: { tipo: 'manual'|'recurrente'|'renovacion'|'reparacion', id? },
-  contractId?, arregloId?, leadId?,
-  participantes: [uid], grupos: [grupoId],          // para los permisos
-  historial: [{ pasoId, accion, valor, por, en }],
-  creadoPor, creadoEn }
+  contractId?, arregloId?, leadId?, creadoPor, creadoEn }
 ```
-Los casos automáticos usan **id fijo** para que no se dupliquen aunque dos personas abran la app a la vez: `renov_<contractId>_<fin>` y `rec_<flujoId>_<aaaa-mm-dd>`.
+- Ids fijos para que no se dupliquen: `renov_<contractId>_<fin>` (automático y a mano), `rep_<arregloId>`, `rec_<flujoId>_<aaaa-mm>` (mensual) y `rec_<flujoId>_<aaaa-Wss>` (semanal). Si cambia el día de una recurrente, no se crea un segundo caso en el mismo período.
+- Después de creado no cambian `pasos`, `flujoId`, `origen`, `creadoPor` ni `creadoEn`. Solo el admin cancela un caso.
+- Reglas: la copia de `pasos` se valida solo como lista con tamaño máximo, para no gastar expresiones.
+
+### `caruCasos/{id}/eventos/{auto}` (solo se crean)
+`{ tareaId?, pasoId?, tipo: 'respuesta'|'reprogramacion'|'derivacion'|'toma'|'deshacer'|'cierre'|'cancelacion', valor?, por: uid, en: request.time }`. La lectura hace un `get()` del caso padre para respetar `soloAdmin`.
 
 ### `caruTareas/{id}`
 ```
-{ casoId, pasoId, titulo, pregunta, vence: 'aaaa-mm-dd', hora?,
-  responsableUid?, grupo?, tomadaPor?, 
+{ casoId, pasoId, titulo, pregunta, soloAdmin, grupo?, responsableUid: uid | null,
+  vence: 'aaaa-mm-dd', hora?, atrasada?: bool,
   estado: 'pendiente'|'hecha'|'cancelada', respuesta?, respondidaPor?, respondidaEn?,
-  reprogramaciones: n, alerta: bool,                 // alerta = 3 o más reprogramaciones
-  intento?: n }
+  reprogramaciones: n, alerta: bool, intento? }
 ```
+- `responsableUid` **siempre se escribe** (en `null` si es del grupo sin tomar): una consulta por `null` no encuentra documentos que no tengan el campo.
+- **Tomar:** se cambia solo `responsableUid`, de `null` a uno mismo, siendo miembro del grupo. Si dos la toman a la vez, la segunda escritura la rechaza la regla.
+- **Reprogramar:** el responsable cambia solo `vence`, `reprogramaciones` (anterior + 1) y `alerta` (= reprogramaciones ≥ 3).
+- **Derivar** (admin): cambia `responsableUid`, con su evento.
+- **Responder:** en un lote, la tarea pasa a `hecha`, se escribe el evento y se crea la tarea siguiente o se cierra el caso. **Límite conocido:** la base no puede verificar que la tarea siguiente sea la que dice el flujo; lo garantiza la app (se anota en `notas.md`).
+- **Deshacer una respuesta** (regla 5): la tarea vuelve a `pendiente`, la siguiente pasa a `cancelada` y queda un evento. El empleado puede deshacer lo suyo y del mismo día; el admin, siempre.
 
-### `caruLeads/{id}` (memoria de ventas, solo el admin)
-`{ direccion, contacto: { personaId? | nombre, telefono }, origen: 'tasacion'|'manual', estado: 'activo'|'inactivo'|'convertido', motivo, casos: [casoId], notas: [{ texto, por, en }] }`. No crea propiedades (regla 23). Tiene datos de contacto: los ve solo el admin.
+### `caruLeads/{id}` (solo el admin)
+`{ direccion, contacto: { nombre, telefono }, origen: 'tasacion'|'manual', estado: 'activo'|'inactivo'|'convertido', motivo, casos: [casoId] }`, con notas en la subcolección `caruLeads/{id}/notas/{auto}` (solo se crean, con `por` y `en`). No crea propiedades (regla 23).
 
-No se duplican datos de otros módulos (regla 8): Caru guarda ids (`contractId`, `arregloId`) y lo que esos módulos no tienen (por ejemplo, el presupuesto o la aprobación del propietario). El costo del arreglo sigue en Arreglos.
+Caru no duplica datos de otros módulos (regla 8): guarda ids (`contractId`, `arregloId`) y solo lo que esos módulos no tienen (presupuesto, aprobación del propietario, lecturas de medidores).
 
 ## 4. Permisos (`firestore.rules`, regla 16)
 
 | | Admin | Empleado |
 |---|---|---|
-| Flujos, grupos, fecha de arranque | Edita | Lee |
-| Casos | Ve y edita todos | Ve y edita los que lo tienen como participante o son de su grupo |
-| Tareas | Ve y responde todas; deriva | Ve y responde las suyas y las de su grupo; **toma** una del grupo (solo si nadie la tomó) |
-| Reprogramar | Sí | Sí, en sus tareas |
-| Memoria de ventas (leads) | Sí | No |
-| Borrar | Nunca (casos y tareas se cancelan) | Nunca |
+| Flujos, grupos, `fechaArranque` | Edita | Lee |
+| `config/caru.ultimaCorrida` | Sí | Sí, solo con el día de hoy |
+| Casos y tareas que no son soloAdmin | Ve y responde todo; deriva y cancela | Ve todo; responde, toma y reprograma según la sección 3 |
+| Casos y tareas soloAdmin (Tasación) | Sí | No los ve ni los crea |
+| Eventos | Crea a su nombre | Crea a su nombre, en casos que ve |
+| Memoria de ventas | Sí | No |
+| Borrar | Nunca | Nunca |
 
-- Al **tomar** una tarea del grupo se usa una transacción: si dos la toman a la vez, solo uno gana.
-- El empleado puede crear casos y tareas (de los flujos manuales y del motor), siempre a su nombre o a nombre del sistema.
+**Consultas:** las del empleado llevan el filtro que exige la regla (`soloAdmin == false`); si no, la base las rechaza enteras.
+
+**Límites de Firestore a respetar:**
+- 1.000 expresiones por regla;
+- 10 lecturas de otros documentos por escritura suelta y 20 por lote: perfil, `config/grupos` y caso. El motor escribe **un lote o una transacción por caso**, nunca todo junto, y se mide en el emulador.
 
 ## 5. Motor sin servidor
 
-Corre en el navegador, como máximo **una vez por día**, la primera vez que alguien abre la app (`config/caru.ultimaCorrida`):
+Corre en el navegador de cualquier usuario activo, al abrir la app, si `ultimaCorrida` es anterior a hoy:
 
-1. **Recurrentes:** para cada flujo recurrente activo, crea el caso del día si corresponde. Id fijo, y si cae domingo, el lunes.
-2. **Renovación:** para cada contrato activo cuyo fin menos 60 días cae entre la fecha de arranque de Caru y hoy, crea el caso `renov_…` si no existe.
-3. Los vencimientos **no se escriben**: "Hoy" consulta las tareas pendientes con `vence ≤ hoy`.
+1. **Se pone al día:** recorre desde `ultimaCorrida + 1` (nunca antes de `fechaArranque`) hasta hoy, así un día sin nadie en la oficina no hace perder una recurrente.
+2. **Recurrentes:** por cada período, crea el caso `rec_…` y su primera tarea, con una transacción por caso (`get` del id fijo: si existe, sigue de largo). Si la fecha cae domingo, vence el lunes.
+3. **Renovación:** por cada contrato activo cuyo `fin − 60 días` cae entre `fechaArranque` y hoy, crea `renov_<contractId>_<fin>` si no existe. Los contratos ya están en memoria.
+4. Al terminar sin errores, escribe `ultimaCorrida = hoy`. Si falla a la mitad, al día siguiente se pone al día. Si dos personas lo corren a la vez, las transacciones evitan duplicados. **No se silencia ningún error.**
 
-Como los ids son fijos, correrlo dos veces no duplica nada. Las funciones son puras (`domain/caru.js`), así un servidor futuro las puede llamar igual.
+El motor nunca crea casos soloAdmin (Tasación es siempre manual), por eso el empleado puede leer cada id que verifica.
 
 **Avisos dentro de la app:**
-- **Badge** en "Caru" del menú: tareas mías y de mi grupo, sin tomar, que vencen hoy o antes.
-- **Aviso en pantalla** cuando me llega una tarea nueva.
-- **Notificación del navegador**, si el usuario la permite y la app está abierta en una pestaña.
-- **3 reprogramaciones:** la tarea queda marcada en rojo para todos y aparece en "Alertas" solo para Guillermo.
+- **Hoy** y el **badge** comparten las mismas dos escuchas: mis tareas, y las de mi grupo sin tomar, pendientes hasta hoy + 7. El badge cuenta en pantalla las que vencen hasta hoy.
+- **Aviso en pantalla** cuando llega una tarea nueva.
+- **Notificación del navegador**, si se permite y la app está abierta.
+- **Alerta:** la tarea queda en rojo para todos, y la lista "Alertas" la ve solo el administrador.
+
+**Índices** (`firestore.indexes.json`, en la misma etapa que su consulta; el emulador no los exige, así que se prueban en el link):
+
+| Pantalla | Consulta | Índice |
+|---|---|---|
+| Hoy y badge (mías) | responsableUid == uid, estado == pendiente, vence ≤ hoy+7 | (responsableUid, estado, vence) |
+| Hoy y badge (grupo sin tomar) | grupo == g, responsableUid == null, estado == pendiente, vence ≤ hoy+7 | (grupo, responsableUid, estado, vence) |
+| Hoy del admin | estado == pendiente; filtro en pantalla | — |
+| Casos del empleado | soloAdmin == false, estado, ordenado por fecha | compuesto |
+| Casos cerrados | con límite y paginado | — |
 
 ## 6. Pantallas
 
-- **Caru → Hoy** (todos): vencidas en rojo, hoy, y los próximos 7 días. Cada tarea es una tarjeta con la pregunta de Caru ("¿Enviaste la tasación al propietario?"), botones Sí/No o los campos que pida, y además Reprogramar, Tomar (si es del grupo), Ver caso y, si tiene, el acceso directo al módulo. Guillermo tiene un selector "Mías / de cada persona / Todos" y la lista de **Alertas**.
-- **Caru → Casos:** abiertos y cerrados, con filtros, y el historial completo de cada caso.
-- **Caru → Nuevo:** arrancar un flujo manual (Tasación, Reparación, Liquidaciones del mes…).
-- **Caru → Ventas** (admin): la memoria de leads (activos, inactivos y convertidos), con la opción de reactivar uno y arrancar una tasación nueva.
-- **Caru → Flujos** (admin): el editor. Lista de flujos; para cada uno, sus pasos con pregunta, tipo, responsable, plazo y destino de cada respuesta; reordenar, activar o desactivar. Antes de guardar, valida que cada "ir a" apunte a un paso que existe y avisa si queda algún paso inalcanzable.
-- **Planilla de tasación:** "Imprimir planilla de visita" arma una hoja A4 con los campos del paso formulario, para completar a mano y cargar después.
-- **Integraciones:** en la ficha del contrato, "Iniciar renovación"; en el arreglo, "Seguir con Caru"; en Inicio, una tarjeta "Caru: hoy" con las tareas del usuario.
+- **Caru → Hoy** (todos): vencidas en rojo, hoy, y los próximos 7 días. Cada tarea es una tarjeta con la pregunta de Caru ("¿Enviaste la tasación al propietario?"), sus botones o campos, y además Reprogramar, Tomar (si es del grupo), Ver caso y, si tiene, el acceso directo al módulo. Responder pide confirmación o muestra "Deshacer" (regla 5). El administrador tiene un selector "Mías / de cada persona / Todos" y la lista de **Alertas**.
+- **Caru → Casos:** abiertos y cerrados, con filtros; "Ver caso" muestra los eventos.
+- **Caru → Nuevo:** arranca un flujo manual. Tasación aparece solo para el admin.
+- **Caru → Ventas** (admin): leads activos, inactivos y convertidos; reactivar un lead y arrancar una tasación nueva.
+- **Caru → Flujos** (admin): el editor (lista de pasos, tipo, responsable, plazo, destino de cada respuesta, reintentos, reordenar, activar o desactivar). Valida que cada "ir a" apunte a un paso que existe y avisa si un paso queda inalcanzable.
+- **Planilla de tasación:** "Imprimir planilla de visita" arma una hoja A4 con los campos del formulario de la visita.
+- **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Caru" en el arreglo; tarjeta "Caru: hoy" en Inicio.
+- **Usuarios:** edición de grupos (etapa 1).
 
 ## 7. Flujos de la versión 1 (se cargan como datos)
 
-### Tasación (manual, responsable: Guillermo)
-1. **Pedido** (formulario): dirección, contacto (nombre, teléfono), tipo de propiedad, motivo (venta, alquiler, sucesión). Crea o vincula el lead.
+En el código no van nombres ni UID de personas (regla 17). La carga inicial pide al admin el responsable de cada flujo; por defecto, "el administrador" o "el grupo Administración".
+
+### Tasación (manual, soloAdmin, responsable: el administrador)
+1. **Pedido** (formulario, `crearLead`): dirección, contacto (nombre, teléfono), tipo de propiedad y motivo (venta, alquiler, sucesión).
 2. **Fecha y hora de la visita** → recordatorio para ese día.
 3. **¿Se hizo la visita?** Sí → 4. No → reprogramar.
 4. **Datos de la visita** (formulario = la planilla): m² cubiertos y totales, ambientes, dormitorios, baños, antigüedad, estado, cochera, servicios, observaciones y valor estimado.
 5. **¿Está el informe?** (plazo: 2 días desde la visita). Sí → 6. No → recordatorio en 1 día.
 6. **¿Enviaste la tasación al propietario?** Sí → 7 (en 3 días). No → recordatorio en 1 día.
-7. **¿Respondió el propietario?** Sí → 8. No → nuevo intento cada 3 días, hasta 3. Al agotarse: terminar "Sin respuesta", lead **inactivo**.
-8. **¿Qué decidió?** Trabaja con nosotros → terminar "Aceptada", lead convertido. No → terminar "No aceptó", lead inactivo. Lo piensa → recordatorio en 7 días.
+7. **¿Respondió el propietario?** Sí → 8. No → reintento cada 3 días, máximo 3; al agotarse, terminar "Sin respuesta" con el lead **inactivo**.
+8. **¿Qué decidió?** (opciones): Trabaja con nosotros → terminar "Aceptada", lead convertido · No → terminar "No aceptó", lead inactivo · Lo piensa → recordatorio en 7 días.
 
-### Renovación y entrega de llaves (automática a 60 días, o a mano; responsable: Administración)
-1. (−60 días) **¿El propietario renueva?** Sí → 2. No → E1.
+### Renovación y entrega de llaves (automática a 60 días o a mano; responsable: grupo Administración)
+1. (fin −60) **¿El propietario renueva?** Sí → 2. No → E1.
 2. **¿A qué precio?** (monto) → 3.
-3. (−45 días) **¿El inquilino acepta renovar en esas condiciones?** Sí → 4. No → E1.
+3. (fin −45) **¿El inquilino acepta renovar en esas condiciones?** Sí → 4. No → E1.
 4. **¿Está redactado el contrato nuevo?** Sí → 5. No → recordatorio en 2 días.
-5. **Fecha, hora y quién va a la firma** → recordatorio para ese día.
+5. **Fecha, hora y quién va a la firma** (usuario) → recordatorio para ese día.
 6. **¿Firmaron las dos partes?** Sí → 7. No → reprogramar.
-7. **Dar de alta el contrato nuevo** (tilde + acceso a Contratos → nuevo).
+7. **Registrar la renovación en la app** (tilde + acceso a Contratos → editar): según la pregunta 4 de la sección 8.
 8. **¿Se avisó al propietario y al inquilino?** Sí → terminar "Renovado".
 
 Entrega de llaves:
-- E1. **Fecha, hora y quién va a la entrega.**
+- E1. **Fecha, hora y quién va a la entrega** (usuario).
 - E2. **¿Se hizo la inspección?** + estado de la propiedad (texto).
 - E3. **Lecturas de medidores** (formulario: luz, gas, agua).
 - E4. **¿Se recibieron las llaves?** Sí → E5. No → reprogramar.
-- E5. **Depósito** (formulario): monto devuelto, descuentos y motivo. Queda en el historial con quién y cuándo.
-- E6. **Finalizar el contrato en la app** (tilde + acceso a Contratos) → terminar "Entregado".
+- E5. **Depósito** (formulario): monto devuelto, descuentos y motivo.
+- E6. **Finalizar el contrato en la app** (tilde + acceso) → terminar "Entregado".
 
-### Reparación (a mano, desde un arreglo o desde Caru; responsable: Administración)
+### Reparación (a mano, `rep_<arregloId>`; responsable: grupo Administración)
 1. **¿Cuál es la causa?** (texto).
-2. **Técnico y fecha de visita.**
+2. **Técnico** (texto) **y fecha de visita.**
 3. **Presupuesto** (monto).
-4. **¿El propietario aprobó?** Sí → 5. No → terminar "No aprobado". Sin respuesta → recordatorio en 2 días.
+4. **¿El propietario aprobó?** (opciones): Sí → 5 · No → terminar "No aprobado" · Todavía no respondió → recordatorio en 2 días.
 5. **¿El trabajo está terminado?** Sí → 6. No → recordatorio en 3 días.
 6. **Pasar el arreglo a "Arreglado" en Arreglos** (tilde + acceso) → terminar "Resuelto".
 
 ### Recurrentes y checklists
-| Tarea | Cuándo | Quién | Pasos (checklist, editables) |
+| Tarea | Cuándo | Responsable | Pasos (checklist, editables) |
 |---|---|---|---|
-| Mejorar avisos publicados | Lunes | Juan | Revisar fotos y títulos · actualizar precios · dar de baja lo alquilado · responder consultas |
-| Aumentos del mes | Día 1 | Administración | Cargar ICL/IPC · revisar Aumentos · aplicar · avisar por WhatsApp · imprimir notas |
-| Revisión de deudores | Día 11 | Administración | Revisar Deudores · mandar reclamos · anotar promesas de pago |
-| Facturación ARCA | Día 25 | Guillermo (deriva) | Derivar a quien corresponda · emitir facturas · confirmar |
-| Liquidaciones del mes | A mano | Administración | Cobros del mes cargados · gastos y arreglos cargados · emitir liquidaciones · imprimir y firmar · avisar a Guillermo para pagar · retiro de honorarios |
+| Mejorar avisos publicados | Lunes | El que elija el admin | Revisar fotos y títulos · actualizar precios · dar de baja lo alquilado · responder consultas |
+| Aumentos del mes | Día 1 | Grupo Administración | Cargar ICL/IPC · revisar Aumentos · aplicar · avisar por WhatsApp · imprimir notas |
+| Revisión de deudores | Día 11 | Grupo Administración | Revisar Deudores · mandar reclamos · anotar promesas de pago |
+| Facturación ARCA | Día 25 | El administrador (deriva) | Derivar · emitir facturas · confirmar |
+| Liquidaciones del mes | A mano | Grupo Administración | Cobros del mes cargados · gastos y arreglos cargados · emitir liquidaciones · imprimir y firmar · avisar al administrador para pagar · retiro de honorarios |
 
 ## 8. Para confirmar con Guillermo
-1. **Depósito en la entrega (E5):** en la versión 1 queda registrado en Caru, pero no mueve plata en Caja (hoy la app no lleva los depósitos en las cuentas). ¿Alcanza así?
-2. **Campos de la planilla de tasación** (paso 4): ¿agregar o sacar alguno?
-3. **Checklists de las recurrentes:** ¿están bien los pasos de la tabla?
-4. **Fecha de arranque de Caru:** la pone Guillermo en Configuración.
+1. **Nombres de los compañeros.** Para ver quién tomó una tarea o elegir quién va a una firma, el empleado tiene que ver los nombres de los demás. Opciones: **(a, recomendada)** cualquier usuario activo puede leer los perfiles del equipo (nombre, mail, rol y si está activo), pero sigue sin poder modificarlos; **(b)** un directorio aparte con solo los nombres, que el admin mantiene (repite datos).
+2. **Tasación y teléfonos.** Propuesta: la Tasación la arranca, responde y cierra **solo el administrador** (no se deriva), y el teléfono del contacto lo ve solo él. ¿De acuerdo?
+3. **Depósito en la entrega (E5):** queda registrado en Caru, pero no mueve plata en Caja (hoy los depósitos no están en las cuentas). ¿Alcanza?
+4. **Cómo se registra una renovación en la app.** Hoy se edita el mismo contrato (nueva fecha de fin y nuevo alquiler). Un contrato nuevo chocaría con el N° de carpeta único (regla 18) y obligaría a finalizar el viejo. **Recomendado:** seguir editando el mismo contrato; los papeles (redacción, firmas, avisos) se siguen igual en Caru.
+5. **Campos de la planilla de tasación** (paso 4) y **pasos de las recurrentes**: ¿agregar o sacar algo?
+6. **Fecha de arranque de Caru:** la pone el administrador en Configuración.
 
 ## 9. Fuera de alcance (versión 1)
-WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos desde el editor, propiedades en venta (regla 23), depósitos en Caja, días hábiles con feriados.
+WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos desde el editor, propiedades en venta (regla 23), depósitos en Caja y días hábiles con feriados.
 
 ## 10. Plan por etapas (un PR para las etapas 1 a 6, después de aprobar este diseño)
 
 | Etapa | Qué | Cómo se verifica en el link |
 |---|---|---|
-| 0 | Este diseño al repo (PR propio) | Guillermo lo lee y aprueba |
-| 1 | Grupos, colecciones, reglas y motor puro (`domain/caru.js`), sin pantallas | Pruebas de reglas y de dominio; en Usuarios se edita el grupo |
-| 2 | Hoy, tarjeta de Caru (responder, reprogramar, tomar, derivar), badge, avisos, tarjeta en Inicio, arranque manual y carga de los flujos de la versión 1 | Arrancar una tasación y recorrerla entera |
-| 3 | Motor diario: recurrentes y renovación automática; "Iniciar renovación" desde el contrato y "Seguir con Caru" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
-| 4 | Editor de flujos | Guillermo crea un flujo nuevo y lo usa |
-| 5 | Memoria de ventas, planilla de tasación, alertas de 3 reprogramaciones y vista de todos para Guillermo | Una tasación sin respuesta termina como lead inactivo |
-| 6 | Repaso: copia de seguridad con las colecciones de Caru, `notas.md` (regla 23), README, guías y e2e de una semana simulada | Recorrido completo |
+| 0 | Este diseño al repo (PR #29) | El administrador lo lee y aprueba |
+| 1 | Grupos (la única pantalla: en Usuarios), colecciones, reglas, índices, motor puro (`domain/caru.js`) y copia de seguridad de las colecciones nuevas, incluidas las subcolecciones (`collectionGroup`) | Pruebas de reglas y de dominio; editar el grupo |
+| 2 | Hoy, tarjeta de Caru (responder con confirmación o Deshacer, reprogramar, tomar, derivar), badge, avisos, tarjeta en Inicio, arranque manual y carga de los flujos de la versión 1 (eligiendo responsables) | Arrancar una reparación y recorrerla entera |
+| 3 | Motor diario (ponerse al día, recurrentes, renovación automática); "Iniciar renovación" desde el contrato y "Seguir con Caru" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
+| 4 | Editor de flujos | El administrador crea un flujo y lo usa |
+| 5 | Tasación con memoria de ventas, planilla imprimible, alertas de 3 reprogramaciones y vista de todos para el administrador | Una tasación sin respuesta termina como lead inactivo |
+| 6 | Repaso: README, guías, `notas.md` y e2e de una semana simulada | Recorrido completo |
