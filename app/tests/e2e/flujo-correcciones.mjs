@@ -234,6 +234,18 @@ try {
   const terminar = await texto(emp, '#inicioPorTerminar');
   ok('B7: dice "Venció el"', terminar.includes('Venció el') && !terminar.includes('Termina el'));
 
+  // el contrato 1 no tiene que traer también el 10 y el 100: el 10 también tiene que deber para que se note
+  await admin.evaluate(async ({ id, desde }) => { const m = await import('/src/services/datos.js'); await m.actualizar('contratos', id, { deudaDesde: desde }); }, { id: ids.dos, desde: mesesAtras(1) });
+  await ir(admin, '#/');
+  await admin.waitForSelector('#inicioAtencion [data-nav^="/deudores?q=1&"], #inicioAtencion [data-nav="/deudores?q=1"]');
+  await admin.locator('#inicioAtencion [data-nav^="/deudores?q=1&"], #inicioAtencion [data-nav="/deudores?q=1"]').first().click();
+  await admin.waitForSelector('#view table');
+  ok('B8: muestra solo ese contrato, con el número en el buscador', (await admin.locator('#view tbody tr').count()) === 1 && (await admin.inputValue('#filtroDeudores')) === '1');
+  await admin.fill('#filtroDeudores', 'calle');
+  await admin.press('#filtroDeudores', 'Tab');
+  await admin.waitForTimeout(500);
+  ok('B8: escribiendo otra cosa vuelve la búsqueda normal', (await admin.locator('#view tbody tr').count()) >= 2);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

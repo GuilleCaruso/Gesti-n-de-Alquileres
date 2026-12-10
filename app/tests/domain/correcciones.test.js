@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { atencionInmediata, contratosPorTerminar, deudoresSinMontos } from '../../src/domain/inicio.js';
 import { numeroALetras } from '../../src/domain/formato.js';
 import { cobradoPorMes } from '../../src/domain/inicio.js';
 import { compararDeuda } from '../../src/domain/consultas.js';
@@ -115,5 +116,18 @@ describe('B5 · monto en letras con tildes', () => {
     expect(numeroALetras(23023)).toBe('veintitrés mil veintitrés');
     expect(numeroALetras(26000000)).toBe('veintiséis millones');
     expect(numeroALetras(124)).toBe('ciento veinticuatro');
+  });
+});
+
+describe('B8 · desde Inicio se llega al contrato exacto', () => {
+  const contrato = { id: 'c1', numero: '1', estado: 'Activo', tenantId: 't', propertyId: 'p', fin: '2026-12-20', diaVencimiento: 10 };
+  const deudas = [{ contrato, moneda: 'ARS', saldo: 10, items: [{ periodo: '2026-11' }] }];
+  const base = { personas: [], propiedades: [], hoy: '2026-12-10' };
+  test('los enlaces llevan el N° exacto', () => {
+    const atencion = atencionInmediata({ ...base, deudas, arreglos: [], contratos: [contrato] }).map((x) => x.nav);
+    expect(atencion).toContain('/deudores?q=1&n=1');
+    expect(atencion).toContain('/contratos?filtro=porvencer&q=1&n=1');
+    expect(deudoresSinMontos({ ...base, deudas })[0].nav).toBe('/deudores?q=1&n=1');
+    expect(contratosPorTerminar({ ...base, contratos: [contrato] })[0].nav).toBe('/contratos?filtro=porvencer&q=1&n=1');
   });
 });

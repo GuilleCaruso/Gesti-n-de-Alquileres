@@ -211,6 +211,9 @@ const sigPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m ==
 // "Mayor deuda": pesos y dólares no se comparan entre sí; primero los pesos.
 export const compararDeuda = (a, b) => Number(a.moneda === 'USD') - Number(b.moneda === 'USD') || b.saldo - a.saldo;
 
+// El N° que se pide exacto desde un enlace: vale mientras el buscador siga diciendo ese número.
+export const numeroExacto = (params) => { const n = params.get('n'); return n && params.get('q') === n ? n : null; };
+
 // ---------- mes del contrato ----------
 // Qué mes del contrato corresponde a un período: el mes de inicio es el 1.
 // Total = meses del contrato completo (1/8/2025 al 31/7/2027 → 24). Puede pasarse del total si venció y sigue.
