@@ -222,6 +222,18 @@ try {
   });
   ok('B6: no dice "meses anteriores"', !/meses anteriores/i.test(textosDeuda) && textosDeuda.includes('Alquileres vencidos sin pagar') && textosDeuda.includes('Nadie tiene alquileres vencidos'));
 
+  // ---------- B7: un contrato ya vencido "venció", no "termina" ----------
+  await admin.evaluate(async ({ ownerId, tenantId, fin, anio }) => {
+    const m = await import('/src/services/datos.js');
+    const propertyId = await m.guardar('propiedades', null, { direccion: 'Calle Tres 300', localidad: 'Moreno', tipo: 'Casa', ownerId, estado: 'Disponible' });
+    await m.guardar('contratos', null, { numero: '100', propertyId, ownerId, tenantId, estado: 'Activo', moneda: 'ARS', alquilerActual: 100000,
+      inicio: `${anio - 3}-01-01`, fin, proxAct: `${anio + 2}-12-01`, frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28, honorarios: { tipo: 'porcentaje', valor: 5 } });
+  }, { ownerId: ids.ownerId, tenantId: ids.tenantId, anio: hoy.getFullYear(), fin: iso(new Date(hoy.getFullYear(), hoy.getMonth(), 0)) });
+  await ir(emp, '#/');
+  await emp.waitForSelector('#inicioPorTerminar:has-text("N° 100")', { timeout: 10000 });
+  const terminar = await texto(emp, '#inicioPorTerminar');
+  ok('B7: dice "Venció el"', terminar.includes('Venció el') && !terminar.includes('Termina el'));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

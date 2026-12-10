@@ -129,7 +129,7 @@ export function vistaInicio(perfil, d) {
           ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie tiene alquileres vencidos')}
           <button class="ini-link" style="color:var(--danger-600);" data-nav="/deudores">Ver deudores →</button></section>
         <section class="ini-card" id="inicioPorTerminar"><h2>Contratos por terminar</h2>
-          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>Termina el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
+          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>${c.chip === 'Vencido' ? 'Venció' : 'Termina'} el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
           <button class="ini-link" data-nav="/contratos?filtro=porvencer">Ver contratos →</button></section>
       </div>
       ${rapidos([['Cobranzas', '/cobranzas'], ['Gastos', '/gastos'], ['Arreglos', '/arreglos'], ['Propietarios', '/propietarios']])}`;
