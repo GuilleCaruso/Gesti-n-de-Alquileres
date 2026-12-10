@@ -10,3 +10,5 @@ sa.json
 .claude/
 # capturas de pruebas corridas sin carpeta de destino
 app/undefined/
+# dependencias instaladas en la raíz
+node_modules/
