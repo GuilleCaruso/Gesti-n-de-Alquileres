@@ -153,6 +153,21 @@ try {
   ok('M11: sin conexión con la base no dice "Todavía no tenés acceso"', (await texto(sinBase.pg, '.login-box')).includes('No se pudo conectar') && (await sinBase.pg.locator('#reintentarBtn').count()) === 1);
   await sinBase.ctx.close();
 
+  // ---------- M5: "Deshacer" un cobro también devuelve las expensas y servicios del contrato ----------
+  const contrato = (id) => admin.evaluate(async (x) => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leer('contratos', x))); }, id);
+  const cuandoSeVea = async (leer, listo) => { const limite = Date.now() + 10000; let v = await leer(); while (!listo(v) && Date.now() < limite) { await admin.waitForTimeout(200); v = await leer(); } return v; };
+  await abrirCobro(admin, 'Calle Dos 200');
+  await admin.fill('#coExp', '7000');
+  await admin.fill('#coServ', '3000');
+  await admin.click('#coOk');
+  await admin.waitForSelector('#modalOverlay.show .receipt-box');
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  let c = await cuandoSeVea(() => contrato(ids.dos), (x) => x.serviciosMes === 3000);
+  ok('M5: el cobro guarda las expensas y servicios en el contrato', c.expensas?.monto === 7000 && c.serviciosMes === 3000);
+  await admin.click('#toastUndo');
+  c = await cuandoSeVea(() => contrato(ids.dos), (x) => !x.serviciosMes);
+  ok('M5: "Deshacer" los devuelve como estaban', !c.expensas?.aplica && !c.expensas?.monto && !c.serviciosMes);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

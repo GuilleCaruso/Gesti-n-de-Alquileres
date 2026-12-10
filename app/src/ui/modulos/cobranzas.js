@@ -219,12 +219,12 @@ async function movimientosPrevios(d, contrato, cobros) {
   return null;
 }
 
-// "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento.
+// "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento. true si se deshizo.
 async function deshacerCobroNuevo(id, anterior, movimientoId) {
   const actual = await cobroActual(id);
   if (actual === undefined) return;
   if (actual?.cobros?.at(-1)?.movimientoId !== movimientoId) { aviso('Ese cobro cambió después: revisalo en Cobranzas.'); return; }
-  await intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
+  return intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
 }
 
 // "Deshacer" de un cobro que generó movimientos: pago a pendiente y movimientos anulados, todo junto.
@@ -449,8 +449,19 @@ function cobrarModal(d, perfil, p) {
     const id = idPago(p.contractId, p.periodo);
     const recordar = c.estado === 'Activo' && cambioFijos() && box.querySelector('#coRecordar')?.checked;
     const fijos = { expensas: { aplica: registro.expensas > 0, monto: registro.expensas }, serviciosMes: registro.servicios };
+    // lo que el contrato traía antes, por si se deshace el cobro que lo cambió
+    const fijosAntes = { expensas: c.expensas || { aplica: false, monto: 0 }, serviciosMes: c.serviciosMes || 0 };
+    const devolverFijos = async () => {
+      const x = datos().contratos.find((y) => y.id === c.id);
+      // si alguien los cambió después, no se pisan
+      if (!recordar || !x || (x.expensas?.monto || 0) !== fijos.expensas.monto || (x.serviciosMes || 0) !== fijos.serviciosMes) return;
+      try { await actualizar('contratos', c.id, fijosAntes); } catch (e) {
+        console.error(e);
+        aviso('El cobro se deshizo, pero las expensas y servicios del contrato no volvieron: corregilos en Editar contrato.');
+      }
+    };
     let escribir = () => guardar('pagos', id, registro);
-    let deshacer = () => intentar(() => guardar('pagos', id, prev || pendiente()), 'Cobro deshecho');
+    let deshacer = async () => { if (await intentar(() => guardar('pagos', id, prev || pendiente()), 'Cobro deshecho')) await devolverFijos(); };
     if (cuenta) {
       boton.disabled = true; // un doble clic dejaría un movimiento sin cobro
       const actual = await cobroActual(id);
@@ -466,7 +477,7 @@ function cobrarModal(d, perfil, p) {
       });
       Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });
       escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
-      deshacer = () => deshacerCobroNuevo(id, prev || pendiente(), movimientoId);
+      deshacer = async () => { if (await deshacerCobroNuevo(id, prev || pendiente(), movimientoId)) await devolverFijos(); };
     }
     const ok = await intentar(async () => { await escribir(); if (recordar) await actualizar('contratos', c.id, fijos); },
       completo ? 'Cobro registrado' : `Pago parcial registrado — faltan ${money(nuevoTotal - pagado, p.moneda)}`, deshacer);
