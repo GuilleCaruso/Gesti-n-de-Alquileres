@@ -1,5 +1,6 @@
 // Vistas generales: Usuarios y Configuración (Inicio está en inicio.js).
 import { esc } from '../domain/formato.js';
+import { mensajeAlGuardar } from '../domain/errores.js';
 import { copiaCompleta, hojasCopia } from '../domain/copia.js';
 import { leerTodo } from '../services/datos.js';
 import { esAdmin } from '../domain/permisos.js';
@@ -91,19 +92,27 @@ export function vistaUsuarios() {
 
 export async function montarUsuarios(perfil, refrescar) {
   const tabla = document.getElementById('usuariosTabla');
+  // si falla, se avisa y la lista se vuelve a leer para no mostrar un cambio que no se guardó
+  const cambiar = async (uid, cambios, mensaje) => {
+    try {
+      await actualizarUsuario(uid, cambios);
+      toast(mensaje);
+    } catch (e) {
+      console.error(e);
+      toast(mensajeAlGuardar(e));
+    }
+    refrescar();
+  };
   // los botones se conectan antes de cargar la lista, para que respondan desde el primer clic
   tabla.onchange = async (e) => {
     const sel = e.target.closest('[data-rol]');
     if (!sel) return;
-    await actualizarUsuario(sel.dataset.rol, { rol: sel.value });
-    toast('Rol actualizado');
+    await cambiar(sel.dataset.rol, { rol: sel.value }, 'Rol actualizado');
   };
   tabla.onclick = async (e) => {
     const b = e.target.closest('[data-activo]');
     if (!b) return;
-    await actualizarUsuario(b.dataset.activo, { activo: b.dataset.valor === '1' });
-    toast(b.dataset.valor === '1' ? 'Acceso devuelto' : 'Acceso quitado');
-    refrescar();
+    await cambiar(b.dataset.activo, { activo: b.dataset.valor === '1' }, b.dataset.valor === '1' ? 'Acceso devuelto' : 'Acceso quitado');
   };
   document.getElementById('nuGuardar').onclick = async () => {
     const v = (id) => document.getElementById(id).value.trim();

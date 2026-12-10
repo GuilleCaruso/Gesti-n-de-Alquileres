@@ -199,6 +199,19 @@ try {
   if (await admin.locator('#confirmarBtn').count()) await admin.click('#confirmarBtn');
   ok('M9: confirmando, cambia', (await cuandoSeVea(arranqueGuardado, (x) => x === OTRA)) === OTRA);
 
+  // ---------- M10: si falla un cambio en Usuarios, se avisa ----------
+  await ir(admin, '#/usuarios');
+  await admin.fill('#nuUid', 'fantasmaCorr1'); await admin.fill('#nuNombre', 'Fantasma');
+  await admin.click('#nuGuardar');
+  await admin.waitForSelector('td:has-text("Fantasma")');
+  // lo borran por fuera mientras la lista sigue en pantalla: el cambio tiene que fallar
+  const borrado = await fetch('http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/usuarios/fantasmaCorr1', { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+  if (!borrado.ok) throw new Error('No se pudo borrar el usuario de prueba');
+  await admin.click('[data-activo="fantasmaCorr1"]');
+  await admin.waitForTimeout(1500);
+  ok('M10: avisa que no se pudo', /No se pudo|no permite/.test(await texto(admin, '#toast')));
+  ok('M10: y la lista queda como está en la base', (await admin.locator('td:has-text("Fantasma")').count()) === 0);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
