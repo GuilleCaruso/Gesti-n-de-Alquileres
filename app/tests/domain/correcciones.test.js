@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { pendienteActualizacion } from '../../src/domain/negocio.js';
 import { atencionInmediata, contratosPorTerminar, deudoresSinMontos } from '../../src/domain/inicio.js';
 import { numeroALetras } from '../../src/domain/formato.js';
 import { cobradoPorMes } from '../../src/domain/inicio.js';
@@ -130,4 +131,11 @@ describe('B8 · desde Inicio se llega al contrato exacto', () => {
     expect(deudoresSinMontos({ ...base, deudas })[0].nav).toBe('/deudores?q=1&n=1');
     expect(contratosPorTerminar({ ...base, contratos: [contrato] })[0].nav).toBe('/contratos?filtro=porvencer&q=1&n=1');
   });
+});
+
+describe('B11 · "cada 24 meses" en un contrato de dos años', () => {
+  const c = { frecuencia: 24, fin: '2026-08-31', proxAct: '2026-09-01' };
+  test('vencido, no queda como "actualización pendiente"', () => expect(pendienteActualizacion(c, '2026-12-10')).toBe(false));
+  test('si el contrato sigue, sí', () => expect(pendienteActualizacion({ ...c, fin: '2028-08-31' }, '2026-12-10')).toBe(true));
+  test('con otra frecuencia no cambia nada', () => expect(pendienteActualizacion({ ...c, frecuencia: 6 }, '2026-12-10')).toBe(true));
 });

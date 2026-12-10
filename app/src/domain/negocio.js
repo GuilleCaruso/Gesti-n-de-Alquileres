@@ -60,7 +60,9 @@ export function periodoDescuento(arreglo, liquidacionPagada) {
 }
 
 // Contrato con actualización vencida a la fecha `hoyIso`.
-export const pendienteActualizacion = (contrato, hoyIso) => contrato.proxAct <= hoyIso;
+// "Cada 24 meses" en un contrato de dos años: la próxima cae después del fin, así que no hay nada que actualizar.
+export const pendienteActualizacion = (contrato, hoyIso) => contrato.proxAct <= hoyIso
+  && !(Number(contrato.frecuencia) === 24 && contrato.fin && contrato.proxAct > contrato.fin);
 
 // Próximo alquiler sugerido según el índice, redondeado a $500.
 // Redondeo de los aumentos: a los $1.000 más cercanos (655.750 → 656.000; 630.400 → 630.000).
