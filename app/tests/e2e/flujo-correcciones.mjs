@@ -135,6 +135,24 @@ try {
   });
   ok('M4: al empleado le dice que la base no lo permite', (await texto(emp, '#toast')).includes('La base no permite este cambio'));
 
+  // ---------- M11: al ingresar, la falta de conexión no es "contraseña incorrecta" ni "sin acceso" ----------
+  const entrarCortando = async (patron) => {
+    const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
+    await ctx.route(patron, (r) => r.abort());
+    const pg = await ctx.newPage();
+    await pg.goto(BASE);
+    await pg.fill('#loginEmail', 'laura@test.com'); await pg.fill('#loginClave', 'clave-emp-1'); await pg.click('#loginBtn');
+    return { ctx, pg };
+  };
+  const sinAuth = await entrarCortando((u) => u.port === '9099');
+  await sinAuth.pg.waitForSelector('#loginError:not(:empty)');
+  ok('M11: sin conexión no dice contraseña incorrecta', (await texto(sinAuth.pg, '#loginError')).includes('Revisá la conexión'));
+  await sinAuth.ctx.close();
+  const sinBase = await entrarCortando((u) => u.port === '8080');
+  await sinBase.pg.waitForSelector('.login-box .section-title', { timeout: 60000 });
+  ok('M11: sin conexión con la base no dice "Todavía no tenés acceso"', (await texto(sinBase.pg, '.login-box')).includes('No se pudo conectar') && (await sinBase.pg.locator('#reintentarBtn').count()) === 1);
+  await sinBase.ctx.close();
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

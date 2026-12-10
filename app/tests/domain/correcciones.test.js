@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { mensajeAlIngresar } from '../../src/domain/errores.js';
 import { mensajeAlGuardar } from '../../src/domain/errores.js';
 import { cobrosDeFicha } from '../../src/domain/consultas.js';
 import { fechaPosteriorAHoy } from '../../src/domain/permisos.js';
@@ -62,5 +63,15 @@ describe('M4 · sin permiso no es sin conexión', () => {
   test('el resto sigue como hoy', () => {
     expect(mensajeAlGuardar({ code: 'unavailable' })).toBe('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
     expect(mensajeAlGuardar(undefined)).toBe('No se pudo guardar. Revisá la conexión e intentá de nuevo.');
+  });
+});
+
+describe('M11 · ingreso: conexión o contraseña', () => {
+  test('distingue la falta de conexión de una clave mal escrita', () => {
+    expect(mensajeAlIngresar({ code: 'auth/network-request-failed' })).toBe('No se pudo conectar. Revisá la conexión e intentá de nuevo.');
+    expect(mensajeAlIngresar({ code: 'auth/invalid-credential' })).toBe('Email o contraseña incorrectos.');
+    expect(mensajeAlIngresar({ code: 'auth/wrong-password' })).toBe('Email o contraseña incorrectos.');
+    expect(mensajeAlIngresar({ code: 'auth/too-many-requests' })).toContain('Demasiados intentos');
+    expect(mensajeAlIngresar({ code: 'auth/internal-error' })).toBe('No se pudo ingresar. Intentá de nuevo.');
   });
 });
