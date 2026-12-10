@@ -208,6 +208,9 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
 }
 const sigPeriodo = (p) => { const [y, m] = p.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 
+// "Mayor deuda": pesos y dólares no se comparan entre sí; primero los pesos.
+export const compararDeuda = (a, b) => Number(a.moneda === 'USD') - Number(b.moneda === 'USD') || b.saldo - a.saldo;
+
 // ---------- mes del contrato ----------
 // Qué mes del contrato corresponde a un período: el mes de inicio es el 1.
 // Total = meses del contrato completo (1/8/2025 al 31/7/2027 → 24). Puede pasarse del total si venció y sigue.

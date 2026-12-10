@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { compararDeuda } from '../../src/domain/consultas.js';
 import { honorariosLabel } from '../../src/domain/negocio.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 import { mensajeAlIngresar } from '../../src/domain/errores.js';
@@ -87,5 +88,12 @@ describe('B1 · honorarios fijos en dólares', () => {
   test('en la copia', () => {
     const hojas = hojasCopia({ personas: [], propiedades: [], pagos: [], contratos: [{ id: 'c', moneda: 'USD', honorarios: h }] });
     expect(hojas[0].data[1]).toContain('US$ 100 fijo');
+  });
+});
+
+describe('B2 · "Mayor deuda" por moneda', () => {
+  test('primero pesos y después dólares, cada uno de mayor a menor', () => {
+    const l = [{ moneda: 'USD', saldo: 500 }, { moneda: 'ARS', saldo: 100 }, { moneda: 'USD', saldo: 900 }, { moneda: 'ARS', saldo: 100000 }];
+    expect(l.sort(compararDeuda).map((x) => x.moneda + x.saldo)).toEqual(['ARS100000', 'ARS100', 'USD900', 'USD500']);
   });
 });

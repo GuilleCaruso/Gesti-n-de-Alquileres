@@ -1,6 +1,6 @@
 // Deudores: lo que quedó sin pagar de meses anteriores (y del mes actual, si ya venció), por contrato.
 import { esc, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
-import { compararNumero, compararTexto, deudas, nombreCompleto } from '../../domain/consultas.js';
+import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto } from '../../domain/consultas.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, soyAdmin } from '../base.js';
 import { icon } from '../icons.js';
 
@@ -21,7 +21,7 @@ export function vista({ d, params }) {
     numero: (a, b) => compararNumero(a.contrato.numero, b.contrato.numero),
     inquilino: (a, b) => compararTexto(nombreCompleto(P(a.contrato.tenantId)), nombreCompleto(P(b.contrato.tenantId))),
     direccion: (a, b) => compararTexto(PR(a.contrato.propertyId).direccion, PR(b.contrato.propertyId).direccion),
-    monto: (a, b) => b.saldo - a.saldo,
+    monto: compararDeuda,
   };
   lista.sort(claves[orden]);
   const meses = todas.reduce((s, x) => s + x.items.length, 0);
