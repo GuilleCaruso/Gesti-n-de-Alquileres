@@ -84,6 +84,19 @@ export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes) {
   });
 }
 
+// "Cobros y recibos" de la ficha: los últimos `cantidad` meses del contrato, del más nuevo al más viejo, con el mismo
+// criterio que Cobranzas (un vencido sin renovar se sigue cobrando). Antes de "Controlar deuda desde" solo lo registrado o con cargos.
+export function cobrosDeFicha(c, pagos, hoyIso, fuentes, cantidad = 12) {
+  const suyos = pagos.filter((x) => x.contractId === c.id);
+  const desde = deudaDesde(c, hoyIso);
+  const lista = [];
+  for (let per = c.inicio.slice(0, 7), i = 0; per <= hoyIso.slice(0, 7) && i < 240; per = sigPeriodo(per), i++) {
+    const p = cobrosDelMes([c], suyos, per, hoyIso, fuentes)[0];
+    if (p && (per >= desde || !p.nuevo || p.cargos)) lista.push(p);
+  }
+  return lista.slice(-cantidad).reverse();
+}
+
 // Estado para mostrar: un pendiente con vencimiento pasado es "Vencido".
 export function estadoCobro(pago, hoyIso) {
   if (pago.estado === 'Pagado' || pago.estado === 'Parcial') return pago.estado;

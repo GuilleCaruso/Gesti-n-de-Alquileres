@@ -1,5 +1,6 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { cobrosDeFicha } from '../../src/domain/consultas.js';
 import { fechaPosteriorAHoy } from '../../src/domain/permisos.js';
 import { periodoDesdeNecesario } from '../../src/domain/consultas.js';
 
@@ -30,5 +31,24 @@ describe('A2 · fecha de pago futura', () => {
     expect(fechaPosteriorAHoy('2026-12-09', noche)).toBe(false);
     expect(fechaPosteriorAHoy('2026-11-30', noche)).toBe(false);
     expect(fechaPosteriorAHoy('2026-12-10', noche)).toBe(true);
+  });
+});
+
+describe('M2 · cobros de la ficha', () => {
+  const c = (extra) => ({ id: 'c', estado: 'Activo', inicio: '2025-01-01', fin: '2027-12-31', alquilerActual: 100, diaVencimiento: 10, ...extra });
+  const meses = (contrato, pagos = []) => cobrosDeFicha(contrato, pagos, '2026-12-15').map((p) => p.periodo);
+
+  test('no lista los meses anteriores a "Controlar deuda desde"', () => {
+    expect(meses(c({ deudaDesde: '2026-10' }))).toEqual(['2026-12', '2026-11', '2026-10']);
+  });
+
+  test('un mes anterior con pago registrado se sigue viendo', () => {
+    const pago = { id: 'c_2026-03', contractId: 'c', periodo: '2026-03', importe: 100, pagado: 100, cobros: [{ monto: 100 }] };
+    expect(meses(c({ deudaDesde: '2026-11' }), [pago])).toEqual(['2026-12', '2026-11', '2026-03']);
+  });
+
+  test('vencido sin renovar: se sigue cobrando hasta hoy, y a lo sumo 12 meses', () => {
+    expect(meses(c({ fin: '2026-10-31', deudaDesde: '2026-10' }))).toEqual(['2026-12', '2026-11', '2026-10']);
+    expect(meses(c({ deudaDesde: '2025-01' }))).toHaveLength(12);
   });
 });

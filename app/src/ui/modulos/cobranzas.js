@@ -1,6 +1,6 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
-import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
+import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDeFicha, cobrosDelMes, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import {
@@ -105,10 +105,7 @@ export function vista({ d, params }) {
 export function cobrosContratoHtml(d, c) {
   if (esperaPagos(d)) return esperaPagos(d);
   const hoy = hoyIso();
-  const periodos = [];
-  for (let p = c.inicio.slice(0, 7), i = 0; p <= periodoActual() && i < 120; p = nextPeriodo(p), i++) periodos.push(p);
-  const suyos = d.pagos.filter((x) => x.contractId === c.id);
-  const lista = periodos.slice(-12).reverse().map((per) => cobrosDelMes([c], suyos, per, undefined, d.cargos)[0]).filter(Boolean);
+  const lista = cobrosDeFicha(c, d.pagos, hoy, d.cargos);
   return `<div class="table-wrap"><table><thead><tr><th>Mes</th><th class="num">Importe</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody>
     ${lista.map((p) => `<tr><td>${periodoLabel(p.periodo)}</td><td class="num tnum">${money(pagoTotal(p), c.moneda)}</td><td>${badgeEstado(estadoCobro(p, hoy))}</td><td class="tnum">${fdate(p.fechaPago)}</td>
       <td class="row-actions">${p.estado === 'Pagado' || p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">${icon('printer')}Recibo</button>` : ''}

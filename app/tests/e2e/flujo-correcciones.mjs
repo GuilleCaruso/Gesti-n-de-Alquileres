@@ -120,6 +120,11 @@ try {
   ok('M1: Deudores, Cobranzas y la ficha muestran "Cargando…" hasta que llegan', sinPagos.cargando.every((h) => h.includes('Cargando') && sinDeuda(h)));
   ok('M1: si la lectura falla, lo dicen', sinPagos.error.every((h) => h.includes('No se pudieron leer los cobros') && sinDeuda(h)));
 
+  // ---------- M2: la ficha dice lo mismo que Cobranzas y Deudores ----------
+  await ir(admin, `#/propiedades/${ids.dosProp}?tab=cobros`);
+  await admin.waitForSelector('#view tbody tr');
+  ok('M2: la ficha no marca como vencidos meses anteriores al control de deuda', (await admin.locator('#view tbody tr').count()) === 1);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
