@@ -176,6 +176,29 @@ try {
   await admin.waitForSelector('#view .stat-grid');
   ok('M8: Cobranzas aclara que es por mes de alquiler', (await texto(admin, '#view .stat-grid')).toLowerCase().includes('cobrado de este mes de alquiler'));
 
+  // ---------- M9: cambiar la fecha de arranque con movimientos pide confirmación ----------
+  const ARRANQUE = PERIODO + '-01';
+  await admin.evaluate(async (arranque) => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    const cuenta = { ...caja.armarCuenta({ nombre: 'Banco A', tipo: 'banco', moneda: 'ARS', soloAdmin: false, activa: true }), orden: 1 };
+    const id = await m.guardar('cuentas', null, cuenta);
+    await m.guardarFechaArranque(arranque);
+    await m.crearMovimiento(caja.armarSaldoInicial({ cuenta: { id, ...cuenta }, monto: 1000, fecha: arranque, uid: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2' }));
+  }, ARRANQUE);
+  const arranqueGuardado = () => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return (await m.leer('config', 'caja')).fechaArranque; });
+  const OTRA = PERIODO + '-02';
+  await ir(admin, '#/configuracion');
+  await admin.click('[data-accion="fecha-arranque"]');
+  await admin.fill('#faFecha', aTexto(OTRA));
+  await admin.click('#faOk');
+  await admin.waitForTimeout(1500);
+  const pregunta = await texto(admin, '#modalOverlay .modal-box');
+  ok('M9: explica el efecto y pide confirmar', pregunta.includes('Ya hay movimientos') && pregunta.includes('saldos iniciales') && (await admin.locator('#confirmarBtn').count()) === 1);
+  ok('M9: sin confirmar no cambia', (await arranqueGuardado()) === ARRANQUE);
+  if (await admin.locator('#confirmarBtn').count()) await admin.click('#confirmarBtn');
+  ok('M9: confirmando, cambia', (await cuandoSeVea(arranqueGuardado, (x) => x === OTRA)) === OTRA);
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

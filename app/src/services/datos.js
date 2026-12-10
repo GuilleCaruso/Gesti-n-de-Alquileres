@@ -337,6 +337,9 @@ export const restaurarArreglo = (id, data) => setDoc(doc(db, 'arreglos', id), da
 export const propiedadConArreglos = (propertyId) => hayAlguno('arreglos', 'propertyId', propertyId);
 export const contratoConArreglos = (contratoId) => hayAlguno('arreglos', 'contractId', contratoId);
 
+// ¿Hay algún movimiento cargado? Para avisar antes de cambiar la fecha de arranque.
+export const hayMovimientos = async () => !(await getDocsFromServer(query(collection(db, 'movimientos'), limit(1)))).empty;
+
 // ¿La propiedad tiene gastos (anulados también)? Pregunta al servidor, como tieneMovimientos.
 export async function tieneGastos(propertyId) {
   const r = await getDocsFromServer(query(collection(db, 'serviciosPagados'), where('propertyId', '==', propertyId), limit(1)));
