@@ -9,7 +9,7 @@ import {
 import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
 import { fechaPosteriorAHoy, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId, pagosAnteriores } from '../../services/datos.js';
-import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, esperaPagos, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
@@ -31,6 +31,7 @@ export function vista({ d, params }) {
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—', localidad: '' };
   if (!d.cargosListos && !d.errorCargos) return '<div class="empty-state">Cargando…</div>';
+  if (esperaPagos(d)) return esperaPagos(d);
   let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const cobradoDe = (p) => (p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0);
   const total = totalMonedas(cobros.map((p) => [pagoTotal(p), p.moneda]));
@@ -102,6 +103,7 @@ export function vista({ d, params }) {
 
 // Historial de cobros de un contrato, para la ficha de la propiedad.
 export function cobrosContratoHtml(d, c) {
+  if (esperaPagos(d)) return esperaPagos(d);
   const hoy = hoyIso();
   const periodos = [];
   for (let p = c.inicio.slice(0, 7), i = 0; p <= periodoActual() && i < 120; p = nextPeriodo(p), i++) periodos.push(p);

@@ -104,6 +104,22 @@ try {
   ok('A2: y no guarda', (await pagoDe(ids.dos)) === null);
   await admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
 
+  // ---------- M1: sin los cobros no se muestra deuda ----------
+  const sinPagos = await admin.evaluate(async () => {
+    const deudores = await import('/src/ui/modulos/deudores.js');
+    const cobranzas = await import('/src/ui/modulos/cobranzas.js');
+    const { datos } = await import('/src/services/datos.js');
+    const base = datos();
+    const params = new URLSearchParams();
+    const con = (extra) => ({ ...base, pagos: [], pagosListos: false, ...extra });
+    const pantallas = (d) => [deudores.vista({ d, params }), cobranzas.vista({ d, params }), cobranzas.cobrosContratoHtml(d, base.contratos[0])];
+    return { listos: base.pagosListos, cargando: pantallas(con({})), error: pantallas(con({ errorPagos: true })) };
+  });
+  const sinDeuda = (h) => !h.includes('Vencido') && !h.includes('Reclamar') && !h.includes('data-accion="cobrar"');
+  ok('M1: la app marca los cobros como leídos cuando llegan', sinPagos.listos === true);
+  ok('M1: Deudores, Cobranzas y la ficha muestran "Cargando…" hasta que llegan', sinPagos.cargando.every((h) => h.includes('Cargando') && sinDeuda(h)));
+  ok('M1: si la lectura falla, lo dicen', sinPagos.error.every((h) => h.includes('No se pudieron leer los cobros') && sinDeuda(h)));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

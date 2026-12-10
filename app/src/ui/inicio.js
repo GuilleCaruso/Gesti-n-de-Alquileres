@@ -7,7 +7,7 @@ import { diasSinCopia } from '../domain/copia.js';
 import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
 import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
-import { avisoSinCargos, hoyIso, periodoActual } from './base.js';
+import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { ultimaCopia } from './vistas.js';
 
@@ -80,7 +80,8 @@ export function vistaInicio(perfil, d) {
   const periodo = periodoActual();
   const hoy = hoyIso();
   const cabecera = `<div class="ini-head">${CASA}<div><h1 class="page-title">Hola, ${esc(perfil.nombre)}</h1><div class="page-sub">${admin ? 'Administrador' : 'Empleado'} · ${periodoLabel(periodo)}</div></div></div>`;
-  if (!d.listo || (!d.cargosListos && !d.errorCargos)) return `${cabecera}<div class="empty-state">Cargando datos…</div>`;
+  if (d.errorPagos) return `${cabecera}${esperaPagos(d)}`;
+  if (!d.listo || !d.pagosListos || (!d.cargosListos && !d.errorCargos)) return `${cabecera}<div class="empty-state">Cargando datos…</div>`;
 
   const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const listaDeudas = deudas(d.contratos, d.pagos, hoy, d.cargos);

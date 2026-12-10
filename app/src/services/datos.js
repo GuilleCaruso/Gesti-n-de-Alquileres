@@ -7,6 +7,9 @@ import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
+// Sin los cobros del servidor no se puede saber quién debe: las pantallas esperan `pagosListos`.
+const pagosSinLeer = () => ({ pagosListos: false, errorPagos: false });
+Object.assign(estado, pagosSinLeer());
 // Caja y bancos va aparte: no condiciona `listo`, así el resto de la app no depende de estas lecturas.
 const cajaVacia = () => ({ cuentas: [], cuentasListas: false, errorCuentas: false, caja: null, cajaLista: false, errorCaja: false });
 const movimientosVacios = () => ({ movimientos: null, movimientosDe: null, errorMovimientos: false });
@@ -49,13 +52,21 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
   detenerDatos();
   usuario = perfil;
   const cargadas = new Set();
-  const suscribir = (nombre, q, despues) => onSnapshot(q, (snap) => {
-    estado[nombre] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const llego = (nombre, snap) => {
+    estado[nombre] = docs(snap);
     cargadas.add(nombre);
     estado.listo = cargadas.size >= 4;
+  };
+  const fallo = (nombre) => (err) => {
+    console.error('Error al leer ' + nombre, err);
+    // sin contratos tampoco se llegan a pedir los cobros
+    if (nombre === 'pagos' || nombre === 'contratos') { estado.errorPagos = true; avisar(); }
+  };
+  const suscribir = (nombre, q, despues) => onSnapshot(q, (snap) => {
+    llego(nombre, snap);
     if (despues) despues();
     avisar();
-  }, (err) => console.error('Error al leer ' + nombre, err));
+  }, fallo(nombre));
   // una sola consulta; se vuelve a armar solo si aparece un mes más viejo que el que ya se está leyendo
   const leerPagos = () => {
     const necesario = periodoDesdeNecesario(estado.contratos, haceUnAnio, hoy);
@@ -63,7 +74,14 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     if (bajaPagos) bajaPagos();
     desde = necesario;
     anteriores = null;
-    bajaPagos = suscribir('pagos', query(collection(db, 'pagos'), where('periodo', '>=', desde)));
+    Object.assign(estado, pagosSinLeer());
+    // lo que venga de la memoria antes que del servidor puede estar incompleto (o vacío, sin conexión): se ignora
+    bajaPagos = onSnapshot(query(collection(db, 'pagos'), where('periodo', '>=', desde)), { includeMetadataChanges: true }, (snap) => {
+      if (snap.metadata.fromCache && !estado.pagosListos) return;
+      llego('pagos', snap);
+      estado.pagosListos = true;
+      avisar();
+    }, fallo('pagos'));
   };
   bajas = [
     suscribir('personas', collection(db, 'personas')),
@@ -170,7 +188,7 @@ export function detenerDatos() {
   verLiquidaciones(false);
   soltarCargos();
   anteriores = null;
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, cajaVacia(), cargosVacios());
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
