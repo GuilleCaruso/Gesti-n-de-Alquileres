@@ -89,7 +89,7 @@ export function fichaContratoHtml(d, c) {
       ${kv('Alquiler actual', money(c.alquilerActual, c.moneda) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
       ${kv('Actualización', `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
       ${kv('Próxima actualización', fdate(c.proxAct) + (pendienteActualizacion(c, hoyIso()) ? ` <span class="badge badge-warn">${icon('alert')}Pendiente</span>` : ''))}
-      ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios)))}
+      ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
       ${kv('Vence cada mes el día', esc(c.diaVencimiento || 10))}
     </div>
     ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(c.obs)}</div>` : ''}

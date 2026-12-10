@@ -1,7 +1,7 @@
 // Reglas de negocio confirmadas en el prototipo (ver PROJECT_RULES.md, sección 4).
 // Funciones puras: no leen ni escriben la base. Se prueban en tests/domain.
 
-import { nextPeriodo } from './formato.js';
+import { money, nextPeriodo } from './formato.js';
 
 // El mismo rango que exige firestore.rules para ICL e IPC (en %).
 export const indiceValido = (v) => Number.isFinite(v) && v >= -100 && v <= 1000;
@@ -43,9 +43,9 @@ export function calcHonorarios(honorarios, monto) {
   return h.tipo === 'fijo' ? Math.min(h.valor, monto) : Math.round((monto * h.valor) / 100);
 }
 
-export const honorariosLabel = (h) => {
+export const honorariosLabel = (h, moneda) => {
   const x = h || HONORARIOS_DEFAULT;
-  return x.tipo === 'fijo' ? 'monto fijo $ ' + Math.round(x.valor).toLocaleString('es-AR') : x.valor + '%';
+  return x.tipo === 'fijo' ? 'monto fijo ' + money(x.valor, moneda) : x.valor + '%';
 };
 
 // En qué liquidación se descuenta un arreglo a cargo del propietario:

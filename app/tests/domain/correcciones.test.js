@@ -1,5 +1,7 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
+import { honorariosLabel } from '../../src/domain/negocio.js';
+import { hojasCopia } from '../../src/domain/copia.js';
 import { mensajeAlIngresar } from '../../src/domain/errores.js';
 import { mensajeAlGuardar } from '../../src/domain/errores.js';
 import { cobrosDeFicha } from '../../src/domain/consultas.js';
@@ -73,5 +75,17 @@ describe('M11 · ingreso: conexión o contraseña', () => {
     expect(mensajeAlIngresar({ code: 'auth/wrong-password' })).toBe('Email o contraseña incorrectos.');
     expect(mensajeAlIngresar({ code: 'auth/too-many-requests' })).toContain('Demasiados intentos');
     expect(mensajeAlIngresar({ code: 'auth/internal-error' })).toBe('No se pudo ingresar. Intentá de nuevo.');
+  });
+});
+
+describe('B1 · honorarios fijos en dólares', () => {
+  const h = { tipo: 'fijo', valor: 100 };
+  test('en la ficha', () => {
+    expect(honorariosLabel(h, 'USD')).toBe('monto fijo US$ 100');
+    expect(honorariosLabel(h)).toBe('monto fijo $ 100');
+  });
+  test('en la copia', () => {
+    const hojas = hojasCopia({ personas: [], propiedades: [], pagos: [], contratos: [{ id: 'c', moneda: 'USD', honorarios: h }] });
+    expect(hojas[0].data[1]).toContain('US$ 100 fijo');
   });
 });
