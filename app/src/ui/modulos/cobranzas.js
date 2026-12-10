@@ -7,7 +7,7 @@ import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
 import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
-import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
+import { fechaPosteriorAHoy, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId, pagosAnteriores } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -382,6 +382,7 @@ function cobrarModal(d, perfil, p) {
     }
     const fechaPago = fecha('coFecha');
     if (fechaPago === null) { aviso('La fecha de pago está mal escrita: usá dd/mm/aaaa'); return; }
+    if (fechaPago && fechaPosteriorAHoy(fechaPago)) { aviso('La fecha de pago no puede ser posterior a hoy'); return; }
     const ahora = datos();
     if (faltanCargos(ahora)) return;
     const ahoraCargos = conCargos({ ...p, cargos: undefined }, ahora.cargos).cargos;

@@ -87,6 +87,23 @@ try {
   ok('A1: el mes cobrado hace 15 meses no figura como deuda', (await admin.locator(`#view [data-nav*="p=${VIEJO}"]`).count()) === 0);
   ok('A1: los meses sin cobrar sí', (await admin.locator(`#view tr:has-text("Calle Uno 100") [data-nav*="p=${mesesAtras(14)}"]`).count()) === 1);
 
+  // ---------- A2: no se cobra con fecha futura ----------
+  const fila = (pg, direccion) => pg.locator(`#view tr:has-text("${direccion}")`);
+  const abrirCobro = async (pg, direccion) => {
+    await ir(pg, '#/cobranzas');
+    await fila(pg, direccion).locator('[data-accion="cobrar"]').click();
+    await pg.waitForSelector('#coOk');
+  };
+  const pagoDe = (contrato, periodo = PERIODO) => admin.evaluate(async (id) => { const m = await import('/src/services/datos.js'); const p = await m.leer('pagos', id); return p && JSON.parse(JSON.stringify(p)); }, `${contrato}_${periodo}`);
+  const manana = iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1));
+  await abrirCobro(admin, 'Calle Dos 200');
+  await admin.fill('#coFecha', aTexto(manana));
+  await admin.click('#coOk');
+  await admin.waitForTimeout(800);
+  ok('A2: avisa que la fecha no puede ser posterior a hoy', (await texto(admin, '#toast')).includes('no puede ser posterior a hoy'));
+  ok('A2: y no guarda', (await pagoDe(ids.dos)) === null);
+  await admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
+
   // ---------- fin ----------
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

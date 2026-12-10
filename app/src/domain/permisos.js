@@ -5,6 +5,8 @@ export const esAdmin = (usuario) => !!usuario && usuario.rol === 'admin' && usua
 
 // Día de calendario en Argentina (UTC-3), igual que lo cuenta firestore.rules.
 const diaArgentina = (d) => new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+// Para las fechas que no pueden ser futuras (cobros): hoy es el día de Argentina.
+export const fechaPosteriorAHoy = (fecha, ahora = new Date()) => fecha > diaArgentina(ahora);
 
 // Lo que se acaba de guardar todavía no tiene la hora del servidor: cuenta como de ahora.
 export const cargadoHoy = (creadoEn, ahora = new Date()) => !creadoEn
