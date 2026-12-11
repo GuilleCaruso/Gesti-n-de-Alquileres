@@ -36,7 +36,7 @@ function vistaActualizar({ d }) {
   const paso1 = `
     <div class="card card-pad" style="margin-bottom:16px;">
       <div class="section-title" style="margin-bottom:6px;">1. Planilla con los datos a corregir</div>
-      <div class="page-sub" style="margin-bottom:12px;">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado) y, si querés, <b>cada cuántos meses</b> y <b>moneda</b>. Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
+      <div class="page-sub" style="margin-bottom:12px;">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado) y, si querés, <b>cada cuántos meses</b>, <b>moneda</b> y <b>honorarios</b> (tipo: porcentaje o fijo; y valor, en la moneda del contrato). Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
       <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
         <button class="btn" data-accion="importar-planilla">${icon('doc')}Descargar planilla con mis contratos</button>
         <input type="file" id="actArchivo" accept=".xlsx,.csv,.txt">
@@ -73,11 +73,12 @@ function vistaActualizar({ d }) {
         <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${r.errores.length ? 'danger' : 'ok'}-600);">${r.errores.length}</div><div class="stat-label">Filas con error (no se aplican)</div></div>
       </div>
       ${lista(r.errores, '')}${lista(r.avisos, 'info')}
-      ${r.cambios.length ? `<div class="table-wrap" style="margin-bottom:14px; max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th></tr></thead><tbody>
+      ${r.cambios.length ? `<div class="table-wrap" style="margin-bottom:14px; max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th><th>Honorarios</th></tr></thead><tbody>
         ${r.cambios.map(({ numero, resumen: s }) => `<tr><td class="cell-title">${esc(numero)}</td>
           <td class="num tnum">${flecha(money(s.alquiler[0], s.moneda[0]), money(s.alquiler[1], s.moneda[1]))}</td>
           <td>${flecha(s.aumento[0], s.aumento[1])}</td>
-          <td class="tnum">${flecha(s.proxAct[0], s.proxAct[1], (x) => (x ? fdate(x) : '—'))}</td></tr>`).join('')}
+          <td class="tnum">${flecha(s.proxAct[0], s.proxAct[1], (x) => (x ? fdate(x) : '—'))}</td>
+          <td class="tnum">${flecha(s.honorarios[0], s.honorarios[1])}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="page-sub" style="margin-bottom:14px;">No hay nada para cambiar: los datos de la planilla ya coinciden con lo cargado.</div>'}
       <div style="display:flex; gap:10px;">
         <button class="btn" data-accion="importar-cancelar">Cancelar</button>

@@ -130,6 +130,7 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [x] Definir cómo se guardan los datos (sin esto la app no sirve para uso real). Resuelto: Firebase; la app real está en uso desde noviembre de 2026.
 
 ## Historial
+- **10/12/2026** – Guillermo (tanda 2): la planilla de "Actualizar contratos ya cargados" suma "Honorarios tipo" (porcentaje o fijo) y "Honorarios valor". Vacío no cambia; se descarga con los valores actuales, se ve antes → después y tiene Deshacer.
 - **10/12/2026** – Pruebas de punta a punta que fallaban solas, el patrón: un navegador comprobaba lo que escribió otro (u otro usuario) antes de que le llegara. Ahora esas pruebas esperan el cambio (`cuandoSeVea`, en `app/tests/e2e/esperas.mjs`, hasta 10 s) antes de leer; no cambia qué verifican ni la app.
 - **10/12/2026** – Carmencita: se agrega la medición de uso al diseño (sección 12 de `docs/caru.md`), para decidir después dónde sumar IA.
 - **10/12/2026** – Carmencita: el responsable por defecto de Tasación es el administrador (Guillermo hace las tasaciones en persona); la ven y la usan todos los usuarios activos.

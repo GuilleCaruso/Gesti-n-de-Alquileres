@@ -2,6 +2,7 @@
 // Una fila = un contrato, con su propiedad, propietario, inquilino y garante. Funciones puras.
 
 import { addMonths } from './consultas.js';
+import { HONORARIOS_DEFAULT, honorariosLabel } from './negocio.js';
 
 // Campos que se pueden importar. `claves`: palabras para adivinar la columna por su título.
 export const CAMPOS = [
@@ -287,10 +288,40 @@ export const CAMPOS_ACT = [
   { k: 'tipoAumento', l: 'Tipo de aumento (ICL/IPC/8%/Personalizado)', claves: ['tipo de aumento', 'tipo de ajuste', 'indice', 'ajuste', 'tipo'] },
   { k: 'frecuencia', l: 'Cada cuántos meses', claves: ['cada cuantos meses', 'cada', 'frecuencia', 'periodicidad', 'meses'] },
   { k: 'moneda', l: 'Moneda (pesos / dólares)', claves: ['moneda', 'divisa'] },
+  { k: 'honTipo', l: 'Honorarios tipo (porcentaje / fijo)', claves: ['honorarios tipo', 'tipo de honorarios', 'tipo honorarios'] },
+  { k: 'honValor', l: 'Honorarios valor', claves: ['honorarios valor', 'valor honorarios', 'honorarios'] },
 ];
 
 const TIPOS_TEXTO = { ICL: 'ICL', IPC: 'IPC', Fijo: '% fijo', Personalizado: 'Personalizado' };
 const etiquetaAumento = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? '?'}% fijo` : TIPOS_TEXTO[c.tipoAumento] || c.tipoAumento || '—') + ` · cada ${c.frecuencia || 3}m`;
+
+// Honorarios de una fila contra los actuales. Vacío = no cambia. Devuelve { error } o { honorarios?, aviso? }.
+// `moneda`: la que le queda al contrato después de la fila.
+function leerHonorarios(tipoTxt, valorTxt, actual, moneda) {
+  const t = sinAcentos(tipoTxt);
+  const tipo = !t ? actual.tipo : /^(porcentaje|%)$/.test(t) ? 'porcentaje' : /^(monto )?fijo$/.test(t) ? 'fijo' : null;
+  if (!tipo) return { error: `tipo de honorarios no reconocido ("${tipoTxt}"): escribí porcentaje o fijo` };
+  if (!valorTxt) return tipo === actual.tipo ? {} : { error: 'cambia el tipo de honorarios pero falta el valor' };
+  const mal = { error: `honorarios no reconocidos ("${valorTxt}"): ${tipo === 'fijo' ? 'un monto fijo tiene que ser mayor a 0' : 'un porcentaje va de 0 a 100'}` };
+  let valor;
+  if (tipo === 'porcentaje') {
+    if (/\$|usd/i.test(valorTxt)) return { error: `los honorarios son un porcentaje y el valor dice "${valorTxt}"` };
+    const n = valorTxt.replace(/[\s%]/g, '').replace(',', '.');
+    valor = /^\d+(\.\d+)?$/.test(n) ? Number(n) : NaN;
+  } else {
+    if (valorTxt.includes('%')) return { error: `los honorarios son un monto fijo y el valor dice "${valorTxt}"` };
+    valor = normalizarMonto(valorTxt);
+  }
+  // lo que ya está guardado no se vuelve a validar: subir la planilla sin tocarla no da errores
+  if (tipo === actual.tipo && valor === actual.valor) return {};
+  if (tipo === 'porcentaje') {
+    if (!(valor >= 0 && valor <= 100)) return mal;
+  } else {
+    if (!(valor > 0)) return mal;
+    if (moneda !== 'USD' && /us\$|u\$s|u\$d|usd|d[oó]lar/i.test(valorTxt)) return { error: `honorarios en dólares ("${valorTxt}") y el contrato está en pesos` };
+  }
+  return { honorarios: { tipo, valor }, aviso: tipo === 'porcentaje' && valor > 0 && valor < 1 ? `honorarios de ${String(valor).replace('.', ',')}%: revisá que sea el porcentaje que querés` : null };
+}
 
 // Devuelve los cambios a aplicar a contratos existentes, sin tocar la base.
 // `sinFecha`: qué hacer con las filas que no traen "última actualización":
@@ -351,6 +382,10 @@ export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'n
     }
     // con la fecha confirmada (escrita o calculada), el contrato deja de estar "a revisar"
     if ((ultTxt || sinFecha !== 'no') && c.revisarAumento) nuevo.revisarAumento = false;
+    const hon = leerHonorarios(val(fila, 'honTipo'), val(fila, 'honValor'), c.honorarios || HONORARIOS_DEFAULT, nuevo.moneda || c.moneda || 'ARS');
+    if (hon.error) { errores.push({ fila: n, msg: `N° ${numero}: ${hon.error}` }); return; }
+    if (hon.honorarios) nuevo.honorarios = hon.honorarios;
+    if (hon.aviso) avisos.push({ fila: n, msg: `N° ${numero}: ${hon.aviso}` });
     if (!Object.keys(nuevo).length) return;
     const despues = { ...c, ...nuevo };
     const antes = {};
@@ -358,6 +393,7 @@ export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'n
     cambios.push({ id: c.id, numero, nuevo, antes, resumen: {
       alquiler: [c.alquilerActual, despues.alquilerActual], moneda: [c.moneda || 'ARS', despues.moneda || 'ARS'],
       aumento: [etiquetaAumento(c), etiquetaAumento(despues)], proxAct: [c.proxAct, despues.proxAct],
+      honorarios: [honorariosLabel(c.honorarios, c.moneda), honorariosLabel(despues.honorarios, despues.moneda)],
     } });
   });
   return { cambios, errores, avisos };
@@ -369,13 +405,15 @@ export function planillaContratos(contratos, propiedades, personas) {
   const P = (id) => personas.find((x) => x.id === id);
   const fila = (cols) => cols.map((v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(';');
   const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}%` : c.tipoAumento || '');
-  const lineas = [fila(['N° carpeta', 'Dirección', 'Inquilino', 'Monto actual', 'Moneda', 'Última actualización', 'Tipo de aumento', 'Cada cuántos meses'])];
+  const lineas = [fila(['N° carpeta', 'Dirección', 'Inquilino', 'Monto actual', 'Moneda', 'Última actualización', 'Tipo de aumento', 'Cada cuántos meses', 'Honorarios tipo', 'Honorarios valor'])];
   contratos.filter((c) => c.estado === 'Activo')
     .sort((a, b) => String(a.numero || '').localeCompare(String(b.numero || ''), undefined, { numeric: true }))
     .forEach((c) => {
       const t = P(c.tenantId);
+      const h = c.honorarios || HONORARIOS_DEFAULT;
       lineas.push(fila([c.numero || '', PR(c.propertyId).direccion || '', t ? `${t.apellido}, ${t.nombre}` : '', c.alquilerActual || '',
-        c.moneda === 'USD' ? 'Dólares' : 'Pesos', '', tipo(c), c.frecuencia || 3]));
+        c.moneda === 'USD' ? 'Dólares' : 'Pesos', '', tipo(c), c.frecuencia || 3,
+        h.tipo === 'fijo' ? 'Fijo' : 'Porcentaje', String(h.valor).replace('.', ',')]));
     });
   return '\uFEFF' + lineas.join('\r\n');
 }
