@@ -76,8 +76,10 @@ describe('usuarios y roles', () => {
   test('un empleado no puede ascenderse a administrador', async () => {
     await assertFails(updateDoc(doc(como('emp1'), 'usuarios/emp1'), { rol: 'admin' }));
   });
-  test('un empleado no ve los datos de otros usuarios', async () => {
-    await assertFails(getDoc(doc(como('emp1'), 'usuarios/admin1')));
+  // decisión 8.1 de Guillermo (docs/caru.md): el equipo lee los perfiles; modificarlos sigue siendo del administrador
+  test('un empleado ve los perfiles del equipo, sin poder modificarlos', async () => {
+    await assertSucceeds(getDoc(doc(como('emp1'), 'usuarios/admin1')));
+    await assertFails(updateDoc(doc(como('emp1'), 'usuarios/admin1'), { activo: false }));
   });
   test('la primera vez, el administrador inicial crea su propio perfil', async () => {
     await assertSucceeds(setDoc(doc(como('XbYkLAgjmKQQJB6kOuUnzTqxdnP2'), 'usuarios/XbYkLAgjmKQQJB6kOuUnzTqxdnP2'), { nombre: 'Guillermo', rol: 'admin', activo: true }));

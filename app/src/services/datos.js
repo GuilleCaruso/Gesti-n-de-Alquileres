@@ -1,6 +1,6 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
@@ -225,9 +225,12 @@ export async function leerDelServidor(coleccion, id) {
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones'];
-  const listas = await Promise.all(nombres.map(leer));
-  return Object.fromEntries(nombres.map((n, i) => [n, listas[i]]));
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
+    'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+  // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
+  const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
+  const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);
+  return { ...Object.fromEntries(nombres.map((n, i) => [n, listas[i]])), caruEventos, caruNotas };
 }
 
 // Borrado físico: solo el administrador, y solo lo que no tiene historia (lo controla cada pantalla).
