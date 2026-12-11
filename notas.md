@@ -127,9 +127,15 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el número de liquidación no tiene control de secuencia (se puede usar un número salteado, como el 999999, y trabar la numeración).
 - [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el reparto de una transferencia puede no sumar el monto (el total de cada titular igual se conserva).
 - [ ] Caru: la forma permitida para el recordatorio (cambia solo vence e intento) también permite a un usuario activo, escribiendo por fuera de la app, postergar una tarea sin sumar a la alerta; la base no puede verificar que el paso tenga un destino recordatorio.
+- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el administrador puede borrar `config/grupos` (regla general de `config`).
+- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el texto de una nota de Ventas o de un "esto me cuesta" no tiene tamaño máximo en la base.
 - [x] Definir cómo se guardan los datos (sin esto la app no sirve para uso real). Resuelto: Firebase; la app real está en uso desde noviembre de 2026.
 
 ## Historial
+- **11/12/2026** – **Carmencita, etapa 6: repaso y medición de uso** (plan y diff revisados por el arquitecto). Con esto quedan implementadas las etapas 1 a 6.
+  - **Hoja "Uso de Carmencita"** en el Excel del Resumen del mes (solo administrador): por flujo y paso, cuántas se respondieron, mediana de días, reprogramaciones, respuestas "No" y pedidos de ayuda con su texto; y los casos abiertos hace más de 14 días (calculados a hoy). Las "reprogramaciones" son las que suman a la alerta (el botón Reprogramar y las respuestas que piden fecha nueva); los recordatorios del flujo no cuentan. Si no hay nada que contar, la hoja no aparece; si no se puede leer, el Excel sale sin ella y avisa.
+  - Índice nuevo en `firestore.indexes.json` para leer los eventos del mes: el emulador no lo exige, así que se prueba en el link.
+  - Prueba nueva de una semana simulada (`tests/e2e/flujo-semana.mjs`). La prueba de reglas de deshacer un Pedido vinculado se reforzó (también une la ficha y cancela la tarea siguiente en el mismo lote).
 - **11/12/2026** – **Carmencita, etapa 5: Ventas, planilla de visita, alertas y vista de todos** (plan y diff revisados por el arquitecto).
   - **Ventas** (todos los usuarios activos): fichas activas, inactivas y convertidas, con contacto, origen, motivo, casos y notas. Las fichas y las notas no se borran. No hay alta ni cambio de estado a mano.
   - **Una sola ficha por propiedad:** si el Pedido trae una dirección que ya está en Ventas (sin mirar mayúsculas, tildes ni espacios), avisa y, al confirmar, se agrega a esa ficha; el contacto y el motivo no se pisan con vacíos, y la dirección solo se corrige si la ficha no tiene otros casos. "Deshacer" devuelve la ficha a como estaba y suelta el caso (así se puede corregir la dirección si se eligió mal).

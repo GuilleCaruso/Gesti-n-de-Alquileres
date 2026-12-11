@@ -326,14 +326,22 @@ describe('límites por lote', () => {
     l.update(doc(db, 'caruLeads/l1'), { estado: 'activo', casos: arrayUnion('k9') });
     await assertSucceeds(l.commit());
   });
-  test('deshacer un Pedido vinculado: la ficha y el caso se sueltan', async () => {
-    await sembrar({ 'caruLeads/l1': lead({ casos: ['k0', 'k1'] }), 'caruCasos/k1': caso({ leadId: 'l1' }), 'caruTareas/t1': tarea({ estado: 'hecha', respondidaPor: 'emp1', respondidaEn: Timestamp.now() }) });
-    const { db, l } = base();
-    l.update(doc(db, 'caruTareas/t1'), { estado: 'pendiente', respondidaPor: deleteField(), respondidaEn: deleteField() });
-    l.set(doc(db, 'caruCasos/k1/eventos/e2'), evento('emp1', { tipo: 'deshacer', valor: null }));
-    l.update(doc(db, 'caruCasos/k1'), { leadId: deleteField(), titulo: 'Tasación' });
-    l.update(doc(db, 'caruLeads/l1'), { estado: 'inactivo', casos: arrayRemove('k1') });
-    await assertSucceeds(l.commit());
+  test('Pedido vinculado a una ficha que ya estaba, y deshacerlo (con la tarea siguiente)', async () => {
+    await sembrar({ 'caruLeads/l1': lead({ casos: ['k0'], estado: 'inactivo' }) });
+    const unir = base();
+    unir.l.update(doc(unir.db, 'caruTareas/t1'), { ...hecha('emp1'), actualizadoPor: 'emp1', actualizadoEn: serverTimestamp() });
+    unir.l.set(doc(unir.db, 'caruCasos/k1/eventos/e1'), evento('emp1', { leadAntes: 'inactivo', fichaAntes: { direccion: 'Calle Uno 100', agregado: true, vinculado: true } }));
+    unir.l.set(doc(unir.db, 'caruTareas/n1'), nuevaTarea({ pasoId: 'b', anteriorId: 't1', responsableUid: 'admin1' }));
+    unir.l.update(doc(unir.db, 'caruLeads/l1'), { estado: 'activo', casos: arrayUnion('k1') });
+    unir.l.update(doc(unir.db, 'caruCasos/k1'), { leadId: 'l1', titulo: 'Tasación – Calle Uno 100' });
+    await assertSucceeds(unir.l.commit());
+    const soltar = base();
+    soltar.l.update(doc(soltar.db, 'caruTareas/t1'), { estado: 'pendiente', respondidaPor: deleteField(), respondidaEn: deleteField() });
+    soltar.l.update(doc(soltar.db, 'caruTareas/n1'), { estado: 'cancelada' });
+    soltar.l.set(doc(soltar.db, 'caruCasos/k1/eventos/e2'), evento('emp1', { tipo: 'deshacer', valor: null }));
+    soltar.l.update(doc(soltar.db, 'caruCasos/k1'), { leadId: deleteField(), titulo: 'Tasación' });
+    soltar.l.update(doc(soltar.db, 'caruLeads/l1'), { estado: 'inactivo', casos: arrayRemove('k1') });
+    await assertSucceeds(soltar.l.commit());
   });
   test('responder cerrando el caso y después deshacerlo (con el lead)', async () => {
     await sembrar({ 'caruLeads/l1': lead() });

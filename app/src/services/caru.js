@@ -1,10 +1,11 @@
 // Datos de Carmencita (docs/caru.md). Los nombres técnicos van como caru.
 // Cada acción se escribe en un solo lote: la tarea, su evento y lo que sigue. Las escuchas están en datos.js.
-import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, collectionGroup, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { ultimaRespuesta } from '../domain/caru.js';
 import { planDelMotor } from '../domain/caru-motor.js';
 import { cambiosDeLaFicha } from '../domain/caru-ventas.js';
+import { limitesDelMes } from '../domain/caru-uso.js';
 import { listarUsuarios } from './usuarios.js';
 
 const yo = () => auth.currentUser?.uid || null;
@@ -167,6 +168,26 @@ export async function reactivarFicha({ leadId, caso, tarea }) {
     return true;
   });
   return { creado, casoId: creado ? ref.id : null };
+}
+
+// ---------- medición de uso (solo administrador, docs/caru.md sección 12) ----------
+// Los eventos y las tareas respondidas del mes, los casos de esos y todos los abiertos.
+export async function leerUso(periodo) {
+  const [desde, hasta] = limitesDelMes(periodo);
+  const entre = (campo) => [where(campo, '>=', desde), where(campo, '<', hasta)];
+  const [deEventos, deTareas, abiertos, flujos] = await Promise.all([
+    getDocsFromServer(query(collectionGroup(db, 'eventos'), ...entre('en'))),
+    getDocsFromServer(query(collection(db, 'caruTareas'), ...entre('respondidaEn'))),
+    getDocsFromServer(query(collection(db, 'caruCasos'), where('estado', '==', 'abierto'))),
+    flujosDelServidor(),
+  ]);
+  const eventos = deEventos.docs.map((x) => ({ casoId: x.ref.parent.parent.id, id: x.id, ...x.data() }));
+  const tareas = lista(deTareas);
+  const casos = lista(abiertos);
+  const hay = new Set(casos.map((c) => c.id));
+  const faltan = [...new Set([...eventos, ...tareas].map((x) => x.casoId))].filter((id) => !hay.has(id));
+  const otros = await Promise.all(faltan.map(async (id) => conId(await getDocFromServer(casoRef(id)))));
+  return { eventos, tareas, casos: [...casos, ...otros.filter(Boolean)], flujos };
 }
 
 // ---------- flujos (solo administrador) ----------

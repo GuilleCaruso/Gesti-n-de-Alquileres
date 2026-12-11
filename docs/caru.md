@@ -1,6 +1,6 @@
 # Carmencita — asistente de flujos de trabajo (módulo Caru)
 
-Estado: **versión 3, aprobado por Guillermo (10/12/2026)**. Incorpora la revisión del arquitecto y las decisiones de Guillermo (sección 8). Respeta `PROJECT_RULES.md`: si algo de acá choca con esas reglas, mandan las reglas y se consulta.
+Estado: **versión 3, aprobado por Guillermo (10/12/2026)**; **etapas 1 a 6 implementadas** (11/12/2026, ver `notas.md`). Incorpora la revisión del arquitecto y las decisiones de Guillermo (sección 8). Respeta `PROJECT_RULES.md`: si algo de acá choca con esas reglas, mandan las reglas y se consulta.
 
 ---
 
@@ -153,7 +153,8 @@ El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranqu
 | Hoy y badge (grupo sin tomar) | grupo == g, responsableUid == null, estado == pendiente, vence ≤ hoy+7 | (grupo, responsableUid, estado, vence) |
 | Hoy del admin | estado == pendiente; filtro en pantalla | — |
 | Casos del empleado | soloAdmin == false, estado, ordenado por fecha | compuesto |
-| Casos cerrados | con límite y paginado | — |
+| Casos cerrados | estado en [cerrado, cancelado], por fecha, con límite (el empleado suma soloAdmin == false) | (estado, creadoEn) y (soloAdmin, estado, creadoEn) |
+| Resumen del mes → Uso | eventos de todos los casos con `en` dentro del mes (solo admin) | índice de `eventos.en` para toda la colección (`fieldOverrides`) |
 
 ## 6. Pantallas
 
@@ -232,12 +233,17 @@ WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos 
 | Etapa | Qué | Cómo se verifica en el link |
 |---|---|---|
 | 0 | Este diseño al repo (PR #29) | Aprobado por Guillermo |
-| 1 | Grupos (la única pantalla: en Usuarios), colecciones, reglas (incluida la lectura de los perfiles del equipo), índices, motor puro (`domain/caru.js`) y copia de seguridad de las colecciones nuevas, incluidas las subcolecciones (`collectionGroup`) | Pruebas de reglas y de dominio; editar el grupo |
-| 2 | Hoy, tarjeta de Carmencita (responder con confirmación o Deshacer, reprogramar, tomar, derivar), badge, avisos, tarjeta en Inicio, arranque manual y carga de los flujos de la versión 1 (eligiendo responsables) | Arrancar una reparación y recorrerla entera |
-| 3 | Fecha de arranque de Carmencita en Configuración; motor diario (ponerse al día, recurrentes, renovación automática); "Iniciar renovación" desde el contrato y "Seguir con Carmencita" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
-| 4 | Editor de flujos | El administrador crea un flujo y lo usa |
-| 5 | Tasación con memoria de ventas, planilla imprimible, alertas de 3 reprogramaciones y vista de todos para el administrador | Una tasación sin respuesta termina como lead inactivo |
-| 6 | Repaso: README, guías, `notas.md` y e2e de una semana simulada | Recorrido completo |
+| 1 ✅ | Grupos (la única pantalla: en Usuarios), colecciones, reglas (incluida la lectura de los perfiles del equipo), índices, motor puro (`domain/caru.js`) y copia de seguridad de las colecciones nuevas, incluidas las subcolecciones (`collectionGroup`) | Pruebas de reglas y de dominio; editar el grupo |
+| 2 ✅ | Hoy, tarjeta de Carmencita (responder con confirmación o Deshacer, reprogramar, tomar, derivar), badge, avisos, tarjeta en Inicio, arranque manual y carga de los flujos de la versión 1 (eligiendo responsables) | Arrancar una reparación y recorrerla entera |
+| 3 ✅ | Fecha de arranque de Carmencita en Configuración; motor diario (ponerse al día, recurrentes, renovación automática); "Iniciar renovación" desde el contrato y "Seguir con Carmencita" desde el arreglo | Un contrato que cruza los 60 días aparece en Hoy |
+| 4 ✅ | Editor de flujos | El administrador crea un flujo y lo usa |
+| 5 ✅ | Tasación con memoria de ventas, planilla imprimible, alertas de 3 reprogramaciones y vista de todos para el administrador | Una tasación sin respuesta termina como lead inactivo |
+| 6 ✅ | Repaso: README, guías, `notas.md` y e2e de una semana simulada | Recorrido completo |
+
+**Implementadas las etapas 1 a 6.** Lo que cambió respecto de este diseño al hacerlas:
+- Etapa 4: el editor reemplaza al botón provisorio "Cambiar responsables" ("Quién se ocupa"). En renovación y reparación se editan solo los pasos. El día de las mensuales va de 1 a 28.
+- Etapa 5: si el Pedido trae una dirección que ya está en Ventas, avisa y se agrega a esa ficha. La planilla se imprime desde la tarea, el caso o la ficha. No hay alta ni cambio de estado de fichas a mano.
+- Etapa 6: la hoja de uso lista los casos abiertos "a hoy", aunque se baje un mes anterior.
 
 ## 11. Detalles de implementación (de la revisión del arquitecto)
 1. Lectura de casos y tareas: la regla admite que el documento no exista (resource == null || esAdmin() || resource.data.soloAdmin == false), así el motor puede comprobar si un caso rec_ o renov_ ya existe.
