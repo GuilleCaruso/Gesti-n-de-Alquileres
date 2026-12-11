@@ -29,7 +29,7 @@ function fila(d, perfil, a) {
   return `<tr>
     <td class="tnum">${fdate(arreglado ? a.fechaArreglado : a.fechaAviso)}</td>
     <td><div class="cell-title">${esc(direccion(d, a.propertyId))}</div><div class="cell-sub">${esc(propietario(d, a.ownerId))}</div></td>
-    <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${esc(sub)}</div>${estado}</td>
+    <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${esc(sub)}</div>${estado}${!arreglado && !a.anulado ? boton('car-seguir', a, 'Seguir con Carmencita') : ''}</td>
     <td class="num tnum" ${a.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${a.costo ? exacto(a.costo, a.moneda) : '—'}</td>
     <td style="text-align:right;">${botones}</td>
   </tr>`;

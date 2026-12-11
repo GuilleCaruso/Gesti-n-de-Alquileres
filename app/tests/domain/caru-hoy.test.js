@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   agruparHoy, esMia, iniciarCaso, paraHoy, pideFecha, responder, respuestasDeCaso, rutaDelEnlace, textoRespuesta,
 } from '../../src/domain/caru.js';
-import { armarFlujo, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../src/domain/caru-flujos.js';
+import { armarFlujo, cambiaronResponsables, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../src/domain/caru-flujos.js';
 
 const admin = { uid: 'a1', nombre: 'Admin Uno', rol: 'admin', activo: true };
 const emp = { uid: 'e1', nombre: 'Empleada Uno', rol: 'empleado', activo: true };
@@ -192,6 +192,15 @@ describe('pantalla', () => {
     expect(tas.pasos[0].responsable).toEqual({ tipo: 'iniciador' });
     expect(cambiarResponsables(flujoV1('tasacion'), e1, { tipo: 'admin' }).pasos[0].responsable).toEqual({ tipo: 'admin' });
     expect(cambiarResponsables(flujoV1('aumentos'), e1).recurrencia).toEqual({ frecuencia: 'mensual', dia: 1, responsable: e1 });
+  });
+});
+
+describe('guardar solo lo que cambió', () => {
+  test('elegir lo mismo no cuenta como cambio, aunque la base devuelva las claves en otro orden', () => {
+    const grupo = { valor: 'administracion', tipo: 'grupo' };
+    const ren = flujoV1('renovacion');
+    expect(cambiaronResponsables(ren, cambiarResponsables(ren, grupo))).toBe(false);
+    expect(cambiaronResponsables(ren, cambiarResponsables(ren, { tipo: 'admin' }))).toBe(true);
   });
 });
 

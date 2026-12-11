@@ -3,15 +3,17 @@
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { mensajeAlGuardar } from '../../domain/errores.js';
 import {
-  agruparHoy, derivar, deshacer, esMia, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
+  agruparHoy, derivar, deshacer, esMia, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
   rutaDelEnlace, textoRespuesta, tomar,
 } from '../../domain/caru.js';
-import { armarFlujo, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../domain/caru-flujos.js';
+import { casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
+import { armarFlujo, cambiaronResponsables, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../domain/caru-flujos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
-  cancelarCaso, crearCaso, deshacerRecordatorio, existeCaso, guardarCambioTarea, guardarDeshacer, guardarFlujos, guardarRespuesta,
-  leerParaActuar, pedirAyuda, tareasDelCaso,
+  cancelarCaso, casosAbiertosDelServidor, correrMotor, crearCaso, deshacerRecordatorio, existeCaso, flujosDelServidor, guardarCambioTarea, guardarDeshacer,
+  guardarFechaArranqueCaru, guardarFlujos, guardarRespuesta, leerParaActuar, pedirAyuda, tareasDelCaso,
 } from '../../services/caru.js';
+import { listarUsuarios } from '../../services/usuarios.js';
 import { datos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFlujos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, periodoActual } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -83,7 +85,10 @@ function vistaHoy(d, perfil) {
   const avisos = typeof Notification !== 'undefined' && Notification.permission === 'default'
     ? '<div class="note-banner info" style="margin-bottom:14px;"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
   const cuerpo = bloque('Atrasadas', g.atrasadas, 'carAtrasadas') + bloque('Hoy', g.hoy, 'carDeHoy') + bloque('Próximos 7 días', g.proximas, 'carProximas');
-  return avisos + (cuerpo || vacio('No tenés tareas', 'Nada para hoy ni para los próximos 7 días.'));
+  const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="carErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
+  const sinFecha = esAdmin(perfil) && d.caruConfigListo && !d.caruConfig?.fechaArranque
+    ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : '';
+  return motor + sinFecha + avisos + (cuerpo || vacio('No tenés tareas', 'Nada para hoy ni para los próximos 7 días.'));
 }
 
 // ---------- Casos ----------
@@ -377,48 +382,126 @@ function ayudaModal({ ds }) {
   }));
 }
 
+// ---------- motor diario ----------
+// Corre al abrir la app, una vez por día. Si falla, se avisa y se puede reintentar.
+let intentado = null;
+let corriendo = false;
+let errorMotor = false;
+let repetir = false;
+export function motorSiHaceFalta(d, perfil) {
+  const hoy = hoyIso();
+  const { fechaArranque, ultimaCorrida } = d.caruConfig || {};
+  if (corriendo || !d.listo || !fechaArranque || fechaArranque > hoy || (ultimaCorrida && ultimaCorrida >= hoy)) return;
+  const clave = `${perfil.uid}|${hoy}|${fechaArranque}`;
+  if (intentado === clave) return;
+  intentado = clave;
+  corriendo = true;
+  correrMotor({ usuario: perfil, esAdministrador: esAdmin(perfil), contratos: d.contratos, propiedades: d.propiedades, hoy })
+    .then(() => { errorMotor = false; })
+    .catch((e) => {
+      errorMotor = true;
+      console.error(e);
+      aviso('No se pudieron preparar las tareas automáticas de hoy. En Carmencita podés reintentar.');
+    })
+    .finally(() => {
+      corriendo = false;
+      if (repetir) { repetir = false; volverAIntentar(perfil); }
+    });
+}
+// Después de guardar la fecha o los flujos (o a pedido): si está corriendo, se vuelve a intentar al terminar.
+function volverAIntentar(perfil) {
+  intentado = null;
+  if (corriendo) repetir = true;
+  else motorSiHaceFalta(datos(), perfil);
+}
+
+export function tarjetaConfiguracion(d) {
+  const actual = d.caruConfig?.fechaArranque;
+  const estado = d.errorCaruConfig ? 'No se pudo leer. Revisá la conexión y volvé a entrar.' : !d.caruConfigListo ? 'Cargando…'
+    : actual ? `Arranca el <b>${isoATexto(actual)}</b>. Se puede pasar más adelante, nunca antes.` : '<b>Todavía no tiene fecha:</b> no crea tareas sola.';
+  return `<div class="card card-pad" style="margin-top:16px;" id="cfgCaru">
+    <div class="section-title" style="margin-bottom:4px;">Carmencita: fecha de arranque</div>
+    <div class="page-sub" style="margin-bottom:12px;">Desde esa fecha crea sola las tareas semanales y mensuales y las renovaciones de los contratos que lleguen a 60 días del final. ${estado}</div>
+    ${d.caruConfigListo && !d.errorCaruConfig ? `<button class="btn" data-accion="car-fecha">${actual ? 'Cambiar la fecha' : 'Poner la fecha'}</button>` : ''}
+  </div>`;
+}
+
+function fechaModal({ d, perfil }) {
+  const actual = d.caruConfig?.fechaArranque || '';
+  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Fecha de arranque de Carmencita</div>
+    <div class="field"><label for="carFecha">Fecha</label>${inputFecha('carFecha', actual || hoyIso())}</div>
+    <div class="cell-sub">No se puede adelantar después de guardada.</div>${botonesModal('Guardar', 'carFechaOk')}`);
+  box.querySelector('#carFechaOk').onclick = () => {
+    const nueva = fecha('carFecha');
+    const problema = problemaConArranque(nueva, actual);
+    if (problema) { aviso(problema); return; }
+    confirmar(`¿Carmencita arranca el ${isoATexto(nueva)}? Después no se puede adelantar.${nueva < hoyIso() ? ' Va a crear las tareas atrasadas desde ese día.' : ''}`, async () => {
+      try {
+        await guardarFechaArranqueCaru(nueva);
+        aviso('Fecha de arranque guardada');
+        volverAIntentar(perfil);
+      } catch (e) { fallo(e); }
+    });
+  };
+}
+
 // ---------- arrancar ----------
-function arrancar(perfil, { flujo, casoId, titulo, origen, contractId, arregloId, finContrato }) {
-  return async () => {
+const irAlCaso = (casoId) => { location.hash = `#/carmencita/${casoId}`; };
+
+// Pide confirmación y crea el caso. Con id fijo, si ya existe va directo.
+function arrancar({ casoId, caso, tarea }) {
+  confirmar(`¿Arrancar "${caso.titulo}"? Un caso arrancado solo lo cancela el administrador.`, async () => {
     try {
-      const { caso, tarea } = iniciarCaso({ flujo, casoId, titulo, origen, usuario: perfil, usuarios: datos().equipo, hoy: hoyIso(), contractId, arregloId, finContrato });
       const r = await crearCaso({ casoId, caso, tarea });
       aviso(r.creado ? 'Caso arrancado' : 'Ese caso ya estaba arrancado');
-      location.hash = `#/carmencita/${r.casoId}`;
+      irAlCaso(r.casoId);
     } catch (e) { fallo(e); }
-  };
+  });
 }
 
 function empezar({ d, perfil, ds }) {
   const flujo = d.caruFlujos?.find((f) => f.id === ds.id);
   if (!flujo) return;
   const titulo = flujo.id === 'liquidaciones' ? `${flujo.nombre} – ${periodoLabel(periodoActual()).toLowerCase()}` : flujo.nombre;
-  confirmar(`¿Arrancar "${titulo}"? Un caso arrancado solo lo cancela el administrador.`, arrancar(perfil, { flujo, titulo, origen: { tipo: 'manual' } }));
-}
-
-// Con id fijo: si ya está arrancado, se va directo al caso.
-async function arrancarUnaVez(casoId, preguntar, alConfirmar) {
   try {
-    if (await existeCaso(casoId)) { location.hash = `#/carmencita/${casoId}`; return; }
-  } catch (e) { fallo(e); return; }
-  confirmar(preguntar, alConfirmar);
+    arrancar(iniciarCaso({ flujo, titulo, origen: { tipo: 'manual' }, usuario: perfil, usuarios: d.equipo, hoy: hoyIso() }));
+  } catch (e) { fallo(e); }
 }
 
-function reparacion({ d, perfil, ds }) {
-  const flujo = d.caruFlujos?.find((f) => f.id === ds.id);
-  const arreglo = d.arreglosAbiertos?.find((a) => a.id === campo('carArreglo'));
-  if (!flujo || !arreglo) { aviso('Elegí el arreglo'); return; }
-  const casoId = idReparacion(arreglo.id);
-  const titulo = `${flujo.nombre} – ${tituloArreglo(d, arreglo)}`;
-  arrancarUnaVez(casoId, `¿Arrancar "${titulo}"? Un caso arrancado solo lo cancela el administrador.`,
-    arrancar(perfil, { flujo, casoId, titulo, origen: { tipo: 'reparacion', id: arreglo.id }, arregloId: arreglo.id, contractId: arreglo.contractId }));
+// Reparación y renovación: se leen del servidor los flujos y lo ya arrancado (también desde Arreglos y desde el contrato).
+async function arrancarConFlujo(arranque, casoId, armar) {
+  try {
+    if (await existeCaso(casoId)) { irAlCaso(casoId); return; }
+    const [flujos, usuarios] = await Promise.all([flujosDelServidor(), listarUsuarios()]);
+    const flujo = flujos.find((f) => f.arranque === arranque && f.activo);
+    if (!flujo) { aviso('Todavía no está cargado ese flujo de Carmencita. Lo carga el administrador en Carmencita → Flujos.'); return; }
+    arrancar(armar({ flujo, usuarios }));
+  } catch (e) { fallo(e); }
+}
+
+function reparar(perfil, arreglo) {
+  if (!arreglo) { aviso('Elegí el arreglo'); return; }
+  const d = datos();
+  arrancarConFlujo('reparacion', idReparacion(arreglo.id), ({ flujo, usuarios }) => casoDeReparacion({ flujo, arreglo, propiedades: d.propiedades, usuario: perfil, usuarios, hoy: hoyIso() }));
+}
+
+async function renovar({ d, perfil, ds }) {
+  const contrato = d.contratos.find((c) => c.id === ds.id);
+  if (!contrato?.fin || contrato.estado !== 'Activo') return;
+  try {
+    // una sola renovación abierta por contrato, aunque haya cambiado la fecha de fin
+    const abierta = (await casosAbiertosDelServidor(esAdmin(perfil))).find((c) => c.origen?.tipo === 'renovacion' && c.contractId === contrato.id);
+    if (abierta) { irAlCaso(abierta.id); return; }
+  } catch (e) { fallo(e); return; }
+  arrancarConFlujo('renovacion', idRenovacion(contrato.id, contrato.fin), ({ flujo, usuarios }) =>
+    casoDeRenovacion({ flujo, contrato, propiedades: d.propiedades, usuario: perfil, usuarios, hoy: hoyIso() }));
 }
 
 // ---------- carga de flujos y responsables ----------
 const claveDe = (r) => (r.valor ? `${r.tipo}:${r.valor}` : r.tipo);
 const deClave = (k) => { const [tipo, ...resto] = k.split(':'); return resto.length ? { tipo, valor: resto.join(':') } : { tipo }; };
 
-function flujosModal({ d }) {
+function flujosModal({ d, perfil }) {
   const cargados = new Map((d.caruFlujos || []).map((f) => [f.id, f]));
   const base = [['admin', 'El administrador'], ['grupo:administracion', 'Grupo Administración'], ...d.equipo.filter((u) => u.activo).map((u) => [`usuario:${u.uid}`, u.nombre])];
   const selector = (id, etiqueta, actual, lista) => `<div class="field"><label for="${id}">${esc(etiqueta)}</label><select id="${id}">${lista.map(([k, l]) => `<option value="${esc(k)}" ${k === actual ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
@@ -432,12 +515,16 @@ function flujosModal({ d }) {
   alGuardar(box, 'carFlujosOk', async () => {
     try {
       const quienPide = deClave(campo('carPedido'));
-      await guardarFlujos(FLUJOS_V1.map((def) => {
+      await guardarFlujos(FLUJOS_V1.flatMap((def) => {
         const responsable = deClave(campo('carR_' + def.id));
         const antes = cargados.get(def.id);
-        return antes ? cambiarResponsables(antes, responsable, quienPide) : { id: def.id, ...armarFlujo(def, responsable, quienPide) };
+        if (!antes) return [{ id: def.id, ...armarFlujo(def, responsable, quienPide) }];
+        // solo se reescribe el flujo en el que cambió alguien
+        const despues = cambiarResponsables(antes, responsable, quienPide);
+        return cambiaronResponsables(antes, despues) ? [despues] : [];
       }));
       aviso(nuevo ? 'Flujos cargados' : 'Responsables guardados');
+      volverAIntentar(perfil);
       return true;
     } catch (e) { fallo(e); return false; }
   });
@@ -455,7 +542,11 @@ export const acciones = {
     try { await cancelarCaso(ds.id); aviso('Caso cancelado'); } catch (e) { fallo(e); }
   }),
   'car-empezar': empezar,
-  'car-reparacion': reparacion,
+  'car-reparacion': ({ d, perfil }) => reparar(perfil, d.arreglosAbiertos?.find((a) => a.id === campo('carArreglo'))),
+  'car-seguir': ({ d, perfil, ds }) => reparar(perfil, d.arreglos?.find((a) => a.id === ds.id)),
+  'car-renovacion': renovar,
+  'car-fecha': fechaModal,
+  'car-motor': ({ perfil }) => volverAIntentar(perfil),
   'car-flujos': flujosModal,
   'car-avisos': async () => {
     const permiso = await Notification.requestPermission();

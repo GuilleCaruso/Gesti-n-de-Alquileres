@@ -285,6 +285,86 @@ try {
   await admin.waitForSelector('#view .empty-state-title:has-text("No tenés tareas"), #view .car-tarea');
   await admin.screenshot({ path: SHOTS + '/carmencita-hoy.png', fullPage: true });
 
+  // ---------- Etapa 3: fecha de arranque, motor diario y los botones del contrato y del arreglo ----------
+  const contrato = async (id, numero, propiedad, fin) => {
+    await sembrar('propiedades/' + propiedad, { direccion: `Calle ${numero} ${numero}00`, localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Disponible', ownerId: 'dueno1' });
+    await sembrar('contratos/' + id, { numero: String(numero), propertyId: propiedad, ownerId: 'dueno1', tenantId: 'inquilino1', estado: 'Activo', moneda: 'ARS', alquilerActual: 100000,
+      inicio: dia(-700), fin, proxAct: dia(400), frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28, honorarios: { tipo: 'porcentaje', valor: 5 } });
+  };
+  await contrato('cCruzaHoy', 2, 'p2', dia(60));
+  await contrato('cCruzoAntes', 3, 'p3', dia(55));
+  await contrato('cCerca', 4, 'p4', dia(10));
+  const casosDe = (x, contractId) => x.caruCasos.filter((c) => c.contractId === contractId);
+  const config = (x) => x.config.find((c) => c.id === 'caru');
+
+  await ir(emp, '#/configuracion');
+  ok('la empleada no ve la fecha de arranque', (await emp.locator('#cfgCaru').count()) === 0);
+  await ir(admin, '#/configuracion');
+  await admin.click('#cfgCaru [data-accion="car-fecha"]');
+  await admin.fill('#carFecha', escrito(dia()));
+  await admin.click('#carFechaOk');
+  await admin.click('#confirmarBtn');
+  todo = await hasta((x) => config(x)?.ultimaCorrida === dia() && casosDe(x, 'cCruzaHoy').length === 1);
+  ok('con la fecha puesta, el motor corre y anota el día', config(todo).fechaArranque === dia() && config(todo).ultimaCorrida === dia());
+  ok('el contrato que cruza hoy los 60 días queda con su renovación', casosDe(todo, 'cCruzaHoy')[0]?.id === `renov_cCruzaHoy_${dia(60)}`);
+  ok('los que cruzaron antes del arranque no', casosDe(todo, 'cCruzoAntes').length === 0 && casosDe(todo, 'cCerca').length === 0);
+  await admin.waitForSelector('#cfgCaru:has-text("Arranca el")');
+  await admin.click('#cfgCaru [data-accion="car-fecha"]');
+  await admin.fill('#carFecha', escrito(dia(-1)));
+  await admin.click('#carFechaOk');
+  await aviso(admin, 'no se puede adelantar');
+  ok('la fecha no se puede adelantar', config(await base()).fechaArranque === dia());
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await ir(emp, '#/carmencita');
+  await emp.waitForSelector('.car-tarea:has-text("¿El propietario renueva?")');
+  ok('la renovación aparece en Hoy', true);
+
+  // se pone al día: como si nadie hubiera abierto la app en 40 días (la abre la empleada, sola)
+  const atrasar = async () => {
+    await admin.goto('about:blank');
+    await sembrar('config/caru', { fechaArranque: dia(-40), ultimaCorrida: dia(-40) });
+    await emp.reload();
+    const x = await cuandoSeVea(async () => { const r = await fetch('http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/config/caru', { headers: { Authorization: 'Bearer owner' } }); return (await r.json()).fields.ultimaCorrida.stringValue; }, (v) => v === dia());
+    await admin.goto(BASE);
+    await admin.waitForSelector('.page-title:has-text("Hola")');
+    return x;
+  };
+  ok('la empleada corre el motor y anota el día', (await atrasar()) === dia());
+  todo = await base();
+  const recurrentes = (x) => x.caruCasos.filter((c) => c.origen.tipo === 'recurrente');
+  const de = (flujoId) => recurrentes(todo).filter((c) => c.flujoId === flujoId).length;
+  ok(`se pone al día con las recurrentes (avisos ${de('avisos')}, aumentos ${de('aumentos')})`, de('avisos') >= 5 && de('aumentos') >= 1 && de('deudores') >= 1 && de('arca') >= 1);
+  ok('lo atrasado vence hoy y queda marcado', todo.caruTareas.filter((t) => recurrentes(todo).some((c) => c.id === t.casoId)).some((t) => t.atrasada && t.vence === habil(dia())));
+  ok('también la renovación que cruzó mientras tanto, y no duplica las que había', casosDe(todo, 'cCruzoAntes').length === 1 && casosDe(todo, 'cCruzaHoy').length === 1);
+  const cuantos = todo.caruCasos.length;
+  await atrasar();
+  ok('correr dos veces no duplica casos', (await base()).caruCasos.length === cuantos);
+
+  await ir(emp, '#/propiedades/p4?tab=contrato');
+  await emp.click('[data-accion="car-renovacion"]');
+  await emp.click('#confirmarBtn');
+  await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿El propietario renueva?")');
+  ok('"Iniciar renovación" usa el mismo id que la automática', (await emp.evaluate(() => location.hash)) === `#/carmencita/renov_cCerca_${dia(10)}`);
+  ok('con el plazo pasado, vence hoy como atrasada', (await emp.locator('#carPendientes .badge-danger:has-text("Atrasada")').count()) === (habil(dia()) === dia() ? 1 : 0));
+  await ir(emp, '#/propiedades/p4?tab=contrato');
+  await emp.click('[data-accion="car-renovacion"]');
+  await emp.waitForSelector('#carHistoria');
+  ok('tocarlo de nuevo lleva al mismo caso', casosDe(await base(), 'cCerca').length === 1);
+
+  await sembrar('arreglos/ar2', { propertyId: 'p2', ownerId: 'dueno1', contractId: 'cCruzaHoy', descripcion: 'Persiana trabada', etapa: 'Pendiente', urgente: false, fechaAviso: dia(), moneda: 'ARS', pagaQuien: 'propietario', historial: [] });
+  await ir(emp, '#/arreglos');
+  await emp.locator('#arreglosLista tr:has-text("Persiana trabada") [data-accion="car-seguir"]').click();
+  await emp.click('#confirmarBtn');
+  await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿Cuál es la causa?")');
+  ok('"Seguir con Carmencita" arranca la reparación del arreglo', (await emp.evaluate(() => location.hash)) === '#/carmencita/rep_ar2');
+  await ir(emp, '#/arreglos');
+  await emp.locator('#arreglosLista tr:has-text("Pérdida en el baño") [data-accion="car-seguir"]').click();
+  await emp.waitForSelector('#carHistoria');
+  ok('si el arreglo ya tiene caso, va directo', (await emp.evaluate(() => location.hash)) === '#/carmencita/rep_ar1');
+  await ir(emp, '#/carmencita');
+  await emp.waitForSelector('.car-tarea');
+  await emp.screenshot({ path: SHOTS + '/carmencita-hoy-empleada.png', fullPage: true });
+
   await b.close();
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

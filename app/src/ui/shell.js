@@ -166,7 +166,7 @@ export function montarShell(root, perfil) {
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();
-  bajaCambios = alCambiar(() => { carmencita.avisarTareasNuevas(datos(), perfil); if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; render(); }); });
+  bajaCambios = alCambiar(() => { carmencita.avisarTareasNuevas(datos(), perfil); carmencita.motorSiHaceFalta(datos(), perfil); if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; render(); }); });
   iniciarDatos(perfil, desdeUnAnio(), hoyIso());
   render(true);
 }

@@ -1,8 +1,10 @@
 // Datos de Carmencita (docs/caru.md). Los nombres técnicos van como caru.
 // Cada acción se escribe en un solo lote: la tarea, su evento y lo que sigue. Las escuchas están en datos.js.
-import { collection, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { ultimaRespuesta } from '../domain/caru.js';
+import { planDelMotor } from '../domain/caru-motor.js';
+import { listarUsuarios } from './usuarios.js';
 
 const yo = () => auth.currentUser?.uid || null;
 const firma = () => ({ actualizadoPor: yo(), actualizadoEn: serverTimestamp() });
@@ -131,3 +133,21 @@ export async function guardarFlujos(flujos) {
   await lote.commit();
 }
 export const flujosDelServidor = async () => lista(await getDocsFromServer(collection(db, 'caruFlujos')));
+
+// ---------- fecha de arranque y motor diario ----------
+export const guardarFechaArranqueCaru = (fechaArranque) => setDoc(doc(db, 'config', 'caru'), { fechaArranque, ...firma() }, { merge: true });
+
+// Los casos abiertos que ve el usuario (para no abrir dos renovaciones del mismo contrato).
+export async function casosAbiertosDelServidor(esAdministrador) {
+  const filtros = [where('estado', '==', 'abierto'), ...(esAdministrador ? [] : [where('soloAdmin', '==', false)])];
+  return lista(await getDocsFromServer(query(collection(db, 'caruCasos'), ...filtros)));
+}
+
+// Crea lo que corresponda (una transacción por caso) y, solo si todo salió bien, anota que hoy ya corrió.
+export async function correrMotor({ usuario, esAdministrador, contratos, propiedades, hoy }) {
+  const config = (await getDocFromServer(doc(db, 'config', 'caru'))).data();
+  const [flujos, casosAbiertos, usuarios] = await Promise.all([flujosDelServidor(), casosAbiertosDelServidor(esAdministrador), listarUsuarios()]);
+  const plan = planDelMotor({ config, flujos, contratos, propiedades, casosAbiertos, usuario, usuarios, hoy });
+  for (const caso of plan.casos) await crearCaso(caso);
+  if (plan.marcar) await updateDoc(doc(db, 'config', 'caru'), { ultimaCorrida: hoy, ...firma() });
+}

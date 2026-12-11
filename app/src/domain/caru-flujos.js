@@ -117,6 +117,11 @@ export const responsablePorDefecto = (d) => d.responsablePorDefecto;
 const fijo = (p) => !!p.responsable && p.responsable.tipo !== 'respuesta' && p.id !== 'pedido';
 export const responsableActual = (flujo) => flujo.pasos.find(fijo)?.responsable || null;
 
+export const cambiaronResponsables = (antes, despues) => {
+  const quienes = (f) => JSON.stringify([f.recurrencia?.responsable, ...f.pasos.map((p) => p.responsable)].map((r) => r && [r.tipo, r.valor || '']));
+  return quienes(antes) !== quienes(despues);
+};
+
 // Mientras no exista el editor (etapa 4), es la única forma de cambiar quién se ocupa. No toca nada más del flujo.
 export function cambiarResponsables(flujo, responsable, pedido) {
   const { actualizadoPor, actualizadoEn, ...resto } = flujo;

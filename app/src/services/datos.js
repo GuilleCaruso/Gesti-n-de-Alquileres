@@ -36,12 +36,13 @@ let bajasCargos = [];
 // ---------- Carmencita ----------
 // Los grupos y las tareas pendientes se escuchan siempre (Hoy y el número del menú); lo demás, incluido el equipo, solo en sus pantallas.
 const caruVacio = () => ({ grupos: {}, gruposListos: false, caruTareas: null, caruTareasDe: null, errorCaru: false });
+const configCaruVacia = () => ({ caruConfig: null, caruConfigListo: false, errorCaruConfig: false });
 const equipoVacio = () => ({ equipo: [], equipoListo: false, errorEquipo: false });
 const casosVacios = () => ({ caruCasos: null, errorCaruCasos: false });
 const cerradosVacios = () => ({ caruCerrados: null, errorCaruCerrados: false });
 const flujosVacios = () => ({ caruFlujos: null, errorCaruFlujos: false });
 const casoVacio = () => ({ caruCaso: null });
-Object.assign(estado, caruVacio(), equipoVacio(), casosVacios(), cerradosVacios(), flujosVacios(), casoVacio());
+Object.assign(estado, caruVacio(), configCaruVacia(), equipoVacio(), casosVacios(), cerradosVacios(), flujosVacios(), casoVacio());
 let bajasTareas = [];
 let claveTareas = null;
 let bajaEquipo = null;
@@ -118,6 +119,10 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
   leerCargos();
+  bajas.push(onSnapshot(doc(db, 'config', 'caru'), (s) => {
+    Object.assign(estado, { caruConfig: s.exists() ? s.data() : null, caruConfigListo: true });
+    avisar();
+  }, (err) => { console.error('Error al leer la configuración de Carmencita', err); estado.errorCaruConfig = true; avisar(); }));
   bajas.push(onSnapshot(doc(db, 'config', 'grupos'), (s) => {
     Object.assign(estado, { grupos: s.exists() ? s.data().grupos || {} : {}, gruposListos: true });
     verCaruTareas(hoy);
@@ -315,7 +320,7 @@ export function detenerDatos() {
   verCaruFlujos(false);
   verCaruCaso(null);
   anteriores = null;
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios(), caruVacio());
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios(), caruVacio(), configCaruVacia());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
