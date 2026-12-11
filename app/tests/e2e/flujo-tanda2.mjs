@@ -69,6 +69,51 @@ try {
   await ir('#/contratos');
   ok('en la lista de contratos dice "Sin aumento"', (await pg.locator('#view tr:has-text("Dolar 1")').innerText()).includes('Sin aumento'));
 
+  // ---------- punto 3: deudas de contratos finalizados ----------
+  const hoy = await pg.evaluate(async () => (await import('/src/ui/base.js')).hoyIso());
+  const mes = (n) => { const [y, m] = hoy.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+  const finalizar = async (c) => {
+    await ir(`#/propiedades/${c.propiedad}?tab=contrato`);
+    await pg.click('[data-accion="finalizar-contrato"]');
+    return pg.locator('.modal-box').innerText();
+  };
+
+  const dos = await alta('702', 'Salida 2', { inicio: `${mes(-3)}-01`, deudaDesde: mes(-2) });
+  const aviso2 = await finalizar(dos);
+  const n = Number(/tiene (\d+) meses impagos; van a seguir en Deudores/.exec(aviso2)?.[1]);
+  ok('al finalizar con deuda, avisa cuántos meses quedan impagos', n >= 2);
+  await pg.click('#confirmarBtn');
+  await cuandoSeVea(() => dato('contratos', dos.id), (c) => c?.estado === 'Finalizado');
+  await ir('#/deudores');
+  const fila = pg.locator('#view tr:has-text("Salida 2")');
+  await pg.waitForSelector('#view tr:has-text("Salida 2")');
+  ok('el finalizado sigue en Deudores', (await fila.innerText()).includes('contrato finalizado'));
+
+  await ir(`#/cobranzas?p=${mes(-2)}`);
+  await pg.waitForSelector('#view tr:has-text("Salida 2")');
+  await pg.click('[data-accion="recibos-del-mes"]');
+  await pg.click('#rcOk');
+  const impreso = await pg.locator('#printArea').innerText();
+  ok('los recibos del mes no incluyen al finalizado', impreso.length > 0 && !impreso.includes('Salida 2'));
+  await ir(`#/cobranzas?p=${mes(-2)}&q=702`);
+  await pg.click('#view tr:has-text("Salida 2") [data-accion="cobrar"]');
+  await pg.click('#coOk');
+  const cobrado = await cuandoSeVea(() => dato('pagos', `${dos.id}_${mes(-2)}`), (p) => p?.estado === 'Pagado');
+  ok('un mes del finalizado se cobra desde Cobranzas', cobrado?.estado === 'Pagado');
+  await pg.click('.modal-box [data-cerrar]'); // el recibo que se abre al cobrar
+  await ir('#/deudores');
+  const queda = await cuandoSeVea(() => pg.locator('#view tr:has-text("Salida 2")').innerText(), (t) => t.includes(`${n - 1} mes`));
+  ok('lo cobrado sale de Deudores', queda.includes(`${n - 1} mes`));
+
+  const uno = await alta('703', 'Salida 1', { inicio: `${mes(-1)}-01`, deudaDesde: mes(-1), diaVencimiento: 31 }); // el mes en curso no vence antes de fin de mes
+  const aviso1 = await finalizar(uno);
+  ok('con un solo mes, el aviso va en singular', aviso1.includes('Este contrato tiene 1 mes impago; va a seguir en Deudores'));
+  await pg.click('.modal-box [data-cerrar]');
+
+  const aldia = await alta('704', 'Salida 0', { inicio: `${mes(1)}-01` });
+  ok('sin deuda, la confirmación es la de siempre', !(await finalizar(aldia)).includes('impago'));
+  await pg.click('.modal-box [data-cerrar]');
+
   ok('sin errores de JavaScript', errores.length === 0);
   await pg.screenshot({ path: SHOTS + '/tanda2.png', fullPage: true });
   await b.close();

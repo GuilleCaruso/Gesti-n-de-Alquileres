@@ -1,7 +1,7 @@
 // Correcciones de la tanda 2 (decisiones de Guillermo del 10/12/2026).
 import { describe, expect, test } from 'vitest';
 import { pendienteActualizacion } from '../../src/domain/negocio.js';
-import { deshacerUltimoAumento } from '../../src/domain/consultas.js';
+import { cobrosDeFicha, cobrosDelMes, deshacerUltimoAumento, deudas, periodoDesdeNecesario } from '../../src/domain/consultas.js';
 import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS_ACT, normalizarTipoAumento, parseCSV, planillaContratos } from '../../src/domain/importar.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 
@@ -59,5 +59,58 @@ describe('punto 2: "Sin aumento"', () => {
     const { encabezados, filas } = parseCSV(csv);
     expect(armarActualizacion({ filas, mapeo: adivinarMapeo(encabezados, CAMPOS_ACT), contratos: [sin], hoy: HOY, sinFecha: 'inicio' }).cambios).toEqual([]);
     expect(hojasCopia({ personas: [], propiedades: [], contratos: [sin], pagos: [] })[0].data[1]).toContain('Sin aumento');
+  });
+});
+
+describe('punto 3: deudas de contratos finalizados', () => {
+  const base = { id: 'f', numero: '9', estado: 'Finalizado', inicio: '2025-09-01', fin: '2027-08-31', finalizadoEl: '2026-12-05', deudaDesde: '2026-10', moneda: 'ARS', alquilerActual: 100000, diaVencimiento: 10 };
+  const pago = (periodo, estado, pagado) => ({ id: `f_${periodo}`, contractId: 'f', periodo, importe: 100000, estado, pagado, moneda: 'ARS', vencimiento: `${periodo}-10` });
+  const meses = (c, pagos = [], hoy = HOY) => deudas([c], pagos, hoy).flatMap((x) => x.items.map((i) => `${i.periodo}:${i.saldo}`));
+
+  test('salida anticipada: debe lo vencido al día en que se finalizó, y no más', () => {
+    expect(meses(base)).toEqual(['2026-10:100000', '2026-11:100000']);
+    expect(meses(base, [], '2027-03-20')).toEqual(['2026-10:100000', '2026-11:100000']);
+  });
+  test('un mes que vence el mismo día en que se finaliza todavía no se debe', () => {
+    expect(meses({ ...base, finalizadoEl: '2026-12-10' }, [], '2026-12-20')).toEqual(['2026-10:100000', '2026-11:100000']);
+  });
+  test('lo cobrado no se debe; lo parcial se debe siempre', () => {
+    expect(meses(base, [pago('2026-10', 'Pagado', 100000), pago('2026-11', 'Parcial', 30000), pago('2026-12', 'Parcial', 90000)])).toEqual(['2026-11:70000', '2026-12:10000']);
+  });
+  test('si el contrato terminó solo, se debe hasta el mes de fin', () => {
+    const c = { ...base, fin: '2026-12-05', finalizadoEl: '2026-12-06' };
+    expect(meses(c, [], '2026-12-08')).toEqual(['2026-10:100000', '2026-11:100000']);
+    expect(meses(c, [], '2026-12-20')).toEqual(['2026-10:100000', '2026-11:100000', '2026-12:100000']);
+  });
+  test('vencido sin renovar: debe los meses vencidos al finalizarlo', () => {
+    expect(meses({ ...base, fin: '2026-10-31' })).toEqual(['2026-10:100000', '2026-11:100000']);
+  });
+  test('un finalizado sin fecha de finalización (importado vencido) no genera deuda', () => {
+    const c = { ...base, fin: '2026-11-30', finalizadoEl: undefined };
+    expect(meses(c)).toEqual([]);
+    expect(cobrosDelMes([c], [], '2026-11', HOY)).toEqual([]);
+  });
+  test('en Cobranzas aparece en su mes, para cobrarlo por el camino de siempre', () => {
+    expect(cobrosDelMes([base], [], '2026-11', HOY).map((p) => [p.id, p.importe, p.nuevo])).toEqual([['f_2026-11', 100000, true]]);
+    expect(cobrosDelMes([base], [], '2026-12', HOY)).toEqual([]);
+    expect(cobrosDelMes([base], [], '2026-09', HOY)).toEqual([]);
+  });
+  test('terminado solo, el mes de fin aparece en Cobranzas aunque todavía no venza', () => {
+    const c = { ...base, fin: '2026-12-05', finalizadoEl: '2026-12-06' };
+    expect(cobrosDelMes([c], [], '2026-12', '2026-12-08').map((p) => p.id)).toEqual(['f_2026-12']);
+    expect(cobrosDelMes([c], [], '2027-01', '2026-12-08')).toEqual([]);
+  });
+  test('un mes ya registrado no se repite', () => {
+    expect(cobrosDelMes([base], [pago('2026-11', 'Pagado', 100000)], '2026-11', HOY)).toHaveLength(1);
+    expect(cobrosDeFicha(base, [pago('2026-11', 'Pagado', 100000)], HOY).map((p) => p.periodo)).toEqual(['2026-11', '2026-10']);
+  });
+  test('para los recibos del mes se pueden dejar afuera', () => {
+    expect(cobrosDelMes([base], [], '2026-11', HOY, undefined, { deudaFinalizados: false })).toEqual([]);
+    expect(cobrosDelMes([base], [pago('2026-11', 'Parcial', 1)], '2026-11', HOY, undefined, { deudaFinalizados: false })).toHaveLength(1);
+  });
+  test('la lectura de cobros llega hasta su mes más viejo, solo si puede deber algo', () => {
+    expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09' }], '2025-12', HOY)).toBe('2025-09');
+    expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09', finalizadoEl: '2025-09-05' }], '2025-12', HOY)).toBe('2025-12');
+    expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09', finalizadoEl: undefined }], '2025-12', HOY)).toBe('2025-12');
   });
 });

@@ -1,6 +1,6 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
@@ -245,8 +245,13 @@ export const acciones = {
   'editar-contrato': ({ d, ds }) => contratoModal(d, ds.id),
   'finalizar-contrato': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    confirmar(`¿Finalizar el contrato N° ${c.numero || ''}? La propiedad queda disponible. El contrato y sus cobros quedan en el historial.`, () =>
-      intentar(() => actualizar('contratos', c.id, { estado: 'Finalizado', finalizadoEl: hoyIso() }), 'Contrato finalizado',
+    // sin los cobros y los cargos no se sabe si queda deuda: no se finaliza a ciegas
+    if (!d.pagosListos || d.errorPagos || !d.cargosListos || d.errorCargos) { aviso('Todavía no se pudieron leer los cobros y los gastos: no se sabe si el contrato tiene deuda. Revisá la conexión e intentá de nuevo.'); return; }
+    const hoy = hoyIso();
+    const impagos = deudas([{ ...c, estado: 'Finalizado', finalizadoEl: hoy }], d.pagos, hoy, d.cargos)[0]?.items.length || 0;
+    const deuda = !impagos ? '' : impagos === 1 ? ' Este contrato tiene 1 mes impago; va a seguir en Deudores.' : ` Este contrato tiene ${impagos} meses impagos; van a seguir en Deudores.`;
+    confirmar(`¿Finalizar el contrato N° ${c.numero || ''}? La propiedad queda disponible. El contrato y sus cobros quedan en el historial.${deuda}`, () =>
+      intentar(() => actualizar('contratos', c.id, { estado: 'Finalizado', finalizadoEl: hoy }), 'Contrato finalizado',
         () => intentar(() => actualizar('contratos', c.id, { estado: 'Activo' }), 'Contrato reactivado')));
   },
   'borrar-contrato': async ({ d, ds }) => {

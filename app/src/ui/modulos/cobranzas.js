@@ -490,7 +490,8 @@ function cobrarModal(d, perfil, p) {
 
 function recibosDelMesModal(d, periodo) {
   const hoy = hoyIso();
-  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
+  // los meses impagos de contratos finalizados se cobran desde Cobranzas: no se imprimen con el resto
+  const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos, { deudaFinalizados: false });
   const C = (id) => d.contratos.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || {};
   const pend = cobros.filter((p) => { const c = C(p.contractId); return c && c.estado === 'Activo' && pendienteActualizacion(c, hoy); });
