@@ -1,7 +1,8 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
-import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion } from '../../domain/negocio.js';
+import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
+import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha } from '../campos.js';
@@ -10,8 +11,8 @@ import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
 import { imprimirNotaAumento } from './aumentos.js';
 
-export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo']];
-export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : c.tipoAumento === 'Personalizado' ? 'Personalizado' : c.tipoAumento);
+export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
+export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
 
 export function vista({ d, params }) {
   const filtro = params.get('filtro') || 'activos';
@@ -38,7 +39,7 @@ export function vista({ d, params }) {
     inquilino: (a, b) => compararTexto(nombreCompleto(P(a.tenantId)), nombreCompleto(P(b.tenantId))),
     propietario: (a, b) => compararTexto(nombreCompleto(P(a.ownerId)), nombreCompleto(P(b.ownerId))),
     vence: (a, b) => String(a.fin || '').localeCompare(String(b.fin || '')),
-    aumento: (a, b) => String(a.proxAct || '').localeCompare(String(b.proxAct || '')),
+    aumento: (a, b) => Number(sinAumento(a)) - Number(sinAumento(b)) || String(a.proxAct || '').localeCompare(String(b.proxAct || '')),
   };
   lista.sort((a, b) => claves[orden](a, b) || compararNumero(a.numero, b.numero));
   const mesHoy = hoy.slice(0, 7);
@@ -49,7 +50,7 @@ export function vista({ d, params }) {
       <td>${esc(nombreCompleto(P(c.tenantId)))}</td>
       <td class="num tnum">${money(c.alquilerActual, c.moneda)}</td>
       <td class="tnum">${fdate(c.fin)}${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, mesHoy)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, mesHoy))}</div>` : ''}${c.estado === 'Activo' && c.fin && diasParaVencer(c, hoy) <= 60 ? `<div>${contratoVencido(c, hoy) ? '<span class="badge badge-danger">Vencido</span>' : `<span class="badge badge-warn">Vence en ${diasParaVencer(c, hoy)} días</span>`}</div>` : ''}</td>
-      <td>${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? badgeEstado(c.estado) : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">Próx. ${fdate(c.proxAct)}</span>`}</td>
+      <td>${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? badgeEstado(c.estado) : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">${sinAumento(c) ? 'Sin aumento' : 'Próx. ' + fdate(c.proxAct)}</span>`}</td>
     </tr>`).join('');
   const pills = [['activos', 'Activos'], ['pendiente', 'Actualización pendiente'], ...(porVencer.length ? [['porvencer', `Vencidos y por vencer (${porVencer.length})`]] : []), ...(aRevisar ? [['revisar', `Revisar aumento (${aRevisar})`]] : []), ['finalizados', 'Finalizados']]
     .map(([k, l]) => `<button class="pill ${filtro === k ? 'active' : ''}" data-param="filtro" data-valor="${k}">${l}</button>`).join('');
@@ -89,7 +90,7 @@ export function fichaContratoHtml(d, c) {
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
       ${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))) ? kv('Mes del contrato', esc(textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))).replace(/^mes/, 'Mes')) + ' (este mes)') : ''}
       ${kv('Alquiler actual', money(c.alquilerActual, c.moneda) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
-      ${kv('Actualización', `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
+      ${kv('Actualización', sinAumento(c) ? 'Sin aumento' : `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
       ${kv('Próxima actualización', fdate(c.proxAct) + (pendienteActualizacion(c, hoyIso()) ? ` <span class="badge badge-warn">${icon('alert')}Pendiente</span>` : ''))}
       ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
       ${kv('Vence cada mes el día', esc(c.diaVencimiento || 10))}
@@ -140,9 +141,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}"></div>
       <div class="field"><label for="ctDeposito">Depósito</label><input type="number" id="ctDeposito" min="0" step="500" value="${v.deposito ?? ''}" placeholder="Opcional"></div>
       <div class="field"><label for="ctTipo">Tipo de aumento</label><select id="ctTipo">${TIPOS_AUMENTO.map(([k, l]) => `<option value="${k}" ${k === v.tipoAumento ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>
-      <div class="field"><label for="ctFrec">Cada cuántos meses</label><select id="ctFrec">${[3, 4, 6, 12, 24].map((n) => `<option value="${n}" ${n === Number(v.frecuencia) ? 'selected' : ''}>${n === 24 ? 'Cada 24 meses (sin aumento en un contrato de 2 años)' : `Cada ${n} meses`}</option>`).join('')}</select></div>
-      <div class="field"><label for="ctProx">Próxima actualización</label>${inputFecha('ctProx', v.proxAct)}<span class="cell-sub">Vacío = inicio + frecuencia</span></div>
+      <div class="field" data-con-aumento><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>
+      <div class="field" data-con-aumento><label for="ctFrec">Cada cuántos meses</label><select id="ctFrec">${[3, 4, 6, 12, 24].map((n) => `<option value="${n}" ${n === Number(v.frecuencia) ? 'selected' : ''}>${n === 24 ? 'Cada 24 meses (sin aumento en un contrato de 2 años)' : `Cada ${n} meses`}</option>`).join('')}</select></div>
+      <div class="field" data-con-aumento><label for="ctProx">Próxima actualización</label>${inputFecha('ctProx', v.proxAct)}<span class="cell-sub">Vacío = inicio + frecuencia</span></div>
       ${id ? `<div class="field"><label for="ctDeuda">Controlar deuda desde</label><select id="ctDeuda">${mesesDeuda.map((m) => `<option value="${m}" ${m === deudaActual ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select><span class="cell-sub">Desde ese mes, lo que no figure cobrado aparece en Deudores.</span></div>` : ''}
     </div>
     <div class="divider"></div>
@@ -183,6 +184,12 @@ export function contratoModal(d, id, propiedadId, borrador) {
     obs: campo('ctObs'), revisarAumento: false, moneda: campo('ctMoneda') || 'ARS',
   });
 
+  // un contrato "Sin aumento" no tiene porcentaje, frecuencia ni próxima actualización
+  const tipoSel = box.querySelector('#ctTipo');
+  const pintarAumento = () => box.querySelectorAll('[data-con-aumento]').forEach((el) => { el.style.display = sinAumento({ tipoAumento: tipoSel.value }) ? 'none' : ''; });
+  tipoSel.addEventListener('change', pintarAumento);
+  pintarAumento();
+
   // persona nueva sin perder lo cargado
   box.querySelectorAll('[data-nueva-persona]').forEach((b) => {
     b.onclick = () => {
@@ -201,6 +208,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
     else x.propertyId = c.propertyId;
     const pr = d.propiedades.find((p) => p.id === x.propertyId);
     if (!pr) { aviso('Elegí la propiedad'); return; }
+    if (sinAumento(x)) x.proxAct = '';
     if (!x.tenantId) { aviso('Elegí el inquilino (o crealo con "Nueva")'); return; }
     if ([x.inicio, x.fin, x.proxAct].includes(null)) { aviso('Hay una fecha mal escrita: usá dd/mm/aaaa (ej: 01/09/2025)'); return; }
     if (x.inicio && !x.fin) x.fin = finPorDefecto(x.inicio);
@@ -211,7 +219,8 @@ export function contratoModal(d, id, propiedadId, borrador) {
     if (!(x.honorarios.valor >= 0)) { aviso('Revisá los honorarios'); return; }
     // pasar a 24 meses sin tocar la fecha: el próximo aumento se recalcula desde el inicio (cae al terminar el contrato)
     if (id && x.frecuencia === 24 && Number(c.frecuencia) !== 24 && x.proxAct === c.proxAct) x.proxAct = '';
-    if (!x.proxAct) x.proxAct = addMonths(x.inicio, x.frecuencia);
+    // al dejar de ser "Sin aumento", la fecha vacía se completa con la primera desde hoy
+    if (!x.proxAct && !sinAumento(x)) x.proxAct = id && sinAumento(c) ? proximaDesde(x.inicio, x.frecuencia, hoyIso()) : addMonths(x.inicio, x.frecuencia);
     if (reservado) delete x.honorarios;
     else x.ownerId = id ? pr.ownerId || c.ownerId || null : pr.ownerId ?? null;
     // en una edición el monto solo se corrige (un aumento se carga desde Aumentos, para que quede en el historial)

@@ -91,7 +91,7 @@ export function hojasCopia(datos) {
   const operaciones = (p) => (p.cobros || []).map((x) => x.operacion).filter(Boolean).join(' | ');
   const hayOperaciones = pagos.some(operaciones);
   const columna = (valor) => (hayOperaciones ? [valor] : []);
-  const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}% fijo` : c.tipoAumento || '');
+  const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}% fijo` : c.tipoAumento === 'SinAumento' ? 'Sin aumento' : c.tipoAumento || '');
   const hon = (h, m) => (!h ? '' : h.tipo === 'fijo' ? `${m === 'USD' ? 'US$' : '$'} ${h.valor} fijo` : `${h.valor}%`);
   return [
     { sheet: 'Contratos', data: [

@@ -3,7 +3,7 @@
 
 import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
-import { pagoTotal, conEstado } from './negocio.js';
+import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
 export const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || '—' : '—');
 
@@ -121,7 +121,7 @@ export function deshacerUltimoAumento(contrato) {
   const hist = contrato.historial || [];
   if (!hist.length) return null;
   const ultimo = hist[hist.length - 1];
-  return { alquilerActual: ultimo.anterior, proxAct: ultimo.fecha, historial: hist.slice(0, -1) };
+  return { alquilerActual: ultimo.anterior, proxAct: sinAumento(contrato) ? '' : ultimo.fecha, historial: hist.slice(0, -1) };
 }
 
 // Alquiler vigente en un mes: si un aumento rige después de ese mes, se usa el monto anterior.

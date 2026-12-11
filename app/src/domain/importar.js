@@ -2,7 +2,7 @@
 // Una fila = un contrato, con su propiedad, propietario, inquilino y garante. Funciones puras.
 
 import { addMonths } from './consultas.js';
-import { HONORARIOS_DEFAULT, honorariosLabel } from './negocio.js';
+import { HONORARIOS_DEFAULT, honorariosLabel, sinAumento } from './negocio.js';
 
 // Campos que se pueden importar. `claves`: palabras para adivinar la columna por su título.
 export const CAMPOS = [
@@ -112,6 +112,7 @@ export function normalizarFecha(v) {
 
 export function normalizarTipoAumento(v) {
   const s = sinAcentos(v);
+  if (/sin (aumento|ajuste)|no aumenta/.test(s)) return { tipoAumento: 'SinAumento' };
   if (s.includes('icl')) return { tipoAumento: 'ICL' };
   if (s.includes('ipc')) return { tipoAumento: 'IPC' };
   const pct = s.match(/(\d+(?:[.,]\d+)?)\s*%/);
@@ -256,7 +257,9 @@ export function armarImportacion({ filas, mapeo, formatoNombre, existentes, gene
     const prox = normalizarFecha(val(fila, 'proxAct'));
     const activo = fin >= hoy;
     if (!activo) avisos.push({ fila: n, msg: `Contrato vencido el ${fin}: se importa como Finalizado` });
-    const revisarAumento = activo && (!frecTxt || !prox);
+    const aumento = normalizarTipoAumento(val(fila, 'tipoAumento'));
+    const fijoSinAumento = aumento.tipoAumento === 'SinAumento';
+    const revisarAumento = activo && !fijoSinAumento && (!frecTxt || !prox);
     if (activo) propsOcupadas.add(propertyId);
     if (numero) { numeros.add(numero); enArchivo.add(numero); }
     contratos.push({
@@ -265,8 +268,8 @@ export function armarImportacion({ filas, mapeo, formatoNombre, existentes, gene
         numero, propertyId, ownerId, tenantId, tenantId2, guarantorId, inicio, fin, revisarAumento,
         moneda: /u\$s|us\$|usd|u\$d|dolar|dólar/i.test(montoTxt) ? 'USD' : 'ARS',
         alquilerInicial: alquiler, alquilerActual: alquiler, deposito: normalizarMonto(val(fila, 'deposito')) || null,
-        ...normalizarTipoAumento(val(fila, 'tipoAumento')), frecuencia,
-        proxAct: prox || proximaDesde(inicio, frecuencia, hoy),
+        ...aumento, frecuencia,
+        proxAct: fijoSinAumento ? '' : prox || proximaDesde(inicio, frecuencia, hoy),
         expensas: { aplica: expensas > 0, monto: expensas }, honorarios: { tipo: 'porcentaje', valor: hon || 5 },
         diaVencimiento: 10, historial: [], estado: activo ? 'Activo' : 'Finalizado',
         obs: [String(val(fila, 'obs')).trim(), copropietarios.length ? 'Copropietarios: ' + copropietarios.map(nombrePropio).join(', ') : ''].filter(Boolean).join(' · '),
@@ -285,15 +288,15 @@ export const CAMPOS_ACT = [
   { k: 'numero', l: 'N° de carpeta / contrato', req: true, claves: ['carpeta', 'contrato', 'nro', 'numero', 'n°'] },
   { k: 'alquiler', l: 'Monto actual', claves: ['monto actual', 'alquiler actual', 'monto', 'alquiler', 'importe'] },
   { k: 'ultimaAct', l: 'Última actualización (fecha)', claves: ['ultima actualizacion', 'ultimo aumento', 'ultima act', 'ultima', 'ultimo'] },
-  { k: 'tipoAumento', l: 'Tipo de aumento (ICL/IPC/8%/Personalizado)', claves: ['tipo de aumento', 'tipo de ajuste', 'indice', 'ajuste', 'tipo'] },
+  { k: 'tipoAumento', l: 'Tipo de aumento (ICL/IPC/8%/Personalizado/Sin aumento)', claves: ['tipo de aumento', 'tipo de ajuste', 'indice', 'ajuste', 'tipo'] },
   { k: 'frecuencia', l: 'Cada cuántos meses', claves: ['cada cuantos meses', 'cada', 'frecuencia', 'periodicidad', 'meses'] },
   { k: 'moneda', l: 'Moneda (pesos / dólares)', claves: ['moneda', 'divisa'] },
   { k: 'honTipo', l: 'Honorarios tipo (porcentaje / fijo)', claves: ['honorarios tipo', 'tipo de honorarios', 'tipo honorarios'] },
   { k: 'honValor', l: 'Honorarios valor', claves: ['honorarios valor', 'valor honorarios', 'honorarios'] },
 ];
 
-const TIPOS_TEXTO = { ICL: 'ICL', IPC: 'IPC', Fijo: '% fijo', Personalizado: 'Personalizado' };
-const etiquetaAumento = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? '?'}% fijo` : TIPOS_TEXTO[c.tipoAumento] || c.tipoAumento || '—') + ` · cada ${c.frecuencia || 3}m`;
+const TIPOS_TEXTO = { ICL: 'ICL', IPC: 'IPC', Fijo: '% fijo', Personalizado: 'Personalizado', SinAumento: 'Sin aumento' };
+const etiquetaAumento = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? '?'}% fijo` : TIPOS_TEXTO[c.tipoAumento] || c.tipoAumento || '—') + (sinAumento(c) ? '' : ` · cada ${c.frecuencia || 3}m`);
 
 // Honorarios de una fila contra los actuales. Vacío = no cambia. Devuelve { error } o { honorarios?, aviso? }.
 // `moneda`: la que le queda al contrato después de la fila.
@@ -368,20 +371,25 @@ export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'n
     const frecuencia = frecTxt ? normalizarFrecuencia(frecTxt) : c.frecuencia || 3;
     if (frecTxt && frecuencia !== c.frecuencia) nuevo.frecuencia = frecuencia;
     const ultTxt = val(fila, 'ultimaAct');
-    if (ultTxt) {
+    const quedaSinAumento = sinAumento({ ...c, ...nuevo });
+    if (quedaSinAumento) {
+      if (c.proxAct) nuevo.proxAct = '';
+      if (ultTxt) avisos.push({ fila: n, msg: `N° ${numero}: es "Sin aumento", la fecha de última actualización no se usa` });
+    } else if (ultTxt) {
       const ult = normalizarFecha(ultTxt);
       if (!ult) { errores.push({ fila: n, msg: `N° ${numero}: fecha de última actualización no reconocida ("${ultTxt}")` }); return; }
       const prox = addMonths(ult, frecuencia);
       if (prox !== c.proxAct) nuevo.proxAct = prox;
       if (prox <= hoy) avisos.push({ fila: n, msg: `N° ${numero}: el próximo aumento (${prox.split('-').reverse().join('/')}) ya venció, va a aparecer como pendiente en Aumentos` });
-    } else if (sinFecha !== 'no' && c.inicio) {
+    } else if ((sinFecha !== 'no' || sinAumento(c)) && c.inicio) {
+      // al dejar de ser "Sin aumento" hay que ponerle fecha
       const prox = proximaDesde(c.inicio, frecuencia, corte);
       if (prox !== c.proxAct) nuevo.proxAct = prox;
     } else if (nuevo.frecuencia && c.proxAct) {
       avisos.push({ fila: n, msg: `N° ${numero}: cambió la frecuencia pero sin "última actualización" la fecha del próximo aumento no se recalcula` });
     }
     // con la fecha confirmada (escrita o calculada), el contrato deja de estar "a revisar"
-    if ((ultTxt || sinFecha !== 'no') && c.revisarAumento) nuevo.revisarAumento = false;
+    if ((ultTxt || sinFecha !== 'no' || quedaSinAumento) && c.revisarAumento) nuevo.revisarAumento = false;
     const hon = leerHonorarios(val(fila, 'honTipo'), val(fila, 'honValor'), c.honorarios || HONORARIOS_DEFAULT, nuevo.moneda || c.moneda || 'ARS');
     if (hon.error) { errores.push({ fila: n, msg: `N° ${numero}: ${hon.error}` }); return; }
     if (hon.honorarios) nuevo.honorarios = hon.honorarios;
@@ -404,7 +412,7 @@ export function planillaContratos(contratos, propiedades, personas) {
   const PR = (id) => propiedades.find((x) => x.id === id) || {};
   const P = (id) => personas.find((x) => x.id === id);
   const fila = (cols) => cols.map((v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }).join(';');
-  const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}%` : c.tipoAumento || '');
+  const tipo = (c) => (c.tipoAumento === 'Fijo' ? `${c.pctFijo ?? ''}%` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento || '');
   const lineas = [fila(['N° carpeta', 'Dirección', 'Inquilino', 'Monto actual', 'Moneda', 'Última actualización', 'Tipo de aumento', 'Cada cuántos meses', 'Honorarios tipo', 'Honorarios valor'])];
   contratos.filter((c) => c.estado === 'Activo')
     .sort((a, b) => String(a.numero || '').localeCompare(String(b.numero || ''), undefined, { numeric: true }))

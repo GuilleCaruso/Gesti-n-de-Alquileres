@@ -2,7 +2,7 @@
 // aviso por WhatsApp y nota impresa para el inquilino.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratosActivos, datosAumento, mesDelContrato, nombreCompleto, textoMesContrato } from '../../domain/consultas.js';
-import { computeNuevo, faltaIndice, indiceValido, pendienteActualizacion } from '../../domain/negocio.js';
+import { computeNuevo, faltaIndice, indiceValido, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { actualizar, guardarIndices } from '../../services/datos.js';
 import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
@@ -30,7 +30,7 @@ export function vista({ d, params }) {
     direccion: (a, b) => compararTexto(PR(a.propertyId).direccion, PR(b.propertyId).direccion),
     inquilino: (a, b) => compararTexto(nombreCompleto(P(a.tenantId)), nombreCompleto(P(b.tenantId))),
   };
-  let lista = contratosActivos(d.contratos).sort((a, b) => claves[orden](a, b) || compararNumero(a.numero, b.numero));
+  let lista = contratosActivos(d.contratos).filter((c) => !sinAumento(c)).sort((a, b) => claves[orden](a, b) || compararNumero(a.numero, b.numero));
   if (ver === 'proximos') lista = lista.filter((c) => diasHasta(c.proxAct) <= 45);
   const pendientes = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy));
   const filas = lista.map((c) => {
