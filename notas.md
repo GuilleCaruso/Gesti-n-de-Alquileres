@@ -130,6 +130,14 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [x] Definir cómo se guardan los datos (sin esto la app no sirve para uso real). Resuelto: Firebase; la app real está en uso desde noviembre de 2026.
 
 ## Historial
+- **11/12/2026** – **Carmencita, etapa 5: Ventas, planilla de visita, alertas y vista de todos** (plan y diff revisados por el arquitecto).
+  - **Ventas** (todos los usuarios activos): fichas activas, inactivas y convertidas, con contacto, origen, motivo, casos y notas. Las fichas y las notas no se borran. No hay alta ni cambio de estado a mano.
+  - **Una sola ficha por propiedad:** si el Pedido trae una dirección que ya está en Ventas (sin mirar mayúsculas, tildes ni espacios), avisa y, al confirmar, se agrega a esa ficha; el contacto y el motivo no se pisan con vacíos, y la dirección solo se corrige si la ficha no tiene otros casos. "Deshacer" devuelve la ficha a como estaba y suelta el caso (así se puede corregir la dirección si se eligió mal).
+  - **Reactivar** (fichas inactivas o convertidas) arranca una tasación nueva; el Pedido sale con los datos de la ficha.
+  - **Planilla de visita:** hoja A4 desde la tarea, el caso o la ficha.
+  - **Alertas** (3 reprogramaciones): en rojo para todos; el administrador tiene la lista en Hoy.
+  - **El administrador ve en Hoy las tareas de cualquiera** ("Mías / cada persona / Todas"). Reemplaza la decisión del 11/12 ("ve en Hoy solo lo suyo"). El número del menú y los avisos siguen contando solo lo propio.
+  - **Copia de seguridad:** fichas y notas entran en el archivo `.json` (probado).
 - **11/12/2026** – **Carmencita, etapa 4: editor de flujos** (rama `mariano/carmencita-4-6`; plan y diff revisados por el arquitecto). Mariano pidió las etapas **4, 5 y 6 de corrido en un solo PR** (reemplaza la nota anterior, que las dejaba "para después").
   - Carmencita → Flujos: lista con "Editar" y "Nuevo flujo". Se editan nombre, descripción, activo, cuándo arranca (a mano o recurrente), "Solo lo ve el administrador" (solo a mano) y los pasos. Antes de guardar se revisa (destinos que existen, destinos completos, que siempre se pueda terminar) y se avisa si un paso no se alcanza. Guardar sube la versión; los casos en curso no cambian; los flujos no se borran.
   - El botón provisorio **"Cambiar responsables" se sacó**: ahora es "Quién se ocupa" dentro de cada flujo (mismo criterio: todos los pasos menos el Pedido y los de quien se elige en el caso). Se ajustaron solo los pasos de la prueba que usaban ese botón; verifica lo mismo.

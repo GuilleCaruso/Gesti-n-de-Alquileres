@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
 beforeAll(async () => {
@@ -316,6 +316,23 @@ describe('límites por lote', () => {
     l.set(doc(db, 'caruTareas/n1'), nuevaTarea({ pasoId: 'b', anteriorId: 't1', responsableUid: 'admin1' }));
     l.set(doc(db, 'caruLeads/l1'), lead());
     l.update(doc(db, 'caruCasos/k1'), { leadId: 'l1', titulo: 'Tasación – Calle Uno 100' });
+    await assertSucceeds(l.commit());
+  });
+  test('reactivar una ficha: caso nuevo con su lead, tarea y la ficha activa', async () => {
+    await sembrar({ 'caruLeads/l1': lead({ estado: 'inactivo' }) });
+    const { db, l } = base();
+    l.set(doc(db, 'caruCasos/k9'), nuevoCaso('emp1', { leadId: 'l1' }));
+    l.set(doc(db, 'caruTareas/t9'), nuevaTarea({ casoId: 'k9' }));
+    l.update(doc(db, 'caruLeads/l1'), { estado: 'activo', casos: arrayUnion('k9') });
+    await assertSucceeds(l.commit());
+  });
+  test('deshacer un Pedido vinculado: la ficha y el caso se sueltan', async () => {
+    await sembrar({ 'caruLeads/l1': lead({ casos: ['k0', 'k1'] }), 'caruCasos/k1': caso({ leadId: 'l1' }), 'caruTareas/t1': tarea({ estado: 'hecha', respondidaPor: 'emp1', respondidaEn: Timestamp.now() }) });
+    const { db, l } = base();
+    l.update(doc(db, 'caruTareas/t1'), { estado: 'pendiente', respondidaPor: deleteField(), respondidaEn: deleteField() });
+    l.set(doc(db, 'caruCasos/k1/eventos/e2'), evento('emp1', { tipo: 'deshacer', valor: null }));
+    l.update(doc(db, 'caruCasos/k1'), { leadId: deleteField(), titulo: 'Tasación' });
+    l.update(doc(db, 'caruLeads/l1'), { estado: 'inactivo', casos: arrayRemove('k1') });
     await assertSucceeds(l.commit());
   });
   test('responder cerrando el caso y después deshacerlo (con el lead)', async () => {

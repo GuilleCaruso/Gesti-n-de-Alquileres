@@ -1,9 +1,10 @@
 // Datos de Carmencita (docs/caru.md). Los nombres técnicos van como caru.
 // Cada acción se escribe en un solo lote: la tarea, su evento y lo que sigue. Las escuchas están en datos.js.
-import { collection, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocFromServer, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase.js';
 import { ultimaRespuesta } from '../domain/caru.js';
 import { planDelMotor } from '../domain/caru-motor.js';
+import { cambiosDeLaFicha } from '../domain/caru-ventas.js';
 import { listarUsuarios } from './usuarios.js';
 
 const yo = () => auth.currentUser?.uid || null;
@@ -52,26 +53,40 @@ export async function crearCaso({ casoId, caso, tarea }) {
 }
 
 // ---------- responder ----------
-// `r` es lo que devuelve el motor (responder). Devuelve lo necesario para "Deshacer".
-export async function guardarRespuesta({ tarea, caso, r }) {
-  const leadId = caso.leadId || (r.lead ? doc(collection(db, 'caruLeads')).id : null);
-  const finDelLead = leadId ? r.cierre?.lead : null;
-  // cómo estaba el lead, para poder volverlo si se deshace
-  const leadAntes = finDelLead ? (caso.leadId ? (await getDocFromServer(leadRef(leadId))).data()?.estado || 'activo' : 'activo') : null;
+// `r` es lo que devuelve el motor (responder). `fichaId`: la ficha de Ventas que ya tenía esa dirección.
+// Devuelve lo necesario para "Deshacer".
+export async function guardarRespuesta({ tarea, caso, r, fichaId = null }) {
+  const existente = caso.leadId || fichaId;
+  const leadId = existente || (r.lead ? doc(collection(db, 'caruLeads')).id : null);
+  // cómo queda la ficha: como diga el final del caso; si se responde el Pedido, vuelve a estar en curso
+  const estado = leadId ? r.cierre?.lead || (r.lead ? 'activo' : null) : null;
+  const ficha = existente && estado ? conId(await getDocFromServer(leadRef(leadId))) : null;
+  if (existente && estado && !ficha) throw new Error('La ficha de Ventas de este caso no existe');
+  // cómo estaba, para poder volverla si se deshace
+  const leadAntes = ficha ? ficha.estado : r.cierre?.lead && leadId ? 'activo' : null;
+
+  const cambios = ficha && r.lead ? cambiosDeLaFicha(ficha, r.lead, caso.id) : null;
+  // lo que el Pedido cambia en una ficha que ya existía, para que "Deshacer" lo devuelva
+  const fichaAntes = cambios ? {
+    direccion: ficha.direccion || '', contacto: ficha.contacto || {}, motivo: ficha.motivo || '', titulo: caso.titulo,
+    agregado: !(ficha.casos || []).includes(caso.id), vinculado: !caso.leadId,
+  } : null;
 
   const lote = writeBatch(db);
   lote.update(tareaRef(tarea.id), { ...r.cambiosTarea, ...(r.cambiosTarea.estado === 'hecha' ? { respondidaEn: serverTimestamp() } : {}), ...firma() });
-  anotar(lote, caso.id, { ...r.evento, ...(leadAntes ? { leadAntes } : {}) });
+  anotar(lote, caso.id, { ...r.evento, ...(leadAntes ? { leadAntes } : {}), ...(fichaAntes ? { fichaAntes } : {}) });
   const siguiente = r.siguiente ? nuevaTareaRef() : null;
   if (siguiente) lote.set(siguiente, { ...r.siguiente, ...firma(), creadaEn: serverTimestamp() });
 
-  if (r.lead && !caso.leadId) {
-    lote.set(leadRef(leadId), { ...r.lead, origen: 'tasacion', estado: finDelLead || 'activo', casos: [caso.id], ...firma(), creadoPor: yo(), creadoEn: serverTimestamp() });
-  } else if (r.lead || finDelLead) {
-    lote.update(leadRef(leadId), { ...(r.lead || {}), ...(finDelLead ? { estado: finDelLead } : {}), ...firma() });
+  // el título lleva la dirección como quedó en la ficha, no como se la escribió esta vez
+  const titulo = r.titulo && cambios ? r.titulo.replace(r.lead.direccion, cambios.direccion) : r.titulo;
+  if (ficha) {
+    lote.update(leadRef(leadId), { ...(cambios ? { ...cambios, casos: arrayUnion(caso.id) } : {}), estado, ...firma() });
+  } else if (r.lead && !existente) {
+    lote.set(leadRef(leadId), { ...r.lead, origen: 'tasacion', estado, casos: [caso.id], ...firma(), creadoPor: yo(), creadoEn: serverTimestamp() });
   }
   const delCaso = {
-    ...(r.titulo && r.titulo !== caso.titulo ? { titulo: r.titulo } : {}),
+    ...(titulo && titulo !== caso.titulo ? { titulo } : {}),
     ...(r.lead && !caso.leadId ? { leadId } : {}),
     ...(r.cierre ? { estado: 'cerrado', resultado: r.cierre.resultado, cerradoPor: yo(), cerradoEn: serverTimestamp() } : {}),
   };
@@ -94,9 +109,17 @@ export async function guardarDeshacer({ tarea, caso, eventos, r }) {
   const borrar = (campos) => Object.fromEntries(campos.map((c) => [c, deleteField()]));
   lote.update(tareaRef(tarea.id), { ...r.cambiosTarea, ...borrar(r.quitarTarea), ...firma() });
   r.cancelar.forEach((id) => lote.update(tareaRef(id), { estado: 'cancelada', ...firma() }));
-  if (r.reabrir) lote.update(casoRef(caso.id), { estado: 'abierto', ...borrar(r.quitarCaso), ...firma() });
-  const leadAntes = ultimaRespuesta(eventos, tarea.id)?.leadAntes;
-  if (leadAntes && caso.leadId) lote.update(leadRef(caso.leadId), { estado: leadAntes, ...firma() });
+  const { leadAntes, fichaAntes } = ultimaRespuesta(eventos, tarea.id) || {};
+  const delCaso = {
+    ...(r.reabrir ? { estado: 'abierto', ...borrar(r.quitarCaso) } : {}),
+    // si esa respuesta sumó el caso a una ficha que ya existía, se suelta (para poder corregir la dirección)
+    ...(fichaAntes?.vinculado ? { leadId: deleteField(), titulo: fichaAntes.titulo } : {}),
+  };
+  if (Object.keys(delCaso).length) lote.update(casoRef(caso.id), { ...delCaso, ...firma() });
+  if (leadAntes && caso.leadId) {
+    const volver = fichaAntes ? { direccion: fichaAntes.direccion, contacto: fichaAntes.contacto, motivo: fichaAntes.motivo, ...(fichaAntes.agregado ? { casos: arrayRemove(caso.id) } : {}) } : {};
+    lote.update(leadRef(caso.leadId), { ...volver, estado: leadAntes, ...firma() });
+  }
   anotar(lote, caso.id, r.evento);
   await lote.commit();
 }
@@ -124,6 +147,26 @@ export async function pedirAyuda(tarea, texto) {
   const lote = writeBatch(db);
   anotar(lote, tarea.casoId, { tareaId: tarea.id, pasoId: tarea.pasoId, tipo: 'pedidoAyuda', valor: texto || null });
   await lote.commit();
+}
+
+// ---------- memoria de ventas ----------
+export const leadsDelServidor = async () => lista(await getDocsFromServer(collection(db, 'caruLeads')));
+export const fichaDelServidor = async (id) => conId(await getDocFromServer(leadRef(id)));
+export const agregarNota = (leadId, texto) => setDoc(doc(collection(db, 'caruLeads', leadId, 'notas')), { texto, por: yo(), en: serverTimestamp() });
+
+// Reactivar: la tasación nueva y la ficha, juntas. Si la ficha ya está activa, no se crea otro caso.
+export async function reactivarFicha({ leadId, caso, tarea }) {
+  const ref = doc(collection(db, 'caruCasos'));
+  const nueva = nuevaTareaRef();
+  const creado = await runTransaction(db, async (t) => {
+    const ficha = await t.get(leadRef(leadId));
+    if (!ficha.exists() || ficha.data().estado === 'activo') return false;
+    t.set(ref, { ...caso, leadId, ...firma(), creadoPor: yo(), creadoEn: serverTimestamp() });
+    t.set(nueva, { ...tarea, casoId: ref.id, ...firma(), creadaEn: serverTimestamp() });
+    t.update(leadRef(leadId), { estado: 'activo', casos: arrayUnion(ref.id), ...firma() });
+    return true;
+  });
+  return { creado, casoId: creado ? ref.id : null };
 }
 
 // ---------- flujos (solo administrador) ----------

@@ -428,6 +428,114 @@ try {
   await admin.click('[data-accion="fe-cancelar"].btn');
   await admin.waitForSelector('#carFlujos');
 
+  // ---------- Etapa 5: memoria de ventas, planilla, alertas y vista de todos ----------
+  const pedir = async (datosPedido) => {
+    await ir(emp, '#/carmencita?t=nuevo');
+    await emp.click('.car-nuevo:has-text("Tasación") [data-accion="car-empezar"]');
+    await emp.click('#confirmarBtn');
+    await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿Quién pide la tasación")');
+    const casoId = (await emp.evaluate(() => location.hash)).split('/').pop();
+    await emp.click('#carPendientes [data-accion="car-abrir"]');
+    for (const [campoId, v] of Object.entries(datosPedido)) await emp.fill('#car_c_' + campoId, v);
+    await emp.click('#carResponder');
+    return casoId;
+  };
+  const ficha = (x) => x.caruLeads.find((f) => f.direccion === 'Pasaje Ficha 10');
+  const primero = await pedir({ direccion: 'Pasaje Ficha 10', nombre: 'Persona de la ficha', telefono: '11 4000-0000' });
+  todo = await hasta((x) => ficha(x));
+  ok('el Pedido abre la ficha en Ventas, activa', ficha(todo).estado === 'activo' && ficha(todo).casos.join() === primero);
+
+  const enCaso = '#carPendientes .car-tarea';
+  const pregunta = (t) => admin.waitForSelector(`${enCaso}:has-text("${t}")`);
+  await ir(admin, '#/carmencita/' + primero);
+  await pregunta('¿Cuándo es la visita?');
+  await responder(admin, '¿Cuándo es la visita?', async () => { await admin.fill('#carValor', escrito(dia())); await admin.fill('#carHora', '11:00'); });
+  await pregunta('¿Se hizo la visita?');
+  for (let i = 1; i <= 3; i++) {
+    await admin.click(`${enCaso} [data-valor="no"]`);
+    await admin.fill('#carNueva', escrito(dia(1)));
+    await admin.click('#carReprogramar');
+    await hasta((x) => tarea(x, 'hecha', primero)?.reprogramaciones === i);
+  }
+  await admin.waitForSelector(`${enCaso}.car-alerta:has-text("Reprogramada 3 veces")`);
+  ok('a la tercera reprogramación la tarea queda en rojo', true);
+  await ir(emp, '#/carmencita/' + primero);
+  await emp.waitForSelector(`${enCaso}.car-alerta`);
+  ok('la empleada también la ve en rojo', true);
+  await ir(emp, '#/carmencita');
+  ok('la empleada no tiene lista de alertas ni selector', (await emp.locator('#carAlertas, #carVer').count()) === 0);
+  await ir(admin, '#/carmencita');
+  await admin.waitForSelector('#carAlertas:has-text("Pasaje Ficha 10")');
+  ok('el administrador tiene la lista de Alertas en Hoy', (await texto(admin, '#carAlertas')).includes('3 reprogramaciones'));
+  const menu = await numero(admin);
+  await admin.selectOption('#carVer', 'empleadaCaru1');
+  await admin.waitForSelector('#view .car-tarea:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")');
+  ok('el selector muestra las de otra persona sin cambiar el número del menú', (await numero(admin)) === menu && (await admin.locator('#view .car-tarea:has-text("Pasaje Ficha 10")').count()) === 0);
+  await admin.selectOption('#carVer', 'todas');
+  await admin.waitForSelector('#view .car-tarea:has-text("Pasaje Ficha 10")');
+  ok('con "Todas" aparecen las de todos', true);
+  await admin.screenshot({ path: SHOTS + '/carmencita-alertas.png', fullPage: true });
+
+  await ir(admin, '#/carmencita/' + primero);
+  await admin.click(`${enCaso} [data-valor="si"]`);
+  await pregunta('Cargá los datos de la visita');
+  await admin.click(`${enCaso} [data-accion="car-planilla"]`);
+  const planilla = await admin.evaluate(() => document.getElementById('printArea').innerText.replace(/\s+/g, ' '));
+  ok('la planilla de visita sale con la ficha y los campos para completar', ['Planilla de visita', 'Pasaje Ficha 10', 'Persona de la ficha', '11 4000-0000', '11:00', 'm² cubiertos', 'Valor estimado'].every((t) => planilla.includes(t)));
+  await responder(admin, 'Cargá los datos de la visita', () => admin.fill('#car_c_m2cubiertos', '80'));
+  await pregunta('¿Está el informe?');
+  await admin.click(`${enCaso} [data-valor="si"]`);
+  await pregunta('¿Enviaste la tasación');
+  await admin.click(`${enCaso} [data-valor="si"]`);
+  await pregunta('¿Respondió el propietario?');
+  for (let i = 1; i <= 2; i++) {
+    await admin.click(`${enCaso} [data-valor="no"]`);
+    await hasta((x) => tarea(x, 'respondio', primero)?.intento === i);
+  }
+  await admin.click(`${enCaso} [data-valor="no"]`);
+  await aviso(admin, 'Caso terminado: Sin respuesta');
+  todo = await hasta((x) => ficha(x).estado === 'inactivo');
+  ok('tasación sin respuesta: la ficha queda inactiva', ficha(todo).estado === 'inactivo');
+
+  await ir(emp, '#/carmencita?t=ventas&estado=inactivo');
+  await emp.click('#carVentas tr:has-text("Pasaje Ficha 10")');
+  await emp.waitForSelector('#carFichaCasos:has-text("Sin respuesta")');
+  await emp.fill('#carNota', 'Volver a llamar en marzo');
+  await emp.click('[data-accion="car-nota"]');
+  await emp.waitForSelector('#carFichaNotas:has-text("Volver a llamar en marzo")');
+  ok('la nota queda en la ficha y el campo se vacía', (await emp.inputValue('#carNota')) === '');
+  todo = await base();
+  ok('la copia de seguridad trae la ficha y la nota escrita desde la pantalla', !!ficha(todo) && todo.caruNotas.some((n) => n.leadId === ficha(todo).id && n.texto === 'Volver a llamar en marzo'));
+
+  // la misma dirección escrita distinto: se avisa y se agrega a la ficha que ya está
+  const segundo = await pedir({ direccion: '  pasaje   FICHA 10 ', nombre: 'Otra persona' });
+  await emp.waitForSelector('#carYaEsta:has-text("Ya está en Ventas")');
+  await emp.click('#carResponder');
+  todo = await hasta((x) => ficha(x).casos.length === 2);
+  ok('no se abre otra ficha de la misma dirección y el teléfono no se pierde',
+    todo.caruLeads.filter((f) => /ficha 10/i.test(f.direccion)).length === 1 && ficha(todo).estado === 'activo' && ficha(todo).contacto.telefono === '11 4000-0000' && ficha(todo).contacto.nombre === 'Otra persona' && ficha(todo).casos.includes(segundo));
+  ok('el caso se titula con la dirección de la ficha', caso(todo, segundo).titulo === 'Tasación – Pasaje Ficha 10');
+  await emp.click('#toastUndo');
+  await aviso(emp, 'Respuesta deshecha');
+  todo = await hasta((x) => ficha(x).estado === 'inactivo');
+  ok('"Deshacer" devuelve la ficha a como estaba', ficha(todo).estado === 'inactivo' && ficha(todo).contacto.nombre === 'Persona de la ficha' && ficha(todo).casos.join() === primero);
+  ok('y el caso queda sin esa ficha, con el título de antes', !caso(todo, segundo).leadId && caso(todo, segundo).titulo === 'Tasación');
+
+  await ir(emp, `#/carmencita?t=ventas&l=${ficha(todo).id}`);
+  await emp.click('[data-accion="car-reactivar"]');
+  await emp.click('#confirmarBtn');
+  await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿Quién pide la tasación")');
+  todo = await hasta((x) => ficha(x).estado === 'activo');
+  ok('"Reactivar" arranca una tasación nueva y deja la ficha activa', ficha(todo).casos.length === 2);
+  await emp.click('#carPendientes [data-accion="car-abrir"]');
+  await emp.waitForSelector('#car_c_telefono');
+  ok('el Pedido sale con los datos de la ficha', (await emp.inputValue('#car_c_telefono')) === '11 4000-0000' && (await emp.inputValue('#car_c_direccion')) === 'Pasaje Ficha 10');
+  await emp.click('#modalOverlay [data-cerrar]');
+  await ir(emp, `#/carmencita?t=ventas&l=${ficha(todo).id}`);
+  await emp.waitForSelector('#carFichaCasos [data-accion="car-planilla"]');
+  ok('una ficha activa no se puede reactivar de nuevo, y desde ahí se imprime la planilla', (await emp.locator('[data-accion="car-reactivar"]').count()) === 0);
+  await emp.screenshot({ path: SHOTS + '/carmencita-ficha.png', fullPage: true });
+
   await b.close();
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
