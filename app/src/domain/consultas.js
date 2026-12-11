@@ -3,7 +3,7 @@
 
 import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
-import { pagoTotal, conEstado } from './negocio.js';
+import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
 export const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || '—' : '—');
 
@@ -37,6 +37,37 @@ export const cubrePeriodo = (c, periodo) => c.inicio.slice(0, 7) <= periodo && (
 
 export const idPago = (contractId, periodo) => `${contractId}_${periodo}`;
 
+// ---------- mes proporcional ----------
+// Desde este mes, si el contrato empieza o termina a mitad de mes, el alquiler se cobra por los días (expensas y
+// servicios no). Los meses anteriores quedan como estaban.
+const PROPORCIONAL_DESDE = '2026-12';
+
+// Los días que se cobran de un mes partido, o null si es un mes entero. Se mira `fin`, no la fecha en que se finalizó.
+export function diasProporcionales(contrato, periodo) {
+  if (periodo < PROPORCIONAL_DESDE) return null;
+  const [y, m] = periodo.split('-').map(Number);
+  const total = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const dia = (iso) => (iso && iso.slice(0, 7) === periodo ? Number(iso.slice(8, 10)) : null);
+  const desde = dia(contrato.inicio) || 1;
+  const hasta = dia(contrato.fin) || total;
+  return (desde === 1 && hasta === total) || hasta < desde ? null : { desde, hasta, dias: hasta - desde + 1, total };
+}
+
+// El alquiler que corresponde cobrar en un mes: el vigente, por los días si el mes está partido (a $100; en dólares, a US$ 1).
+function alquilerACobrar(contrato, periodo) {
+  const entero = alquilerDelPeriodo(contrato, periodo);
+  const d = diasProporcionales(contrato, periodo);
+  if (!d) return entero;
+  const paso = contrato.moneda === 'USD' ? 1 : 100;
+  return Math.round((entero * d.dias) / d.total / paso) * paso;
+}
+
+// Los días que cubre un cobro, solo si su alquiler es el proporcional (cambiado a mano, vale como mes entero).
+export function tramoProporcional(contrato, cobro) {
+  const d = diasProporcionales(contrato, cobro.periodo);
+  return d && cobro.importe === alquilerACobrar(contrato, cobro.periodo) ? d : null;
+}
+
 // Cobro del mes de un contrato: el guardado, o uno "a cobrar" armado desde el contrato si todavía no se registró nada.
 export function cobroDelMes(contrato, periodo, pagos) {
   const existente = pagos.find((p) => p.contractId === contrato.id && p.periodo === periodo);
@@ -44,7 +75,7 @@ export function cobroDelMes(contrato, periodo, pagos) {
   const exp = contrato.expensas && contrato.expensas.aplica ? contrato.expensas.monto || 0 : 0;
   return {
     id: idPago(contrato.id, periodo), contractId: contrato.id, periodo, moneda: contrato.moneda || 'ARS',
-    importe: alquilerDelPeriodo(contrato, periodo), expensas: exp, servicios: contrato.serviciosMes || 0,
+    importe: alquilerACobrar(contrato, periodo), expensas: exp, servicios: contrato.serviciosMes || 0,
     estado: 'Pendiente', vencimiento: `${periodo}-${String(contrato.diaVencimiento || 10).padStart(2, '0')}`, nuevo: true,
   };
 }
@@ -65,12 +96,36 @@ function cobroSoloCargos(contrato, periodo) {
   return { ...cobroDelMes(contrato, periodo, []), importe: 0, expensas: 0, servicios: 0, soloCargos: true };
 }
 
+// Un contrato finalizado debe lo que estaba vencido el día en que se finalizó y, si terminó solo (en su fecha de fin
+// o después), todo hasta el mes de fin. Sin `finalizadoEl` (importado ya terminado) no se sabe: no se reclama alquiler.
+// `p` es el cobro del mes; que además esté vencido hoy lo mira quien lo suma.
+const debeDeFinalizado = (c, p) => c.estado !== 'Activo' && !!c.finalizadoEl
+  && ((!!c.fin && c.fin <= c.finalizadoEl && p.periodo <= c.fin.slice(0, 7)) || p.vencimiento < c.finalizadoEl);
+
+// Los meses de un contrato finalizado que pueden tener deuda de alquiler, desde "Controlar deuda desde".
+function mesesDeFinalizado(c, pagos, hoyIso) {
+  const lista = [];
+  if (c.estado === 'Activo' || !c.finalizadoEl) return lista;
+  const ultimo = c.finalizadoEl.slice(0, 7);
+  for (let per = deudaDesde(c, hoyIso), i = 0; per <= ultimo && per <= hoyIso.slice(0, 7) && i < 240; per = nextPeriodo(per), i++) {
+    const p = cobroDelMes(c, per, pagos);
+    if (debeDeFinalizado(c, p)) lista.push(p);
+  }
+  return lista;
+}
+
 // `fuentes`: de dónde salen los cargos al inquilino ({ gastos }); sin ellas, el cobro es solo el alquiler.
-export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes) {
+// `deudaFinalizados: false` deja afuera los meses impagos de contratos finalizados (recibos del mes).
+export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes, { deudaFinalizados = true } = {}) {
   const sigueSinRenovar = (c) => contratoVencido(c, hoyIso) && c.inicio.slice(0, 7) <= periodo && periodo <= hoyIso.slice(0, 7);
   const activos = contratosActivos(contratos).filter((c) => cubrePeriodo(c, periodo) || sigueSinRenovar(c));
   const lista = activos.map((c) => cobroDelMes(c, periodo, pagos));
   pagos.filter((p) => p.periodo === periodo && !activos.some((c) => c.id === p.contractId)).forEach((p) => lista.push(p));
+  // lo que quedó sin cobrar de un contrato finalizado se cobra desde su mes, como cualquier otro
+  if (deudaFinalizados) contratos.forEach((c) => {
+    const p = mesesDeFinalizado(c, pagos, hoyIso).find((x) => x.periodo === periodo);
+    if (p && !lista.some((x) => x.contractId === c.id)) lista.push(p);
+  });
   // un cargo no desaparece aunque ese mes no tenga cobro
   mesesConCargos(fuentes).filter((m) => m.periodo === periodo).forEach(({ contractId }) => {
     const c = contratos.find((x) => x.id === contractId);
@@ -121,7 +176,7 @@ export function deshacerUltimoAumento(contrato) {
   const hist = contrato.historial || [];
   if (!hist.length) return null;
   const ultimo = hist[hist.length - 1];
-  return { alquilerActual: ultimo.anterior, proxAct: ultimo.fecha, historial: hist.slice(0, -1) };
+  return { alquilerActual: ultimo.anterior, proxAct: sinAumento(contrato) ? '' : ultimo.fecha, historial: hist.slice(0, -1) };
 }
 
 // Alquiler vigente en un mes: si un aumento rige después de ese mes, se usa el monto anterior.
@@ -161,13 +216,15 @@ export function deudaDesde(c, hoyIso) {
   return mesAlta > mesInicio ? mesAlta : mesInicio;
 }
 
-// Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato activo controla la deuda desde antes.
-// Sin eso, un mes ya cobrado que no se leyó figuraría como deuda.
+// Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato puede deber desde antes (activo, o
+// finalizado con meses vencidos). Sin eso, un mes ya cobrado que no se leyó figuraría como deuda.
 export const periodoDesdeNecesario = (contratos, haceUnAnio, hoyIso) =>
-  contratosActivos(contratos).reduce((min, c) => { const d = deudaDesde(c, hoyIso); return d < min ? d : min; }, haceUnAnio);
+  contratos.filter((c) => c.estado === 'Activo' || mesesDeFinalizado(c, [], hoyIso).length)
+    .reduce((min, c) => { const d = deudaDesde(c, hoyIso); return d < min ? d : min; }, haceUnAnio);
 
 // Lo que debe cada contrato: meses anteriores con saldo, y el mes actual si ya pasó el día de vencimiento.
-// Contratos finalizados: solo lo que quedó registrado a medio pagar. Los cargos al inquilino se deben siempre.
+// Contratos finalizados: lo que quedó sin cobrar (ver debeDeFinalizado) y lo registrado a medio pagar. Los cargos al
+// inquilino se deben siempre.
 export function deudas(contratos, pagos, hoyIso, fuentes) {
   const mesActual = hoyIso.slice(0, 7);
   const cargados = mesesConCargos(fuentes);
@@ -189,7 +246,12 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
         if (vencido(p)) sumar(p);
       }
     } else {
-      pagos.filter((p) => p.contractId === c.id && conEstado(p).estado === 'Parcial').forEach((p) => { vistos.add(p.periodo); sumar(conCargos(p, fuentes)); });
+      mesesDeFinalizado(c, pagos, hoyIso).forEach((m) => {
+        vistos.add(m.periodo);
+        const p = conCargos(m, fuentes);
+        if (vencido(p)) sumar(p);
+      });
+      pagos.filter((p) => p.contractId === c.id && !vistos.has(p.periodo) && conEstado(p).estado === 'Parcial').forEach((p) => { vistos.add(p.periodo); sumar(conCargos(p, fuentes)); });
     }
     // meses con cargos que quedaron afuera: se debe lo registrado más los cargos, o los cargos solos
     cargados.filter((m) => m.contractId === c.id && m.periodo <= mesActual).forEach(({ periodo }) => {

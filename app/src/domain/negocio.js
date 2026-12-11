@@ -61,7 +61,8 @@ export function periodoDescuento(arreglo, liquidacionPagada) {
 
 // Contrato con actualización vencida a la fecha `hoyIso`.
 // "Cada 24 meses" en un contrato de dos años: la próxima cae después del fin, así que no hay nada que actualizar.
-export const pendienteActualizacion = (contrato, hoyIso) => contrato.proxAct <= hoyIso
+export const sinAumento = (contrato) => contrato.tipoAumento === 'SinAumento';
+export const pendienteActualizacion = (contrato, hoyIso) => !sinAumento(contrato) && contrato.proxAct <= hoyIso
   && !(Number(contrato.frecuencia) === 24 && contrato.fin && contrato.proxAct > contrato.fin);
 
 // Próximo alquiler sugerido según el índice, redondeado a $500.
@@ -79,4 +80,26 @@ export function computeNuevo(contrato, indices) {
   if (contrato.tipoAumento === 'IPC') return r(contrato.alquilerActual * (1 + indices.IPC / 100));
   if (contrato.tipoAumento === 'Fijo') return r(contrato.alquilerActual * (1 + contrato.pctFijo / 100));
   return contrato.alquilerActual;
+}
+
+// Solo se calculan solos los que aumentan cada 3 meses: los índices que se cargan son los del trimestre.
+// Devuelve por qué hay que actualizarlo a mano, o '' si se calcula solo.
+export function motivoManual(contrato, indices) {
+  if (contrato.tipoAumento === 'Personalizado') return 'Personalizado: acuerdo entre partes';
+  const cada = Number(contrato.frecuencia || 3);
+  if (cada !== 3) return `Aumenta cada ${cada} meses`;
+  return faltaIndice(contrato, indices) ? `Falta el ${contrato.tipoAumento} del mes` : '';
+}
+
+export const conPorcentaje = (contrato, pct) => redondearAumento(contrato.alquilerActual * (1 + pct / 100), contrato.moneda);
+
+// Lo que queda escrito en el historial y en la nota. `pct`: el porcentaje cargado a mano, si lo hubo.
+export function etiquetaAumento(contrato, indices, nuevo, pct = null) {
+  const { tipoAumento: tipo } = contrato;
+  if (tipo === 'Personalizado') return 'Acuerdo entre partes';
+  const nombre = tipo === 'Fijo' ? 'Porcentaje fijo' : tipo;
+  if (pct !== null) return nuevo === conPorcentaje(contrato, pct) ? `${nombre} ${pct}%` : 'Ajuste manual';
+  const otroPlazo = tipo !== 'Fijo' && Number(contrato.frecuencia || 3) !== 3;
+  if (otroPlazo || nuevo !== computeNuevo(contrato, indices)) return 'Ajuste manual';
+  return `${nombre} ${tipo === 'Fijo' ? contrato.pctFijo : indices[tipo]}%`;
 }

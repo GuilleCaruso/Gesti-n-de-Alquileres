@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
@@ -338,6 +339,25 @@ try {
   await pg.waitForTimeout(800);
   const c472b = await pg.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().contratos.find((c) => c.numero === '472'); });
   ok('deshacer vuelve a los datos anteriores', c472b.alquilerActual === 696000 && c472b.proxAct === '2027-03-01');
+
+  // ---------- honorarios desde la planilla ----------
+  const contrato472 = () => pg.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().contratos.find((c) => c.numero === '472'); });
+  const honAntes = JSON.stringify((await contrato472()).honorarios);
+  const [descargaHon] = await Promise.all([pg.waitForEvent('download'), pg.click('[data-accion="importar-planilla"]')]);
+  const planillaHon = await (await import('node:fs/promises')).readFile(await descargaHon.path(), 'utf8');
+  ok('la planilla trae los honorarios actuales', planillaHon.includes('Honorarios tipo;Honorarios valor') && planillaHon.split('\n').some((l) => l.startsWith('472;') && /;(Porcentaje|Fijo);[\d,]+\r?$/.test(l)));
+  await pg.setInputFiles('#actArchivo', { name: 'honorarios.csv', mimeType: 'text/csv', buffer: Buffer.from('N° carpeta;Honorarios tipo;Honorarios valor\n472;fijo;25.000\n') });
+  await pg.waitForSelector('text=3. Vista previa de los cambios');
+  const prevHon = await pg.locator('#view').innerText();
+  ok('vista previa de honorarios con antes → después', prevHon.includes('5%') && prevHon.includes('monto fijo $ 25.000'));
+  await pg.selectOption('#actSinFecha', 'no');
+  await pg.click('[data-accion="importar-aplicar"]');
+  await pg.click('#confirmarBtn');
+  const hon = await cuandoSeVea(async () => JSON.stringify((await contrato472()).honorarios), (h) => h !== honAntes);
+  ok('aplica los honorarios nuevos', hon === '{"tipo":"fijo","valor":25000}');
+  await pg.click('#toastUndo');
+  const honVuelta = await cuandoSeVea(async () => JSON.stringify((await contrato472()).honorarios), (h) => h === honAntes);
+  ok('deshacer devuelve los honorarios anteriores', honVuelta === honAntes);
 
   // ---------- WhatsApp: web o aplicación, por computadora ----------
   await ir('#/configuracion');

@@ -1,6 +1,7 @@
 // Importar datos (solo administrador): CSV → asignar columnas → vista previa con errores → importar.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS, CAMPOS_ACT, parseCSV, planillaContratos } from '../../domain/importar.js';
+import { sinAumento } from '../../domain/negocio.js';
 import { actualizarLote, guardarLote, nuevoId } from '../../services/datos.js';
 import { aviso, confirmar, hoyIso } from '../base.js';
 import { readSheet } from 'read-excel-file/browser';
@@ -36,7 +37,7 @@ function vistaActualizar({ d }) {
   const paso1 = `
     <div class="card card-pad" style="margin-bottom:16px;">
       <div class="section-title" style="margin-bottom:6px;">1. Planilla con los datos a corregir</div>
-      <div class="page-sub" style="margin-bottom:12px;">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado) y, si querés, <b>cada cuántos meses</b> y <b>moneda</b>. Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
+      <div class="page-sub" style="margin-bottom:12px;">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado, Sin aumento) y, si querés, <b>cada cuántos meses</b>, <b>moneda</b> y <b>honorarios</b> (tipo: porcentaje o fijo; y valor, en la moneda del contrato). Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
       <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
         <button class="btn" data-accion="importar-planilla">${icon('doc')}Descargar planilla con mis contratos</button>
         <input type="file" id="actArchivo" accept=".xlsx,.csv,.txt">
@@ -73,11 +74,12 @@ function vistaActualizar({ d }) {
         <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${r.errores.length ? 'danger' : 'ok'}-600);">${r.errores.length}</div><div class="stat-label">Filas con error (no se aplican)</div></div>
       </div>
       ${lista(r.errores, '')}${lista(r.avisos, 'info')}
-      ${r.cambios.length ? `<div class="table-wrap" style="margin-bottom:14px; max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th></tr></thead><tbody>
+      ${r.cambios.length ? `<div class="table-wrap" style="margin-bottom:14px; max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th><th>Honorarios</th></tr></thead><tbody>
         ${r.cambios.map(({ numero, resumen: s }) => `<tr><td class="cell-title">${esc(numero)}</td>
           <td class="num tnum">${flecha(money(s.alquiler[0], s.moneda[0]), money(s.alquiler[1], s.moneda[1]))}</td>
           <td>${flecha(s.aumento[0], s.aumento[1])}</td>
-          <td class="tnum">${flecha(s.proxAct[0], s.proxAct[1], (x) => (x ? fdate(x) : '—'))}</td></tr>`).join('')}
+          <td class="tnum">${flecha(s.proxAct[0], s.proxAct[1], (x) => (x ? fdate(x) : '—'))}</td>
+          <td class="tnum">${flecha(s.honorarios[0], s.honorarios[1])}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="page-sub" style="margin-bottom:14px;">No hay nada para cambiar: los datos de la planilla ya coinciden con lo cargado.</div>'}
       <div style="display:flex; gap:10px;">
         <button class="btn" data-accion="importar-cancelar">Cancelar</button>
@@ -131,7 +133,7 @@ function vistaNuevos({ d }) {
       ${r.errores.length ? `<div class="note-banner" style="margin-bottom:10px; max-height:260px; overflow-y:auto;">${icon('alert')}<div>${r.errores.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
       ${r.avisos.length ? `<div class="note-banner info" style="margin-bottom:10px; max-height:260px; overflow-y:auto;">${icon('alert')}<div>${r.avisos.map((e) => `${e.fila ? 'Fila ' + e.fila + ': ' : ''}${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
       ${nuevosC.length ? `<div class="table-wrap" style="margin-bottom:14px;"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Inicio</th><th>Fin</th><th class="num">Alquiler</th><th>Aumento</th><th>Próx. act.</th><th>Estado</th></tr></thead><tbody>
-        ${nuevosC.slice(0, 8).map(({ data: c }) => `<tr><td>${esc(c.numero || '—')}</td><td>${esc(nombreDe(c.tenantId))}${c.tenantId2 ? ' y ' + esc(nombreDe(c.tenantId2)) : ''}</td><td>${fdate(c.inicio)}</td><td>${fdate(c.fin)}</td><td class="num">${money(c.alquilerActual, c.moneda)}</td><td>${esc(c.tipoAumento)}${c.pctFijo ? ' ' + c.pctFijo + '%' : ''} · ${c.frecuencia}m</td><td>${fdate(c.proxAct)}</td><td>${esc(c.estado)}</td></tr>`).join('')}
+        ${nuevosC.slice(0, 8).map(({ data: c }) => `<tr><td>${esc(c.numero || '—')}</td><td>${esc(nombreDe(c.tenantId))}${c.tenantId2 ? ' y ' + esc(nombreDe(c.tenantId2)) : ''}</td><td>${fdate(c.inicio)}</td><td>${fdate(c.fin)}</td><td class="num">${money(c.alquilerActual, c.moneda)}</td><td>${sinAumento(c) ? 'Sin aumento' : `${esc(c.tipoAumento)}${c.pctFijo ? ' ' + c.pctFijo + '%' : ''} · ${c.frecuencia}m`}</td><td>${fdate(c.proxAct)}</td><td>${esc(c.estado)}</td></tr>`).join('')}
       </tbody></table></div><div class="page-sub" style="margin-bottom:14px;">Primeros ${Math.min(8, nuevosC.length)} de ${nuevosC.length}. Revisá que montos y fechas se vean bien antes de importar.</div>` : ''}
       <div style="display:flex; gap:10px;">
         <button class="btn" data-accion="importar-cancelar">Cancelar</button>

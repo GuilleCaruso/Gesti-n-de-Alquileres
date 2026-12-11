@@ -54,7 +54,8 @@ describe('estado calculado con montos', () => {
     expect(estadoCobro(p, '2026-12-01')).toBe('Pendiente');
   });
   test('un contrato finalizado sin registro del mes: queda un cobro solo con los cargos', () => {
-    const fin = { ...contrato, estado: 'Finalizado', finalizadoEl: '2026-12-15' };
+    // finalizado antes de que venciera diciembre: de alquiler no debe nada
+    const fin = { ...contrato, estado: 'Finalizado', deudaDesde: '2026-12', finalizadoEl: '2026-12-05' };
     const [p] = cobrosDelMes([fin], [], '2026-12', HOY, fuentes(luz));
     expect([p.id, p.importe, p.soloCargos, pagoTotal(p)]).toEqual(['c1_2026-12', 0, true, 12000]);
     expect(cobrosDelMes([fin], [], '2026-12', HOY)).toEqual([]);
@@ -76,7 +77,8 @@ describe('deudores con cargos', () => {
     expect(saldos([c], [pagado('2026-12')], fuentes(gasto('g', 700, { periodoCargo: '2026-10' })))).toEqual([['c1', 700, '2026-10:700']]);
   });
   test('contrato finalizado: el cargo no desaparece', () => {
-    const fin = { ...contrato, estado: 'Finalizado', finalizadoEl: '2026-12-15' };
+    // finalizado antes de que venciera diciembre: de alquiler no debe nada
+    const fin = { ...contrato, estado: 'Finalizado', deudaDesde: '2026-12', finalizadoEl: '2026-12-05' };
     expect(saldos([fin], [], fuentes(luz))).toEqual([['c1', 12000, '2026-12:12000']]);
     expect(saldos([fin], [pagado('2026-12')], fuentes(luz))).toEqual([['c1', 12000, '2026-12:12000']]);
     expect(saldos([fin], [pagado('2026-12', 112000)], fuentes(luz))).toEqual([]);

@@ -249,3 +249,70 @@ describe('frecuencia de 24 meses (contratos sin aumento)', () => {
     expect(normalizarFrecuencia('36')).toBe(3);
   });
 });
+
+describe('honorarios en la planilla de actualización', () => {
+  const encabezados = ['N° carpeta', 'Monto actual', 'Moneda', 'Tipo de aumento', 'Honorarios tipo', 'Honorarios valor'];
+  const mapeo = adivinarMapeo(encabezados, CAMPOS_ACT);
+  const base = { estado: 'Activo', alquilerActual: 100000, tipoAumento: 'ICL', frecuencia: 3, proxAct: '2027-01-01', moneda: 'ARS' };
+  const contratos = [
+    { ...base, id: 'p', numero: '1', honorarios: { tipo: 'porcentaje', valor: 5 } },
+    { ...base, id: 'f', numero: '2', honorarios: { tipo: 'fijo', valor: 30000.5 } },
+    { ...base, id: 's', numero: '3' }, // sin el campo: vale 5%
+  ];
+  const aplicar = (...filas) => armarActualizacion({ filas, mapeo, contratos, hoy: '2026-12-10' });
+  const fila = (numero, tipo, valor, moneda = '') => [numero, '', moneda, '', tipo, valor];
+
+  test('reconoce las columnas y "Honorarios tipo" no se toma como tipo de aumento', () => {
+    expect(mapeo).toMatchObject({ numero: 0, alquiler: 1, moneda: 2, tipoAumento: 3, honTipo: 4, honValor: 5 });
+    expect(adivinarMapeo(['N° carpeta', 'Honorarios tipo', 'Honorarios valor'], CAMPOS_ACT)).toEqual({ numero: 0, honTipo: 1, honValor: 2 });
+  });
+  test('cambia tipo y valor, guarda lo de antes y muestra antes → después', () => {
+    const r = aplicar(fila('1', 'fijo', '40.000'), fila('3', '', '6,5%'));
+    expect(r.errores).toEqual([]);
+    expect(r.cambios[0].nuevo).toEqual({ honorarios: { tipo: 'fijo', valor: 40000 } });
+    expect(r.cambios[0].antes).toEqual({ honorarios: { tipo: 'porcentaje', valor: 5 } });
+    expect(r.cambios[0].resumen.honorarios).toEqual(['5%', 'monto fijo $ 40.000']);
+    expect(r.cambios[1].nuevo).toEqual({ honorarios: { tipo: 'porcentaje', valor: 6.5 } });
+    expect(r.cambios[1].antes).toEqual({ honorarios: null });
+  });
+  test('vacío no cambia nada; acepta mayúsculas', () => {
+    expect(aplicar(fila('1', '', ''), fila('2', 'FIJO', ''), fila('3', 'Porcentaje', '')).cambios).toEqual([]);
+  });
+  test.each([
+    ['tipo desconocido', fila('1', 'mensual', '5')],
+    ['cambia el tipo sin valor', fila('1', 'fijo', '')],
+    ['porcentaje mayor a 100', fila('1', '', '101')],
+    ['porcentaje negativo', fila('1', '', '-1')],
+    ['porcentaje ilegible', fila('1', '', 'cinco')],
+    ['fijo en cero', fila('1', 'fijo', '0')],
+    ['fijo negativo', fila('1', 'fijo', '-100')],
+    ['fijo en dólares en un contrato en pesos', fila('1', 'fijo', 'US$ 50')],
+    ['"%" en un monto fijo', fila('2', '', '8%')],
+    ['"$" en un porcentaje', fila('1', '', '$ 30000')],
+  ])('error: %s', (_, f) => {
+    const r = aplicar(f);
+    expect(r.errores).toHaveLength(1);
+    expect(r.cambios).toEqual([]);
+  });
+  test('fijo en dólares vale si la misma fila pasa el contrato a dólares', () => {
+    const r = aplicar(fila('1', 'fijo', 'US$ 50', 'Dólares'));
+    expect(r.errores).toEqual([]);
+    expect(r.cambios[0].nuevo).toEqual({ moneda: 'USD', honorarios: { tipo: 'fijo', valor: 50 } });
+    expect(r.cambios[0].resumen.honorarios[1]).toBe('monto fijo US$ 50');
+  });
+  test('un porcentaje menor a 1 se aplica con aviso (celda de Excel con formato %)', () => {
+    const r = aplicar(fila('1', '', '0,05'));
+    expect(r.cambios[0].nuevo.honorarios.valor).toBe(0.05);
+    expect(r.avisos).toHaveLength(1);
+  });
+  test('descargar la planilla y subirla sin tocar no cambia nada', () => {
+    const csv = planillaContratos(contratos, [], []);
+    expect(csv).toContain('Honorarios tipo;Honorarios valor');
+    expect(csv).toContain('Porcentaje;5');
+    expect(csv).toContain('Fijo;30000,5');
+    const { encabezados: e, filas } = parseCSV(csv);
+    const r = armarActualizacion({ filas, mapeo: adivinarMapeo(e, CAMPOS_ACT), contratos, hoy: '2026-12-10' });
+    expect(r.errores).toEqual([]);
+    expect(r.cambios).toEqual([]);
+  });
+});
