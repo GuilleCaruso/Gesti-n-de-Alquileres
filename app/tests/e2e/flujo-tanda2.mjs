@@ -159,6 +159,60 @@ try {
   await emp.screenshot({ path: SHOTS + '/aumentos-manuales.png', fullPage: true });
   await ctxEmp.close();
 
+  // ---------- punto 5: mes proporcional ----------
+  const [anio, nmes] = mes(0).split('-').map(Number);
+  const diasMes = new Date(Date.UTC(anio, nmes, 0)).getUTCDate();
+  const parte = (dias) => Math.round((310000 * dias) / diasMes / 100) * 100;
+  const plata = (n) => '$ ' + n.toLocaleString('es-AR');
+  const fechaCorta = (d) => `${d}/${nmes}/${anio}`;
+  const alquiler = { alquilerActual: 310000, alquilerInicial: 310000 };
+  const entra = await alta('721', 'Entra 17', { ...alquiler, inicio: `${mes(0)}-17`, diaVencimiento: 28 });
+  await alta('722', 'Sale 15', { ...alquiler, fin: `${mes(0)}-15`, diaVencimiento: 1, deudaDesde: mes(0) });
+  await alta('723', 'Sale Fin', { ...alquiler, fin: `${mes(0)}-${diasMes}` });
+  await ir(`#/cobranzas?p=${mes(0)}&q=72`);
+  await pg.waitForSelector('#view tr:has-text("Entra 17")');
+  const renglon = (direccion) => pg.locator(`#view tr:has-text("${direccion}")`).innerText();
+  const [r17, r15, rFin] = [await renglon('Entra 17'), await renglon('Sale 15'), await renglon('Sale Fin')];
+  ok('el que empieza el 17 se cobra desde ese día', r17.includes(plata(parte(diasMes - 16))) && r17.includes(`proporcional: ${diasMes - 16} de ${diasMes} días`));
+  ok('el que termina el 15 se cobra hasta ese día', r15.includes(plata(parte(15))) && r15.includes(`proporcional: 15 de ${diasMes} días`));
+  ok('el que termina el último día se cobra entero', rFin.includes(plata(310000)) && !rFin.includes('proporcional'));
+  if (Number(hoy.slice(8, 10)) > 1) {
+    await ir('#/deudores');
+    await pg.waitForSelector('#view tr:has-text("Sale 15")');
+    ok('Deudores reclama el proporcional', (await renglon('Sale 15')).includes(plata(parte(15))));
+  }
+  await ir(`#/cobranzas?p=${mes(0)}&q=721`);
+  await pg.click('#view tr:has-text("Entra 17") [data-accion="cobrar"]');
+  const ventana = await pg.locator('.modal-box').innerText();
+  ok('al cobrar avisa que es proporcional y muestra el mes entero', ventana.includes('Mes proporcional') && ventana.includes(`del 17 al ${diasMes}`) && ventana.includes(plata(310000)));
+  await pg.fill('#coAlq', '1000');
+  ok('el importe se puede cambiar', (await pg.locator('#coAlqNota').innerText()).includes(`el proporcional es ${plata(parte(diasMes - 16))}`));
+  await pg.fill('#coAlq', String(parte(diasMes - 16)));
+  await pg.click('#coOk');
+  const p5 = await cuandoSeVea(() => dato('pagos', `${entra.id}_${mes(0)}`), (p) => p?.estado === 'Pagado');
+  ok('queda cobrado el proporcional', p5?.importe === parte(diasMes - 16));
+  const recibo = await cuandoSeVea(() => pg.locator('.modal-box').innerText(), (t) => t.includes('Correspondiente a'));
+  ok('el recibo dice los días que cubre', recibo.includes(`(del ${fechaCorta(17)} al ${fechaCorta(diasMes)})`));
+  await pg.click('.modal-box [data-cerrar]');
+  await ir(`#/cobranzas?p=${mes(0)}`);
+  await pg.click('[data-accion="recibos-del-mes"]');
+  await pg.click('#rcOk');
+  const hojas = await pg.locator('#printArea .receipt-box').allInnerTexts();
+  const hoja = (direccion) => hojas.find((t) => t.includes(direccion)) || '';
+  ok('recibos del mes: días reales en el proporcional', hoja('Sale 15').includes(`(del ${fechaCorta(1)} al ${fechaCorta(15)})`) && hoja('Sale 15').includes(plata(parte(15))));
+  ok('recibos del mes: el mes entero sale como siempre', hoja('Sale Fin').includes(`(del ${fechaCorta(1)} al ${fechaCorta(diasMes)})`));
+  await ir(`#/cobranzas?p=${mes(0)}&q=722`);
+  await pg.screenshot({ path: SHOTS + '/proporcional.png', fullPage: true });
+
+  // un mes que ya estaba registrado con el importe entero (de antes de este cambio) no se presenta como proporcional
+  const previo = await alta('724', 'Previo 15', { ...alquiler, inicio: `${mes(0)}-15` });
+  await pg.evaluate(async ([id, periodo]) => { const m = await import('/src/services/datos.js'); await m.guardar('pagos', `${id}_${periodo}`, { contractId: id, periodo, importe: 310000, moneda: 'ARS', estado: 'Pendiente', pagado: 0, cobros: [], vencimiento: `${periodo}-10` }); }, [previo.id, mes(0)]);
+  await ir(`#/cobranzas?p=${mes(0)}&q=724`);
+  await pg.waitForSelector('#view tr:has-text("Previo 15")');
+  await pg.click('#view tr:has-text("Previo 15") [data-accion="cobrar"]');
+  ok('un mes ya registrado entero no dice que es proporcional', (await pg.inputValue('#coAlq')) === '310000' && !(await pg.locator('.modal-box').innerText()).includes('Mes proporcional'));
+  await pg.click('.modal-box [data-cerrar]');
+
   ok('sin errores de JavaScript', errores.length === 0);
   await pg.screenshot({ path: SHOTS + '/tanda2.png', fullPage: true });
   await b.close();

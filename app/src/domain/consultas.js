@@ -37,6 +37,37 @@ export const cubrePeriodo = (c, periodo) => c.inicio.slice(0, 7) <= periodo && (
 
 export const idPago = (contractId, periodo) => `${contractId}_${periodo}`;
 
+// ---------- mes proporcional ----------
+// Desde este mes, si el contrato empieza o termina a mitad de mes, el alquiler se cobra por los días (expensas y
+// servicios no). Los meses anteriores quedan como estaban.
+const PROPORCIONAL_DESDE = '2026-12';
+
+// Los días que se cobran de un mes partido, o null si es un mes entero. Se mira `fin`, no la fecha en que se finalizó.
+export function diasProporcionales(contrato, periodo) {
+  if (periodo < PROPORCIONAL_DESDE) return null;
+  const [y, m] = periodo.split('-').map(Number);
+  const total = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const dia = (iso) => (iso && iso.slice(0, 7) === periodo ? Number(iso.slice(8, 10)) : null);
+  const desde = dia(contrato.inicio) || 1;
+  const hasta = dia(contrato.fin) || total;
+  return (desde === 1 && hasta === total) || hasta < desde ? null : { desde, hasta, dias: hasta - desde + 1, total };
+}
+
+// El alquiler que corresponde cobrar en un mes: el vigente, por los días si el mes está partido (a $100; en dólares, a US$ 1).
+function alquilerACobrar(contrato, periodo) {
+  const entero = alquilerDelPeriodo(contrato, periodo);
+  const d = diasProporcionales(contrato, periodo);
+  if (!d) return entero;
+  const paso = contrato.moneda === 'USD' ? 1 : 100;
+  return Math.round((entero * d.dias) / d.total / paso) * paso;
+}
+
+// Los días que cubre un cobro, solo si su alquiler es el proporcional (cambiado a mano, vale como mes entero).
+export function tramoProporcional(contrato, cobro) {
+  const d = diasProporcionales(contrato, cobro.periodo);
+  return d && cobro.importe === alquilerACobrar(contrato, cobro.periodo) ? d : null;
+}
+
 // Cobro del mes de un contrato: el guardado, o uno "a cobrar" armado desde el contrato si todavía no se registró nada.
 export function cobroDelMes(contrato, periodo, pagos) {
   const existente = pagos.find((p) => p.contractId === contrato.id && p.periodo === periodo);
@@ -44,7 +75,7 @@ export function cobroDelMes(contrato, periodo, pagos) {
   const exp = contrato.expensas && contrato.expensas.aplica ? contrato.expensas.monto || 0 : 0;
   return {
     id: idPago(contrato.id, periodo), contractId: contrato.id, periodo, moneda: contrato.moneda || 'ARS',
-    importe: alquilerDelPeriodo(contrato, periodo), expensas: exp, servicios: contrato.serviciosMes || 0,
+    importe: alquilerACobrar(contrato, periodo), expensas: exp, servicios: contrato.serviciosMes || 0,
     estado: 'Pendiente', vencimiento: `${periodo}-${String(contrato.diaVencimiento || 10).padStart(2, '0')}`, nuevo: true,
   };
 }

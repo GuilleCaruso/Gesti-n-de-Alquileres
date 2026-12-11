@@ -1,7 +1,7 @@
 // Correcciones de la tanda 2 (decisiones de Guillermo del 10/12/2026).
 import { describe, expect, test } from 'vitest';
 import { computeNuevo, conPorcentaje, etiquetaAumento, motivoManual, pendienteActualizacion } from '../../src/domain/negocio.js';
-import { cobrosDeFicha, cobrosDelMes, deshacerUltimoAumento, deudas, periodoDesdeNecesario } from '../../src/domain/consultas.js';
+import { cobroDelMes, cobrosDeFicha, cobrosDelMes, deshacerUltimoAumento, deudas, diasProporcionales, periodoDesdeNecesario, tramoProporcional } from '../../src/domain/consultas.js';
 import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS_ACT, normalizarTipoAumento, parseCSV, planillaContratos } from '../../src/domain/importar.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 
@@ -80,7 +80,7 @@ describe('punto 3: deudas de contratos finalizados', () => {
   test('si el contrato terminó solo, se debe hasta el mes de fin', () => {
     const c = { ...base, fin: '2026-12-05', finalizadoEl: '2026-12-06' };
     expect(meses(c, [], '2026-12-08')).toEqual(['2026-10:100000', '2026-11:100000']);
-    expect(meses(c, [], '2026-12-20')).toEqual(['2026-10:100000', '2026-11:100000', '2026-12:100000']);
+    expect(meses(c, [], '2026-12-20')).toEqual(['2026-10:100000', '2026-11:100000', '2026-12:16100']); // diciembre, 5 de 31 días
   });
   test('vencido sin renovar: debe los meses vencidos al finalizarlo', () => {
     expect(meses({ ...base, fin: '2026-10-31' })).toEqual(['2026-10:100000', '2026-11:100000']);
@@ -150,5 +150,67 @@ describe('punto 4: aumentos que se actualizan a mano', () => {
     expect(etiquetaAumento({ ...c, tipoAumento: 'Personalizado' }, indices, 112000, 12)).toBe('Acuerdo entre partes');
     // sin porcentaje escrito, el índice del mes (trimestral) no se le atribuye
     expect(etiquetaAumento(seis, indices, computeNuevo(seis, indices))).toBe('Ajuste manual');
+  });
+});
+
+describe('punto 5: mes proporcional', () => {
+  const c = { id: 'p', numero: '5', estado: 'Activo', inicio: '2026-12-17', fin: '2028-12-16', moneda: 'ARS', alquilerActual: 310000, diaVencimiento: 10, expensas: { aplica: true, monto: 20000 }, serviciosMes: 5000 };
+  const importe = (contrato, periodo) => cobroDelMes(contrato, periodo, []).importe;
+
+  test('empieza a mitad de mes: se cobran los días desde el inicio', () => {
+    expect(diasProporcionales(c, '2026-12')).toEqual({ desde: 17, hasta: 31, dias: 15, total: 31 });
+    expect(importe(c, '2026-12')).toBe(150000);
+    expect(importe(c, '2027-01')).toBe(310000);
+  });
+  test('termina a mitad de mes: se cobran los días hasta el fin', () => {
+    expect(diasProporcionales(c, '2028-12')).toEqual({ desde: 1, hasta: 16, dias: 16, total: 31 });
+    expect(importe(c, '2028-12')).toBe(160000);
+  });
+  test('empieza y termina en el mismo mes', () => {
+    expect(diasProporcionales({ ...c, inicio: '2027-01-11', fin: '2027-01-20' }, '2027-01')).toEqual({ desde: 11, hasta: 20, dias: 10, total: 31 });
+  });
+  test('empezar el 1 y terminar el último día es el mes entero', () => {
+    const entero = { ...c, inicio: '2027-01-01', fin: '2027-02-28' };
+    expect([diasProporcionales(entero, '2027-01'), diasProporcionales(entero, '2027-02')]).toEqual([null, null]);
+    expect(importe(entero, '2027-02')).toBe(310000);
+  });
+  test('febrero cuenta sus 28 días', () => {
+    expect(diasProporcionales({ ...c, inicio: '2027-02-15' }, '2027-02')).toEqual({ desde: 15, hasta: 28, dias: 14, total: 28 });
+    expect(importe({ ...c, inicio: '2027-02-15' }, '2027-02')).toBe(155000);
+  });
+  test('antes de diciembre de 2026 no se prorratea', () => {
+    const viejo = { ...c, inicio: '2026-11-17', fin: '2026-11-30' };
+    expect(diasProporcionales(viejo, '2026-11')).toBe(null);
+    expect(importe(viejo, '2026-11')).toBe(310000);
+  });
+  test('redondea a $100 y a US$ 1', () => {
+    expect(importe({ ...c, alquilerActual: 100000 }, '2026-12')).toBe(48400);
+    expect(importe({ ...c, moneda: 'USD', alquilerActual: 500 }, '2026-12')).toBe(242);
+  });
+  test('las expensas y los servicios van enteros', () => {
+    const p = cobroDelMes(c, '2026-12', []);
+    expect([p.expensas, p.servicios]).toEqual([20000, 5000]);
+  });
+  test('un mes ya registrado conserva su importe', () => {
+    const pago = { id: 'p_2026-12', contractId: 'p', periodo: '2026-12', importe: 310000 };
+    expect(cobroDelMes(c, '2026-12', [pago]).importe).toBe(310000);
+  });
+  test('vencido sin renovar: el mes de fin es proporcional y los siguientes enteros', () => {
+    const v = { ...c, inicio: '2025-01-01', fin: '2026-12-15' };
+    const meses = (per) => cobrosDelMes([v], [], per, '2027-02-20').map((p) => p.importe);
+    expect([meses('2026-12'), meses('2027-01')]).toEqual([[150000], [310000]]);
+  });
+  test('parte del alquiler de ese mes, no del actual', () => {
+    const conAumento = { ...c, alquilerActual: 620000, historial: [{ fecha: '2027-03-01', anterior: 310000, nuevo: 620000 }] };
+    expect(importe(conAumento, '2026-12')).toBe(150000);
+  });
+  test('un finalizado que terminó solo debe proporcional el mes de fin', () => {
+    const f = { ...c, estado: 'Finalizado', inicio: '2025-01-01', fin: '2026-12-15', finalizadoEl: '2026-12-16', deudaDesde: '2026-12' };
+    expect(deudas([f], [], '2026-12-20').map((x) => x.saldo)).toEqual([175000]);
+  });
+  test('el recibo muestra los días solo si se cobró el proporcional', () => {
+    expect(tramoProporcional(c, { periodo: '2026-12', importe: 150000 })).toEqual({ desde: 17, hasta: 31, dias: 15, total: 31 });
+    expect(tramoProporcional(c, { periodo: '2026-12', importe: 310000 })).toBe(null);
+    expect(tramoProporcional(c, { periodo: '2027-01', importe: 310000 })).toBe(null);
   });
 });
