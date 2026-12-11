@@ -78,6 +78,7 @@ export function fichaContratoHtml(d, c) {
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
       <button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>
+      ${c.estado === 'Activo' && c.fin ? `<button class="btn btn-ghost" data-accion="car-renovacion" data-id="${esc(c.id)}">Iniciar renovación</button>` : ''}
       ${soyAdmin() ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
     </div>
     ${contratoVencido(c, hoyIso()) ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div><b>Contrato vencido el ${fdate(c.fin)}.</b> Se sigue cobrando hasta que lo resuelvas. Si se renovó, cargá la nueva fecha de fin con <b>Editar contrato</b>; si el inquilino se fue, tocá <b>Finalizar contrato</b>.</div></div>`

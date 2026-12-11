@@ -42,7 +42,8 @@ service cloud.firestore {
     function adminInicial() { return signedIn() && request.auth.uid in ['XbYkLAgjmKQQJB6kOuUnzTqxdnP2', 'Gu6P2gWnzSNIHBT1GMiMxa1x8zX2']; }
 
     match /usuarios/{uid} {
-      allow read: if (activo() && (request.auth.uid == uid || esAdmin())) || (adminInicial() && request.auth.uid == uid);
+      // todo el equipo ve los perfiles (Carmencita reparte tareas entre ellos); modificarlos, solo el administrador
+      allow read: if activo() || (adminInicial() && request.auth.uid == uid);
       allow create, update: if esAdmin()
         && request.resource.data.rol in ['admin', 'empleado']
         && request.resource.data.activo is bool;
@@ -215,8 +216,25 @@ service cloud.firestore {
       allow create, update: if activo() && porcentaje('ICL') && porcentaje('IPC');
       allow delete: if false;
     }
-    // las reglas de dos bloques se suman: acá hay que excluir "indices"
-    match /config/{id} { allow read: if activo(); allow write: if esAdmin() && id != 'indices'; }
+    // las reglas de dos bloques se suman: acá hay que excluir "indices" y "caru"
+    match /config/{id} { allow read: if activo(); allow write: if esAdmin() && !(id in ['indices', 'caru']); }
+
+    // Carmencita: la fecha de arranque la pone el administrador; la última corrida del motor, cualquiera, solo con el día de hoy
+    match /config/caru {
+      function nuevo() { return request.resource.data; }
+      function fechaValida() { return nuevo().fechaArranque is string && nuevo().fechaArranque.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+      // no se adelanta: el motor generaría de golpe todas las renovaciones atrasadas
+      function noSeAdelanta() { return resource.data.get('fechaArranque', null) == null || nuevo().fechaArranque >= resource.data.fechaArranque; }
+      function hoyArgentina() {
+        let t = request.time - duration.value(3, 'h');
+        return string(t.year()) + (t.month() < 10 ? '-0' : '-') + string(t.month()) + (t.day() < 10 ? '-0' : '-') + string(t.day());
+      }
+      allow create: if esAdmin() && fechaValida();
+      allow update: if esAdmin() ? fechaValida() && noSeAdelanta()
+        : activo() && nuevo().diff(resource.data).affectedKeys().hasOnly(['ultimaCorrida', 'actualizadoPor', 'actualizadoEn'])
+          && nuevo().ultimaCorrida == hoyArgentina();
+      allow delete: if false;
+    }
 
     // ---------- caja y bancos ----------
     // una cuenta no se borra: se desactiva
@@ -390,5 +408,142 @@ service cloud.firestore {
       // solo lo cargado por error: sin movimiento no tiene historia de plata
       allow delete: if esAdmin() && !('movimientoId' in resource.data);
     }
+
+    // ---------- Carmencita (docs/caru.md) ----------
+    // "Solo lo ve el administrador" (soloAdmin): el empleado no lo lee ni lo escribe, y sus consultas filtran soloAdmin == false.
+    // Nada se borra. La base no puede verificar que lo que se escribe sea lo que dice el flujo: eso lo garantiza la app.
+
+    // los flujos (recetas) los escribe el administrador; se desactivan, no se borran
+    match /caruFlujos/{id} {
+      function nuevo() { return request.resource.data; }
+      function valido() {
+        return nuevo().nombre is string && nuevo().nombre.size() > 0 && nuevo().pasos is list && nuevo().pasos.size() > 0 && nuevo().pasos.size() <= 40
+          && nuevo().soloAdmin is bool && nuevo().activo is bool && nuevo().arranque in ['manual', 'recurrente', 'renovacion', 'reparacion']
+          && (!nuevo().soloAdmin || nuevo().arranque == 'manual');
+      }
+      allow read: if activo();
+      allow create, update: if esAdmin() && valido();
+      allow delete: if false;
+    }
+
+    match /caruCasos/{id} {
+      function nuevo() { return request.resource.data; }
+      function cambia() { return nuevo().diff(resource.data).affectedKeys(); }
+      // el caso nace abierto, a nombre de quien lo arranca y con el mismo soloAdmin que su flujo
+      function nacimiento() {
+        let f = get(/databases/$(database)/documents/caruFlujos/$(nuevo().flujoId)).data;
+        return nuevo().titulo is string && nuevo().pasos is list && nuevo().pasos.size() > 0 && nuevo().pasos.size() <= 40
+          && nuevo().estado == 'abierto' && !('cerradoPor' in nuevo()) && nuevo().origen.tipo in ['manual', 'recurrente', 'renovacion', 'reparacion']
+          && f.activo == true && nuevo().soloAdmin == f.soloAdmin
+          && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time;
+      }
+      // el empleado: título y lead; cerrar a su nombre; reabrir lo que cerró él hoy (deshacer)
+      function seCierra() { return resource.data.estado == 'abierto' && nuevo().estado == 'cerrado' && nuevo().cerradoPor == request.auth.uid && nuevo().cerradoEn == request.time; }
+      function seReabre() {
+        return resource.data.estado == 'cerrado' && nuevo().estado == 'abierto' && !('resultado' in nuevo()) && !('cerradoPor' in nuevo())
+          && resource.data.get('cerradoPor', null) == request.auth.uid && deHoy(resource.data.get('cerradoEn', null));
+      }
+      function delEmpleado() {
+        return resource.data.soloAdmin == false
+          && cambia().hasOnly(['titulo', 'leadId', 'estado', 'resultado', 'cerradoPor', 'cerradoEn', 'actualizadoPor', 'actualizadoEn'])
+          && ((nuevo().estado == resource.data.estado && !cambia().hasAny(['resultado', 'cerradoPor', 'cerradoEn'])) || seCierra() || seReabre());
+      }
+      allow read: if activo() && (resource == null || esAdmin() || resource.data.soloAdmin == false);
+      allow create: if activo() && nacimiento() && (nuevo().soloAdmin == false || esAdmin());
+      allow update: if activo() && resource.data.estado != 'cancelado'
+        && !cambia().hasAny(['pasos', 'flujoId', 'flujoVersion', 'origen', 'soloAdmin', 'contractId', 'arregloId', 'creadoPor', 'creadoEn'])
+        && (esAdmin() ? nuevo().estado in ['abierto', 'cerrado', 'cancelado'] : delEmpleado());
+      allow delete: if false;
+
+      // lo que pasó en el caso: solo se agrega
+      match /eventos/{evento} {
+        function caso() { return getAfter(/databases/$(database)/documents/caruCasos/$(id)).data; }
+        allow read: if activo() && (esAdmin() || get(/databases/$(database)/documents/caruCasos/$(id)).data.soloAdmin == false);
+        allow create: if activo() && request.resource.data.por == request.auth.uid && request.resource.data.en == request.time
+          && request.resource.data.tipo in ['respuesta', 'reprogramacion', 'derivacion', 'toma', 'deshacer', 'cierre', 'cancelacion', 'pedidoAyuda']
+          && (esAdmin() || (!(request.resource.data.tipo in ['derivacion', 'cancelacion']) && caso().soloAdmin == false));
+      }
+    }
+
+    match /caruTareas/{id} {
+      function nuevo() { return request.resource.data; }
+      function cambia() { return nuevo().diff(resource.data).affectedKeys(); }
+      function solo(claves) { return cambia().hasOnly(claves.concat(['actualizadoPor', 'actualizadoEn'])); }
+      function esDia(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+      function miembro(g) { return g is string && request.auth.uid in get(/databases/$(database)/documents/config/grupos).data.grupos[g].miembros; }
+      function respondeAhora() { return nuevo().respondidaPor == request.auth.uid && nuevo().respondidaEn == request.time; }
+      function nacimiento() {
+        let c = getAfter(/databases/$(database)/documents/caruCasos/$(nuevo().casoId)).data;
+        return nuevo().soloAdmin == c.soloAdmin && c.estado == 'abierto' && nuevo().estado == 'pendiente'
+          && 'responsableUid' in nuevo() && (nuevo().responsableUid is string || (nuevo().responsableUid == null && nuevo().get('grupo', null) is string))
+          && esDia(nuevo().vence) && nuevo().reprogramaciones == 0 && nuevo().alerta == false && nuevo().creadaEn == request.time
+          && !('respondidaPor' in nuevo());
+      }
+      // queda a mi nombre: ya era mía, o estaba libre en mi grupo (responder la toma)
+      function quedaMia() {
+        return nuevo().responsableUid == request.auth.uid
+          && (resource.data.responsableUid == request.auth.uid || (resource.data.responsableUid == null && miembro(resource.data.grupo)));
+      }
+      // sigue pendiente: tomarla, o el recordatorio del flujo (no suma), o reprogramarla (suma una; a las tres, alerta)
+      function recuerda() { return solo(['vence', 'hora', 'atrasada', 'intento', 'responsableUid']); }
+      function reprograma() {
+        return solo(['vence', 'hora', 'atrasada', 'reprogramaciones', 'alerta', 'responsableUid'])
+          && nuevo().reprogramaciones == resource.data.reprogramaciones + 1 && nuevo().alerta == (nuevo().reprogramaciones >= 3);
+      }
+      // deshacer lo propio del mismo día
+      function respondioHoy(d) { return d.get('respondidaPor', null) == request.auth.uid && deHoy(d.get('respondidaEn', null)); }
+      function seDeshace() {
+        return solo(['estado', 'respondidaPor', 'respondidaEn']) && respondioHoy(resource.data)
+          && !('respondidaPor' in nuevo()) && !('respondidaEn' in nuevo());
+      }
+      // la tarea que creó una respuesta se cancela solo cuando esa respuesta se deshace en el mismo lote
+      function seCancelaAlDeshacer() {
+        let anterior = /databases/$(database)/documents/caruTareas/$(resource.data.anteriorId);
+        return solo(['estado']) && resource.data.anteriorId is string && get(anterior).data.estado == 'hecha'
+          && getAfter(anterior).data.estado == 'pendiente' && respondioHoy(get(anterior).data);
+      }
+      function delEmpleado() {
+        let antes = resource.data.estado;
+        let ahora = nuevo().estado;
+        return antes == 'pendiente' && ahora == 'pendiente' ? (recuerda() || reprograma()) && quedaMia() && esDia(nuevo().vence)
+          : antes == 'pendiente' && ahora == 'hecha' ? solo(['estado', 'respondidaPor', 'respondidaEn', 'responsableUid']) && quedaMia() && respondeAhora()
+          : antes == 'hecha' && ahora == 'pendiente' ? seDeshace()
+          : antes == 'pendiente' && ahora == 'cancelada' && seCancelaAlDeshacer();
+      }
+      // el administrador: responde, deriva y cancela; lo solo del administrador no se deriva a un empleado
+      function delAdministrador() {
+        return nuevo().estado in ['pendiente', 'hecha', 'cancelada']
+          && (nuevo().estado != 'hecha' || resource.data.estado == 'hecha' || respondeAhora())
+          && (!resource.data.soloAdmin || nuevo().responsableUid == null
+            || get(/databases/$(database)/documents/usuarios/$(nuevo().responsableUid)).data.rol == 'admin');
+      }
+      allow read: if activo() && (resource == null || esAdmin() || resource.data.soloAdmin == false);
+      allow create: if activo() && nacimiento() && (nuevo().soloAdmin == false || esAdmin());
+      allow update: if activo() && !cambia().hasAny(['casoId', 'pasoId', 'soloAdmin', 'grupo', 'titulo', 'pregunta', 'creadaEn', 'anteriorId'])
+        && (esAdmin() ? delAdministrador() : resource.data.soloAdmin == false && delEmpleado());
+      allow delete: if false;
+    }
+
+    // memoria de ventas: la usan todos los usuarios activos; no se borra (PROJECT_RULES 23: no son propiedades)
+    match /caruLeads/{id} {
+      function nuevo() { return request.resource.data; }
+      function valido() {
+        return nuevo().direccion is string && nuevo().contacto is map && nuevo().casos is list
+          && nuevo().estado in ['activo', 'inactivo', 'convertido'] && nuevo().origen in ['tasacion', 'manual'];
+      }
+      allow read: if activo();
+      allow create, update: if activo() && valido();
+      allow delete: if false;
+
+      match /notas/{nota} {
+        allow read: if activo();
+        allow create: if activo() && request.resource.data.texto is string && request.resource.data.por == request.auth.uid
+          && request.resource.data.en == request.time;
+      }
+    }
+
+    // para la copia de seguridad y el resumen: todos los eventos y notas juntos, solo el administrador
+    match /{ruta=**}/eventos/{evento} { allow read: if esAdmin(); }
+    match /{ruta=**}/notas/{nota} { allow read: if esAdmin(); }
   }
 }

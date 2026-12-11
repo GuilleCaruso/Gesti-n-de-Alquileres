@@ -5,9 +5,11 @@ import { copiaCompleta, hojasCopia } from '../domain/copia.js';
 import { leerTodo } from '../services/datos.js';
 import { esAdmin } from '../domain/permisos.js';
 import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuarios.js';
+import { guardarGrupos, leerGrupos } from '../services/caru.js';
 import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp, aviso } from './base.js';
 import { icon } from './icons.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
+import { tarjetaConfiguracion as tarjetaCarmencita } from './modulos/carmencita.js';
 
 // La fecha de la última copia se recuerda en esta computadora.
 const CLAVE_COPIA = 'caruso.ultimaCopia';
@@ -33,6 +35,7 @@ export function vistaConfiguracion(perfil, d) {
       </div>
     </div>` : ''}
     ${esAdmin(perfil) ? tarjetaCuentas(d) : ''}
+    ${esAdmin(perfil) ? tarjetaCarmencita(d) : ''}
     <div class="card card-pad" style="margin-top:16px;">
       <div class="section-title" style="margin-bottom:4px;">WhatsApp en esta computadora</div>
       <div class="page-sub" style="margin-bottom:12px;">Dónde se abren los avisos de aumento. Se guarda en esta computadora: cada PC puede tener el suyo.</div>
@@ -76,6 +79,12 @@ export function vistaUsuarios() {
   return `
     <div class="page-head"><div><h1 class="page-title">Usuarios</h1><div class="page-sub">Quién entra a la app y con qué rol. Solo lo ve el administrador.</div></div></div>
     <div class="table-wrap" style="margin-bottom:22px;" id="usuariosTabla"><div class="empty-state">Cargando…</div></div>
+    <div class="card card-pad" style="margin-bottom:22px;">
+      <div class="section-title" style="margin-bottom:4px;">Grupo Administración</div>
+      <div class="page-sub" style="margin-bottom:12px;">Quiénes reciben las tareas que Carmencita le asigna al grupo. Cualquiera de ellos las puede tomar. A quien le quites el acceso, sale del grupo al guardarlo.</div>
+      <div id="grupoMiembros" style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px;">Cargando…</div>
+      <button class="btn btn-primary" id="grupoGuardar" disabled>Guardar grupo</button>
+    </div>
     <div class="card card-pad">
       <div class="section-title" style="margin-bottom:4px;">Dar acceso a un usuario nuevo</div>
       <div class="page-sub" style="margin-bottom:14px;">1) Crealo en Firebase → Authentication → Agregar usuario. 2) Copiá su <b>UID</b> (o pedile que entre a la app: le aparece en pantalla). 3) Completá acá.</div>
@@ -89,8 +98,40 @@ export function vistaUsuarios() {
     </div>`;
 }
 
+// Miembros del grupo Administración (config/grupos). Solo se ofrecen usuarios activos.
+// Recibe sus elementos tomados antes de esperar nada: si ya se cambió de pantalla, no están.
+async function montarGrupo({ caja, boton }, usuarios, refrescar) {
+  let grupos;
+  try {
+    grupos = await leerGrupos();
+  } catch (e) {
+    console.error(e);
+    caja.textContent = 'No se pudo cargar el grupo. Revisá la conexión y volvé a entrar.';
+    return;
+  }
+  const antes = grupos.administracion?.miembros || [];
+  caja.innerHTML = usuarios.filter((u) => u.activo).map((u) => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" value="${esc(u.uid)}" ${antes.includes(u.uid) ? 'checked' : ''}> ${esc(u.nombre)}</label>`).join('');
+  const escribir = async (miembros, mensaje, deshacer) => {
+    try {
+      await guardarGrupos({ ...grupos, administracion: { nombre: 'Administración', miembros } });
+      aviso(mensaje, deshacer);
+    } catch (e) {
+      console.error(e);
+      aviso(mensajeAlGuardar(e));
+    }
+    refrescar();
+  };
+  boton.disabled = false;
+  boton.onclick = () => {
+    boton.disabled = true;
+    const miembros = [...caja.querySelectorAll('input:checked')].map((i) => i.value);
+    escribir(miembros, 'Grupo guardado', () => escribir(antes, 'El grupo volvió a como estaba'));
+  };
+}
+
 export async function montarUsuarios(perfil, refrescar) {
   const tabla = document.getElementById('usuariosTabla');
+  const grupo = { caja: document.getElementById('grupoMiembros'), boton: document.getElementById('grupoGuardar') };
   // si falla, se avisa y la lista se vuelve a leer para no mostrar un cambio que no se guardó
   const cambiar = async (uid, cambios, mensaje) => {
     try {
@@ -137,7 +178,10 @@ export async function montarUsuarios(perfil, refrescar) {
           <td class="row-actions">${yo ? '' : `<button class="btn btn-sm" data-activo="${esc(u.uid)}" data-valor="${u.activo ? '0' : '1'}">${u.activo ? 'Quitar acceso' : 'Devolver acceso'}</button>`}</td>
         </tr>`;
       }).join('')}</tbody></table>`;
+    montarGrupo(grupo, lista, refrescar);
   } catch (e) {
+    console.error(e);
     tabla.innerHTML = `<div class="empty-state">No se pudo cargar la lista de usuarios.</div>`;
+    grupo.caja.textContent = 'Sin la lista de usuarios no se puede editar el grupo.';
   }
 }

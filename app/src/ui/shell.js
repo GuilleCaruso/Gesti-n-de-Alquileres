@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFlujos, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, hoyIso, lupa, periodoActual } from './base.js';
@@ -24,8 +24,9 @@ import * as gastos from './modulos/gastos.js';
 import * as arreglos from './modulos/arreglos.js';
 import * as propietarios from './modulos/propietarios.js';
 import * as liquidaciones from './modulos/liquidaciones.js';
+import * as carmencita from './modulos/carmencita.js';
 
-const MODULOS = { personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
+const MODULOS = { carmencita, personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones].map((m) => m.acciones || {}));
 
@@ -36,6 +37,7 @@ const desdeUnAnio = () => { const [y, m] = periodoActual().split('-').map(Number
 
 export function montarShell(root, perfil) {
   fijarPerfil(perfil);
+  carmencita.olvidarAvisos();
   if (esPruebas) document.title = 'PRUEBAS · Gestión de alquileres';
   root.innerHTML = `
     <div class="overlay" id="navOverlay"></div>
@@ -63,7 +65,9 @@ export function montarShell(root, perfil) {
 
   let leyoInicio = false;
   function pintarMenu(activa) {
-    const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
+    const tareas = carmencita.cuantasHoy(datos(), perfil);
+    const numero = (key) => (key === 'carmencita' && tareas ? `<b class="nav-badge">${tareas}</b>` : '');
+    const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span>${numero(s.key)}</button>`;
     document.getElementById('navList').innerHTML = SECCIONES.map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
   }
 
@@ -79,7 +83,12 @@ export function montarShell(root, perfil) {
     else if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
-    verArreglosAbiertos(seccion === 'inicio');
+    // Los arreglos abiertos: para Inicio y para arrancar una reparación (o ir a su arreglo) desde Carmencita.
+    verArreglosAbiertos(seccion === 'inicio' || seccion === 'carmencita');
+    // Carmencita: las tareas siempre (número del menú y avisos); los casos abiertos, también en Inicio; lo demás, en su pantalla.
+    verCaruTareas(hoyIso());
+    if (seccion !== 'carmencita') { verCaruEquipo(false); verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); }
+    verCaruCasos(seccion === 'inicio' || seccion === 'carmencita');
     if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params };
@@ -157,7 +166,7 @@ export function montarShell(root, perfil) {
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();
-  bajaCambios = alCambiar(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; render(); }); });
+  bajaCambios = alCambiar(() => { carmencita.avisarTareasNuevas(datos(), perfil); carmencita.motorSiHaceFalta(datos(), perfil); if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; render(); }); });
   iniciarDatos(perfil, desdeUnAnio(), hoyIso());
   render(true);
 }

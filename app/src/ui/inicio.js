@@ -10,6 +10,7 @@ import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
 import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
 import { icon } from './icons.js';
+import { tarjetaInicio as tarjetaCarmencita } from './modulos/carmencita.js';
 import { ultimaCopia } from './vistas.js';
 
 const CLAVE_CAJA = 'caruso.cajaInicio';
@@ -139,6 +140,7 @@ export function vistaInicio(perfil, d) {
   return `${cabecera}
     <div class="stat-grid ini-tiles">${t1}${t2}${t3}${t4}</div>
     <div class="ini-avisos">${avisos}</div>
+    ${tarjetaCarmencita(perfil, d)}
     ${cuerpo}`;
 }
 
