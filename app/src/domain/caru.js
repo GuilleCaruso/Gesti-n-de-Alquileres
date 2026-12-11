@@ -2,6 +2,7 @@
 // y devuelve qué hay que escribir. No lee ni escribe la base, para poder moverlo después a un servidor.
 // Las fechas son texto aaaa-mm-dd.
 
+import { isoATexto, money } from './formato.js';
 import { cargadoHoy, esAdmin } from './permisos.js';
 
 export const ALERTA_DESDE = 3;
@@ -88,6 +89,17 @@ export function respuestasDeCaso(eventos) {
     }
   }
   return Object.fromEntries(vigentes.map((e) => [e.pasoId, e.valor]));
+}
+
+// La última respuesta vigente de una tarea (null si no tiene), con todo lo que se anotó en su evento.
+export function ultimaRespuesta(eventos, tareaId) {
+  let ultima = null;
+  for (const e of [...eventos].sort((a, b) => momento(a.en) - momento(b.en))) {
+    if (e.tareaId !== tareaId) continue;
+    if (e.tipo === 'respuesta') ultima = e;
+    if (e.tipo === 'deshacer') ultima = null;
+  }
+  return ultima;
 }
 
 // ---------- armar tareas ----------
@@ -196,11 +208,23 @@ function destinoDe(paso, tarea, valor) {
   return paso.luego || paso.si;
 }
 
+// Esa respuesta pide elegir una fecha nueva antes de guardarla.
+export const pideFecha = (paso, tarea, valor) => destinoDe(paso, tarea, valor)?.accion === 'reprogramar';
+
 function reprogramada(tarea, fecha, hora, hoy) {
   if (!esFecha(fecha) || fecha < hoy) throw new Error('Elegí la fecha nueva (de hoy en adelante)');
   if (hora && !esHora(hora)) throw new Error('Escribí la hora (por ejemplo, 15:30)');
   const reprogramaciones = (tarea.reprogramaciones || 0) + 1;
   return { vence: habil(fecha), hora: hora || null, atrasada: false, reprogramaciones, alerta: reprogramaciones >= ALERTA_DESDE };
+}
+
+// El Pedido de una tasación arma la ficha de la memoria de ventas y le pone la dirección al título del caso.
+function deTasacion(paso, valor, caso) {
+  if (!paso.crearLead || !valor) return { lead: null, titulo: null };
+  return {
+    lead: { direccion: valor.direccion || '', contacto: { nombre: valor.nombre || '', telefono: valor.telefono || '' }, motivo: valor.motivo || '' },
+    titulo: valor.direccion ? `${String(caso.titulo).split(' – ')[0]} – ${valor.direccion}` : null,
+  };
 }
 
 export function responder({ caso, tarea, valor, fechaNueva, horaNueva, usuario, usuarios, grupos, hoy, eventos = [], finContrato }) {
@@ -213,7 +237,8 @@ export function responder({ caso, tarea, valor, fechaNueva, horaNueva, usuario, 
   // responder una tarea libre del grupo la toma
   const toma = libre(tarea) ? { responsableUid: usuario.uid } : {};
   const evento = { tareaId: tarea.id, pasoId: paso.id, tipo: 'respuesta', valor: v };
-  const sinCambioDeCaso = { siguiente: null, cierre: null };
+  const delPedido = deTasacion(paso, v, caso);
+  const sinCambioDeCaso = { siguiente: null, cierre: null, ...delPedido };
 
   if (destino.accion === 'recordatorio') {
     const cambiosTarea = { vence: habil(sumarDias(hoy, destino.dias)), hora: null, atrasada: false, ...(destino.intento ? { intento: destino.intento } : {}), ...toma };
@@ -226,14 +251,14 @@ export function responder({ caso, tarea, valor, fechaNueva, horaNueva, usuario, 
 
   const cambiosTarea = { estado: 'hecha', respondidaPor: usuario.uid, ...toma };
   if (destino.accion === 'terminar') {
-    return { cambiosTarea, evento, siguiente: null, cierre: { resultado: destino.resultado, ...(destino.lead ? { lead: destino.lead } : {}) } };
+    return { cambiosTarea, evento, siguiente: null, cierre: { resultado: destino.resultado, ...(destino.lead ? { lead: destino.lead } : {}) }, ...delPedido };
   }
   const respuestas = { ...respuestasDeCaso(eventos), [paso.id]: v };
   const creado = diaDe(caso.creadoEn) || hoy;
   const siguiente = armarTarea(pasoDe(caso.pasos, destino.paso), {
     casoId: caso.id, soloAdmin: !!caso.soloAdmin, anteriorId: tarea.id, usuarios, usuario, creadoPor: caso.creadoPor, respuestas, hoy, creado, finContrato,
   });
-  return { cambiosTarea, evento, siguiente, cierre: null };
+  return { cambiosTarea, evento, siguiente, cierre: null, ...delPedido };
 }
 
 // ---------- reprogramar, tomar, derivar ----------
@@ -283,4 +308,49 @@ export function deshacer({ caso, tarea, tareas, usuario, ahora }) {
     quitarCaso: reabrir ? ['resultado', 'cerradoPor', 'cerradoEn'] : [],
     evento: { tareaId: tarea.id, pasoId: tarea.pasoId, tipo: 'deshacer', valor: null },
   };
+}
+
+// ---------- lo que se ve ----------
+export const esMia = (tarea, usuario, grupos) => tarea.responsableUid === usuario.uid || (libre(tarea) && enGrupo(grupos, tarea.grupo, usuario.uid));
+
+const porFecha = (a, b) => String(a.vence).localeCompare(String(b.vence)) || String(a.hora || '99').localeCompare(String(b.hora || '99')) || String(a.id).localeCompare(String(b.id));
+
+// "Hoy": atrasadas (vencidas, o que ya llegaron tarde), de hoy y de los próximos 7 días.
+export function agruparHoy(tareas, hoy) {
+  const hasta = sumarDias(hoy, 7);
+  const pendientes = tareas.filter((t) => t.estado === 'pendiente').sort(porFecha);
+  const atrasada = (t) => t.vence < hoy || (t.vence === hoy && t.atrasada);
+  return {
+    atrasadas: pendientes.filter(atrasada),
+    hoy: pendientes.filter((t) => t.vence === hoy && !t.atrasada),
+    proximas: pendientes.filter((t) => t.vence > hoy && t.vence <= hasta),
+  };
+}
+
+// Las que cuenta el número del menú: mías y vencidas hasta hoy.
+export const paraHoy = (tareas, usuario, grupos, hoy) => tareas.filter((t) => t.estado === 'pendiente' && t.vence <= hoy && esMia(t, usuario, grupos)).sort(porFecha);
+
+const nombreDe = (usuarios, uid) => usuarios.find((u) => u.uid === uid)?.nombre || '—';
+
+// Lo respondido en un paso, para leerlo.
+export function textoRespuesta(paso, valor, usuarios) {
+  if (valor === null || valor === undefined || valor === '') return '(sin respuesta)';
+  switch (paso?.tipo) {
+    case 'sino': return valor === 'si' ? 'Sí' : 'No';
+    case 'tilde': return 'Hecho';
+    case 'usuario': return nombreDe(usuarios, valor);
+    case 'fecha': return isoATexto(valor);
+    case 'fechaHora': return `${isoATexto(valor.fecha)} ${valor.hora}`;
+    case 'monto': return money(valor);
+    case 'checklist': return valor.join(' · ');
+    case 'formulario':
+      return (paso.campos || []).filter((c) => valor[c.id]).map((c) => `${c.etiqueta}: ${c.tipo === 'fecha' ? isoATexto(valor[c.id]) : c.tipo === 'monto' ? money(Number(valor[c.id])) : valor[c.id]}`).join(' · ') || '(sin respuesta)';
+    default: return String(valor);
+  }
+}
+
+// A dónde lleva el acceso directo de un paso.
+export function rutaDelEnlace(enlace, { propertyId }) {
+  if (enlace.modulo === 'contratos' && propertyId) return `#/propiedades/${propertyId}?tab=contrato`;
+  return `#/${enlace.modulo}${enlace.filtro ? '?filtro=' + enlace.filtro : ''}`;
 }

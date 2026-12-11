@@ -1,8 +1,9 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
+import { sumarDias } from '../domain/caru.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { esAdmin } from '../domain/permisos.js';
 
@@ -32,6 +33,24 @@ let bajaLiquidaciones = null;
 const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
 Object.assign(estado, cargosVacios());
 let bajasCargos = [];
+// ---------- Carmencita ----------
+// Los grupos y las tareas pendientes se escuchan siempre (Hoy y el número del menú); lo demás, incluido el equipo, solo en sus pantallas.
+const caruVacio = () => ({ grupos: {}, gruposListos: false, caruTareas: null, caruTareasDe: null, errorCaru: false });
+const equipoVacio = () => ({ equipo: [], equipoListo: false, errorEquipo: false });
+const casosVacios = () => ({ caruCasos: null, errorCaruCasos: false });
+const cerradosVacios = () => ({ caruCerrados: null, errorCaruCerrados: false });
+const flujosVacios = () => ({ caruFlujos: null, errorCaruFlujos: false });
+const casoVacio = () => ({ caruCaso: null });
+Object.assign(estado, caruVacio(), equipoVacio(), casosVacios(), cerradosVacios(), flujosVacios(), casoVacio());
+let bajasTareas = [];
+let claveTareas = null;
+let bajaEquipo = null;
+let bajaCasos = null;
+let bajaCerrados = null;
+let limiteCerrados = 0;
+let bajaFlujos = null;
+let bajasCaso = [];
+
 const oyentes = new Set();
 let bajas = [];
 let usuario = null;
@@ -99,6 +118,108 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
   leerCargos();
+  bajas.push(onSnapshot(doc(db, 'config', 'grupos'), (s) => {
+    Object.assign(estado, { grupos: s.exists() ? s.data().grupos || {} : {}, gruposListos: true });
+    verCaruTareas(hoy);
+    avisar();
+  }, (err) => { console.error('Error al leer los grupos', err); estado.errorCaru = true; avisar(); }));
+}
+
+// Los usuarios de la app (para nombrar responsables), solo mientras se está en Carmencita.
+export function verCaruEquipo(si) {
+  if (si === !!bajaEquipo) return;
+  if (bajaEquipo) bajaEquipo();
+  bajaEquipo = null;
+  Object.assign(estado, equipoVacio());
+  if (!si) return;
+  bajaEquipo = onSnapshot(collection(db, 'usuarios'), (snap) => {
+    Object.assign(estado, { equipo: snap.docs.map((x) => ({ uid: x.id, ...x.data() })).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''))), equipoListo: true });
+    avisar();
+  }, (err) => { console.error('Error al leer el equipo', err); estado.errorEquipo = true; avisar(); });
+}
+
+// Las tareas pendientes hasta hoy + 7: las mías y las de mis grupos sin tomar (el administrador, todas, y filtra en pantalla).
+// Se vuelve a armar si cambia el día o mis grupos.
+export function verCaruTareas(hoy) {
+  if (!usuario || !estado.gruposListos) return;
+  const mios = Object.keys(estado.grupos).filter((g) => estado.grupos[g].miembros?.includes(usuario.uid)).sort();
+  const clave = esAdmin(usuario) ? 'admin' : `${hoy}|${mios.join()}`;
+  if (clave === claveTareas) return;
+  soltarTareas();
+  claveTareas = clave;
+  const col = collection(db, 'caruTareas');
+  const hasta = sumarDias(hoy, 7);
+  const consultas = esAdmin(usuario) ? [query(col, where('estado', '==', 'pendiente'))] : [
+    query(col, where('soloAdmin', '==', false), where('responsableUid', '==', usuario.uid), where('estado', '==', 'pendiente'), where('vence', '<=', hasta)),
+    ...mios.map((g) => query(col, where('soloAdmin', '==', false), where('grupo', '==', g), where('responsableUid', '==', null), where('estado', '==', 'pendiente'), where('vence', '<=', hasta))),
+  ];
+  const partes = consultas.map(() => null);
+  bajasTareas = consultas.map((q, i) => onSnapshot(q, (snap) => {
+    // `local`: lo escribió esta computadora y todavía no volvió del servidor (no se avisa como tarea nueva)
+    partes[i] = snap.docs.map((x) => ({ id: x.id, ...x.data(), local: x.metadata.hasPendingWrites }));
+    if (partes.every(Boolean)) {
+      estado.caruTareas = [...new Map(partes.flat().map((t) => [t.id, t])).values()];
+      estado.errorCaru = false;
+      estado.caruTareasDe = clave;
+    }
+    avisar();
+  }, (err) => { console.error('Error al leer las tareas de Carmencita', err); estado.errorCaru = true; avisar(); }));
+}
+function soltarTareas() {
+  bajasTareas.forEach((baja) => baja());
+  bajasTareas = [];
+  claveTareas = null;
+}
+
+const delEquipo = (col, ...filtros) => (esAdmin(usuario) ? query(collection(db, col), ...filtros) : query(collection(db, col), where('soloAdmin', '==', false), ...filtros));
+
+export function verCaruCasos(si) {
+  if (si === !!bajaCasos) return;
+  if (bajaCasos) bajaCasos();
+  bajaCasos = null;
+  Object.assign(estado, casosVacios());
+  if (!si) return;
+  bajaCasos = onSnapshot(delEquipo('caruCasos', where('estado', '==', 'abierto')), (snap) => { estado.caruCasos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer los casos', err); estado.errorCaruCasos = true; avisar(); });
+}
+
+// Los cerrados y cancelados, de a tandas (los más nuevos primero). `cuantos` = 0 los suelta.
+export function verCaruCerrados(cuantos) {
+  if (cuantos === limiteCerrados) return;
+  if (bajaCerrados) bajaCerrados();
+  bajaCerrados = null;
+  limiteCerrados = cuantos;
+  Object.assign(estado, cerradosVacios());
+  if (!cuantos) return;
+  bajaCerrados = onSnapshot(delEquipo('caruCasos', where('estado', 'in', ['cerrado', 'cancelado']), orderBy('creadoEn', 'desc'), limit(cuantos)), (snap) => { estado.caruCerrados = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer los casos terminados', err); estado.errorCaruCerrados = true; avisar(); });
+}
+
+export function verCaruFlujos(si) {
+  if (si === !!bajaFlujos) return;
+  if (bajaFlujos) bajaFlujos();
+  bajaFlujos = null;
+  Object.assign(estado, flujosVacios());
+  if (!si) return;
+  bajaFlujos = onSnapshot(collection(db, 'caruFlujos'), (snap) => { estado.caruFlujos = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer los flujos', err); estado.errorCaruFlujos = true; avisar(); });
+}
+
+// Un caso con sus tareas y lo que pasó en él, mientras se lo está viendo.
+export function verCaruCaso(id) {
+  if ((estado.caruCaso?.id || null) === id) return;
+  bajasCaso.forEach((baja) => baja());
+  bajasCaso = [];
+  Object.assign(estado, casoVacio());
+  if (!id) return;
+  estado.caruCaso = { id, caso: undefined, tareas: null, eventos: null, error: false };
+  const poner = (cambios) => { estado.caruCaso = { ...estado.caruCaso, ...cambios }; avisar(); };
+  const fallo = (err) => { console.error('Error al leer el caso', err); poner({ error: true }); };
+  bajasCaso = [
+    onSnapshot(doc(db, 'caruCasos', id), (s) => poner({ caso: s.exists() ? { id: s.id, ...s.data() } : null }), fallo),
+    onSnapshot(delEquipo('caruTareas', where('casoId', '==', id)), (snap) => poner({ tareas: docs(snap) }), fallo),
+    onSnapshot(collection(db, 'caruCasos', id, 'eventos'), (snap) => poner({ eventos: docs(snap) }), fallo),
+  ];
 }
 
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -187,8 +308,14 @@ export function detenerDatos() {
   verArreglosAbiertos(false);
   verLiquidaciones(false);
   soltarCargos();
+  soltarTareas();
+  verCaruEquipo(false);
+  verCaruCasos(false);
+  verCaruCerrados(0);
+  verCaruFlujos(false);
+  verCaruCaso(null);
   anteriores = null;
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios());
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios(), caruVacio());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
