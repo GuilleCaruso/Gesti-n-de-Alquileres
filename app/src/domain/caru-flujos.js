@@ -122,7 +122,7 @@ export const cambiaronResponsables = (antes, despues) => {
   return quienes(antes) !== quienes(despues);
 };
 
-// Mientras no exista el editor (etapa 4), es la única forma de cambiar quién se ocupa. No toca nada más del flujo.
+// "Quién se ocupa" del editor: cambia el responsable en todos los pasos que no tienen uno propio. No toca nada más.
 export function cambiarResponsables(flujo, responsable, pedido) {
   const { actualizadoPor, actualizadoEn, ...resto } = flujo;
   return {

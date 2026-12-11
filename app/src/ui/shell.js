@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFlujos, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, hoyIso, lupa, periodoActual } from './base.js';
@@ -87,7 +87,7 @@ export function montarShell(root, perfil) {
     verArreglosAbiertos(seccion === 'inicio' || seccion === 'carmencita');
     // Carmencita: las tareas siempre (número del menú y avisos); los casos abiertos, también en Inicio; lo demás, en su pantalla.
     verCaruTareas(hoyIso());
-    if (seccion !== 'carmencita') { verCaruEquipo(false); verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); }
+    if (seccion !== 'carmencita') { verCaruEquipo(false); verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
     verCaruCasos(seccion === 'inicio' || seccion === 'carmencita');
     if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
