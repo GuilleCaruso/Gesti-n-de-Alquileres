@@ -52,11 +52,11 @@ export function vista({ d, params }) {
     const estado = dias <= 0 ? `<span class="badge badge-warn">${icon('alert')}Pendiente</span>` : dias <= 14 ? `<span class="badge badge-info">En ${dias} día${dias > 1 ? 's' : ''}</span>` : '';
     return `<tr>
       <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(nombreCompleto(t))}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>
-      <td>${esc(metodoLabel(c))}<div class="cell-sub">${manuales ? esc(motivoManual(c, d.indices)) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div></td>
+      <td>${esc(metodoLabel(c))}<div class="cell-sub">${manuales ? esc(motivoManual(c, d.indices)) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div>${manuales ? `<div class="cell-sub">Rige desde ${fdate(c.proxAct)}</div>` : ''}</td>
       <td class="num tnum">${money(c.alquilerActual, c.moneda)}</td>
       ${manuales ? `<td class="num"><input type="number" step="0.01" id="pct_${esc(c.id)}" data-pct="${esc(c.id)}" value="${c.tipoAumento === 'Fijo' ? esc(c.pctFijo ?? '') : ''}" aria-label="Porcentaje de aumento" style="width:58px; ${casilla}"> %</td>` : ''}
       <td class="num">${c.moneda === 'USD' ? '<span class="cell-sub">US$</span> ' : ''}<input type="number" step="${c.moneda === 'USD' ? 10 : 1000}" id="nuevo_${esc(c.id)}" value="${sugerido}" placeholder="${falta}" style="width:${manuales ? 96 : 118}px; ${casilla}"></td>
-      <td class="tnum">${fdate(c.proxAct)} ${estado}</td>
+      ${manuales ? '' : `<td class="tnum">${fdate(c.proxAct)} ${estado}</td>`}
       <td class="row-actions">
         <button class="btn btn-sm" data-accion="whatsapp-aumento" data-id="${esc(c.id)}" title="Avisar por WhatsApp" aria-label="Avisar por WhatsApp">${icon('phone')}${manuales ? '' : 'WhatsApp'}</button>
         <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" title="Imprimir nota para el inquilino" aria-label="Imprimir nota para el inquilino">${icon('printer')}${manuales ? '' : 'Nota'}</button>
@@ -81,7 +81,7 @@ export function vista({ d, params }) {
     </div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><div class="pill-row">${pills}</div>${selectorOrden(ORDENES, orden)}</div>
     <div class="table-wrap">${lista.length
-      ? `<table><thead><tr><th>Contrato</th><th>${manuales ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${manuales ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th><th>Rige desde</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+      ? `<table><thead><tr><th>Contrato</th><th>${manuales ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${manuales ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th>${manuales ? '' : '<th>Rige desde</th>'}<th></th></tr></thead><tbody>${filas}</tbody></table>`
       : `<div class="empty-state">${icon('check')}<div class="empty-state-title">${manuales ? 'No hay contratos que requieran actualización manual' : 'No hay actualizaciones en los próximos 45 días'}</div></div>`}</div>`;
 }
 

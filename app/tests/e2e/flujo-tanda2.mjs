@@ -155,6 +155,7 @@ try {
   await emp.click('#confirmarBtn');
   const c3 = await cuandoSeVea(() => dato('contratos', auto.id), (c) => c?.alquilerActual === 108000);
   ok('"Actualizar todos" aplica el trimestral y no toca los manuales', c3.alquilerActual === 108000 && (await dato('contratos', anual.id)).alquilerActual === 100000);
+  await emp.setViewportSize({ width: 1200, height: 900 });
   ok('en la lista manual los botones entran en la pantalla', await emp.locator('#view .table-wrap').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   await emp.screenshot({ path: SHOTS + '/aumentos-manuales.png', fullPage: true });
   await ctxEmp.close();
