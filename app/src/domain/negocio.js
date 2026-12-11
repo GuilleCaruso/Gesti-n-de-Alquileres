@@ -81,3 +81,25 @@ export function computeNuevo(contrato, indices) {
   if (contrato.tipoAumento === 'Fijo') return r(contrato.alquilerActual * (1 + contrato.pctFijo / 100));
   return contrato.alquilerActual;
 }
+
+// Solo se calculan solos los que aumentan cada 3 meses: los índices que se cargan son los del trimestre.
+// Devuelve por qué hay que actualizarlo a mano, o '' si se calcula solo.
+export function motivoManual(contrato, indices) {
+  if (contrato.tipoAumento === 'Personalizado') return 'Personalizado: acuerdo entre partes';
+  const cada = Number(contrato.frecuencia || 3);
+  if (cada !== 3) return `Aumenta cada ${cada} meses`;
+  return faltaIndice(contrato, indices) ? `Falta el ${contrato.tipoAumento} del mes` : '';
+}
+
+export const conPorcentaje = (contrato, pct) => redondearAumento(contrato.alquilerActual * (1 + pct / 100), contrato.moneda);
+
+// Lo que queda escrito en el historial y en la nota. `pct`: el porcentaje cargado a mano, si lo hubo.
+export function etiquetaAumento(contrato, indices, nuevo, pct = null) {
+  const { tipoAumento: tipo } = contrato;
+  if (tipo === 'Personalizado') return 'Acuerdo entre partes';
+  const nombre = tipo === 'Fijo' ? 'Porcentaje fijo' : tipo;
+  if (pct !== null) return nuevo === conPorcentaje(contrato, pct) ? `${nombre} ${pct}%` : 'Ajuste manual';
+  const otroPlazo = tipo !== 'Fijo' && Number(contrato.frecuencia || 3) !== 3;
+  if (otroPlazo || nuevo !== computeNuevo(contrato, indices)) return 'Ajuste manual';
+  return `${nombre} ${tipo === 'Fijo' ? contrato.pctFijo : indices[tipo]}%`;
+}

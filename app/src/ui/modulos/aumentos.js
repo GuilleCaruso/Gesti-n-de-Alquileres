@@ -2,7 +2,7 @@
 // aviso por WhatsApp y nota impresa para el inquilino.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratosActivos, datosAumento, mesDelContrato, nombreCompleto, textoMesContrato } from '../../domain/consultas.js';
-import { computeNuevo, faltaIndice, indiceValido, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
+import { computeNuevo, conPorcentaje, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { actualizar, guardarIndices } from '../../services/datos.js';
 import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
@@ -10,15 +10,22 @@ import { metodoLabel } from './contratos.js';
 
 const diasHasta = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(hoyIso() + 'T00:00:00')) / 86400000);
 
-export function indiceLabel(c, indices, nuevo) {
-  if (c.tipoAumento === 'Personalizado') return 'Acuerdo entre partes';
-  const auto = computeNuevo(c, indices);
-  if (nuevo !== auto) return 'Ajuste manual';
-  return `${c.tipoAumento === 'Fijo' ? 'Porcentaje fijo' : c.tipoAumento} ${c.tipoAumento === 'Fijo' ? c.pctFijo : indices[c.tipoAumento]}%`;
+// El índice que se carga es trimestral: a un contrato por ICL/IPC de otro plazo no se le sugiere monto. Fijo sí: su % es del contrato.
+const sinSugerencia = (c) => c.tipoAumento === 'Personalizado' || (c.tipoAumento !== 'Fijo' && Number(c.frecuencia || 3) !== 3);
+
+// el % escrito en la fila de la lista manual; null si no está o no sirve
+function porcentajeDe(c) {
+  const texto = document.getElementById('pct_' + c.id)?.value.trim().replace(',', '.');
+  if (!texto) return null;
+  const n = Number(texto);
+  return indiceValido(n) ? n : null;
 }
 
+const casilla = 'padding:6px 8px; border:1px solid var(--border-strong); border-radius:7px; background:var(--paper-50); color:var(--ink-900); text-align:right;';
+
 export function vista({ d, params }) {
-  const ver = params.get('ver') || 'proximos';
+  const manuales = params.get('filtro') === 'manuales';
+  const ver = manuales ? 'manuales' : params.get('ver') || 'proximos';
   const hoy = hoyIso();
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—' };
@@ -33,32 +40,37 @@ export function vista({ d, params }) {
   let lista = contratosActivos(d.contratos).filter((c) => !sinAumento(c)).sort((a, b) => claves[orden](a, b) || compararNumero(a.numero, b.numero));
   if (ver === 'proximos') lista = lista.filter((c) => diasHasta(c.proxAct) <= 45);
   const pendientes = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy));
+  const aMano = pendientes.filter((c) => motivoManual(c, d.indices));
+  if (manuales) lista = lista.filter((c) => aMano.includes(c));
   const filas = lista.map((c) => {
     const t = P(c.tenantId);
     const dias = diasHasta(c.proxAct);
-    const sugerido = computeNuevo(c, d.indices);
     const sinIndice = faltaIndice(c, d.indices);
+    const vacio = sinIndice || sinSugerencia(c);
+    const sugerido = vacio ? '' : computeNuevo(c, d.indices);
+    const falta = sinIndice ? 'Falta ' + c.tipoAumento : vacio ? 'A mano' : '';
     const estado = dias <= 0 ? `<span class="badge badge-warn">${icon('alert')}Pendiente</span>` : dias <= 14 ? `<span class="badge badge-info">En ${dias} día${dias > 1 ? 's' : ''}</span>` : '';
     return `<tr>
       <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(nombreCompleto(t))}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>
-      <td>${esc(metodoLabel(c))}<div class="cell-sub">cada ${c.frecuencia} meses${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div></td>
+      <td>${esc(metodoLabel(c))}<div class="cell-sub">${manuales ? esc(motivoManual(c, d.indices)) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div></td>
       <td class="num tnum">${money(c.alquilerActual, c.moneda)}</td>
-      <td class="num">${c.moneda === 'USD' ? '<span class="cell-sub">US$</span> ' : ''}<input type="number" step="${c.moneda === 'USD' ? 10 : 1000}" id="nuevo_${esc(c.id)}" value="${sinIndice ? '' : sugerido}" placeholder="${sinIndice ? 'Falta ' + c.tipoAumento : ''}" style="width:118px; padding:6px 8px; border:1px solid var(--border-strong); border-radius:7px; background:var(--paper-50); color:var(--ink-900); text-align:right;"></td>
+      ${manuales ? `<td class="num"><input type="number" step="0.01" id="pct_${esc(c.id)}" data-pct="${esc(c.id)}" value="${c.tipoAumento === 'Fijo' ? esc(c.pctFijo ?? '') : ''}" aria-label="Porcentaje de aumento" style="width:58px; ${casilla}"> %</td>` : ''}
+      <td class="num">${c.moneda === 'USD' ? '<span class="cell-sub">US$</span> ' : ''}<input type="number" step="${c.moneda === 'USD' ? 10 : 1000}" id="nuevo_${esc(c.id)}" value="${sugerido}" placeholder="${falta}" style="width:${manuales ? 96 : 118}px; ${casilla}"></td>
       <td class="tnum">${fdate(c.proxAct)} ${estado}</td>
       <td class="row-actions">
-        <button class="btn btn-sm" data-accion="whatsapp-aumento" data-id="${esc(c.id)}" title="Avisar por WhatsApp">${icon('phone')}WhatsApp</button>
-        <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" title="Imprimir nota para el inquilino">${icon('printer')}Nota</button>
+        <button class="btn btn-sm" data-accion="whatsapp-aumento" data-id="${esc(c.id)}" title="Avisar por WhatsApp" aria-label="Avisar por WhatsApp">${icon('phone')}${manuales ? '' : 'WhatsApp'}</button>
+        <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" title="Imprimir nota para el inquilino" aria-label="Imprimir nota para el inquilino">${icon('printer')}${manuales ? '' : 'Nota'}</button>
         <button class="btn btn-sm btn-primary" data-accion="aplicar-aumento" data-id="${esc(c.id)}">Actualizar</button>
       </td>
     </tr>`;
   }).join('');
-  const pills = [['proximos', 'Pendientes y próximos 45 días'], ['todos', 'Todos los contratos']]
-    .map(([k, l]) => `<button class="pill ${ver === k ? 'active' : ''}" data-param="ver" data-valor="${k}">${l}</button>`).join('');
+  const pills = [['proximos', 'ver=proximos', 'Pendientes y próximos 45 días'], ['todos', 'ver=todos', 'Todos los contratos'], ['manuales', 'filtro=manuales', `Requieren actualización manual (${aMano.length})`]]
+    .map(([k, qs, l]) => `<button class="pill ${ver === k ? 'active' : ''}" data-nav="/aumentos?${qs}">${l}</button>`).join('');
   return `
     <div class="page-head"><div><h1 class="page-title">Aumentos</h1><div class="page-sub">${pendientes.length} contrato(s) con la actualización vencida</div></div></div>
     <div class="card card-pad" style="margin-bottom:16px;">
       <div class="section-title" style="margin-bottom:6px;">Índices del mes</div>
-      <div class="page-sub" style="margin-bottom:12px;">Cargá el % del ICL y del IPC del período que corresponde. El "alquiler nuevo" se calcula solo (redondeado a $1.000; en dólares, a US$ 10) y siempre se puede corregir a mano antes de actualizar.</div>
+      <div class="page-sub" style="margin-bottom:12px;">Cargá el % del ICL y del IPC del período que corresponde. El "alquiler nuevo" se calcula solo (redondeado a $1.000; en dólares, a US$ 10) y siempre se puede corregir a mano antes de actualizar. Solo se calculan solos los contratos que aumentan cada 3 meses; los demás están en "Requieren actualización manual".</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;">
         <div class="field"><label for="idxIcl">ICL (%)</label><input type="number" step="0.01" id="idxIcl" value="${d.indices.ICL ?? 0}"></div>
         <div class="field"><label for="idxIpc">IPC (%)</label><input type="number" step="0.01" id="idxIpc" value="${d.indices.IPC ?? 0}"></div>
@@ -69,8 +81,19 @@ export function vista({ d, params }) {
     </div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><div class="pill-row">${pills}</div>${selectorOrden(ORDENES, orden)}</div>
     <div class="table-wrap">${lista.length
-      ? `<table><thead><tr><th>Contrato</th><th>Índice</th><th class="num">Alquiler actual</th><th class="num">Alquiler nuevo</th><th>Rige desde</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('check')}<div class="empty-state-title">No hay actualizaciones en los próximos 45 días</div></div>`}</div>`;
+      ? `<table><thead><tr><th>Contrato</th><th>${manuales ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${manuales ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th><th>Rige desde</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+      : `<div class="empty-state">${icon('check')}<div class="empty-state-title">${manuales ? 'No hay contratos que requieran actualización manual' : 'No hay actualizaciones en los próximos 45 días'}</div></div>`}</div>`;
+}
+
+// En la lista manual, el alquiler nuevo sale del % que se escribe.
+export function montar({ d }) {
+  document.querySelectorAll('#view [data-pct]').forEach((el) => {
+    el.oninput = () => {
+      const c = d.contratos.find((x) => x.id === el.dataset.pct);
+      const pct = porcentajeDe(c);
+      document.getElementById('nuevo_' + c.id).value = pct === null ? '' : conPorcentaje(c, pct);
+    };
+  });
 }
 
 // Lo que está escrito en la fila (sugerido o corregido a mano). 0 = vacío.
@@ -79,7 +102,7 @@ const valorNuevo = (c) => {
   return Math.round(el ? parseFloat(el.value) || 0 : 0);
 };
 // después de actualizar, el monto escrito a mano no tiene que quedar pegado en la fila
-const olvidarEdicion = (c) => { const el = document.getElementById('nuevo_' + c.id); if (el) el.defaultValue = el.value; };
+const olvidarEdicion = (c) => ['nuevo_', 'pct_'].forEach((campo) => { const el = document.getElementById(campo + c.id); if (el) el.defaultValue = el.value; });
 
 function mensajeWhatsApp(d, c, nuevo, fecha) {
   const t = d.personas.find((x) => x.id === c.tenantId) || {};
@@ -105,9 +128,9 @@ export function notaAumentoHtml(d, c, h) {
 }
 export const imprimirNotaAumento = (d, c, h) => imprimir([notaAumentoHtml(d, c, h)]);
 
-function aplicar(d, c, nuevo) {
+function aplicar(d, c, nuevo, pct) {
   const prev = { alquilerActual: c.alquilerActual, proxAct: c.proxAct, historial: c.historial || [], revisarAumento: !!c.revisarAumento };
-  const cambios = { ...datosAumento(c, nuevo, indiceLabel(c, d.indices, nuevo), hoyIso()), revisarAumento: false };
+  const cambios = { ...datosAumento(c, nuevo, etiquetaAumento(c, d.indices, nuevo, pct), hoyIso()), revisarAumento: false };
   return { prev, cambios };
 }
 
@@ -125,21 +148,27 @@ export const acciones = {
       aviso(faltaIndice(c, d.indices) ? `Falta cargar el ${c.tipoAumento} del mes (arriba, en "Índices del mes") o escribir el alquiler nuevo a mano.` : 'Escribí el alquiler nuevo');
       return;
     }
+    const pct = porcentajeDe(c); // se lee antes de abrir la confirmación: la pantalla puede redibujarse
     const igual = nuevo <= c.alquilerActual
       ? ` Ojo: el alquiler nuevo no es mayor al actual.` : '';
     confirmar(`¿Actualizar el contrato N° ${c.numero || ''} de ${money(c.alquilerActual, c.moneda)} a ${money(nuevo, c.moneda)} desde el ${fdate(c.proxAct)}?${igual}`, () => {
-      const { prev, cambios } = aplicar(d, c, nuevo);
+      const { prev, cambios } = aplicar(d, c, nuevo, pct);
       olvidarEdicion(c);
       intentar(() => actualizar('contratos', c.id, cambios), `N° ${c.numero || ''}: nuevo alquiler ${money(nuevo, c.moneda)} desde ${fdate(c.proxAct)}`,
         () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento deshecho'));
     });
   },
   'actualizar-pendientes': ({ d }) => {
-    const pend = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoyIso()) && c.tipoAumento !== 'Personalizado');
-    const due = pend.filter((c) => !faltaIndice(c, d.indices));
-    const sinIndice = [...new Set(pend.filter((c) => faltaIndice(c, d.indices)).map((c) => c.tipoAumento))];
-    if (!due.length) { aviso(sinIndice.length ? `Falta cargar el ${sinIndice.join(' y el ')} del mes.` : 'No hay pendientes automáticos (los "Personalizado" se actualizan uno por uno)'); return; }
-    confirmar(`¿Actualizar ${due.length} contrato(s) pendiente(s) con los índices cargados? Los "Personalizado"${sinIndice.length ? ' y los que usan ' + sinIndice.join('/') + ' (falta el índice)' : ''} no se tocan. Se puede deshacer desde la ficha de cada contrato.`, () => {
+    const pend = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoyIso()));
+    const due = pend.filter((c) => !motivoManual(c, d.indices));
+    const quedan = pend.length - due.length;
+    const aMano = quedan ? `${quedan} ${quedan === 1 ? 'requiere' : 'requieren'} actualización manual y no se ${quedan === 1 ? 'toca' : 'tocan'}. ` : '';
+    const sinIndice = [...new Set(pend.filter((c) => c.tipoAumento !== 'Personalizado' && Number(c.frecuencia || 3) === 3 && faltaIndice(c, d.indices)).map((c) => c.tipoAumento))];
+    if (!due.length) {
+      aviso(sinIndice.length ? `Falta cargar el ${sinIndice.join(' y el ')} del mes.` : quedan ? `No hay pendientes que se calculen solos: ${quedan} en "Requieren actualización manual".` : 'No hay actualizaciones pendientes');
+      return;
+    }
+    confirmar(`¿Actualizar ${due.length} contrato(s) pendiente(s) con los índices cargados? ${aMano}Se puede deshacer desde la ficha de cada contrato.`, () => {
       const lotes = due.map((c) => ({ c, ...aplicar(d, c, computeNuevo(c, d.indices)) }));
       due.forEach(olvidarEdicion);
       intentar(() => Promise.all(lotes.map(({ c, cambios }) => actualizar('contratos', c.id, cambios))), `${due.length} contrato(s) actualizado(s)`,
@@ -157,11 +186,11 @@ export const acciones = {
     const c = d.contratos.find((x) => x.id === ds.id);
     const nuevo = valorNuevo(c);
     if (nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
-    imprimirNotaAumento(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: indiceLabel(c, d.indices, nuevo) });
+    imprimirNotaAumento(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: etiquetaAumento(c, d.indices, nuevo, porcentajeDe(c)) });
   },
   'notas-pendientes': ({ d }) => {
     const due = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoyIso()) && valorNuevo(c) > 0);
     if (!due.length) { aviso('No hay notas para imprimir: falta cargar el índice o el alquiler nuevo'); return; }
-    imprimir(due.map((c) => { const nuevo = valorNuevo(c); return notaAumentoHtml(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: indiceLabel(c, d.indices, nuevo) }); }));
+    imprimir(due.map((c) => { const nuevo = valorNuevo(c); return notaAumentoHtml(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: etiquetaAumento(c, d.indices, nuevo, porcentajeDe(c)) }); }));
   },
 };

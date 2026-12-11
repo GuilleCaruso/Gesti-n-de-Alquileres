@@ -1,6 +1,6 @@
 // Correcciones de la tanda 2 (decisiones de Guillermo del 10/12/2026).
 import { describe, expect, test } from 'vitest';
-import { pendienteActualizacion } from '../../src/domain/negocio.js';
+import { computeNuevo, conPorcentaje, etiquetaAumento, motivoManual, pendienteActualizacion } from '../../src/domain/negocio.js';
 import { cobrosDeFicha, cobrosDelMes, deshacerUltimoAumento, deudas, periodoDesdeNecesario } from '../../src/domain/consultas.js';
 import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS_ACT, normalizarTipoAumento, parseCSV, planillaContratos } from '../../src/domain/importar.js';
 import { hojasCopia } from '../../src/domain/copia.js';
@@ -112,5 +112,43 @@ describe('punto 3: deudas de contratos finalizados', () => {
     expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09' }], '2025-12', HOY)).toBe('2025-09');
     expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09', finalizadoEl: '2025-09-05' }], '2025-12', HOY)).toBe('2025-12');
     expect(periodoDesdeNecesario([{ ...base, deudaDesde: '2025-09', finalizadoEl: undefined }], '2025-12', HOY)).toBe('2025-12');
+  });
+});
+
+describe('punto 4: aumentos que se actualizan a mano', () => {
+  const indices = { ICL: 7.5, IPC: 0 };
+  const c = { tipoAumento: 'ICL', frecuencia: 3, moneda: 'ARS', alquilerActual: 100000 };
+
+  test('se calcula solo: cada 3 meses con el índice cargado', () => {
+    expect(motivoManual(c, indices)).toBe('');
+    expect(motivoManual({ ...c, tipoAumento: 'Fijo', pctFijo: 8 }, indices)).toBe('');
+    expect(motivoManual({ ...c, frecuencia: undefined }, indices)).toBe('');
+  });
+  test.each([
+    [{ frecuencia: 6 }, 'Aumenta cada 6 meses'],
+    [{ frecuencia: 12, tipoAumento: 'Fijo', pctFijo: 20 }, 'Aumenta cada 12 meses'],
+    [{ frecuencia: 4, tipoAumento: 'IPC' }, 'Aumenta cada 4 meses'],
+    [{ tipoAumento: 'IPC' }, 'Falta el IPC del mes'],
+    [{ tipoAumento: 'Personalizado', frecuencia: 6 }, 'Personalizado: acuerdo entre partes'],
+  ])('a mano %o: %s', (cambio, motivo) => {
+    expect(motivoManual({ ...c, ...cambio }, indices)).toBe(motivo);
+  });
+  test('el porcentaje escrito a mano se redondea como los aumentos', () => {
+    expect(conPorcentaje(c, 12.4)).toBe(112000);
+    expect(conPorcentaje({ ...c, moneda: 'USD', alquilerActual: 530 }, 10)).toBe(580);
+  });
+  test('historial de un trimestral: igual que antes', () => {
+    expect(etiquetaAumento(c, indices, computeNuevo(c, indices))).toBe('ICL 7.5%');
+    expect(etiquetaAumento(c, indices, 120000)).toBe('Ajuste manual');
+    expect(etiquetaAumento({ ...c, tipoAumento: 'Fijo', pctFijo: 8 }, indices, 108000)).toBe('Porcentaje fijo 8%');
+  });
+  test('historial de uno a mano: dice el porcentaje que se cargó', () => {
+    const seis = { ...c, frecuencia: 6 };
+    expect(etiquetaAumento(seis, indices, 112000, 12)).toBe('ICL 12%');
+    expect(etiquetaAumento(seis, indices, 115000, 12)).toBe('Ajuste manual');
+    expect(etiquetaAumento({ ...seis, tipoAumento: 'Fijo', pctFijo: 5 }, indices, 105000, 5)).toBe('Porcentaje fijo 5%');
+    expect(etiquetaAumento({ ...c, tipoAumento: 'Personalizado' }, indices, 112000, 12)).toBe('Acuerdo entre partes');
+    // sin porcentaje escrito, el índice del mes (trimestral) no se le atribuye
+    expect(etiquetaAumento(seis, indices, computeNuevo(seis, indices))).toBe('Ajuste manual');
   });
 });
