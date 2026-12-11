@@ -7,7 +7,8 @@ import {
   rutaDelEnlace, textoRespuesta, tomar,
 } from '../../domain/caru.js';
 import { casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
-import { armarFlujo, cambiaronResponsables, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../domain/caru-flujos.js';
+import { armarFlujo, FLUJOS_V1, responsablePorDefecto } from '../../domain/caru-flujos.js';
+import { accionesDelEditor, claveDe, deClave, montarEditor, olvidarBorradores, vistaFlujos } from './carmencita-flujos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
   cancelarCaso, casosAbiertosDelServidor, correrMotor, crearCaso, deshacerRecordatorio, existeCaso, flujosDelServidor, guardarCambioTarea, guardarDeshacer,
@@ -178,22 +179,6 @@ function vistaNuevo(d) {
   return tarjetas + rep;
 }
 
-// ---------- Flujos (administrador) ----------
-const ARRANQUE = { manual: 'A mano', recurrente: 'Solo, según el día', renovacion: 'A 60 días del fin de contrato, o desde el contrato', reparacion: 'Desde un arreglo' };
-const textoResponsable = (d, r) => (!r ? '—' : r.tipo === 'admin' ? 'El administrador' : r.tipo === 'grupo' ? `Grupo ${grupoNombre(d, r.valor)}` : r.tipo === 'usuario' ? nombreDe(d, r.valor) : r.tipo === 'iniciador' ? 'Quien lo arranca' : 'Quien se elija en el caso');
-
-function vistaFlujos(d) {
-  if (d.errorCaruFlujos) return vacio('No se pudieron leer los flujos', 'Revisá la conexión y volvé a entrar.');
-  if (!d.caruFlujos || !d.equipoListo) return CARGANDO;
-  if (!d.caruFlujos.length) {
-    return vacio('Todavía no hay flujos cargados', `Son los ${FLUJOS_V1.length} de la versión 1. Elegís quién se ocupa de cada uno.`)
-      + '<div style="text-align:center;"><button class="btn btn-primary" data-accion="car-flujos">Cargar los flujos</button></div>';
-  }
-  const filas = d.caruFlujos.map((f) => `<tr><td class="cell-title">${esc(f.nombre)}</td><td>${ARRANQUE[f.arranque]}</td><td>${esc(textoResponsable(d, responsableActual(f)))}</td></tr>`).join('');
-  return `<div class="table-wrap" id="carFlujos"><table><thead><tr><th>Flujo</th><th>Cuándo arranca</th><th>Responsable</th></tr></thead><tbody>${filas}</tbody></table></div>
-    <button class="btn" data-accion="car-flujos" style="margin-top:12px;">Cambiar responsables</button>`;
-}
-
 // ---------- pantalla ----------
 const PESTANAS = [['hoy', 'Hoy'], ['casos', 'Casos'], ['nuevo', 'Nuevo'], ['flujos', 'Flujos', true]];
 const pestanaDe = (params, perfil) => {
@@ -201,11 +186,17 @@ const pestanaDe = (params, perfil) => {
   return PESTANAS.some(([k, , soloAdmin]) => k === t && (!soloAdmin || esAdmin(perfil))) ? t : 'hoy';
 };
 
+function pestanaFlujos(d, params) {
+  if (d.errorCaruFlujos || d.errorEquipo) return vacio('No se pudieron leer los flujos', 'Revisá la conexión y volvé a entrar.');
+  if (!d.caruFlujos || !d.equipoListo) return CARGANDO;
+  return vistaFlujos(d, params);
+}
+
 export function vista({ d, perfil, id, params }) {
   if (id) return vistaCaso(d, perfil, id);
   const t = pestanaDe(params, perfil);
   const pills = PESTANAS.filter(([, , soloAdmin]) => !soloAdmin || esAdmin(perfil)).map(([k, l]) => `<button class="pill ${t === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}</button>`).join('');
-  const cuerpo = t === 'casos' ? vistaCasos(d, params) : t === 'nuevo' ? vistaNuevo(d) : t === 'flujos' ? vistaFlujos(d) : vistaHoy(d, perfil);
+  const cuerpo = t === 'casos' ? vistaCasos(d, params) : t === 'nuevo' ? vistaNuevo(d) : t === 'flujos' ? pestanaFlujos(d, params) : vistaHoy(d, perfil);
   return `<div class="page-head"><div><h1 class="page-title">Carmencita</h1><div class="page-sub">Las tareas de cada trabajo, paso a paso.</div></div></div>
     <div class="pill-row" style="margin-bottom:16px;">${pills}</div>${cuerpo}`;
 }
@@ -217,6 +208,7 @@ export function montar({ perfil, id, params }) {
   verCaruFlujos(t === 'casos' || t === 'nuevo' || t === 'flujos');
   verCaruCerrados(t === 'casos' && params.get('e') === 'terminados' ? cuantos(params) : 0);
   verCaruCaso(id || null);
+  if (t === 'flujos') montarEditor();
 }
 
 // ---------- acciones sobre una tarea ----------
@@ -497,33 +489,22 @@ async function renovar({ d, perfil, ds }) {
     casoDeRenovacion({ flujo, contrato, propiedades: d.propiedades, usuario: perfil, usuarios, hoy: hoyIso() }));
 }
 
-// ---------- carga de flujos y responsables ----------
-const claveDe = (r) => (r.valor ? `${r.tipo}:${r.valor}` : r.tipo);
-const deClave = (k) => { const [tipo, ...resto] = k.split(':'); return resto.length ? { tipo, valor: resto.join(':') } : { tipo }; };
-
+// ---------- primera carga de los flujos ----------
 function flujosModal({ d, perfil }) {
-  const cargados = new Map((d.caruFlujos || []).map((f) => [f.id, f]));
   const base = [['admin', 'El administrador'], ['grupo:administracion', 'Grupo Administración'], ...d.equipo.filter((u) => u.activo).map((u) => [`usuario:${u.uid}`, u.nombre])];
   const selector = (id, etiqueta, actual, lista) => `<div class="field"><label for="${id}">${esc(etiqueta)}</label><select id="${id}">${lista.map(([k, l]) => `<option value="${esc(k)}" ${k === actual ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
-  const filas = FLUJOS_V1.map((def) => selector('carR_' + def.id, def.nombre, claveDe((cargados.has(def.id) && responsableActual(cargados.get(def.id))) || responsablePorDefecto(def)), base)).join('');
-  const tasacion = cargados.get('tasacion');
-  const pedido = selector('carPedido', 'Tasación: quién carga el pedido', claveDe(tasacion?.pasos[0].responsable || { tipo: 'iniciador' }), [['iniciador', 'Quien la arranca'], ...base]);
-  const nuevo = !cargados.size;
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">${nuevo ? 'Cargar los flujos' : 'Cambiar responsables'}</div>
-    <div class="page-sub" style="margin-bottom:12px;">Quién se ocupa de cada uno.${nuevo ? '' : ' Los casos ya arrancados no cambian.'}</div>
-    <div class="form-grid">${filas}${pedido}</div>${botonesModal(nuevo ? 'Cargar' : 'Guardar', 'carFlujosOk')}`, true);
+  const filas = FLUJOS_V1.map((def) => selector('carR_' + def.id, def.nombre, claveDe(responsablePorDefecto(def)), base)).join('');
+  const pedido = selector('carPedido', 'Tasación: quién carga el pedido', 'iniciador', [['iniciador', 'Quien la arranca'], ...base]);
+  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Cargar los flujos</div>
+    <div class="page-sub" style="margin-bottom:12px;">Quién se ocupa de cada uno. Después se cambia en cada flujo.</div>
+    <div class="form-grid">${filas}${pedido}</div>${botonesModal('Cargar', 'carFlujosOk')}`, true);
   alGuardar(box, 'carFlujosOk', async () => {
     try {
+      // lo que ya estuviera cargado no se pisa
+      const hay = new Set((await flujosDelServidor()).map((f) => f.id));
       const quienPide = deClave(campo('carPedido'));
-      await guardarFlujos(FLUJOS_V1.flatMap((def) => {
-        const responsable = deClave(campo('carR_' + def.id));
-        const antes = cargados.get(def.id);
-        if (!antes) return [{ id: def.id, ...armarFlujo(def, responsable, quienPide) }];
-        // solo se reescribe el flujo en el que cambió alguien
-        const despues = cambiarResponsables(antes, responsable, quienPide);
-        return cambiaronResponsables(antes, despues) ? [despues] : [];
-      }));
-      aviso(nuevo ? 'Flujos cargados' : 'Responsables guardados');
+      await guardarFlujos(FLUJOS_V1.filter((def) => !hay.has(def.id)).map((def) => ({ id: def.id, ...armarFlujo(def, deClave(campo('carR_' + def.id)), quienPide) })));
+      aviso('Flujos cargados');
       volverAIntentar(perfil);
       return true;
     } catch (e) { fallo(e); return false; }
@@ -548,6 +529,7 @@ export const acciones = {
   'car-fecha': fechaModal,
   'car-motor': ({ perfil }) => volverAIntentar(perfil),
   'car-flujos': flujosModal,
+  ...accionesDelEditor((perfil) => volverAIntentar(perfil)),
   'car-avisos': async () => {
     const permiso = await Notification.requestPermission();
     aviso(permiso === 'granted' ? 'Avisos activados' : 'El navegador no permitió los avisos');
@@ -560,7 +542,7 @@ export const cuantasHoy = (d, perfil) => (d.caruTareas ? paraHoy(d.caruTareas, p
 // Avisa las tareas mías que llegan después de la primera lectura y que no escribí yo.
 let conocidas = null;
 let conocidasDe = null;
-export const olvidarAvisos = () => { conocidas = null; conocidasDe = null; };
+export const olvidarAvisos = () => { conocidas = null; conocidasDe = null; olvidarBorradores(); };
 export function avisarTareasNuevas(d, perfil) {
   if (!d.caruTareas) return;
   const mias = d.caruTareas.filter((t) => esMia(t, perfil, d.grupos));

@@ -127,12 +127,17 @@ try {
   ok('responsables por defecto: reparación el grupo, tasación el administrador y el Pedido quien arranca',
     flujo(todo, 'reparacion').pasos[0].responsable.valor === 'administracion' && flujo(todo, 'tasacion').pasos[1].responsable.tipo === 'admin' && flujo(todo, 'tasacion').pasos[0].responsable.tipo === 'iniciador');
   await admin.waitForSelector('#carFlujos td:has-text("Reparación")');
-  await admin.click('[data-accion="car-flujos"]');
-  await admin.selectOption('#carR_avisos', 'usuario:empleadoCaru2');
-  await admin.click('#carFlujosOk');
-  await aviso(admin, 'Responsables guardados');
+  // etapa 4: "Cambiar responsables" pasó al editor ("Quién se ocupa")
+  const guardarEditor = async (pg) => {
+    await pg.click('[data-accion="fe-guardar"]');
+    await pg.click('#confirmarBtn');
+    await aviso(pg, 'Flujo guardado');
+  };
+  await admin.click('#carFlujos tr:has-text("Mejorar avisos") button:has-text("Editar")');
+  await admin.selectOption('#fe_quien', 'usuario:empleadoCaru2');
+  await guardarEditor(admin);
   todo = await hasta((x) => flujo(x, 'avisos').version === 2);
-  ok('"Cambiar responsables" sube la versión y cambia el responsable y el de la recurrencia',
+  ok('"Quién se ocupa" sube la versión y cambia el responsable y el de la recurrencia',
     flujo(todo, 'avisos').pasos[0].responsable.valor === 'empleadoCaru2' && flujo(todo, 'avisos').recurrencia.responsable.valor === 'empleadoCaru2');
 
   await sembrar('propiedades/p1', { direccion: 'Calle Uno 100', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Disponible', ownerId: 'dueno1' });
@@ -364,6 +369,64 @@ try {
   await ir(emp, '#/carmencita');
   await emp.waitForSelector('.car-tarea');
   await emp.screenshot({ path: SHOTS + '/carmencita-hoy-empleada.png', fullPage: true });
+
+  // ---------- Etapa 4: editor de flujos ----------
+  await ir(admin, '#/carmencita?t=flujos');
+  await admin.click('button:has-text("Nuevo flujo")');
+  await admin.waitForSelector('#carEditor #fe_nombre');
+  await admin.fill('#fe_nombre', 'Entrega de cartel');
+  await admin.fill('#fe_p1_titulo', 'Cartel');
+  await admin.fill('#fe_p1_pregunta', '¿Pusiste el cartel?');
+  await admin.click('[data-accion="fe-paso"]');
+  await admin.waitForSelector('#fe_p2_titulo');
+  await admin.fill('#fe_p2_titulo', 'Foto');
+  await admin.fill('#fe_p2_pregunta', 'Escribí dónde quedó');
+  await admin.selectOption('#fe_p2_tipo', 'texto');
+  await admin.click('[data-paso-id="p1"] [data-accion="fe-abrir"]');
+  await admin.selectOption('#fe_p1_d_si', 'ir');
+  await admin.selectOption('#fe_p1_d_si_paso', '');
+  await admin.click('[data-accion="fe-guardar"]');
+  await admin.waitForSelector('#feErrores');
+  ok('no deja guardar un "ir a" que no lleva a ningún paso', (await texto(admin, '#feErrores')).includes('va a un paso que no existe') && !(await base()).caruFlujos.some((f) => f.nombre === 'Entrega de cartel'));
+  await admin.selectOption('#fe_p1_d_si_paso', 'p2');
+  // la pantalla se redibuja sola (llega un dato) y lo escrito sigue
+  await sembrar('personas/redibujo', { nombre: 'Otra', apellido: 'Persona' });
+  await admin.waitForTimeout(600);
+  ok('un redibujo no borra lo que se está editando', (await admin.inputValue('#fe_nombre')) === 'Entrega de cartel');
+  await admin.screenshot({ path: SHOTS + '/carmencita-editor.png', fullPage: true });
+  await guardarEditor(admin);
+  const nuevoGuardado = await hasta((x) => x.caruFlujos.some((f) => f.nombre === 'Entrega de cartel'));
+  const cartel = nuevoGuardado.caruFlujos.find((f) => f.nombre === 'Entrega de cartel');
+  ok('el flujo nuevo queda activo, a mano, versión 1', cartel.activo === true && cartel.arranque === 'manual' && cartel.version === 1 && cartel.pasos[0].si.paso === 'p2' && cartel.pasos[1].luego.accion === 'terminar');
+
+  await ir(admin, '#/carmencita?t=nuevo');
+  await admin.click('.car-nuevo:has-text("Entrega de cartel") [data-accion="car-empezar"]');
+  await admin.click('#confirmarBtn');
+  await admin.waitForSelector('#carPendientes .car-tarea:has-text("¿Pusiste el cartel?")');
+  const casoCartel = (await admin.evaluate(() => location.hash)).split('/').pop();
+  await admin.click('#carPendientes [data-accion="car-responder"][data-valor="si"]');
+  await admin.waitForSelector('#carPendientes .car-tarea:has-text("Escribí dónde quedó")');
+  ok('el flujo creado en el editor se arranca y avanza', true);
+
+  // editar el flujo no cambia el caso en curso, y desactivarlo lo saca de Nuevo
+  await ir(admin, `#/carmencita?t=flujos&f=${cartel.id}`);
+  await admin.click('[data-paso-id="p2"] [data-accion="fe-abrir"]');
+  await admin.fill('#fe_p2_pregunta', 'Pregunta cambiada');
+  await admin.uncheck('#fe_activo');
+  await guardarEditor(admin);
+  const editado = await hasta((x) => x.caruFlujos.find((f) => f.id === cartel.id).version === 2);
+  const casoDespues = editado.caruCasos.find((c) => c.id === casoCartel);
+  ok('el caso en curso sigue con su copia de los pasos', casoDespues.pasos[1].pregunta === 'Escribí dónde quedó' && editado.caruFlujos.find((f) => f.id === cartel.id).pasos[1].pregunta === 'Pregunta cambiada');
+  await ir(admin, '#/carmencita?t=nuevo');
+  await admin.waitForSelector('.car-nuevo');
+  ok('un flujo desactivado no aparece en Nuevo (y no se borra)', (await admin.locator('.car-nuevo:has-text("Entrega de cartel")').count()) === 0);
+
+  // renovación: solo los pasos
+  await ir(admin, '#/carmencita?t=flujos&f=renovacion');
+  await admin.waitForSelector('#fe_nombre');
+  ok('en renovación no se cambian el nombre ni el arranque', (await admin.isDisabled('#fe_nombre')) && (await admin.isDisabled('#fe_arranque')) && (await admin.isDisabled('#fe_activo')));
+  await admin.click('[data-accion="fe-cancelar"].btn');
+  await admin.waitForSelector('#carFlujos');
 
   await b.close();
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);

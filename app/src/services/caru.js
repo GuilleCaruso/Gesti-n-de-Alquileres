@@ -132,6 +132,17 @@ export async function guardarFlujos(flujos) {
   flujos.forEach(({ id, ...flujo }) => lote.set(doc(db, 'caruFlujos', id), { ...flujo, ...firma() }));
   await lote.commit();
 }
+// Guardar desde el editor: sube la versión. `versionBase` es la que se estaba editando (0 = flujo nuevo): si otro
+// lo guardó mientras tanto, no se pisa.
+export async function guardarFlujo(id, flujo, versionBase) {
+  const ref = id ? doc(db, 'caruFlujos', id) : doc(collection(db, 'caruFlujos'));
+  await runTransaction(db, async (t) => {
+    const antes = await t.get(ref);
+    if (id && (!antes.exists() || (antes.data().version || 1) !== versionBase)) throw new Error('Este flujo cambió mientras lo editabas. Cancelá y volvé a abrirlo.');
+    t.set(ref, { ...flujo, version: versionBase + 1, ...firma() });
+  });
+  return ref.id;
+}
 export const flujosDelServidor = async () => lista(await getDocsFromServer(collection(db, 'caruFlujos')));
 
 // ---------- fecha de arranque y motor diario ----------
