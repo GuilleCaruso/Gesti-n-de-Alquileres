@@ -6,7 +6,9 @@ import { esAdmin } from '../../domain/permisos.js';
 import { operacionesPorMovimiento } from '../../domain/operacion.js';
 import { leer } from '../../services/datos.js';
 import { listarUsuarios } from '../../services/usuarios.js';
-import { aviso, descargar, docFoot, docHead, imprimir, soyAdmin } from '../base.js';
+import { leerUso } from '../../services/caru.js';
+import { hojaDeUso, usoDeCarmencita } from '../../domain/caru-uso.js';
+import { aviso, descargar, docFoot, docHead, hoyIso, imprimir, soyAdmin } from '../base.js';
 import { icon } from '../icons.js';
 import { exacto } from './caja-operaciones.js';
 
@@ -52,8 +54,16 @@ async function excel({ d, ds, el }) {
     const usuarios = await nombresDeUsuarios();
     const { default: escribirExcel } = await import('write-excel-file/universal');
     const hojas = hojasResumen({ cuentas: d.cuentas, movimientos: d.movimientos, personas: d.personas, usuarios, periodo: ds.periodo, operaciones: await operacionesDelMes(d, ds.periodo) });
+    let sinUso = false;
+    try {
+      const hoja = hojaDeUso(usoDeCarmencita({ periodo: ds.periodo, hoy: hoyIso(), ...(await leerUso(ds.periodo)) }));
+      if (hoja) hojas.push(hoja);
+    } catch (e) {
+      console.error('No se pudo leer el uso de Carmencita', e);
+      sinUso = true;
+    }
     descargar(await escribirExcel(hojas).toBlob(), `caruso-resumen-${ds.periodo}.xlsx`);
-    aviso(`Resumen de ${periodoLabel(ds.periodo).toLowerCase()} listo`);
+    aviso(`Resumen de ${periodoLabel(ds.periodo).toLowerCase()} listo${sinUso ? ', pero sin la hoja "Uso de Carmencita": no se pudo leer. Probá de nuevo.' : ''}`);
   } catch (e) {
     console.error(e);
     aviso('No se pudo armar el resumen. Intentá de nuevo.');

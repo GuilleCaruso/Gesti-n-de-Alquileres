@@ -455,3 +455,13 @@ input.invalido{border-color:var(--danger-600) !important; background:var(--dange
 .car-evento{display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding:7px 0; border-bottom:1px solid var(--border);}
 .car-item{display:flex; gap:8px; align-items:center; padding:5px 0;}
 .car-inicio{margin-bottom:16px;}
+/* editor de flujos */
+.fe-paso{margin-bottom:10px;}
+.fe-paso.abierto{border-color:var(--border-strong);}
+.fe-paso.abierto > .form-grid{margin-top:14px;}
+.fe-paso textarea{width:100%; padding:9px 12px; border:1px solid var(--border-strong); border-radius:9px; background:var(--paper-50); color:var(--ink-900); font:inherit;}
+.fe-destino{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:10px;}
+.fe-opcion{border-top:1px solid var(--border); margin-top:10px; padding-top:4px;}
+.fe-campo{border-top:1px solid var(--border); padding-top:8px;}
+.note-banner[hidden]{display:none;}
+#carNota{padding:9px 12px; border:1px solid var(--border-strong); border-radius:9px; background:var(--paper-50); color:var(--ink-900);}

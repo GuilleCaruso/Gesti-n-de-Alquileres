@@ -42,7 +42,9 @@ const casosVacios = () => ({ caruCasos: null, errorCaruCasos: false });
 const cerradosVacios = () => ({ caruCerrados: null, errorCaruCerrados: false });
 const flujosVacios = () => ({ caruFlujos: null, errorCaruFlujos: false });
 const casoVacio = () => ({ caruCaso: null });
-Object.assign(estado, caruVacio(), configCaruVacia(), equipoVacio(), casosVacios(), cerradosVacios(), flujosVacios(), casoVacio());
+const leadsVacios = () => ({ caruLeads: null, errorCaruLeads: false });
+const fichaVacia = () => ({ caruFicha: null });
+Object.assign(estado, caruVacio(), configCaruVacia(), equipoVacio(), casosVacios(), cerradosVacios(), flujosVacios(), casoVacio(), leadsVacios(), fichaVacia());
 let bajasTareas = [];
 let claveTareas = null;
 let bajaEquipo = null;
@@ -228,6 +230,35 @@ export function verCaruCaso(id) {
 }
 
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+// La memoria de ventas, mientras se está en Ventas.
+let bajaLeads = null;
+export function verCaruLeads(si) {
+  if (si === !!bajaLeads) return;
+  if (bajaLeads) bajaLeads();
+  bajaLeads = null;
+  Object.assign(estado, leadsVacios());
+  if (!si) return;
+  bajaLeads = onSnapshot(collection(db, 'caruLeads'), (snap) => { estado.caruLeads = docs(snap); avisar(); },
+    (err) => { console.error('Error al leer la memoria de ventas', err); estado.errorCaruLeads = true; avisar(); });
+}
+
+// Los casos (los que se pueden ver) y las notas de una ficha.
+let bajasFicha = [];
+export function verCaruFicha(id) {
+  if ((estado.caruFicha?.id || null) === id) return;
+  bajasFicha.forEach((baja) => baja());
+  bajasFicha = [];
+  Object.assign(estado, fichaVacia());
+  if (!id) return;
+  estado.caruFicha = { id, casos: null, notas: null, error: false };
+  const poner = (cambios) => { estado.caruFicha = { ...estado.caruFicha, ...cambios }; avisar(); };
+  const fallo = (err) => { console.error('Error al leer la ficha de Ventas', err); poner({ error: true }); };
+  bajasFicha = [
+    onSnapshot(delEquipo('caruCasos', where('leadId', '==', id)), (snap) => poner({ casos: docs(snap) }), fallo),
+    onSnapshot(collection(db, 'caruLeads', id, 'notas'), (snap) => poner({ notas: docs(snap) }), fallo),
+  ];
+}
 const visibles = (coleccion) => (esAdmin(usuario) ? collection(db, coleccion) : query(collection(db, coleccion), where('soloAdmin', '==', false)));
 
 // Los movimientos no se cargan al entrar a la app (lecturas del plan gratis): solo mientras una pantalla los pide.
@@ -319,6 +350,8 @@ export function detenerDatos() {
   verCaruCerrados(0);
   verCaruFlujos(false);
   verCaruCaso(null);
+  verCaruLeads(false);
+  verCaruFicha(null);
   anteriores = null;
   Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios(), caruVacio(), configCaruVacia());
 }

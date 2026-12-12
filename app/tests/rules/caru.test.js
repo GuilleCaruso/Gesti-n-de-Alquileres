@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
 beforeAll(async () => {
@@ -317,6 +317,31 @@ describe('límites por lote', () => {
     l.set(doc(db, 'caruLeads/l1'), lead());
     l.update(doc(db, 'caruCasos/k1'), { leadId: 'l1', titulo: 'Tasación – Calle Uno 100' });
     await assertSucceeds(l.commit());
+  });
+  test('reactivar una ficha: caso nuevo con su lead, tarea y la ficha activa', async () => {
+    await sembrar({ 'caruLeads/l1': lead({ estado: 'inactivo' }) });
+    const { db, l } = base();
+    l.set(doc(db, 'caruCasos/k9'), nuevoCaso('emp1', { leadId: 'l1' }));
+    l.set(doc(db, 'caruTareas/t9'), nuevaTarea({ casoId: 'k9' }));
+    l.update(doc(db, 'caruLeads/l1'), { estado: 'activo', casos: arrayUnion('k9') });
+    await assertSucceeds(l.commit());
+  });
+  test('Pedido vinculado a una ficha que ya estaba, y deshacerlo (con la tarea siguiente)', async () => {
+    await sembrar({ 'caruLeads/l1': lead({ casos: ['k0'], estado: 'inactivo' }) });
+    const unir = base();
+    unir.l.update(doc(unir.db, 'caruTareas/t1'), { ...hecha('emp1'), actualizadoPor: 'emp1', actualizadoEn: serverTimestamp() });
+    unir.l.set(doc(unir.db, 'caruCasos/k1/eventos/e1'), evento('emp1', { leadAntes: 'inactivo', fichaAntes: { direccion: 'Calle Uno 100', agregado: true, vinculado: true } }));
+    unir.l.set(doc(unir.db, 'caruTareas/n1'), nuevaTarea({ pasoId: 'b', anteriorId: 't1', responsableUid: 'admin1' }));
+    unir.l.update(doc(unir.db, 'caruLeads/l1'), { estado: 'activo', casos: arrayUnion('k1') });
+    unir.l.update(doc(unir.db, 'caruCasos/k1'), { leadId: 'l1', titulo: 'Tasación – Calle Uno 100' });
+    await assertSucceeds(unir.l.commit());
+    const soltar = base();
+    soltar.l.update(doc(soltar.db, 'caruTareas/t1'), { estado: 'pendiente', respondidaPor: deleteField(), respondidaEn: deleteField() });
+    soltar.l.update(doc(soltar.db, 'caruTareas/n1'), { estado: 'cancelada' });
+    soltar.l.set(doc(soltar.db, 'caruCasos/k1/eventos/e2'), evento('emp1', { tipo: 'deshacer', valor: null }));
+    soltar.l.update(doc(soltar.db, 'caruCasos/k1'), { leadId: deleteField(), titulo: 'Tasación' });
+    soltar.l.update(doc(soltar.db, 'caruLeads/l1'), { estado: 'inactivo', casos: arrayRemove('k1') });
+    await assertSucceeds(soltar.l.commit());
   });
   test('responder cerrando el caso y después deshacerlo (con el lead)', async () => {
     await sembrar({ 'caruLeads/l1': lead() });
