@@ -14,7 +14,7 @@ Estado: **versión 3, aprobado por Guillermo (10/12/2026)**; **etapas 1 a 6 impl
 | 4 | Contratos al arrancar | La renovación automática toma solo los contratos que cruzan los 60 días **después** de la fecha de arranque de Carmencita. Los que ya están más cerca se inician **a mano** desde la ficha del contrato, con el mismo id que el automático. |
 | 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo**. Renovación aceptada → los pasos de papeles de la renovación (redacción, firmas, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo. El depósito siempre se entrega al propietario. |
 | 6 | Reparaciones | Se arrancan a mano (desde el arreglo o desde Carmencita). Id fijo `rep_<arregloId>`. |
-| 7 | Recurrentes | Avisos de portales: lunes. Aumentos: día 1. Deudores: día 11. Facturación ARCA: día 25, al administrador, que la **deriva**. Liquidaciones: checklist que se arranca a mano. |
+| 7 | Recurrentes | Avisos de portales: lunes. Aumentos del mes siguiente: día 25 (cambiado el 13/12/2026; antes, día 1). Deudores: día 11. Facturación ARCA: día 25, al administrador, que la **deriva**. Liquidaciones: checklist que se arranca a mano. |
 | 8 | Dispositivo | Computadora. Para las visitas de tasación, una **planilla imprimible** con los mismos campos que después se cargan en la app. |
 | 9 | Grupos | Editables por el admin en Usuarios. En la versión 1, uno solo: "Administración". |
 | 10 | Editor | Pasos con pregunta, tipo, responsable, plazo y destino de cada respuesta. Los arranques automáticos (renovación) quedan fijos en la app; sus pasos sí se editan. |
@@ -212,7 +212,7 @@ Entrega de llaves:
 | Tarea | Cuándo | Responsable | Pasos (checklist, editables) |
 |---|---|---|---|
 | Mejorar avisos publicados | Lunes | El que elija el admin | Revisar fotos y títulos · actualizar precios · dar de baja lo alquilado · responder consultas |
-| Aumentos del mes | Día 1 | Grupo Administración | Cargar ICL/IPC · revisar Aumentos · aplicar · avisar por WhatsApp · imprimir notas |
+| Aumentos del mes siguiente | Día 25 | Grupo Administración | Cargar ICL/IPC · revisar Aumentos → Próximo mes · aplicar los que rigen el mes que viene · avisar por WhatsApp · imprimir notas |
 | Revisión de deudores | Día 11 | Grupo Administración | Revisar Deudores · mandar reclamos · anotar promesas de pago |
 | Facturación ARCA | Día 25 | El administrador (deriva) | Derivar · emitir facturas · confirmar |
 | Liquidaciones del mes | A mano | Grupo Administración | Cobros del mes cargados · gastos y arreglos cargados · emitir liquidaciones · imprimir y firmar · avisar al administrador para pagar · retiro de honorarios |

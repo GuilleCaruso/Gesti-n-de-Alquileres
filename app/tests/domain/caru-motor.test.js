@@ -45,9 +45,9 @@ describe('recurrentes', () => {
   });
   test('se pone al día cruzando una semana y un mes; lo atrasado vence hoy y queda marcado', () => {
     const p = plan({ fechaArranque: '2026-12-14', ultimaCorrida: '2026-12-22' }, '2027-01-12');
-    expect(ids(p)).toEqual(['rec_arca_2026-12', 'rec_aumentos_2027-01', 'rec_avisos_2026-W53', 'rec_avisos_2027-W01', 'rec_avisos_2027-W02', 'rec_deudores_2027-01']);
-    const aumentos = p.casos.find((c) => c.casoId === 'rec_aumentos_2027-01');
-    expect(aumentos.caso.titulo).toBe('Aumentos del mes – enero 2027');
+    expect(ids(p)).toEqual(['rec_arca_2026-12', 'rec_aumentos_2026-12', 'rec_avisos_2026-W53', 'rec_avisos_2027-W01', 'rec_avisos_2027-W02', 'rec_deudores_2027-01']);
+    const aumentos = p.casos.find((c) => c.casoId === 'rec_aumentos_2026-12');
+    expect(aumentos.caso.titulo).toBe('Aumentos del mes siguiente – diciembre 2026');
     expect(aumentos.tarea).toMatchObject({ vence: '2027-01-12', atrasada: true, grupo: 'administracion', responsableUid: null });
   });
   test('un día de recurrencia que cae domingo vence el lunes', () => {

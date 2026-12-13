@@ -1,14 +1,14 @@
 // Carmencita → Flujos (solo administrador): la lista y el editor (docs/caru.md, sección 6).
 // Lo que se está editando vive en un borrador acá: la pantalla se puede redibujar sin perder lo escrito.
 import { esc } from '../../domain/formato.js';
-import { responsableActual, cambiarResponsables, FLUJOS_V1 } from '../../domain/caru-flujos.js';
+import { actualizarAumentos, responsableActual, cambiarResponsables, FLUJOS_V1 } from '../../domain/caru-flujos.js';
 import {
   arranqueFijo, cambiarTipo, conFecha, creaLead, MAX_PASOS, MODULOS_ENLACE, moverPaso, nuevoFlujo, nuevoPaso, prepararFlujo, puedeSerOpcional, quitarPaso,
   TIPOS, TIPOS_CAMPO, validarFlujo,
 } from '../../domain/caru-editor.js';
 import { guardarFlujo } from '../../services/caru.js';
 import { datos } from '../../services/datos.js';
-import { aviso, confirmar } from '../base.js';
+import { aviso, confirmar, intentar } from '../base.js';
 import { icon } from '../icons.js';
 
 const ARRANQUE = { manual: 'A mano', recurrente: 'Solo, según el día', renovacion: 'A 60 días del fin de contrato, o desde el contrato', reparacion: 'Desde un arreglo' };
@@ -42,7 +42,11 @@ function lista(d) {
     <td>${esc(cuandoArranca(f))}</td><td>${esc(textoResponsable(d, responsableActual(f)))}</td>
     <td>${f.activo ? '<span class="badge badge-ok">Activo</span>' : '<span class="badge badge-neutral">Desactivado</span>'}</td>
     <td><button class="btn btn-sm" data-nav="/carmencita?t=flujos&f=${esc(f.id)}">Editar</button></td></tr>`).join('');
-  return `<button class="btn btn-primary" data-nav="/carmencita?t=flujos&f=nuevo" style="margin-bottom:12px;">Nuevo flujo</button>
+  // la base que ya tenía cargado el flujo del día 1
+  const viejo = d.caruFlujos.find((f) => actualizarAumentos(f));
+  const actualizarlo = !viejo ? '' : `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>Los aumentos ahora se preparan el día 25 para el mes siguiente. El flujo "${esc(viejo.nombre)}" todavía arranca el día 1.
+    <button class="btn btn-sm btn-primary" data-accion="car-aumentos-25">Actualizar al día 25</button></div></div>`;
+  return `${actualizarlo}<button class="btn btn-primary" data-nav="/carmencita?t=flujos&f=nuevo" style="margin-bottom:12px;">Nuevo flujo</button>
     <div class="table-wrap" id="carFlujos"><table><thead><tr><th>Flujo</th><th>Cuándo arranca</th><th>Responsable</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
@@ -345,6 +349,12 @@ function guardar(alGuardar) {
 }
 
 export const accionesDelEditor = (alGuardar) => ({
+  'car-aumentos-25': ({ d }) => {
+    const flujo = d.caruFlujos.find((f) => actualizarAumentos(f));
+    if (!flujo) return;
+    confirmar('¿Actualizar "Aumentos del mes" para que arranque el día 25, con los pasos del mes siguiente? Se conserva quién se ocupa; las tareas ya creadas no cambian.',
+      () => intentar(() => guardarFlujo('aumentos', actualizarAumentos(flujo), flujo.version || 1), 'Flujo actualizado al día 25'));
+  },
   'fe-abrir': cambiar(({ paso }) => { actual.abierto = actual.abierto === paso ? null : paso; }),
   'fe-subir': cambiar(({ paso }) => { actual.flujo = moverPaso(actual.flujo, paso, -1); }),
   'fe-bajar': cambiar(({ paso }) => { actual.flujo = moverPaso(actual.flujo, paso, 1); }),

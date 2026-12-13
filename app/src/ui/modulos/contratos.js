@@ -1,6 +1,6 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
@@ -13,6 +13,17 @@ import { imprimirNotaAumento } from './aumentos.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
+
+// El alquiler que rige hoy y, si ya se cargó el aumento de más adelante, desde cuándo cambia.
+export function alquilerHtml(c, hoy) {
+  const { monto, proximo } = alquilerVigente(c, hoy);
+  return money(monto, c.moneda) + (proximo ? `<div class="cell-sub">Desde ${fdate(proximo.fecha)}: ${money(proximo.monto, c.moneda)}</div>` : '');
+}
+// En el formulario se edita el último monto cargado: si todavía no rige, se avisa para que no se "corrija".
+function avisoRige(c) {
+  const { monto, proximo } = c.id ? alquilerVigente(c, hoyIso()) : {};
+  return proximo ? `<span class="cell-sub">Rige desde ${fdate(proximo.fecha)}; hasta entonces se cobra ${money(monto, c.moneda)}</span>` : '';
+}
 
 export function vista({ d, params }) {
   const filtro = params.get('filtro') || 'activos';
@@ -48,7 +59,7 @@ export function vista({ d, params }) {
       <td class="cell-title tnum">${esc(c.numero || '—')}</td>
       <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
       <td>${esc(nombreCompleto(P(c.tenantId)))}</td>
-      <td class="num tnum">${money(c.alquilerActual, c.moneda)}</td>
+      <td class="num tnum">${alquilerHtml(c, hoy)}</td>
       <td class="tnum">${fdate(c.fin)}${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, mesHoy)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, mesHoy))}</div>` : ''}${c.estado === 'Activo' && c.fin && diasParaVencer(c, hoy) <= 60 ? `<div>${contratoVencido(c, hoy) ? '<span class="badge badge-danger">Vencido</span>' : `<span class="badge badge-warn">Vence en ${diasParaVencer(c, hoy)} días</span>`}</div>` : ''}</td>
       <td>${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? badgeEstado(c.estado) : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">${sinAumento(c) ? 'Sin aumento' : 'Próx. ' + fdate(c.proxAct)}</span>`}</td>
     </tr>`).join('');
@@ -90,7 +101,7 @@ export function fichaContratoHtml(d, c) {
       ${kv('Garante', persona(c.guarantorId))}${kv('Propietario', persona(c.ownerId))}
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
       ${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))) ? kv('Mes del contrato', esc(textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))).replace(/^mes/, 'Mes')) + ' (este mes)') : ''}
-      ${kv('Alquiler actual', money(c.alquilerActual, c.moneda) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
+      ${kv('Alquiler actual', alquilerHtml(c, hoyIso()) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
       ${kv('Actualización', sinAumento(c) ? 'Sin aumento' : `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
       ${kv('Próxima actualización', fdate(c.proxAct) + (pendienteActualizacion(c, hoyIso()) ? ` <span class="badge badge-warn">${icon('alert')}Pendiente</span>` : ''))}
       ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
@@ -139,7 +150,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctInicio">Fecha de inicio</label>${inputFecha('ctInicio', v.inicio)}</div>
       <div class="field"><label for="ctFin">Fecha de fin</label>${inputFecha('ctFin', v.fin)}<span class="cell-sub">Vacío = 2 años desde el inicio</span></div>
       <div class="field"><label for="ctMoneda">Moneda</label><select id="ctMoneda"><option value="ARS" ${v.moneda !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${v.moneda === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
-      <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}"></div>
+      <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}">${avisoRige(v)}</div>
       <div class="field"><label for="ctDeposito">Depósito</label><input type="number" id="ctDeposito" min="0" step="500" value="${v.deposito ?? ''}" placeholder="Opcional"></div>
       <div class="field"><label for="ctTipo">Tipo de aumento</label><select id="ctTipo">${TIPOS_AUMENTO.map(([k, l]) => `<option value="${k}" ${k === v.tipoAumento ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" data-con-aumento><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>

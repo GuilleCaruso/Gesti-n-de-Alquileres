@@ -1,12 +1,15 @@
 // Aumentos: índices del mes, contratos por vencimiento, actualizar (con historial y deshacer),
 // aviso por WhatsApp y nota impresa para el inquilino.
 import { esc, fdate, money } from '../../domain/formato.js';
-import { compararNumero, compararTexto, contratosActivos, datosAumento, mesDelContrato, nombreCompleto, textoMesContrato } from '../../domain/consultas.js';
+import {
+  aumentosDelMesQueViene, compararNumero, compararTexto, contratosActivos, datosAumento, DIA_APLICAR_PROXIMO, deshacerUltimoAumento, mesDelContrato, nombreCompleto,
+  puedeAplicarProximo, textoMesContrato,
+} from '../../domain/consultas.js';
 import { computeNuevo, conPorcentaje, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { actualizar, guardarIndices } from '../../services/datos.js';
 import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
-import { metodoLabel } from './contratos.js';
+import { alquilerHtml, metodoLabel } from './contratos.js';
 
 const diasHasta = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(hoyIso() + 'T00:00:00')) / 86400000);
 
@@ -23,10 +26,20 @@ function porcentajeDe(c) {
 
 const casilla = 'padding:6px 8px; border:1px solid var(--border-strong); border-radius:7px; background:var(--paper-50); color:var(--ink-900); text-align:right;';
 
+// desde cuándo se puede aplicar lo del mes que viene
+const desdeElDia = (hoy) => fdate(`${hoy.slice(0, 8)}${DIA_APLICAR_PROXIMO}`);
+const pendientesDe = (d, hoy, proximo) => (proximo ? aumentosDelMesQueViene(d.contratos, hoy).porAplicar : contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy)));
+
 export function vista({ d, params }) {
   const manuales = params.get('filtro') === 'manuales';
-  const ver = manuales ? 'manuales' : params.get('ver') || 'proximos';
+  const proximo = params.get('filtro') === 'proximo';
+  const ver = manuales ? 'manuales' : proximo ? 'proximo' : params.get('ver') || 'proximos';
   const hoy = hoyIso();
+  const delProximo = aumentosDelMesQueViene(d.contratos, hoy);
+  const bloqueado = proximo && !puedeAplicarProximo(hoy);
+  const conProximo = proximo ? ' data-proximo="1"' : '';
+  // en la lista manual y en la del mes que viene, los que no se calculan solos tienen el % a escribir
+  const conPct = manuales || proximo;
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—' };
   const ORDENES = [['aumento', 'Próximo aumento'], ['numero', 'N° de carpeta'], ['direccion', 'Dirección'], ['inquilino', 'Inquilino']];
@@ -42,6 +55,9 @@ export function vista({ d, params }) {
   const pendientes = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy));
   const aMano = pendientes.filter((c) => motivoManual(c, d.indices));
   if (manuales) lista = lista.filter((c) => aMano.includes(c));
+  if (proximo) lista = lista.filter((c) => delProximo.porAplicar.includes(c));
+  const enVista = proximo ? delProximo.porAplicar : pendientes;
+  const contrato = (c, t) => `<td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(nombreCompleto(t))}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>`;
   const filas = lista.map((c) => {
     const t = P(c.tenantId);
     const dias = diasHasta(c.proxAct);
@@ -49,22 +65,38 @@ export function vista({ d, params }) {
     const vacio = sinIndice || sinSugerencia(c);
     const sugerido = vacio ? '' : computeNuevo(c, d.indices);
     const falta = sinIndice ? 'Falta ' + c.tipoAumento : vacio ? 'A mano' : '';
+    const motivo = conPct ? motivoManual(c, d.indices) : '';
+    const aPct = manuales || !!motivo;
     const estado = dias <= 0 ? `<span class="badge badge-warn">${icon('alert')}Pendiente</span>` : dias <= 14 ? `<span class="badge badge-info">En ${dias} día${dias > 1 ? 's' : ''}</span>` : '';
     return `<tr>
-      <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(nombreCompleto(t))}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>
-      <td>${esc(metodoLabel(c))}<div class="cell-sub">${manuales ? esc(motivoManual(c, d.indices)) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div>${manuales ? `<div class="cell-sub">Rige desde ${fdate(c.proxAct)}</div>` : ''}</td>
-      <td class="num tnum">${money(c.alquilerActual, c.moneda)}</td>
-      ${manuales ? `<td class="num"><input type="number" step="0.01" id="pct_${esc(c.id)}" data-pct="${esc(c.id)}" value="${c.tipoAumento === 'Fijo' ? esc(c.pctFijo ?? '') : ''}" aria-label="Porcentaje de aumento" style="width:58px; ${casilla}"> %</td>` : ''}
+      ${contrato(c, t)}
+      <td>${esc(metodoLabel(c))}<div class="cell-sub">${motivo ? esc(motivo) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div>${manuales ? `<div class="cell-sub">Rige desde ${fdate(c.proxAct)}</div>` : ''}</td>
+      <td class="num tnum">${alquilerHtml(c, hoy)}</td>
+      ${conPct ? `<td class="num">${aPct ? `<input type="number" step="0.01" id="pct_${esc(c.id)}" data-pct="${esc(c.id)}" value="${c.tipoAumento === 'Fijo' ? esc(c.pctFijo ?? '') : ''}" aria-label="Porcentaje de aumento" style="width:58px; ${casilla}"> %` : ''}</td>` : ''}
       <td class="num">${c.moneda === 'USD' ? '<span class="cell-sub">US$</span> ' : ''}<input type="number" step="${c.moneda === 'USD' ? 10 : 1000}" id="nuevo_${esc(c.id)}" value="${sugerido}" placeholder="${falta}" style="width:${manuales ? 96 : 118}px; ${casilla}"></td>
       ${manuales ? '' : `<td class="tnum">${fdate(c.proxAct)} ${estado}</td>`}
       <td class="row-actions">
         <button class="btn btn-sm" data-accion="whatsapp-aumento" data-id="${esc(c.id)}" title="Avisar por WhatsApp" aria-label="Avisar por WhatsApp">${icon('phone')}${manuales ? '' : 'WhatsApp'}</button>
         <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" title="Imprimir nota para el inquilino" aria-label="Imprimir nota para el inquilino">${icon('printer')}${manuales ? '' : 'Nota'}</button>
-        <button class="btn btn-sm btn-primary" data-accion="aplicar-aumento" data-id="${esc(c.id)}">Actualizar</button>
+        <button class="btn btn-sm btn-primary" data-accion="aplicar-aumento" data-id="${esc(c.id)}"${conProximo}${bloqueado ? ` disabled title="Se puede aplicar desde el ${desdeElDia(hoy)}"` : ''}>Actualizar</button>
       </td>
     </tr>`;
   }).join('');
-  const pills = [['proximos', 'ver=proximos', 'Pendientes y próximos 45 días'], ['todos', 'ver=todos', 'Todos los contratos'], ['manuales', 'filtro=manuales', `Requieren actualización manual (${aMano.length})`]]
+  // los que ya se cargaron: siguen a la vista para avisar al inquilino o deshacer
+  const aplicadas = !proximo ? '' : delProximo.aplicados.slice().sort((a, b) => claves[orden](a.contrato, b.contrato) || compararNumero(a.contrato.numero, b.contrato.numero))
+    .map(({ contrato: c, linea }) => `<tr>
+      ${contrato(c, P(c.tenantId))}
+      <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div></td>
+      <td class="num tnum">${money(linea.anterior, c.moneda)}</td><td></td>
+      <td class="num tnum"><b>${money(linea.nuevo, c.moneda)}</b></td>
+      <td class="tnum">${fdate(linea.fecha)}</td>
+      <td class="row-actions">
+        <button class="btn btn-sm" data-accion="whatsapp-aumento" data-id="${esc(c.id)}" data-aplicado="1">${icon('phone')}WhatsApp</button>
+        <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" data-aplicado="1">${icon('printer')}Nota</button>
+        <button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-proximo" data-id="${esc(c.id)}">Deshacer</button>
+      </td>
+    </tr>`).join('');
+  const pills = [['proximos', 'ver=proximos', 'Pendientes y próximos 45 días'], ['proximo', 'filtro=proximo', `Próximo mes (${delProximo.porAplicar.length})`], ['todos', 'ver=todos', 'Todos los contratos'], ['manuales', 'filtro=manuales', `Requieren actualización manual (${aMano.length})`]]
     .map(([k, qs, l]) => `<button class="pill ${ver === k ? 'active' : ''}" data-nav="/aumentos?${qs}">${l}</button>`).join('');
   return `
     <div class="page-head"><div><h1 class="page-title">Aumentos</h1><div class="page-sub">${pendientes.length} contrato(s) con la actualización vencida</div></div></div>
@@ -75,14 +107,15 @@ export function vista({ d, params }) {
         <div class="field"><label for="idxIcl">ICL (%)</label><input type="number" step="0.01" id="idxIcl" value="${d.indices.ICL ?? 0}"></div>
         <div class="field"><label for="idxIpc">IPC (%)</label><input type="number" step="0.01" id="idxIpc" value="${d.indices.IPC ?? 0}"></div>
         <button class="btn btn-primary" data-accion="guardar-indices">Guardar índices</button>
-        <button class="btn" data-accion="actualizar-pendientes" ${pendientes.length ? '' : 'disabled'}>${icon('bolt')}Actualizar todos los pendientes</button>
-        <button class="btn" data-accion="notas-pendientes" ${pendientes.length ? '' : 'disabled'}>${icon('printer')}Notas de los pendientes</button>
+        <button class="btn" data-accion="actualizar-pendientes"${conProximo} ${enVista.length && !bloqueado ? '' : 'disabled'}>${icon('bolt')}${proximo ? 'Actualizar todos los del mes que viene' : 'Actualizar todos los pendientes'}</button>
+        <button class="btn" data-accion="notas-pendientes"${conProximo} ${enVista.length ? '' : 'disabled'}>${icon('printer')}${proximo ? 'Notas del mes que viene' : 'Notas de los pendientes'}</button>
       </div>
+      ${proximo ? `<div class="note-banner" style="margin-top:12px;">${icon('alert')}<div>${bloqueado ? `Se pueden aplicar desde el ${desdeElDia(hoy)}. ` : ''}Antes de aplicar, revisá que el ICL y el IPC cargados sean los que corresponden. Lo que se cobra este mes no cambia.</div></div>` : ''}
     </div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><div class="pill-row">${pills}</div>${selectorOrden(ORDENES, orden)}</div>
-    <div class="table-wrap">${lista.length
-      ? `<table><thead><tr><th>Contrato</th><th>${manuales ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${manuales ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th>${manuales ? '' : '<th>Rige desde</th>'}<th></th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('check')}<div class="empty-state-title">${manuales ? 'No hay contratos que requieran actualización manual' : 'No hay actualizaciones en los próximos 45 días'}</div></div>`}</div>`;
+    <div class="table-wrap">${filas || aplicadas
+      ? `<table><thead><tr><th>Contrato</th><th>${conPct ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${conPct ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th>${manuales ? '' : '<th>Rige desde</th>'}<th></th></tr></thead><tbody>${filas}${aplicadas}</tbody></table>`
+      : `<div class="empty-state">${icon('check')}<div class="empty-state-title">${manuales ? 'No hay contratos que requieran actualización manual' : proximo ? 'No hay aumentos que rijan el mes que viene' : 'No hay actualizaciones en los próximos 45 días'}</div></div>`}</div>`;
 }
 
 // En la lista manual, el alquiler nuevo sale del % que se escribe.
@@ -143,6 +176,7 @@ export const acciones = {
   },
   'aplicar-aumento': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
+    if (ds.proximo && !puedeAplicarProximo(hoyIso())) { aviso(`Se puede aplicar desde el ${desdeElDia(hoyIso())}`); return; }
     const nuevo = valorNuevo(c);
     if (nuevo <= 0) {
       aviso(faltaIndice(c, d.indices) ? `Falta cargar el ${c.tipoAumento} del mes (arriba, en "Índices del mes") o escribir el alquiler nuevo a mano.` : 'Escribí el alquiler nuevo');
@@ -158,8 +192,9 @@ export const acciones = {
         () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento deshecho'));
     });
   },
-  'actualizar-pendientes': ({ d }) => {
-    const pend = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoyIso()));
+  'actualizar-pendientes': ({ d, ds }) => {
+    if (ds.proximo && !puedeAplicarProximo(hoyIso())) { aviso(`Se pueden aplicar desde el ${desdeElDia(hoyIso())}`); return; }
+    const pend = pendientesDe(d, hoyIso(), !!ds.proximo);
     const due = pend.filter((c) => !motivoManual(c, d.indices));
     const quedan = pend.length - due.length;
     const aMano = quedan ? `${quedan} ${quedan === 1 ? 'requiere' : 'requieren'} actualización manual y no se ${quedan === 1 ? 'toca' : 'tocan'}. ` : '';
@@ -168,7 +203,8 @@ export const acciones = {
       aviso(sinIndice.length ? `Falta cargar el ${sinIndice.join(' y el ')} del mes.` : quedan ? `No hay pendientes que se calculen solos: ${quedan} en "Requieren actualización manual".` : 'No hay actualizaciones pendientes');
       return;
     }
-    confirmar(`¿Actualizar ${due.length} contrato(s) pendiente(s) con los índices cargados? ${aMano}Se puede deshacer desde la ficha de cada contrato.`, () => {
+    const rige = ds.proximo ? `Rigen desde el ${[...new Set(due.map((c) => c.proxAct))].sort().map(fdate).join(' y el ')}. ` : '';
+    confirmar(`¿Actualizar ${due.length} contrato(s) ${ds.proximo ? 'del mes que viene' : 'pendiente(s)'} con los índices cargados? ${rige}${aMano}Se puede deshacer desde la ficha de cada contrato.`, () => {
       const lotes = due.map((c) => ({ c, ...aplicar(d, c, computeNuevo(c, d.indices)) }));
       due.forEach(olvidarEdicion);
       intentar(() => Promise.all(lotes.map(({ c, cambios }) => actualizar('contratos', c.id, cambios))), `${due.length} contrato(s) actualizado(s)`,
@@ -177,19 +213,29 @@ export const acciones = {
   },
   'whatsapp-aumento': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    if (valorNuevo(c) <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
+    const linea = ds.aplicado ? c.historial.at(-1) : { nuevo: valorNuevo(c), fecha: c.proxAct };
+    if (linea.nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
     const t = d.personas.find((x) => x.id === c.tenantId);
     if (!t || !t.telefono) { aviso('El inquilino no tiene teléfono cargado'); return; }
-    abrirWhatsApp(t.telefono, mensajeWhatsApp(d, c, valorNuevo(c), c.proxAct));
+    abrirWhatsApp(t.telefono, mensajeWhatsApp(d, c, linea.nuevo, linea.fecha));
+  },
+  'deshacer-proximo': ({ d, ds }) => {
+    const c = d.contratos.find((x) => x.id === ds.id);
+    const ultimo = c.historial.at(-1);
+    confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El contrato queda otra vez para actualizar desde esa fecha.`, () => {
+      const prev = { alquilerActual: c.alquilerActual, proxAct: c.proxAct, historial: c.historial };
+      intentar(() => actualizar('contratos', c.id, deshacerUltimoAumento(c)), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento restaurado'));
+    });
   },
   'nota-aumento': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
+    if (ds.aplicado) { imprimirNotaAumento(d, c, c.historial.at(-1)); return; }
     const nuevo = valorNuevo(c);
     if (nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
     imprimirNotaAumento(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: etiquetaAumento(c, d.indices, nuevo, porcentajeDe(c)) });
   },
-  'notas-pendientes': ({ d }) => {
-    const due = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoyIso()) && valorNuevo(c) > 0);
+  'notas-pendientes': ({ d, ds }) => {
+    const due = pendientesDe(d, hoyIso(), !!ds.proximo).filter((c) => valorNuevo(c) > 0);
     if (!due.length) { aviso('No hay notas para imprimir: falta cargar el índice o el alquiler nuevo'); return; }
     imprimir(due.map((c) => { const nuevo = valorNuevo(c); return notaAumentoHtml(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: etiquetaAumento(c, d.indices, nuevo, porcentajeDe(c)) }); }));
   },

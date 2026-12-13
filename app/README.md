@@ -12,7 +12,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md
 | `src/ui/` | Pantallas. Estilos en `styles.css`; **todos los colores están en `tema.css`** (tema claro por defecto y oscuro con el botón de arriba a la derecha, que se recuerda por computadora; la impresión no depende del tema). |
 | `tests/domain/` | Pruebas de las reglas de negocio. |
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
-| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, compensación entre cuentas, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión, el nuevo Inicio, el N° de operación, las correcciones de la revisión general, Carmencita y una semana simulada de Carmencita). |
+| `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, compensación entre cuentas, los aumentos del mes siguiente, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión, el nuevo Inicio, el N° de operación, las correcciones de la revisión general, Carmencita y una semana simulada de Carmencita). |
 
 ## Comandos
 

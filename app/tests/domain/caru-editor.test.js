@@ -121,7 +121,7 @@ describe('editar sin perder nada', () => {
     const tas = prepararFlujo(v1('tasacion'));
     expect(tas.pasos[0].crearLead).toBe(true);
     expect(tas.pasos[0].campos.map((c) => c.id)).toEqual(['direccion', 'nombre', 'telefono', 'tipo', 'motivo']);
-    expect(prepararFlujo(v1('aumentos')).pasos[0].enlace).toEqual({ modulo: 'aumentos', filtro: 'manuales' });
+    expect(prepararFlujo(v1('aumentos')).pasos[0].enlace).toEqual({ modulo: 'aumentos', filtro: 'proximo' });
   });
 
   test('preparar deja cada flujo de la versión 1 igual que estaba', () => {

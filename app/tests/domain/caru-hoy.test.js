@@ -99,19 +99,19 @@ describe('flujos de la versión 1', () => {
     const ren = flujoV1('renovacion');
     expect(ren.pasos.find((p) => p.id === 'firmaron').responsable).toEqual({ tipo: 'respuesta', valor: 'quienFirma' });
     expect(ren.pasos.find((p) => p.id === 'inspeccion').responsable).toEqual({ tipo: 'respuesta', valor: 'quienEntrega' });
-    expect(flujoV1('aumentos', { tipo: 'admin' }).recurrencia).toEqual({ frecuencia: 'mensual', dia: 1, responsable: { tipo: 'admin' } });
+    expect(flujoV1('aumentos', { tipo: 'admin' }).recurrencia).toEqual({ frecuencia: 'mensual', dia: 25, responsable: { tipo: 'admin' } });
   });
-  test('recurrencias: lunes, día 1, 11 y 25; liquidaciones a mano', () => {
+  test('recurrencias: lunes, día 11 y 25; liquidaciones a mano', () => {
     const rec = Object.fromEntries(FLUJOS_V1.filter((f) => f.arranque === 'recurrente').map((f) => [f.id, [f.recurrencia.frecuencia, f.recurrencia.dia]]));
-    expect(rec).toEqual({ avisos: ['semanal', 1], aumentos: ['mensual', 1], deudores: ['mensual', 11], arca: ['mensual', 25] });
+    expect(rec).toEqual({ avisos: ['semanal', 1], aumentos: ['mensual', 25], deudores: ['mensual', 11], arca: ['mensual', 25] });
     expect(FLUJOS_V1.find((f) => f.id === 'liquidaciones').arranque).toBe('manual');
   });
-  test('Aumentos del mes es un solo checklist, con el punto de los manuales y su enlace', () => {
+  test('Aumentos del mes siguiente es un solo checklist, con el punto de los manuales y su enlace', () => {
     const [p, ...mas] = flujoV1('aumentos').pasos;
     expect(mas).toEqual([]);
     expect(p.tipo).toBe('checklist');
     expect(p.items).toContain('Actualizar a mano los contratos que no entran en Actualizar todos');
-    expect(rutaDelEnlace(p.enlace, {})).toBe('#/aumentos?filtro=manuales');
+    expect(rutaDelEnlace(p.enlace, {})).toBe('#/aumentos?filtro=proximo');
   });
   test('una reparación entera: de la causa a "Resuelto"', () => {
     const r = recorrer('reparacion', [
@@ -191,7 +191,7 @@ describe('pantalla', () => {
     const tas = cambiarResponsables(flujoV1('tasacion'), e1);
     expect(tas.pasos[0].responsable).toEqual({ tipo: 'iniciador' });
     expect(cambiarResponsables(flujoV1('tasacion'), e1, { tipo: 'admin' }).pasos[0].responsable).toEqual({ tipo: 'admin' });
-    expect(cambiarResponsables(flujoV1('aumentos'), e1).recurrencia).toEqual({ frecuencia: 'mensual', dia: 1, responsable: e1 });
+    expect(cambiarResponsables(flujoV1('aumentos'), e1).recurrencia).toEqual({ frecuencia: 'mensual', dia: 25, responsable: e1 });
   });
 });
 
