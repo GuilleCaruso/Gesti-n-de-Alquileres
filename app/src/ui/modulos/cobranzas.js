@@ -1,5 +1,5 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
-import { coincide } from '../../domain/busqueda.js';
+import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDeFicha, cobrosDelMes, alquilerDelPeriodo, diasProporcionales, tramoProporcional, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
@@ -39,7 +39,8 @@ export function vista({ d, params }) {
   const falta = totalMonedas(cobros.map((p) => [pagoTotal(p) - cobradoDe(p), p.moneda]));
   const nPagados = cobros.filter((p) => p.estado === 'Pagado').length;
   const nVencidos = cobros.filter((p) => estadoCobro(p, hoy) === 'Vencido').length;
-  if (q) cobros = cobros.filter((p) => { const c = C(p.contractId); return coincide(q, c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), P(c?.tenantId)?.dni, nombreCompleto(P(c?.ownerId)), P(c?.ownerId)?.dni); });
+  const buscable = (p) => { const c = C(p.contractId); return [c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), P(c?.tenantId)?.dni, nombreCompleto(P(c?.ownerId)), P(c?.ownerId)?.dni]; };
+  if (q) cobros = cobros.filter((p) => coincide(q, ...buscable(p)));
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['propietario', 'Propietario'], ['estado', 'Estado (pendientes primero)']];
   const orden = ordenElegido('cobranzas', params, ORDENES, 'direccion');
   const peso = { Vencido: 0, Pendiente: 1, Parcial: 2, Pagado: 3 };
@@ -51,6 +52,7 @@ export function vista({ d, params }) {
     estado: (a, b) => peso[estadoCobro(a, hoy)] - peso[estadoCobro(b, hoy)],
   };
   cobros.sort((a, b) => claves[orden](a, b) || compararNumero(C(a.contractId)?.numero, C(b.contractId)?.numero));
+  cobros = primeroLoMejor(q, cobros, buscable);
   const debe = new Map(deudas(d.contratos, d.pagos, hoy, d.cargos).map((x) => [x.contrato.id, x.items.filter((i) => i.periodo < periodo).length]));
   const filas = cobros.map((p) => {
     const c = C(p.contractId); const pr = PR(c?.propertyId); const est = estadoCobro(p, hoy);

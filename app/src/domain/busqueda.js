@@ -10,9 +10,12 @@ const leer = (lectura, partes) => partes.flatMap((p) => partir(lectura(sinAcento
 
 export const palabras = (...partes) => leer(LECTURAS[0], partes);
 
-// Un número también vale sin sus ceros de adelante: "7" encuentra la carpeta "0007".
-const conSinCeros = (x, w, vale) => vale(x, w) || (/^\d+$/.test(w) && vale(x.replace(/^0+(?=\d)/, ''), w));
+// Entre números los ceros de adelante no cuentan, en los dos lados: "7", "07" y "0007" encuentran la carpeta "0007".
+const esNumero = (s) => /^\d+$/.test(s);
+const sinCeros = (s) => s.replace(/^0+/, '');
+const conSinCeros = (x, w, vale) => vale(x, w) || (esNumero(x) && esNumero(w) && vale(sinCeros(x), sinCeros(w)));
 
+const igual = (x, w) => x === w;
 const alComienzo = (x, w) => x.startsWith(w);
 // 1 o 2 letras: solo el comienzo de una palabra ("A" de "PB A" no es la "a" de "Lilas"). Desde 3, cualquier parte.
 const enParte = (x, w) => (w.length < 3 ? x.startsWith(w) : x.includes(w));
@@ -27,3 +30,10 @@ export const coincide = (consulta, ...partes) => todas(consulta, partes, enParte
 
 // Selectores de propiedad y de persona ("por descarte"): cada palabra escrita tiene que ser el comienzo de una del texto.
 export const coincidePorComienzo = (partes, consulta) => todas(consulta, partes, alComienzo);
+
+// Ordena lo ya encontrado: primero donde cada palabra escrita es una palabra entera, después donde todas son el
+// comienzo de una, al final donde alguna es un pedazo del medio. Dentro de cada grupo queda el orden que venía.
+export const primeroLoMejor = (consulta, lista, partesDe) => {
+  const nivel = (x) => [igual, alComienzo].filter((vale) => !todas(consulta, partesDe(x), vale)).length;
+  return lista.map((x) => [nivel(x), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+};

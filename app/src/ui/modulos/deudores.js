@@ -1,5 +1,5 @@
 // Deudores: lo que quedó sin pagar de meses anteriores (y del mes actual, si ya venció), por contrato.
-import { coincide } from '../../domain/busqueda.js';
+import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, soyAdmin } from '../base.js';
@@ -15,7 +15,8 @@ export function vista({ d, params }) {
   if (esperaPagos(d)) return esperaPagos(d);
   const todas = deudas(d.contratos, d.pagos, hoyIso(), d.cargos);
   const exacto = numeroExacto(params);
-  const lista = todas.filter(({ contrato: c }) => (exacto ? String(c.numero) === exacto : coincide(q, c.numero, PR(c.propertyId).direccion, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId)))));
+  const buscable = ({ contrato: c }) => [c.numero, PR(c.propertyId).direccion, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId))];
+  let lista = todas.filter((x) => (exacto ? String(x.contrato.numero) === exacto : coincide(q, ...buscable(x))));
   const ORDENES = [['meses', 'Más meses adeudados'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['direccion', 'Dirección'], ['monto', 'Mayor deuda']];
   const orden = ordenElegido('deudores', params, ORDENES, 'meses');
   const claves = {
@@ -26,6 +27,7 @@ export function vista({ d, params }) {
     monto: compararDeuda,
   };
   lista.sort(claves[orden]);
+  lista = primeroLoMejor(q, lista, buscable);
   const meses = todas.reduce((s, x) => s + x.items.length, 0);
   const filas = lista.map(({ contrato: c, items, saldo, moneda }) => {
     const t = P(c.tenantId);
