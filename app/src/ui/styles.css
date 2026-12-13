@@ -440,7 +440,6 @@ input.invalido{border-color:var(--danger-600) !important; background:var(--dange
 @media (max-width:600px){ .ini-barras, .ini-meses{gap:8px;} .ini-card{padding:16px;} }
 
 /* ---------- Carmencita ---------- */
-.nav-badge{margin-left:auto; min-width:20px; padding:1px 6px; border-radius:99px; background:var(--saffron-500); color:var(--on-primary); font-size:11.5px; text-align:center;}
 .car-tarea{margin-bottom:12px;}
 .car-alerta{border-color:var(--danger-600); background:var(--danger-bg);}
 .car-cab{display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;}
@@ -454,7 +453,6 @@ input.invalido{border-color:var(--danger-600) !important; background:var(--dange
 .car-nuevo{display:flex; justify-content:space-between; align-items:flex-end; gap:14px; flex-wrap:wrap; margin-bottom:12px;}
 .car-evento{display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding:7px 0; border-bottom:1px solid var(--border);}
 .car-item{display:flex; gap:8px; align-items:center; padding:5px 0;}
-.car-inicio{margin-bottom:16px;}
 /* editor de flujos */
 .fe-paso{margin-bottom:10px;}
 .fe-paso.abierto{border-color:var(--border-strong);}
@@ -465,3 +463,14 @@ input.invalido{border-color:var(--danger-600) !important; background:var(--dange
 .fe-campo{border-top:1px solid var(--border); padding-top:8px;}
 .note-banner[hidden]{display:none;}
 #carNota{padding:9px 12px; border:1px solid var(--border-strong); border-radius:9px; background:var(--paper-50); color:var(--ink-900);}
+/* Carmencita: botón de arriba y panel lateral */
+.caru-btn{position:relative; width:44px; height:44px; flex:none; padding:0; border:none; border-radius:50%; background:var(--pine-900); color:var(--on-pine); font-family:"Fraunces",serif; font-size:21px; font-weight:600; cursor:pointer;}
+.caru-num{position:absolute; top:-4px; right:-4px; min-width:20px; padding:0 5px; border:2px solid var(--paper-0); border-radius:99px; background:var(--saffron-500); color:var(--on-primary); font-family:"Inter",sans-serif; font-size:11.5px; font-weight:700; line-height:16px; text-align:center;}
+.drawer.caru-panel{width:min(420px,100%); padding:0; display:flex; flex-direction:column; overflow:hidden;}
+.caru-cab{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:18px 20px 12px; border-bottom:1px solid var(--border);}
+.caru-cab .cell-sub{display:block;}
+.caru-saludo{font-family:"Fraunces",serif; font-size:18px;}
+.caru-cab .drawer-close{position:static; flex:none;}
+.caru-cuerpo{flex:1; overflow-y:auto; overscroll-behavior:contain; padding:14px 20px;}
+.caru-accesos{display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; border-top:1px solid var(--border);}
+@media (max-width:600px){ .drawer.caru-panel{width:100%;} }

@@ -6,7 +6,7 @@ import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/per
 import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
-import { cerrarModal, fijarPerfil, hoyIso, lupa, periodoActual } from './base.js';
+import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual } from './base.js';
 import { icon } from './icons.js';
 import { botonTema, montarBotonTema } from './tema.js';
 import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
@@ -25,6 +25,7 @@ import * as arreglos from './modulos/arreglos.js';
 import * as propietarios from './modulos/propietarios.js';
 import * as liquidaciones from './modulos/liquidaciones.js';
 import * as carmencita from './modulos/carmencita.js';
+import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
 
 const MODULOS = { carmencita, personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
@@ -51,11 +52,13 @@ export function montarShell(root, perfil) {
         <div class="topbar">
           <button class="hamburger" id="hamburgerBtn" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
           <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
-          <div class="topbar-right">${botonTema()}<button class="btn btn-sm" id="salirBtn">Salir</button></div>
+          <div class="topbar-right">${botonCarmencita()}${botonTema()}<button class="btn btn-sm" id="salirBtn">Salir</button></div>
         </div>
         <div class="content"><div class="content-inner" id="view"></div></div>
       </div>
+      ${marcoCarmencita()}
     </div>`;
+  const panel = crearPanel({ perfil, redibujar: () => render() });
 
   const leerRuta = () => {
     const [ruta, qs] = location.hash.slice(2).split('?');
@@ -65,10 +68,8 @@ export function montarShell(root, perfil) {
 
   let leyoInicio = false;
   function pintarMenu(activa) {
-    const tareas = carmencita.cuantasHoy(datos(), perfil);
-    const numero = (key) => (key === 'carmencita' && tareas ? `<b class="nav-badge">${tareas}</b>` : '');
-    const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span>${numero(s.key)}</button>`;
-    document.getElementById('navList').innerHTML = SECCIONES.map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
+    const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
+    document.getElementById('navList').innerHTML = SECCIONES.filter((s) => s.enMenu !== false).map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
   }
 
   function render(volverArriba) {
@@ -84,11 +85,14 @@ export function montarShell(root, perfil) {
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
     // Los arreglos abiertos: para Inicio y para arrancar una reparación (o ir a su arreglo) desde Carmencita.
-    verArreglosAbiertos(seccion === 'inicio' || seccion === 'carmencita');
-    // Carmencita: las tareas siempre (número del menú y avisos); los casos abiertos, también en Inicio; lo demás, en su pantalla.
+    const conPanel = panel.abierto();
+    verArreglosAbiertos(conPanel || seccion === 'inicio' || seccion === 'carmencita');
+    // Carmencita: las tareas siempre (número del botón y avisos); equipo y casos, en su pantalla o con el panel abierto.
     verCaruTareas(hoyIso());
-    if (seccion !== 'carmencita') { verCaruEquipo(false); verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
-    verCaruCasos(seccion === 'inicio' || seccion === 'carmencita');
+    if (seccion !== 'carmencita') { verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
+    if (conPanel) verCaruEquipo(true);
+    else if (seccion !== 'carmencita') verCaruEquipo(false);
+    verCaruCasos(conPanel || seccion === 'carmencita');
     if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params };
@@ -106,6 +110,7 @@ export function montarShell(root, perfil) {
     else view.innerHTML = MODULOS[seccion].vista(ctx);
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);
     pintarMenu(seccion);
+    panel.pintar(datos());
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
     if (activoId) {
       const el = document.getElementById(activoId);
@@ -127,19 +132,26 @@ export function montarShell(root, perfil) {
   document.onclick = (e) => {
     if (!e.target.closest('.search-wrap')) ocultarResultados();
     if (e.target.id === 'modalOverlay') { cerrarModal(); return; }
+    if (e.target.id === 'caruFondo' || e.target.closest('#caruCerrar')) { panel.cerrar(); return; }
+    if (e.target.closest('#caruBtn')) { if (panel.abierto()) panel.cerrar(); else panel.abrir(); return; }
     if (e.target.closest('[data-cerrar]')) cerrarModal();
     const acc = e.target.closest('[data-accion]');
     if (acc && ACCIONES[acc.dataset.accion]) { e.preventDefault(); ACCIONES[acc.dataset.accion]({ d: datos(), perfil, ds: acc.dataset, el: acc }); return; }
     const par = e.target.closest('[data-param]');
     if (par) { setParam(par.dataset.param, par.dataset.valor); return; }
     const nav = e.target.closest('[data-nav]');
-    if (nav) { e.preventDefault(); location.hash = '#' + nav.dataset.nav; ocultarResultados(); }
+    // un acceso del panel lo cierra aunque ya se esté en esa pantalla
+    if (nav) { e.preventDefault(); if (nav.closest('#caruPanel')) panel.cerrar({ foco: false }); location.hash = '#' + nav.dataset.nav; ocultarResultados(); }
   };
   document.oninput = (e) => {
     const f = e.target.closest('[data-filtro]');
     if (f && document.getElementById('view').contains(f)) setParam(f.dataset.filtro, f.value);
   };
-  document.onkeydown = (e) => { if (e.key === 'Escape') { cerrarModal(); ocultarResultados(); } };
+  // con una ventana abierta sobre el panel, Esc cierra solo la ventana
+  document.onkeydown = (e) => {
+    if (e.key === 'Escape') { if (modalAbierto()) cerrarModal(); else panel.cerrar(); ocultarResultados(); }
+    else if (e.key === 'Tab' && panel.abierto() && !modalAbierto()) panel.tab(e);
+  };
 
   // ---------- buscador global ----------
   const buscador = root.querySelector('#buscadorGlobal');
@@ -162,7 +174,7 @@ export function montarShell(root, perfil) {
   root.querySelector('#hamburgerBtn').addEventListener('click', () => document.body.classList.add('sidebar-open'));
   root.querySelector('#navOverlay').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
 
-  window.onhashchange = () => render(true);
+  window.onhashchange = () => { panel.cerrar({ foco: false, dibujar: false }); render(true); };
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();

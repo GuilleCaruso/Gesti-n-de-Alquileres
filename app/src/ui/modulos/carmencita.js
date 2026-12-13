@@ -80,10 +80,10 @@ function tarjeta(d, perfil, t, caso, { enCaso = false } = {}) {
 
 // ---------- Hoy ----------
 // Solo administrador: las tareas reprogramadas 3 veces, de cualquiera y venzan cuando venzan.
-function alertas(d, casos) {
+function alertas(d, casos, prefijo) {
   const lista = alertasDe(d.caruTareas);
   if (!lista.length) return '';
-  return `<section id="carAlertas"><h2 class="section-title car-titulo">Alertas (${lista.length})</h2><div class="card card-pad car-alerta">${lista.map((t) => `<div class="car-evento">
+  return `<section id="${prefijo}Alertas"><h2 class="section-title car-titulo">Alertas (${lista.length})</h2><div class="card card-pad car-alerta">${lista.map((t) => `<div class="car-evento">
     <span><b>${esc(casos.get(t.casoId)?.titulo || t.titulo)}</b> · ${esc(t.pregunta)}</span><span class="cell-sub">${esc(t.responsableUid ? nombreDe(d, t.responsableUid) : grupoNombre(d, t.grupo))} · ${t.reprogramaciones} reprogramaciones · ${isoATexto(t.vence)}</span>
     <button class="btn btn-sm btn-ghost" data-nav="/carmencita/${esc(t.casoId)}">Ver caso</button></div>`).join('')}</div></section>`;
 }
@@ -94,19 +94,21 @@ function selectorDeQuien(d, perfil, ver) {
   return `<div class="car-barra"><label class="orden-wrap"><span>Ver las tareas</span><select data-filtro="ver" id="carVer">${gente.map(([k, l]) => `<option value="${esc(k)}" ${k === ver ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>`;
 }
 
-function vistaHoy(d, perfil, params) {
+// También la usa el panel lateral, con otro `prefijo` para no repetir ids y sin el selector de quién.
+export function vistaHoy(d, perfil, params, prefijo = 'car') {
+  const enPanel = prefijo !== 'car';
   if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return vacio('No se pudieron leer las tareas', 'Revisá la conexión y volvé a entrar.');
   if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return CARGANDO;
   const casos = new Map(d.caruCasos.map((c) => [c.id, c]));
   const ver = esAdmin(perfil) ? params.get('ver') || '' : '';
   const g = agruparHoy(deQuien(d.caruTareas, ver, perfil, d.grupos), hoyIso());
-  const delAdmin = esAdmin(perfil) ? selectorDeQuien(d, perfil, ver) + alertas(d, casos) : '';
+  const delAdmin = esAdmin(perfil) ? (enPanel ? '' : selectorDeQuien(d, perfil, ver)) + alertas(d, casos, prefijo) : '';
   const bloque = (titulo, lista, id) => (lista.length
     ? `<section id="${id}"><h2 class="section-title car-titulo">${titulo} (${lista.length})</h2>${lista.map((t) => tarjeta(d, perfil, t, casos.get(t.casoId))).join('')}</section>` : '');
   const avisos = typeof Notification !== 'undefined' && Notification.permission === 'default'
     ? '<div class="note-banner info" style="margin-bottom:14px;"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
-  const cuerpo = bloque('Atrasadas', g.atrasadas, 'carAtrasadas') + bloque('Hoy', g.hoy, 'carDeHoy') + bloque('Próximos 7 días', g.proximas, 'carProximas');
-  const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="carErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
+  const cuerpo = bloque('Atrasadas', g.atrasadas, `${prefijo}Atrasadas`) + bloque('Hoy', g.hoy, `${prefijo}DeHoy`) + bloque('Próximos 7 días', g.proximas, `${prefijo}Proximas`);
+  const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="${prefijo}ErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
   const sinFecha = esAdmin(perfil) && d.caruConfigListo && !d.caruConfig?.fechaArranque
     ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : '';
   return motor + sinFecha + avisos + delAdmin + (cuerpo || vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.'));
@@ -587,7 +589,7 @@ export const acciones = {
   },
 };
 
-// ---------- número del menú, avisos y tarjeta de Inicio ----------
+// ---------- número del botón y avisos ----------
 export const cuantasHoy = (d, perfil) => (d.caruTareas ? paraHoy(d.caruTareas, perfil, d.grupos, hoyIso()).length : 0);
 
 // Avisa las tareas mías que llegan después de la primera lectura y que no escribí yo.
@@ -607,14 +609,4 @@ export function avisarTareasNuevas(d, perfil) {
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try { new Notification('Carmencita', { body: texto }); } catch (e) { console.error('El navegador no pudo mostrar el aviso', e); }
   }
-}
-
-export function tarjetaInicio(perfil, d) {
-  const marco = (cuerpo) => `<section class="ini-card car-inicio" id="inicioCarmencita"><div class="ini-cab" data-nav="/carmencita"><h2>Carmencita: hoy</h2></div>${cuerpo}</section>`;
-  if (d.errorCaru) return marco('<div class="cell-sub">No se pudieron leer las tareas. Revisá la conexión y volvé a entrar.</div>');
-  if (!d.caruTareas) return marco('<div class="cell-sub">Cargando…</div>');
-  const lista = paraHoy(d.caruTareas, perfil, d.grupos, hoyIso());
-  const titulo = (t) => d.caruCasos?.find((c) => c.id === t.casoId)?.titulo || t.titulo;
-  const filas = lista.slice(0, 5).map((t) => `<button class="ini-arreglo" data-nav="/carmencita/${esc(t.casoId)}"><span class="ini-fila-t"><b>${esc(titulo(t))}</b><span>${esc(t.pregunta)}</span></span></button>`).join('');
-  return marco(lista.length ? `${filas}<button class="ini-link" data-nav="/carmencita">${lista.length === 1 ? 'Ver la tarea' : `Ver las ${lista.length} tareas`} →</button>` : '<div class="cell-sub">Nada para hoy</div>');
 }
