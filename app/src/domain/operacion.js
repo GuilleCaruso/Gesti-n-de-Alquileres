@@ -4,8 +4,8 @@
 // Sin espacios, guiones ni puntos, en mayúsculas.
 export const normalizarOperacion = (texto) => String(texto || '').replace(/[\s.-]/g, '').toUpperCase();
 
-// Sobre el número ya normalizado: solo letras y números, de 4 a 30.
-export const operacionValida = (numero) => /^[A-Z0-9]{4,30}$/.test(numero);
+// Sobre el número ya normalizado: solo letras y números, de 4 a 40.
+export const operacionValida = (numero) => /^[A-Z0-9]{4,40}$/.test(numero);
 
 // El primer cobro que ya tiene ese número: { contractId, periodo }, o null.
 export function buscarOperacion(pagos, numero) {

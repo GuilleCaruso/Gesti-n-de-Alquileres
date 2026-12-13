@@ -1049,6 +1049,9 @@ describe('pagos: "pagado" es la suma de los cobros', () => {
     await assertSucceeds(setDoc(en('emp1'), pago([cobro(60000.1)], 60000.1, 'Parcial')));
     await assertSucceeds(setDoc(en('emp1'), pago([], 0, 'Pendiente')));
   });
+  test('un cobro con un N° de operación de 40 caracteres (la base no limita el largo: lo limita la app)', async () => {
+    await assertSucceeds(setDoc(en('emp1'), pago([{ ...cobro(100), medio: 'Transferencia', operacion: 'A'.repeat(40) }], 100, 'Parcial')));
+  });
   test('se suman los 12 cobros del mes', async () => {
     const doce = Array.from({ length: 12 }, (_, i) => cobro(i + 1));
     await sembrar(pago(doce.slice(0, 6), 21, 'Parcial'));

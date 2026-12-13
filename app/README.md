@@ -63,7 +63,7 @@ Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio 
 
 **Cuentas solo del administrador.** Los movimientos de origen `cobro`, `gasto` y `arreglo` nunca van a una cuenta `soloAdmin` (app y reglas): reciben transferencias y pagan liquidaciones y retiros.
 
-**N° de operación** (`src/domain/operacion.js`). Cada cobro por transferencia lleva en `cobros[].operacion` el número del comprobante (lo exige la app, no las reglas). No se copia al movimiento: se busca por `movimientoId`. Un número repetido entre cobros vigentes pide confirmación.
+**N° de operación** (`src/domain/operacion.js`). Cada cobro por transferencia lleva en `cobros[].operacion` el número del comprobante, de 4 a 40 letras o números (lo exige la app, no las reglas). No se copia al movimiento: se busca por `movimientoId`. Un número repetido entre cobros vigentes pide confirmación.
 
 **Cobro con cuenta.** Desde `config/caja.fechaArranque` (según la fecha de pago), Cobranzas pide la cuenta y escribe el pago y su movimiento en un solo lote; cada elemento de `pagos.cobros[]` guarda `cuentaId` y `movimientoId`. El reparto es propietario del contrato = cobrado − honorarios, y `honorarios`: porcentaje sobre lo cobrado, o monto fijo, del que cada cobro del mes de alquiler descuenta lo que falte para completarlo (se calcula desde los movimientos no anulados de los cobros anteriores). Sin propietario en el contrato, todo va a `sinAsignar`. Deshacer o revertir un cobro anula sus movimientos en el mismo lote; restaurarlo crea movimientos nuevos. Sin fecha de arranque, o con fecha de pago anterior, el cobro no genera movimientos; con la caja configurada, ese cobro lo carga solo el administrador (al empleado le dice "Ese cobro lo carga el administrador").
 
