@@ -2,7 +2,8 @@
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
-import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, soyAdmin } from '../base.js';
+import { esAdmin } from '../../domain/permisos.js';
+import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
 
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
@@ -46,7 +47,7 @@ export function vista({ d, params }) {
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${todas.length ? 'danger' : 'ok'}-600);">${todas.length}</div><div class="stat-label">Inquilinos con deuda</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${meses}</div><div class="stat-label">Meses adeudados</div></div>
-      ${soyAdmin() ? `<div class="stat-tile"><div class="stat-value tnum">${totalMonedas(todas.map((x) => [x.saldo, x.moneda]))}</div><div class="stat-label">Deuda total</div></div>` : ''}
+      ${esAdmin(perfilEnUso()) ? `<div class="stat-tile"><div class="stat-value tnum">${totalMonedas(todas.map((x) => [x.saldo, x.moneda]))}</div><div class="stat-label">Deuda total</div></div>` : ''}
     </div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
       <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroDeudores" placeholder="Buscar N°, propiedad, inquilino o propietario..." value="${esc(params.get('q') || '')}"></div>

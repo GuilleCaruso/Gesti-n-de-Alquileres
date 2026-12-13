@@ -1,6 +1,6 @@
 // Liquidaciones a propietarios: emitir, ver e imprimir (A4, para que la firme el propietario).
 // Se usan desde la ficha del propietario.
-import { esc, fdate } from '../../domain/formato.js';
+import { esc, exacto, fdate } from '../../domain/formato.js';
 import { saldoCuenta } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
@@ -11,7 +11,6 @@ import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
-import { exacto } from './caja-operaciones.js';
 import { nombreCuenta } from './gastos.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];

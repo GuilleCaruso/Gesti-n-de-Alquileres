@@ -1,6 +1,6 @@
 // Gastos de propiedades (los paga el propietario o se le cargan al inquilino): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
-import { esc, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { armarGasto, cuentasDeGasto, gastosDelMes, mesesParaCargo, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
 import { mesConCobros } from '../../domain/cargos.js';
 import { compararTexto, contratoVigente, idPago, nombreCompleto } from '../../domain/consultas.js';
@@ -9,7 +9,6 @@ import { anularGasto, datos, guardarGasto, leerDelServidor, nuevoId, verGastos }
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
-import { exacto } from './caja-operaciones.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const encabezado = (sub, boton = '') => `<div class="page-head"><div><h1 class="page-title">Gastos</h1><div class="page-sub">${sub}</div></div>${boton}</div>`;

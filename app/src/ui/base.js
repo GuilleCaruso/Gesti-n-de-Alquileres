@@ -16,7 +16,7 @@ export const periodoActual = () => hoyIso().slice(0, 7);
 // Usuario que está usando la app (lo fija el shell al entrar).
 let perfilActual = null;
 export const fijarPerfil = (p) => { perfilActual = p; };
-export const soyAdmin = () => !!perfilActual && perfilActual.rol === 'admin' && perfilActual.activo === true;
+export const perfilEnUso = () => perfilActual;
 
 // ---------- orden de las listas ----------
 // El orden elegido va en la dirección (?orden=) y se recuerda por sección en esta computadora.

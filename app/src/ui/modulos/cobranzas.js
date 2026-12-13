@@ -8,9 +8,9 @@ import {
   armarMovimientoCobro, COBROS_POR_MES, cuentasDeCobro, mismosCobros, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, pideCuenta, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../../domain/caja.js';
 import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
-import { fechaPosteriorAHoy, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
+import { esAdmin, fechaPosteriorAHoy, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, leerCargos, nuevoId, pagosAnteriores } from '../../services/datos.js';
-import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, esperaPagos, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, soyAdmin } from '../base.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, esperaPagos, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, intentar, LOGO, lupa, modalAbierto, numero, ordenElegido, periodoActual, selectorOrden, perfilEnUso } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
@@ -87,7 +87,7 @@ export function vista({ d, params }) {
       <button class="btn" data-accion="recibos-del-mes" data-p="${esc(periodo)}">${icon('printer')}Imprimir recibos del mes</button>
     </div>
     ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="stat-grid">${soyAdmin() ? `
+    <div class="stat-grid">${esAdmin(perfilEnUso()) ? `
       <div class="stat-tile"><div class="stat-value tnum">${total}</div><div class="stat-label">Total del mes</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${cobrado}</div><div class="stat-label">Cobrado de este mes de alquiler</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${falta}</div><div class="stat-label">Falta cobrar</div></div>` : `
@@ -548,7 +548,7 @@ function planillaHtml(d, lista, pend, periodo) {
   return docHead('Planilla de control de recibos', periodoLabel(periodo)) + `
     <table><thead><tr><th>Contrato</th><th>Propiedad</th><th>Inquilino</th><th class="num">Importe</th><th>Cobro</th><th>Actualización</th></tr></thead><tbody>
     ${lista.map((p) => { const c = C(p.contractId); return `<tr><td>${esc(c.numero || '—')}</td><td>${esc(PR(c.propertyId).direccion)}</td><td>${esc(nombreCompleto(P(c.tenantId)))}</td><td class="num">${money(pagoTotal(p), p.moneda)}</td><td>${esc(p.estado === 'Parcial' ? 'Parcial — ' + money(p.pagado, p.moneda) : p.estado)}</td><td>${pend.includes(p) ? '<span class="doc-warn">⚠ Pendiente</span>' : '✓'}</td></tr>`; }).join('')}
-    <tr class="doc-total"><td colspan="3">${lista.length} recibos</td><td class="num">${soyAdmin() ? total : ''}</td><td colspan="2"></td></tr></tbody></table>
+    <tr class="doc-total"><td colspan="3">${lista.length} recibos</td><td class="num">${esAdmin(perfilEnUso()) ? total : ''}</td><td colspan="2"></td></tr></tbody></table>
     ${docFoot()}`;
 }
 
