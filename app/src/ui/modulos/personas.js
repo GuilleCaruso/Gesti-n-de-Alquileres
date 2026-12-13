@@ -1,4 +1,5 @@
 // Personas: una sola ficha por persona, con uno o más roles (PROJECT_RULES 8).
+import { coincide } from '../../domain/busqueda.js';
 import { esc } from '../../domain/formato.js';
 import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
 import { borrar, guardar, personaConHistoria } from '../../services/datos.js';
@@ -8,9 +9,9 @@ import { icon } from '../icons.js';
 export const ROLES = ['Propietario', 'Inquilino', 'Garante', 'Contacto'];
 
 export function vista({ d, params }) {
-  const q = (params.get('q') || '').toLowerCase();
+  const q = params.get('q') || '';
   const lista = d.personas
-    .filter((p) => !q || [nombreCompleto(p), p.dni, p.telefono, (p.roles || []).join(' ')].join(' ').toLowerCase().includes(q))
+    .filter((p) => coincide(q, nombreCompleto(p), p.dni, p.telefono, (p.roles || []).join(' ')))
     .sort((a, b) => (a.apellido || '').localeCompare(b.apellido || '') || (a.nombre || '').localeCompare(b.nombre || ''));
   const filas = lista.map((p) => `
     <tr class="clickable" data-accion="ver-persona" data-id="${esc(p.id)}">

@@ -1,4 +1,5 @@
 // Propiedades: lista con filtros, alta/edición y ficha con pestañas (Información, Contrato, Cobros).
+import { coincide } from '../../domain/busqueda.js';
 import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
@@ -21,12 +22,12 @@ export function badgeEstado(estado) {
 
 export function vista({ d, params }) {
   const filtro = params.get('filtro') || 'todas';
-  const q = (params.get('q') || '').toLowerCase();
+  const q = params.get('q') || '';
   const P = (id) => d.personas.find((x) => x.id === id);
   let lista = d.propiedades.map((pr) => ({ pr, c: contratoVigente(d.contratos, pr.id), estado: estadoPropiedad(pr, d.contratos) }));
   if (filtro === 'alquiladas') lista = lista.filter((x) => x.estado === 'Alquilada');
   if (filtro === 'disponibles') lista = lista.filter((x) => x.estado === 'Disponible');
-  if (q) lista = lista.filter(({ pr, c }) => [pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''].join(' ').toLowerCase().includes(q));
+  if (q) lista = lista.filter(({ pr, c }) => coincide(q, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''));
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['propietario', 'Propietario'], ['inquilino', 'Inquilino'], ['localidad', 'Localidad']];
   const orden = ordenElegido('propiedades', params, ORDENES, 'direccion');
   const claves = {
