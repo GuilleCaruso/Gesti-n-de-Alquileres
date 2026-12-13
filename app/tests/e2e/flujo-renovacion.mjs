@@ -1,7 +1,7 @@
 // Renovar un contrato vencido editando la fecha de fin y el alquiler (que es como se renueva hoy).
 // El contrato N° 107 venció el 31/10/2026: septiembre quedó sin cobrar (dentro del contrato viejo), octubre cobrado,
 // noviembre y diciembre sin cobrar. Hoy es 15/12/2026.
-import { arrancar, ir, cuandoSeVea, ok, conocida } from './semilla.mjs';
+import { arrancar, ir, cerrarVentana, cuandoSeVea, ok } from './semilla.mjs';
 
 const app = await arrancar({ puerto: 5234 });
 try {
@@ -26,13 +26,31 @@ try {
   ok('antes de renovar, la ficha dice "Contrato vencido"', (await pg.locator('#view').innerText()).includes('Contrato vencido el 31/10/2026'));
 
   // ---------- renovar ----------
-  await pg.click('[data-accion="editar-contrato"]');
-  await pg.fill('#ctFin', '31/10/2028');
-  await pg.fill('#ctAlquiler', '520000');
-  await pg.click('#ctGuardar');
-  await pg.waitForSelector('#modalOverlay.show', { state: 'detached' });
+  const renovar = async () => {
+    await ir(pg, '#/propiedades/pro07?tab=contrato');
+    await pg.click('[data-accion="editar-contrato"]');
+    await pg.fill('#ctFin', '31/10/2028');
+    await pg.fill('#ctAlquiler', '520000');
+    const rige = await pg.locator('#ctRige').innerText();
+    await pg.click('#ctGuardar');
+    await pg.waitForSelector('#modalOverlay.show', { state: 'detached' });
+    return rige;
+  };
+  const rige = await renovar();
+  ok('el formulario dice desde qué mes rige: ' + rige, rige === 'El alquiler nuevo rige desde noviembre 2026. Los meses anteriores conservan su importe.');
   const ficha = await cuandoSeVea(() => pg.locator('#view').innerText(), (t) => !t.includes('Contrato vencido'));
   ok('la ficha deja de decir "Contrato vencido"', !ficha.includes('Contrato vencido') && ficha.includes('31/10/2028'));
+  const linea = pg.locator('#view tr:has-text("Renovación")');
+  ok('la renovación queda en el historial, sin nota ni deshacer', (await linea.count()) === 1 && (await linea.locator('button').count()) === 0);
+
+  // ---------- el Deshacer del aviso vuelve todo como estaba ----------
+  await pg.click('#toastUndo');
+  const vuelta = await cuandoSeVea(() => pg.locator('#view').innerText(), (t) => t.includes('Contrato vencido'));
+  ok('deshacer la renovación: el contrato vuelve a figurar vencido y sin la línea', vuelta.includes('Contrato vencido el 31/10/2026') && !vuelta.includes('Renovación\t'));
+  const sinRenovar = importe(await fila('2026-11'));
+  ok('y noviembre vuelve a $ 400.000: ' + sinRenovar, sinRenovar === '$ 400.000');
+  await renovar();
+
   await ir(pg, '#/contratos');
   ok('en Contratos deja de figurar "Vencido"', !(await pg.locator('#view tr:has-text("Los Jazmines 15")').innerText()).includes('Vencido'));
   const diciembre = await fila('2026-12');
@@ -40,16 +58,14 @@ try {
   ok('el mes nuevo se cobra con el alquiler nuevo: ' + importe(diciembre), importe(diciembre) === '$ 520.000');
   await pg.locator('#view tr:has-text("Los Jazmines 15") [data-accion="cobrar"]').click();
   ok('la ventana de cobro propone $ 520.000', (await pg.inputValue('#coMonto')) === '520000');
-  await pg.keyboard.press('Escape');
+  await cerrarVentana(pg);
 
   // ---------- los meses anteriores ----------
-  const octubre = importe(await fila('2026-10'));
-  ok('el mes anterior cobrado (octubre) conserva su importe: ' + octubre, octubre === '$ 400.000');
-  const septiembre = importe(await fila('2026-09'));
-  conocida(`un mes anterior sin cobrar (septiembre) conserva su importe: hoy muestra ${septiembre}`, septiembre === '$ 400.000', 'espera a Guillermo (docs/pendientes.md)');
-  const noviembre = importe(await fila('2026-11'));
-  conocida(`el mes sin cobrar entre el fin viejo y hoy (noviembre) conserva su importe: hoy muestra ${noviembre}`, noviembre === '$ 400.000', 'espera a Guillermo (docs/pendientes.md)');
-  ok('septiembre y noviembre pasan a mostrarse con el alquiler nuevo', septiembre === '$ 520.000' && noviembre === '$ 520.000');
+  const meses = {};
+  for (const p of ['2026-09', '2026-10', '2026-11']) meses[p] = importe(await fila(p));
+  ok('septiembre (contrato viejo, sin cobrar) conserva $ 400.000: ' + meses['2026-09'], meses['2026-09'] === '$ 400.000');
+  ok('octubre (cobrado) no cambia: ' + meses['2026-10'], meses['2026-10'] === '$ 400.000');
+  ok('noviembre, primer mes del período renovado, va a $ 520.000: ' + meses['2026-11'], meses['2026-11'] === '$ 520.000');
 
   ok('sin errores en la página: ' + JSON.stringify(app.errores), app.errores.length === 0);
 } finally {

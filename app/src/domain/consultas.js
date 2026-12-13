@@ -2,7 +2,7 @@
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
 import { coincide, palabras, primeroLoMejor } from './busqueda.js';
-import { nextPeriodo } from './formato.js';
+import { nextPeriodo, prevPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
@@ -172,12 +172,55 @@ export function datosAumento(contrato, nuevo, indice, hoyIso) {
   };
 }
 
+// La última línea del historial, si es un aumento (una renovación no se deshace ni tiene nota).
+export const ultimoAumento = (contrato) => {
+  const linea = (contrato.historial || []).at(-1);
+  return linea && !linea.renovacion ? linea : null;
+};
+
 // Deshacer el último aumento: vuelve el monto anterior, la fecha de actualización y saca la línea del historial.
 export function deshacerUltimoAumento(contrato) {
   const hist = contrato.historial || [];
-  if (!hist.length) return null;
-  const ultimo = hist[hist.length - 1];
+  const ultimo = ultimoAumento(contrato);
+  if (!ultimo) return null;
   return { alquilerActual: ultimo.anterior, proxAct: sinAumento(contrato) ? '' : ultimo.fecha, historial: hist.slice(0, -1) };
+}
+
+// ---------- renovación ----------
+// Renovar es correr la fecha de fin de un contrato vencido o por vencer (los 60 días del aviso, contados sobre el fin
+// guardado); más lejos, es corregir la fecha. El alquiler nuevo rige desde el día siguiente al fin anterior y queda como
+// una línea del historial, igual que un aumento: así los meses anteriores conservan su importe.
+export function lineaRenovacion(contrato, { fin, alquilerActual }, hoyIso) {
+  if (contrato.estado !== 'Activo' || !contrato.fin || !fin || fin <= contrato.fin || diasParaVencer(contrato, hoyIso) > 60) return null;
+  const dia = new Date(contrato.fin + 'T00:00:00Z');
+  dia.setUTCDate(dia.getUTCDate() + 1);
+  const fecha = dia.toISOString().slice(0, 10);
+  return { fecha, registrado: hoyIso, anterior: alquilerDelPeriodo(contrato, prevPeriodo(fecha.slice(0, 7))), nuevo: alquilerActual, indice: 'Renovación', renovacion: true };
+}
+
+// El historial que queda al guardar una edición del contrato, o null si no cambia. Se anota la renovación aunque el
+// alquiler sea el mismo, para que una corrección posterior no toque los meses viejos; esa corrección queda en la línea.
+export function historialAlEditar(contrato, edicion, hoyIso) {
+  const hist = contrato.historial || [];
+  const renovacion = lineaRenovacion(contrato, edicion, hoyIso);
+  if (renovacion) return [...hist, renovacion];
+  const ultima = hist.at(-1);
+  if (!ultima?.renovacion || edicion.alquilerActual === contrato.alquilerActual) return null;
+  return [...hist.slice(0, -1), { ...ultima, nuevo: edicion.alquilerActual }];
+}
+
+// Qué decir bajo "Alquiler actual" mientras se edita: desde qué mes va a regir lo escrito, o null si no hay que avisar.
+// `aumentoDesde`: un aumento ya cargado que rige desde la renovación en adelante, y que hay que revisar.
+export function avisoRenovacion(contrato, edicion, hoyIso) {
+  const hist = contrato.historial || [];
+  const cambia = edicion.alquilerActual > 0 && edicion.alquilerActual !== contrato.alquilerActual;
+  const renovacion = lineaRenovacion(contrato, edicion, hoyIso);
+  if (renovacion) {
+    const despues = hist.find((h) => !h.renovacion && h.fecha >= renovacion.fecha);
+    return cambia || despues ? { desde: renovacion.fecha.slice(0, 7), aumentoDesde: despues ? despues.fecha.slice(0, 7) : null } : null;
+  }
+  if (!cambia || !hist.some((h) => h.renovacion)) return null;
+  return { desde: hist.reduce((max, h) => (h.fecha > max ? h.fecha : max), '').slice(0, 7), aumentoDesde: null };
 }
 
 // Alquiler vigente en un mes: si un aumento rige después de ese mes, se usa el monto anterior.
@@ -200,14 +243,15 @@ export function aumentosDelMesQueViene(contratos, hoyIso) {
   const mes = nextPeriodo(hoyIso.slice(0, 7));
   const suyos = contratosActivos(contratos).filter((c) => !sinAumento(c));
   const porAplicar = suyos.filter((c) => String(c.proxAct || '').slice(0, 7) === mes && (!c.fin || c.proxAct <= c.fin));
-  const aplicados = suyos.map((contrato) => ({ contrato, linea: (contrato.historial || []).at(-1) })).filter((x) => x.linea?.fecha.slice(0, 7) === mes);
+  const aplicados = suyos.map((contrato) => ({ contrato, linea: ultimoAumento(contrato) })).filter((x) => x.linea?.fecha.slice(0, 7) === mes);
   return { porAplicar, aplicados };
 }
 
 // El alquiler que rige este mes y, si ya está cargado uno que rige más adelante, desde cuándo y cuánto.
 export function alquilerVigente(contrato, hoyIso) {
   const mes = hoyIso.slice(0, 7);
-  const futuros = (contrato.historial || []).filter((h) => h.fecha.slice(0, 7) > mes).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // una renovación que no cambia el monto no anuncia nada
+  const futuros = (contrato.historial || []).filter((h) => h.fecha.slice(0, 7) > mes && !(h.renovacion && h.anterior === h.nuevo)).sort((a, b) => a.fecha.localeCompare(b.fecha));
   return { monto: alquilerDelPeriodo(contrato, mes), proximo: futuros.length ? { fecha: futuros[0].fecha, monto: futuros[0].nuevo } : null };
 }
 

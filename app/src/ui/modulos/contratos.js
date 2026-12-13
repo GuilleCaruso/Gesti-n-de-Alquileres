@@ -1,7 +1,7 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { alquilerVigente, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
@@ -116,7 +116,7 @@ export function fichaContratoHtml(d, c) {
     <div class="kv-label" style="margin-bottom:8px;">Historial de aumentos</div>
     ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Rige desde</th><th class="num">Anterior</th><th class="num">Nuevo</th><th>Índice</th><th></th></tr></thead><tbody>
       ${hist.map((h, i) => `<tr><td class="tnum">${fdate(h.fecha)}</td><td class="num tnum">${money(h.anterior, c.moneda)}</td><td class="num tnum">${money(h.nuevo, c.moneda)}</td><td>${esc(h.indice)}</td>
-        <td class="row-actions"><button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}</td></tr>`).join('')}
+        <td class="row-actions">${h.renovacion ? '' : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="page-sub">Todavía no hay aumentos registrados en este contrato.</div>'}`;
 }
 
@@ -154,7 +154,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctInicio">Fecha de inicio</label>${inputFecha('ctInicio', v.inicio)}</div>
       <div class="field"><label for="ctFin">Fecha de fin</label>${inputFecha('ctFin', v.fin)}<span class="cell-sub">Vacío = 2 años desde el inicio</span></div>
       <div class="field"><label for="ctMoneda">Moneda</label><select id="ctMoneda"><option value="ARS" ${v.moneda !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${v.moneda === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
-      <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}">${avisoRige(v)}</div>
+      <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}">${avisoRige(v)}<span class="cell-sub" id="ctRige" hidden></span></div>
       <div class="field"><label for="ctDeposito">Depósito</label><input type="number" id="ctDeposito" min="0" step="500" value="${v.deposito ?? ''}" placeholder="Opcional"></div>
       <div class="field"><label for="ctTipo">Tipo de aumento</label><select id="ctTipo">${TIPOS_AUMENTO.map(([k, l]) => `<option value="${k}" ${k === v.tipoAumento ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" data-con-aumento><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>
@@ -200,6 +200,17 @@ export function contratoModal(d, id, propiedadId, borrador) {
     obs: campo('ctObs'), revisarAumento: false, moneda: campo('ctMoneda') || 'ARS',
   });
 
+  // al renovar (o corregir el alquiler de un contrato renovado) se dice desde qué mes rige
+  const pintarRige = () => {
+    const a = id ? avisoRenovacion(c, { fin: fecha('ctFin'), alquilerActual: numero('ctAlquiler') }, hoyIso()) : null;
+    const mes = (p) => periodoLabel(p).toLowerCase();
+    box.querySelector('#ctRige').hidden = !a;
+    box.querySelector('#ctRige').textContent = !a ? '' : `El alquiler nuevo rige desde ${mes(a.desde)}. ${a.aumentoDesde
+      ? `Ojo: hay un aumento cargado desde ${mes(a.aumentoDesde)}: revisalo en Aumentos.` : 'Los meses anteriores conservan su importe.'}`;
+  };
+  ['#ctFin', '#ctAlquiler'].forEach((sel) => ['input', 'change'].forEach((ev) => box.querySelector(sel).addEventListener(ev, pintarRige)));
+  pintarRige();
+
   // un contrato "Sin aumento" no tiene porcentaje, frecuencia ni próxima actualización
   const tipoSel = box.querySelector('#ctTipo');
   const pintarAumento = () => box.querySelectorAll('[data-con-aumento]').forEach((el) => { el.style.display = sinAumento({ tipoAumento: tipoSel.value }) ? 'none' : ''; });
@@ -239,6 +250,11 @@ export function contratoModal(d, id, propiedadId, borrador) {
     if (!x.proxAct && !sinAumento(x)) x.proxAct = id && sinAumento(c) ? proximaDesde(x.inicio, x.frecuencia, hoyIso()) : addMonths(x.inicio, x.frecuencia);
     if (reservado) delete x.honorarios;
     else x.ownerId = id ? pr.ownerId || c.ownerId || null : pr.ownerId ?? null;
+    // una renovación queda en el historial, con lo que hace falta para deshacerla
+    const historial = id ? historialAlEditar(c, x, hoyIso()) : null;
+    const antes = historial && historial.length > (c.historial || []).length
+      ? { fin: c.fin, alquilerActual: c.alquilerActual, proxAct: c.proxAct || '', historial: c.historial || [] } : null;
+    if (historial) x.historial = historial;
     // en una edición el monto solo se corrige (un aumento se carga desde Aumentos, para que quede en el historial)
     if (id && x.alquilerActual === c.alquilerActual) delete x.alquilerActual;
     if (id && campo('ctDeuda') && campo('ctDeuda') !== deudaActual) x.deudaDesde = campo('ctDeuda');
@@ -251,7 +267,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
         const p = pid && d.personas.find((y) => y.id === pid);
         if (p && !(p.roles || []).includes(rol)) await guardar('personas', pid, { roles: [...(p.roles || []), rol] });
       }
-    }, id ? 'Contrato actualizado' : 'Contrato creado');
+    }, id ? 'Contrato actualizado' : 'Contrato creado', antes && (() => intentar(() => actualizar('contratos', id, antes), 'Renovación deshecha')));
     if (ok) { cerrarModal(); if (!id) location.hash = `#/propiedades/${x.propertyId}?tab=contrato`; }
   };
 }
@@ -300,6 +316,7 @@ export const acciones = {
   },
   'nota-historial': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    imprimirNotaAumento(d, c, c.historial[Number(ds.i)]);
+    const linea = c.historial[Number(ds.i)];
+    if (linea && !linea.renovacion) imprimirNotaAumento(d, c, linea);
   },
 };

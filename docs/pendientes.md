@@ -16,7 +16,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 
 ## Esperan a Guillermo
 
-10. **Renovar cambia el importe de meses anteriores sin cobrar.** Se renueva editando el contrato (fecha de fin y alquiler), y ese alquiler no queda en el historial: los meses que no tienen cobro guardado pasan a calcularse con el nuevo. Caso probado: contrato de $ 400.000 vencido el 31/10, con septiembre y noviembre sin cobrar; al renovar a $ 520.000, los dos pasan a mostrarse a $ 520.000 en Cobranzas. Lo cobrado (octubre) no cambia. Hay que decidir cómo se registra una renovación (y si noviembre, ya fuera del contrato viejo, va con el alquiler viejo o el nuevo). Marcado como falla conocida en `flujo-renovacion.mjs`. (13/12)
+10. **Avisar a Guillermo (no hay que decidir nada):** renovar ya no cambia los meses anteriores. Editando fin y alquiler de un contrato vencido o a 60 días o menos, el alquiler nuevo rige desde el primer mes del período renovado y queda en el historial como "Renovación". Las renovaciones cargadas antes del 13/12 no se corrigen solas: si alguna dejó meses sin cobrar con el alquiler nuevo, se corrige el alquiler al cobrarlos. (13/12)
 11. Tarea de datos: Guillermo carga los honorarios reales con la planilla. (10/12)
 12. Carmencita: el checklist "Aumentos del mes" tiene un punto que no estaba en la lista aprobada ("Actualizar a mano los contratos que no entran en Actualizar todos") y el acceso directo usa un campo `enlace.filtro` que no figura en el diseño. (11/12)
 13. Revisar los contratos "cada 24 meses". (10/12)
@@ -77,6 +77,9 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 59. `saldoCobro` (`domain/consultas.js`) devuelve el total, y no cero, en un mes pagado. Hoy no lo usa ninguna pantalla (solo pruebas), así que nadie ve un número mal. Antes de usarla hay que corregirla o filtrar los pagados. (13/12)
 60. `.nav-item.active::before` (`styles.css`) parece una regla vacía, pero corre 11 px el ícono del ítem activo del menú. Sacarla cambia cómo se ve: queda para el rediseño. (13/12)
 61. Código que se podría sacar más adelante, y qué habría que verificar antes: `montoLiquidable`, `noLiquida`, `periodoDescuento` y `cambiaronResponsables` (solo las usan pruebas: hay que sacar esas pruebas); "Actualizar al día 25" (que el flujo de la base real ya se haya actualizado); la colección `serviciosPagados` (renombrarla es migrar datos); la regla de lectura de `deudasServicios` (que la colección esté vacía, y cambiar la prueba de reglas); los HTML de la raíz (que Guillermo ya no los quiera de referencia). (13/12)
+62. Renovación: si antes de renovar ya había un aumento cargado con fecha posterior al fin viejo, los meses entre la renovación y ese aumento quedan con el alquiler anterior (el formulario lo avisa). Y si queda un aumento sin aplicar con fecha anterior al fin, conviene aplicarlo antes de renovar: aplicado después, se calcula sobre el alquiler nuevo. (13/12)
+63. Renovación de un contrato que terminaba a mitad de mes: ese mes entero toma el alquiler nuevo. (13/12)
+64. Renovación mal cargada: el alquiler se corrige editando el contrato (vale desde la renovación), pero la línea "Renovación" no se puede sacar; los aumentos anteriores a ella tampoco se pueden deshacer desde la app. Correr el fin de un contrato que vence dentro de 60 días cuenta como renovación aunque sea para corregir la fecha (tiene Deshacer en el aviso). (13/12)
 
 ## Para volver atrás una versión
 
