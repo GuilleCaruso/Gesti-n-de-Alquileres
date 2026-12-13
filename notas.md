@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 13/12/2026 – [Buscadores: comas, puntos, guiones, barras y acentos](docs/notas/2026-12-13-buscador-separadores.md)
 - 13/12/2026 – [Cobro por transferencia: campos apilados y N° de operación de hasta 40](docs/notas/2026-12-13-transferencia-campos.md)
 - 13/12/2026 – [Nueva forma de trabajar: merge y notas](docs/notas/2026-12-13-forma-de-trabajo.md)
 - 13/12/2026 – [Efectivo en gastos y arreglos](docs/notas/2026-12-13-efectivo-gastos-arreglos.md)

@@ -1,6 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
+import { coincide, palabras } from './busqueda.js';
 import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado, sinAumento } from './negocio.js';
@@ -212,18 +213,13 @@ export function alquilerVigente(contrato, hoyIso) {
 
 // Buscador global: dirección, localidad, tipo, ID, N° de contrato, propietario e inquilino; y personas por nombre o DNI.
 export function buscar(q, { personas, propiedades, contratos }) {
-  const t = (q || '').trim().toLowerCase();
-  if (!t) return { propiedades: [], personas: [] };
+  if (!palabras(q).length) return { propiedades: [], personas: [] };
   const P = (id) => personas.find((p) => p.id === id);
   const props = propiedades.filter((pr) => {
     const c = contratoVigente(contratos, pr.id);
-    const texto = [pr.id, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''].join(' ').toLowerCase();
-    return t.split(/\s+/).every((w) => texto.includes(w));
+    return coincide(q, pr.id, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : '');
   });
-  const ppl = personas.filter((p) => {
-    const texto = [nombreCompleto(p), p.dni, p.telefono].join(' ').toLowerCase();
-    return t.split(/\s+/).every((w) => texto.includes(w));
-  });
+  const ppl = personas.filter((p) => coincide(q, nombreCompleto(p), p.dni, p.telefono));
   return { propiedades: props.slice(0, 8), personas: ppl.slice(0, 8) };
 }
 

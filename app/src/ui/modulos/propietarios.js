@@ -1,4 +1,5 @@
 // Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
+import { coincide } from '../../domain/busqueda.js';
 import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
@@ -31,10 +32,10 @@ function falta(d, id) {
 }
 
 function vistaLista(d, params) {
-  const q = (params.get('q') || '').toLowerCase();
+  const q = params.get('q') || '';
   const todos = propietarios(d.personas, d.propiedades, d.contratos, d.movimientos, d.liquidaciones);
   const orden = ordenElegido('propietarios', params, ORDENES_PROPIETARIOS, 'nombre');
-  const lista = ordenarPropietarios(todos.filter(({ persona: p }) => !q || [nombreCompleto(p), p.dni, p.telefono].join(' ').toLowerCase().includes(q)), orden);
+  const lista = ordenarPropietarios(todos.filter(({ persona: p }) => coincide(q, nombreCompleto(p), p.dni, p.telefono)), orden);
   const filas = lista.map(({ persona: p, total, alquiladas, vacias, saldo }) => `
     <tr class="clickable" data-nav="/propietarios/${esc(p.id)}">
       <td><div class="cell-title">${esc(p.apellido)}, ${esc(p.nombre)}</div><div class="cell-sub">${esc(p.telefono || '')}</div></td>

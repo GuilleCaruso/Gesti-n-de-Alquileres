@@ -1,4 +1,5 @@
 // Deudores: lo que quedó sin pagar de meses anteriores (y del mes actual, si ya venció), por contrato.
+import { coincide } from '../../domain/busqueda.js';
 import { esc, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, soyAdmin } from '../base.js';
@@ -7,14 +8,14 @@ import { icon } from '../icons.js';
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
 
 export function vista({ d, params }) {
-  const q = (params.get('q') || '').toLowerCase();
+  const q = params.get('q') || '';
   const P = (id) => d.personas.find((x) => x.id === id);
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—', localidad: '' };
   if (!d.cargosListos && !d.errorCargos) return '<div class="empty-state">Cargando…</div>';
   if (esperaPagos(d)) return esperaPagos(d);
   const todas = deudas(d.contratos, d.pagos, hoyIso(), d.cargos);
   const exacto = numeroExacto(params);
-  const lista = todas.filter(({ contrato: c }) => (exacto ? String(c.numero) === exacto : !q || [c.numero, PR(c.propertyId).direccion, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId))].join(' ').toLowerCase().includes(q)));
+  const lista = todas.filter(({ contrato: c }) => (exacto ? String(c.numero) === exacto : coincide(q, c.numero, PR(c.propertyId).direccion, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId)))));
   const ORDENES = [['meses', 'Más meses adeudados'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['direccion', 'Dirección'], ['monto', 'Mayor deuda']];
   const orden = ordenElegido('deudores', params, ORDENES, 'meses');
   const claves = {

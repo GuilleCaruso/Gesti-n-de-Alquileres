@@ -111,6 +111,8 @@ try {
   await emp.click('.nav-item[data-nav="/arreglos"]');
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay arreglos pendientes")');
   await emp.click('[data-accion="nuevo-arreglo"]');
+  await emp.fill('#arPropiedadBuscar', 'PASAJE TRES,300');
+  ok('el buscador de propiedad encuentra una dirección escrita con coma', (await emp.locator('.combo-lista.show .combo-op').count()) === 1);
   await emp.fill('#arPropiedadBuscar', 'tres');
   await emp.press('#arPropiedadBuscar', 'Enter');
   ok('sin contrato activo no se le puede cargar a un inquilino', await emp.locator('#arQuien option[value="inquilino"]').isDisabled());

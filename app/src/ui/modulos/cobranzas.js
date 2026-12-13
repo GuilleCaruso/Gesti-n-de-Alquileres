@@ -1,4 +1,5 @@
 // Cobranzas del mes: se calculan desde los contratos activos; al cobrar se guarda el pago y se imprime el recibo.
+import { coincide } from '../../domain/busqueda.js';
 import { esc, fdate, money, nextPeriodo, nombreMoneda, numeroALetras, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDeFicha, cobrosDelMes, alquilerDelPeriodo, diasProporcionales, tramoProporcional, estadoCobro, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { conEstado, montoPagado, pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
@@ -24,7 +25,7 @@ const faltanCargos = (d) => {
 
 export function vista({ d, params }) {
   const periodo = params.get('p') || periodoActual();
-  const q = (params.get('q') || '').toLowerCase();
+  const q = params.get('q') || '';
   const hoy = hoyIso();
   const C = (id) => d.contratos.find((x) => x.id === id);
   const P = (id) => d.personas.find((x) => x.id === id);
@@ -38,7 +39,7 @@ export function vista({ d, params }) {
   const falta = totalMonedas(cobros.map((p) => [pagoTotal(p) - cobradoDe(p), p.moneda]));
   const nPagados = cobros.filter((p) => p.estado === 'Pagado').length;
   const nVencidos = cobros.filter((p) => estadoCobro(p, hoy) === 'Vencido').length;
-  if (q) cobros = cobros.filter((p) => { const c = C(p.contractId); return [c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), nombreCompleto(P(c?.ownerId))].join(' ').toLowerCase().includes(q); });
+  if (q) cobros = cobros.filter((p) => { const c = C(p.contractId); return coincide(q, c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), nombreCompleto(P(c?.ownerId))); });
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['propietario', 'Propietario'], ['estado', 'Estado (pendientes primero)']];
   const orden = ordenElegido('cobranzas', params, ORDENES, 'direccion');
   const peso = { Vencido: 0, Pendiente: 1, Parcial: 2, Pagado: 3 };
