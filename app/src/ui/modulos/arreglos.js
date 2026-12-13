@@ -1,15 +1,14 @@
 // Arreglos: Pendiente → En curso → Arreglado. Al pasar a Arreglado se registra lo pagado al especialista:
 // el arreglo y su movimiento de caja se guardan y se anulan juntos.
-import { esc, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { anularArregloPermitido, armarArreglado, armarArreglo, arregladosDelMes, arreglosPorEtapa, cambiarEtapa, estadoArreglo, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
 import { contratoVigente } from '../../domain/consultas.js';
 import { cuentasDeGasto, mesesParaCargo, QUIEN_PAGA, SIN_PROPIETARIO } from '../../domain/gastos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { actualizar, anularArreglo, borrar, datos, guardar, guardarArreglado, nuevoId, restaurarArreglo, verArreglos, verLiquidaciones } from '../../services/datos.js';
-import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual, soyAdmin, tildado } from '../base.js';
+import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual, perfilEnUso, tildado } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
-import { exacto } from './caja-operaciones.js';
 import { direccion, filtro, frenadoPorCobros, nombreCuenta, propiedadDe, propietario } from './gastos.js';
 
 const PESTANAS = [['pendientes', 'Pendientes', 'Pendiente'], ['encurso', 'En curso', 'En curso'], ['arreglados', 'Arreglados', 'Arreglado']];
@@ -185,7 +184,7 @@ function enCurso({ d, perfil, ds }) {
 
 function borrarArreglo({ d, ds }) {
   const a = buscarArreglo(d, ds.id);
-  if (!soyAdmin() || !a || a.movimientoId) return;
+  if (!esAdmin(perfilEnUso()) || !a || a.movimientoId) return;
   confirmar(`¿Borrar el arreglo "${a.descripcion}" (${direccion(d, a.propertyId)})? Usalo solo si se cargó por error.`, () => {
     const { id, ...copia } = a;
     intentar(() => borrar('arreglos', id), 'Arreglo borrado', () => intentar(() => restaurarArreglo(id, copia), 'Arreglo recuperado'));

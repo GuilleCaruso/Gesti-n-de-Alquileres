@@ -2,7 +2,8 @@
 import { esc, fdate, money } from '../../domain/formato.js';
 import { armarCuenta, armarSaldoInicial, cambioBloqueado, MONEDAS, ordenarCuentas, saldoInicialVigente, TIPOS_CUENTA } from '../../domain/caja.js';
 import { hayMovimientos, anularMovimiento, crearMovimiento, datos, guardar, guardarFechaArranque, tieneMovimientos, verMovimientos } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, numero, soyAdmin, tildado } from '../base.js';
+import { esAdmin } from '../../domain/permisos.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, numero, perfilEnUso, tildado } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 
@@ -133,14 +134,14 @@ function saldoModal(d, perfil, cuenta) {
 const cuentaDe = (d, id) => d.cuentas.find((x) => x.id === id);
 
 export const acciones = {
-  'nueva-cuenta': ({ d }) => { if (soyAdmin()) cuentaModal(d, null); },
-  'editar-cuenta': ({ d, ds }) => { if (soyAdmin()) cuentaModal(d, ds.id); },
-  'fecha-arranque': ({ d }) => { if (soyAdmin()) arranqueModal(d); },
-  'saldo-inicial': ({ d, perfil, ds }) => { const c = cuentaDe(d, ds.id); if (soyAdmin() && c) saldoModal(d, perfil, c); },
+  'nueva-cuenta': ({ d }) => { if (esAdmin(perfilEnUso())) cuentaModal(d, null); },
+  'editar-cuenta': ({ d, ds }) => { if (esAdmin(perfilEnUso())) cuentaModal(d, ds.id); },
+  'fecha-arranque': ({ d }) => { if (esAdmin(perfilEnUso())) arranqueModal(d); },
+  'saldo-inicial': ({ d, perfil, ds }) => { const c = cuentaDe(d, ds.id); if (esAdmin(perfilEnUso()) && c) saldoModal(d, perfil, c); },
   'anular-saldo': ({ d, ds }) => {
     const c = cuentaDe(d, ds.id);
     const si = c && d.movimientos && saldoInicialVigente(d.movimientos, c.id);
-    if (!soyAdmin() || !si) return;
+    if (!esAdmin(perfilEnUso()) || !si) return;
     confirmar(`¿Anular el saldo inicial de ${c.nombre} (${money(si.monto, c.moneda)})? Queda registrado como anulado y se puede cargar otro.`,
       () => intentar(() => anularMovimiento(si.id, 'Saldo inicial anulado'), 'Saldo inicial anulado'));
   },

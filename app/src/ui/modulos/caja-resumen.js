@@ -1,6 +1,6 @@
 // Caja y bancos: "Resumen del mes" (solo administrador). Descarga un Excel o imprime la hoja Resumen.
 // El cálculo está en domain/resumen.js; acá solo la tarjeta, la descarga y la impresión.
-import { esc, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { resumenCuentas, hojasResumen } from '../../domain/resumen.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { operacionesPorMovimiento } from '../../domain/operacion.js';
@@ -8,9 +8,8 @@ import { leer } from '../../services/datos.js';
 import { listarUsuarios } from '../../services/usuarios.js';
 import { leerUso } from '../../services/caru.js';
 import { hojaDeUso, usoDeCarmencita } from '../../domain/caru-uso.js';
-import { aviso, descargar, docFoot, docHead, hoyIso, imprimir, soyAdmin } from '../base.js';
+import { aviso, descargar, docFoot, docHead, hoyIso, imprimir, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
-import { exacto } from './caja-operaciones.js';
 
 export const tarjetaResumen = (perfil, periodo) => (!esAdmin(perfil) ? '' : `
   <div class="card card-pad" id="cajaResumen" style="margin-bottom:16px;">
@@ -48,7 +47,7 @@ async function operacionesDelMes(d, periodo) {
 }
 
 async function excel({ d, ds, el }) {
-  if (!soyAdmin() || !listo(d)) return;
+  if (!esAdmin(perfilEnUso()) || !listo(d)) return;
   el.disabled = true;
   try {
     const usuarios = await nombresDeUsuarios();
@@ -73,7 +72,7 @@ async function excel({ d, ds, el }) {
 }
 
 function imprimirResumen({ d, ds }) {
-  if (!soyAdmin() || !listo(d)) return;
+  if (!esAdmin(perfilEnUso()) || !listo(d)) return;
   const r = resumenCuentas(d.cuentas, d.movimientos, ds.periodo);
   const celdas = (f) => [f.inicio, f.entradas, f.salidas, f.final].map((n) => `<td class="num">${exacto(n, f.moneda)}</td>`).join('');
   const total = (moneda, texto) => (r.filas.some((f) => f.moneda === moneda) ? `<tr class="doc-total"><td colspan="2">${texto}</td>${celdas({ ...r.totales[moneda], moneda })}</tr>` : '');

@@ -4,7 +4,8 @@ import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
 import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
+import { esAdmin } from '../../domain/permisos.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
@@ -101,7 +102,7 @@ export function vistaFicha({ d, id, params }) {
         <div class="ficha-meta">${esc(pr.localidad)} · ${badgeEstado(estado)}</div></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn" data-accion="editar-propiedad" data-id="${esc(pr.id)}">Editar propiedad</button>
-        ${soyAdmin() ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-propiedad" data-id="${esc(pr.id)}">Borrar</button>` : ''}
+        ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-propiedad" data-id="${esc(pr.id)}">Borrar</button>` : ''}
       </div>
     </div>
     <div class="tabs">${tabs.map(([k, l]) => `<button class="tab-btn ${tab === k ? 'active' : ''}" data-param="tab" data-valor="${k}">${l}</button>`).join('')}</div>
@@ -112,7 +113,7 @@ export function propiedadModal(d, id, alGuardar) {
   const pr = id ? d.propiedades.find((x) => x.id === id) : { tipo: 'Casa', localidad: 'Paso del Rey', estado: 'Disponible', ambientes: 2, dormitorios: 1, banos: 1 };
   const alquilada = id && contratoVigente(d.contratos, id);
   // en una propiedad ya creada, el propietario lo cambia solo el administrador
-  const reservado = !!id && !soyAdmin();
+  const reservado = !!id && !esAdmin(perfilEnUso());
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:14px;">${id ? 'Editar propiedad' : 'Nueva propiedad'}</div>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -181,7 +182,7 @@ export const acciones = {
   'editar-propiedad': ({ d, ds }) => propiedadModal(d, ds.id),
   'borrar-propiedad': async ({ d, ds }) => {
     const pr = d.propiedades.find((x) => x.id === ds.id);
-    if (!soyAdmin() || !pr) return;
+    if (!esAdmin(perfilEnUso()) || !pr) return;
     const contratos = d.contratos.filter((c) => c.propertyId === pr.id);
     if (contratos.length) {
       aviso(`Esta propiedad tiene ${contratos.length === 1 ? 'un contrato' : contratos.length + ' contratos'} (N° ${contratos.map((c) => c.numero || '—').join(', ')}). Borrá primero el contrato, o pasala a "Baja" desde Editar.`);
