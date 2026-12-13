@@ -3,6 +3,7 @@
 import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
 import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda } from '../../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
+import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { verMovimientos } from '../../services/datos.js';
 import { periodoActual } from '../base.js';
 import { icon } from '../icons.js';
@@ -11,7 +12,7 @@ import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
-const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial' };
+const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
 const monto = (n, moneda) => `<span class="tnum" ${n < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(n, moneda)}</span>`;
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('bank')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -26,6 +27,16 @@ function botones(d, perfil, c) {
     ${esAdmin(perfil) && d.cuentas.length ? `<button class="btn" data-accion="retirar-honorarios"${id}>Retirar honorarios</button>` : ''}`.trim();
 }
 
+// Cuánto le debe una cuenta a otra por pagos hechos desde donde el propietario no tenía la plata.
+function compensaciones(d, perfil) {
+  const visibles = cuentasVisibles(d.cuentas, perfil);
+  const nombre = (id) => visibles.find((c) => c.id === id)?.nombre || 'Otras cuentas';
+  const lista = compensacionEntreCuentas(visibles, d.movimientos);
+  if (!lista.length) return '';
+  return `<div class="section-title" style="margin-bottom:8px;">Compensación entre cuentas</div>
+    <div class="table-wrap" id="cajaCompensacion" style="margin-bottom:16px;"><table><tbody>${lista.map((x) => `<tr><td>${esc(nombre(x.de))} → ${esc(nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
+}
+
 function lista(d, perfil, periodo) {
   const cuentas = cuentasEnLista(cuentasVisibles(d.cuentas, perfil), d.movimientos);
   const t = totalesPorMoneda(cuentas, d.movimientos);
@@ -36,6 +47,7 @@ function lista(d, perfil, periodo) {
   </tr>`).join('');
   return `${encabezado('Caja y bancos', 'Saldo de cada cuenta. Tocá una para ver de quién es la plata.', botones(d, perfil))}
     ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div></div></div>` : ''}
+    ${compensaciones(d, perfil)}
     ${cuentas.length ? tarjetaResumen(perfil, periodo) : ''}
     <div class="table-wrap">${cuentas.length
       ? `<table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table>`
@@ -53,6 +65,10 @@ function textoMovimiento(d, perfil, m) {
   }
   if (m.origen?.tipo === 'retiroHonorarios') return esAdmin(perfil) ? 'Retiro de honorarios' : 'Retiro';
   const origen = ORIGENES[m.origen?.tipo] || 'Movimiento';
+  if (m.origen?.tipo === 'compensacion') {
+    const suyo = Math.abs(m.reparto?.[0]?.monto || 0);
+    return `${origen} – ${m.origen.detalle} (se reasignan ${money(suyo, m.moneda)}, sin mover plata)`;
+  }
   // el detalle de un cobro ya dice de qué alquiler es ("Alquiler noviembre 2026 – dirección – propietario")
   const detalleMov = m.origen?.detalle;
   return !detalleMov || detalleMov === origen ? origen : m.origen.tipo === 'cobro' ? detalleMov : `${origen} – ${detalleMov}`;

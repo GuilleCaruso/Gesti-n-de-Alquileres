@@ -12,7 +12,7 @@ const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : 
 const pesosODolares = (m) => (m === 'USD' ? 'Dólares' : 'Pesos');
 const claveMoneda = (m) => (m === 'USD' ? 'USD' : 'ARS');
 
-const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación' };
+const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación' };
 
 // Los del mes `periodo` (aaaa-mm), por fecha y, a igual fecha, por id.
 const delMes = (m, periodo) => fechaDe(m).startsWith(periodo);
@@ -49,6 +49,7 @@ export function resumenCuentas(cuentas, movs, periodo) {
 function nombreTitular(t, personas) {
   if (t === 'honorarios') return 'Honorarios';
   if (t === 'sinAsignar') return 'Sin asignar';
+  if (t === 'compensacion') return 'Compensación';
   const persona = personas.find((p) => 'prop:' + p.id === t);
   return persona ? nombreCompleto(persona) : t;
 }
@@ -78,7 +79,8 @@ export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}
       const titulares = reparto.length === 1 ? nombreTitular(reparto[0].titular, personas)
         : reparto.map((r) => `${nombreTitular(r.titular, personas)}: ${r.monto}`).join(' | ');
       return {
-        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.tipo === 'egreso' ? 'Salida' : 'Entrada',
+        // una compensación no es plata que entra ni que sale
+        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.origen?.tipo === 'compensacion' ? 'Compensación' : m.tipo === 'egreso' ? 'Salida' : 'Entrada',
         monto: m.monto ?? null, origen: textoOrigen(m, movimientos, cuentas), titulares, cargo: usuarios[m.creadoPor] || m.creadoPor || '', anulado: !!m.anulado, operacion: operaciones[m.id] || '',
       };
     });
@@ -94,8 +96,8 @@ export function porPropietarioAlCierre({ cuentas, movimientos, personas, periodo
       filas.push({ titular: f.titular, nombre: nombreTitular(f.titular, personas), cuentaId: c.id, cuenta: c.nombre, moneda: claveMoneda(c.moneda), monto: f.monto });
     }
   }
-  // propietarios por nombre, después Honorarios y al final Sin asignar
-  const peso = (t) => (t === 'honorarios' ? 1 : t === 'sinAsignar' ? 2 : 0);
+  // propietarios por nombre, después Honorarios, Sin asignar y al final la Compensación entre cuentas
+  const peso = (t) => (t === 'honorarios' ? 1 : t === 'sinAsignar' ? 2 : t === 'compensacion' ? 3 : 0);
   filas.sort((a, b) => peso(a.titular) - peso(b.titular) || a.nombre.localeCompare(b.nombre, 'es') || a.cuenta.localeCompare(b.cuenta, 'es'));
   const totales = [];
   for (const f of filas) {

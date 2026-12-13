@@ -467,16 +467,16 @@ export async function anularGasto(gasto, motivo) {
 export const emitirLiquidacion = (id, data) => setDoc(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
 
 // Los pagos y sus egresos van juntos en un solo lote; las reglas rechazan uno sin el otro.
-export async function registrarPago({ id, movimientos, cambios }) {
+export async function registrarPago({ id, movimientos, compensaciones = [], cambios }) {
   const lote = writeBatch(db);
-  movimientos.forEach((m) => crearEnLote(lote, m));
+  [...movimientos, ...compensaciones].forEach((m) => crearEnLote(lote, m));
   lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
   await lote.commit();
 }
 
-export async function deshacerPago({ id, movimientoId, cambios, motivo }) {
+export async function deshacerPago({ id, movimientoId, compensaciones = [], cambios, motivo }) {
   const lote = writeBatch(db);
-  lote.update(doc(db, 'movimientos', movimientoId), marcaAnulado(motivo));
+  [movimientoId, ...compensaciones].forEach((m) => lote.update(doc(db, 'movimientos', m), marcaAnulado(motivo)));
   lote.update(doc(db, 'liquidaciones', id), { ...cambios, ...firma() });
   await lote.commit();
 }

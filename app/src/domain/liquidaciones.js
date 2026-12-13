@@ -2,6 +2,7 @@
 // Es la foto del saldo con su detalle (PROJECT_RULES 10): los montos quedan guardados porque el propietario firma ese papel.
 
 import { cuentasEnLista, montoValido, porTitular } from './caja.js';
+import { armarCompensaciones } from './compensacion.js';
 import { compararTexto, nombreCompleto } from './consultas.js';
 import { money, periodoLabel } from './formato.js';
 import { validarFecha } from './gastos.js';
@@ -147,7 +148,9 @@ function exigirUltima(l, liquidaciones, usuario, mensaje) {
 export const LINEAS_POR_PAGO = 4;
 
 // `lineas`: [{cuentaId, monto, movimientoId}]. Cada una es un egreso de su cuenta, en la moneda de la cuenta.
-export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre, usuario, fecha, fechaArranque, hoy }) {
+// Se puede pagar desde cualquier cuenta: si el propietario no tenía esa plata ahí, se anota la compensación
+// (`movimientos`: los de todas las cuentas). Va línea por línea, porque "Deshacer pago" quita de a una.
+export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre, usuario, fecha, fechaArranque, hoy, movimientos: anteriores = [] }) {
   exigirUltima(liquidacion, liquidaciones, usuario, (n) => `Se paga la última: la ${n}`);
   if (!lineas.length) throw new Error('Poné el monto en al menos una cuenta');
   if (lineas.length > LINEAS_POR_PAGO) throw new Error(`Hasta ${LINEAS_POR_PAGO} cuentas por vez: registrá el resto en otro pago`);
@@ -155,6 +158,8 @@ export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre,
   if (fecha < liquidacion.fecha) throw new Error('La fecha del pago no puede ser anterior a la de la liquidación');
   const queda = Object.fromEntries(MONEDAS.map((mon) => [mon, centavos(pendiente(liquidacion)[mon])]));
   const pagos = [];
+  const compensaciones = [];
+  const hasta = [...anteriores];
   const movimientos = lineas.map(({ cuentaId, monto, movimientoId }) => {
     const cuenta = cuentas.find((c) => c.id === cuentaId);
     if (!cuenta) throw new Error('Elegí la cuenta');
@@ -162,14 +167,18 @@ export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre,
     const valor = montoValido(monto);
     if (centavos(valor) > queda[mon]) throw new Error(`Es más que lo pendiente en ${mon === 'USD' ? 'dólares' : 'pesos'} (${money(pendiente(liquidacion)[mon], mon)})`);
     queda[mon] -= centavos(valor);
-    pagos.push({ fecha, cuentaId, moneda: mon, monto: valor, movimientoId, por: usuario.uid });
-    return { id: movimientoId, data: {
+    const egreso = { id: movimientoId, data: {
       cuentaId, moneda: mon, tipo: 'egreso', monto: valor, fecha, reparto: [{ titular: 'prop:' + liquidacion.ownerId, monto: valor }],
       origen: { tipo: 'liquidacion', id: liquidacion.id, detalle: `Liquidación ${numeroTexto(liquidacion.numero)} – ${nombre}` }, soloAdmin: cuenta.soloAdmin, creadoPor: usuario.uid,
     } };
+    const suyas = armarCompensaciones({ egreso, movimientos: hasta, cuentas });
+    hasta.push(egreso.data, ...suyas.map((m) => m.data));
+    compensaciones.push(...suyas);
+    pagos.push({ fecha, cuentaId, moneda: mon, monto: valor, movimientoId, por: usuario.uid, ...(suyas.length ? { compensaciones: suyas.map((m) => m.id) } : {}) });
+    return egreso;
   });
   const todos = [...(liquidacion.pagos || []), ...pagos];
-  return { movimientos, cambios: { pagos: todos, estado: MONEDAS.every((mon) => queda[mon] <= 0) ? 'Pagada' : 'Pagada parcial' } };
+  return { movimientos, compensaciones, cambios: { pagos: todos, estado: MONEDAS.every((mon) => queda[mon] <= 0) ? 'Pagada' : 'Pagada parcial' } };
 }
 
 export function armarDeshacerPago(l, liquidaciones, usuario) {
@@ -178,7 +187,7 @@ export function armarDeshacerPago(l, liquidaciones, usuario) {
   if (!pagos.length) throw new Error('Esa liquidación no tiene pagos');
   const pago = pagos[pagos.length - 1];
   const quedan = pagos.slice(0, -1);
-  return { pago, movimientoId: pago.movimientoId, cambios: { pagos: quedan, estado: quedan.length ? 'Pagada parcial' : 'Emitida' } };
+  return { pago, movimientoId: pago.movimientoId, compensaciones: pago.compensaciones || [], cambios: { pagos: quedan, estado: quedan.length ? 'Pagada parcial' : 'Emitida' } };
 }
 
 export function armarAnulacion(l, liquidaciones, usuario) {

@@ -123,6 +123,10 @@ Solo entre cuentas de la misma moneda.
 - Pago en efectivo: 483.000 de la caja grande + 273.000 de la caja chica = 756.000 → liquidación **Pagada**. Quedan Caja chica Ana +12.000 y Billetera Ana −12.000, que se compensan (saldo 0).
 - Honorarios: Banco 1 27.000 + Caja chica 15.000 = 42.000, disponibles para "Retiro de honorarios".
 
+### Compensación entre cuentas (13/12/2026, pedido de Guillermo)
+
+Al pagar una liquidación desde una cuenta donde el propietario no tiene la plata, la app anota en el mismo lote movimientos de monto 0 (`origen {tipo:'compensacion', id: liquidación, pago: egreso}`, `reparto` = `prop:<id>` ±x y `compensacion` ∓x). El saldo de las cuentas no cambia; el propietario no queda con plata en una cuenta y en contra en otra. Reemplaza, para los pagos, el caso del ejemplo de arriba ("Caja chica Ana +12.000 y Billetera Ana −12.000, que se compensan"): al quedar saldado, las dos quedan en 0.
+
 ## 5. Permisos (se aplican en `firestore.rules`, regla 16)
 
 | | Admin | Empleado |

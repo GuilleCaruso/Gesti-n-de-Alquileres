@@ -23,7 +23,7 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
   if (!cuentas.length) return [];
   const arranque = config.find((x) => x.id === 'caja')?.fechaArranque;
   const cuenta = (id) => cuentas.find((x) => x.id === id)?.nombre || '';
-  const titular = (t) => (t === 'honorarios' ? 'Honorarios' : t === 'sinAsignar' ? 'Sin asignar' : nombre(personas.find((x) => 'prop:' + x.id === t)) || t);
+  const titular = (t) => (t === 'honorarios' ? 'Honorarios' : t === 'sinAsignar' ? 'Sin asignar' : t === 'compensacion' ? 'Compensación' : nombre(personas.find((x) => 'prop:' + x.id === t)) || t);
   // la columna que une las dos mitades de una transferencia aparece cuando hay alguna
   const conTransferencias = movimientos.some((m) => m.transferenciaId);
   const columna = (valor) => (conTransferencias ? [valor] : []);
