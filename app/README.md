@@ -1,7 +1,7 @@
 # Caruso Propiedades — app real
 
 Versión real del sistema, construida a partir del prototipo aprobado (`../caruso-propiedades.html`).
-Reglas obligatorias: `../PROJECT_RULES.md`. Decisiones e historial: `../notas.md`.
+Reglas obligatorias: `../PROJECT_RULES.md`. Notas: índice en `../notas.md` y una por cambio en `../docs/notas/`; pendientes y límites conocidos en `../docs/pendientes.md`.
 
 ## Estructura
 

@@ -44,5 +44,5 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 26. Antes de refactorizar, analizar dependencias y explicar qué se va a tocar.
 27. Cambios chicos y de a uno; cada cambio se prueba antes de subirlo.
 28. Toda modificación se prueba contra las funcionalidades existentes (pruebas automáticas cuando existan).
-29. Cada cambio se trabaja en una rama, se revisa en el link de vista previa y recién después se pasa a producción.
-30. Las decisiones nuevas se anotan en `notas.md`.
+29. Cada cambio se trabaja en una rama y un pull request. Se puede pasar a producción **sin prueba manual en el link** solo si se cumplen las tres: las tres suites de pruebas en verde, el arquitecto **APROBÓ** el diff final y GitHub Actions en verde. **No se mergea solo** (se frena y se le pregunta a Mariano) si el arquitecto dijo CONSULTAR, si el cambio escribe o migra datos reales, o si cambia cómo se imprime algo (recibos, liquidaciones, notas, planillas). Nunca se saltean las protecciones de `main` (`--admin`). Los pasos están en `CLAUDE.md`.
+30. Las decisiones nuevas se anotan en un archivo por cambio, `docs/notas/AAAA-MM-DD-tema.md`, con su línea en el índice de `notas.md`. Los pendientes y límites conocidos van además a `docs/pendientes.md`.
