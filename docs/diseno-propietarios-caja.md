@@ -120,12 +120,12 @@ Solo entre cuentas de la misma moneda.
 - Lo de Ana por cuenta: Banco 1 **483.000**, Caja chica **285.000**, Billetera **−12.000** → saldo **756.000**.
 - Liquidación: cobrado 840.000 − honorarios 42.000 − gastos 12.000 − arreglos 30.000 = **756.000** ✔ (coincide con el saldo).
 - Retiran del Banco 1 "lo de Ana" a la caja grande: Banco 1 Ana 0, Caja grande Ana +483.000.
-- Pago en efectivo: 483.000 de la caja grande + 273.000 de la caja chica = 756.000 → liquidación **Pagada**. Quedan Caja chica Ana +12.000 y Billetera Ana −12.000, que se compensan (saldo 0).
+- Pago en efectivo: 483.000 de la caja grande + 273.000 de la caja chica = 756.000 → liquidación **Pagada**. La caja chica tenía 285.000 de Ana y se pagan 273.000: sobran 12.000 ahí y faltan 12.000 en la Billetera. La app anota la compensación entre esas dos cuentas (ver abajo) y las dos quedan en 0.
 - Honorarios: Banco 1 27.000 + Caja chica 15.000 = 42.000, disponibles para "Retiro de honorarios".
 
 ### Compensación entre cuentas (13/12/2026, pedido de Guillermo)
 
-Al pagar una liquidación desde una cuenta donde el propietario no tiene la plata, la app anota en el mismo lote movimientos de monto 0 (`origen {tipo:'compensacion', id: liquidación, pago: egreso}`, `reparto` = `prop:<id>` ±x y `compensacion` ∓x). El saldo de las cuentas no cambia; el propietario no queda con plata en una cuenta y en contra en otra. Reemplaza, para los pagos, el caso del ejemplo de arriba ("Caja chica Ana +12.000 y Billetera Ana −12.000, que se compensan"): al quedar saldado, las dos quedan en 0.
+Al pagar una liquidación desde una cuenta donde el propietario no tiene la plata, la app anota en el mismo lote movimientos de monto 0 (`origen {tipo:'compensacion', id: liquidación, pago: egreso}`, `reparto` = `prop:<id>` ±x y `compensacion` ∓x). El saldo de las cuentas no cambia; el propietario no queda con plata en una cuenta y en contra en otra.
 
 ## 5. Permisos (se aplican en `firestore.rules`, regla 16)
 
@@ -169,7 +169,7 @@ Límite conocido: Firestore no oculta campos. El empleado podría sumar honorari
   - copia de seguridad con las colecciones nuevas.
 - **Reglas (emulador):**
   - el empleado no lee cuentas ni movimientos `soloAdmin`;
-  - el empleado no hace egresos desde efectivo, ni retiro de honorarios, ni saldo inicial;
+  - el empleado no hace egresos desde efectivo (salvo gastos y arreglos desde la caja chica, regla 15), ni retiro de honorarios, ni saldo inicial;
   - se rechaza un movimiento con moneda distinta a la de su cuenta;
   - solo se puede agregar `anulado`;
   - el empleado emite liquidaciones pero no registra pagos;
