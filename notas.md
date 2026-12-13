@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 13/12/2026 – [Carmencita: ponerse al día y anunciar lo que viene](docs/notas/2026-12-13-carmencita-ponerse-al-dia.md)
 - 13/12/2026 – [Renovar no cambia los meses anteriores](docs/notas/2026-12-13-renovacion-alquiler-por-mes.md)
 - 13/12/2026 – [Etapa 0 del rediseño: limpieza sin riesgo](docs/notas/2026-12-13-etapa0-limpieza.md)
 - 13/12/2026 – [Etapa 0 del rediseño: ordenar Cobranzas](docs/notas/2026-12-13-etapa0-ordenar-cobranzas.md)

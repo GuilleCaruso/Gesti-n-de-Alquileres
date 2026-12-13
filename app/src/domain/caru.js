@@ -13,6 +13,9 @@ const aIso = (d) => d.toISOString().slice(0, 10);
 export const sumarDias = (iso, n) => { const d = aDia(iso); d.setUTCDate(d.getUTCDate() + n); return aIso(d); };
 // Un plazo que cae domingo pasa al lunes (el sábado es laborable).
 export const habil = (iso) => (aDia(iso).getUTCDay() === 0 ? sumarDias(iso, 1) : iso);
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// "lunes 14/12"
+export const diaYFecha = (iso) => `${DIAS[aDia(iso).getUTCDay()]} ${iso.slice(8)}/${iso.slice(5, 7)}`;
 export const esFecha = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(aDia(v).getTime()) && aIso(aDia(v)) === v;
 const esHora = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 
@@ -315,20 +318,22 @@ export const esMia = (tarea, usuario, grupos) => tarea.responsableUid === usuari
 
 const porFecha = (a, b) => String(a.vence).localeCompare(String(b.vence)) || String(a.hora || '99').localeCompare(String(b.hora || '99')) || String(a.id).localeCompare(String(b.id));
 
-// "Hoy": atrasadas (vencidas, o que ya llegaron tarde), de hoy y de los próximos 7 días.
+// Vencida, o creada tarde: la que se crea atrasada un domingo vence el lunes y ya está atrasada.
+export const estaAtrasada = (t, hoy) => t.vence < hoy || (!!t.atrasada && t.vence <= habil(hoy));
+
+// "Hoy": atrasadas, de hoy y de los próximos 7 días.
 export function agruparHoy(tareas, hoy) {
   const hasta = sumarDias(hoy, 7);
   const pendientes = tareas.filter((t) => t.estado === 'pendiente').sort(porFecha);
-  const atrasada = (t) => t.vence < hoy || (t.vence === hoy && t.atrasada);
   return {
-    atrasadas: pendientes.filter(atrasada),
+    atrasadas: pendientes.filter((t) => estaAtrasada(t, hoy)),
     hoy: pendientes.filter((t) => t.vence === hoy && !t.atrasada),
-    proximas: pendientes.filter((t) => t.vence > hoy && t.vence <= hasta),
+    proximas: pendientes.filter((t) => t.vence > hoy && t.vence <= hasta && !estaAtrasada(t, hoy)),
   };
 }
 
-// Las que cuenta el número del menú: mías y vencidas hasta hoy.
-export const paraHoy = (tareas, usuario, grupos, hoy) => tareas.filter((t) => t.estado === 'pendiente' && t.vence <= hoy && esMia(t, usuario, grupos)).sort(porFecha);
+// Las que cuenta el número del menú: mías, atrasadas o de hoy.
+export const paraHoy = (tareas, usuario, grupos, hoy) => tareas.filter((t) => t.estado === 'pendiente' && (t.vence <= hoy || estaAtrasada(t, hoy)) && esMia(t, usuario, grupos)).sort(porFecha);
 
 const nombreDe = (usuarios, uid) => usuarios.find((u) => u.uid === uid)?.nombre || '—';
 

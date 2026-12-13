@@ -314,7 +314,7 @@ try {
   todo = await hasta((x) => config(x)?.ultimaCorrida === dia() && casosDe(x, 'cCruzaHoy').length === 1);
   ok('con la fecha puesta, el motor corre y anota el día', config(todo).fechaArranque === dia() && config(todo).ultimaCorrida === dia());
   ok('el contrato que cruza hoy los 60 días queda con su renovación', casosDe(todo, 'cCruzaHoy')[0]?.id === `renov_cCruzaHoy_${dia(60)}`);
-  ok('los que cruzaron antes del arranque no', casosDe(todo, 'cCruzoAntes').length === 0 && casosDe(todo, 'cCerca').length === 0);
+  ok('los que habían cruzado antes del arranque, también', casosDe(todo, 'cCruzoAntes').length === 1 && casosDe(todo, 'cCerca').length === 1);
   await admin.waitForSelector('#cfgCaru:has-text("Arranca el")');
   await admin.click('#cfgCaru [data-accion="car-fecha"]');
   await admin.fill('#carFecha', escrito(dia(-1)));
@@ -340,23 +340,26 @@ try {
   todo = await base();
   const recurrentes = (x) => x.caruCasos.filter((c) => c.origen.tipo === 'recurrente');
   const de = (flujoId) => recurrentes(todo).filter((c) => c.flujoId === flujoId).length;
-  ok(`se pone al día con las recurrentes (avisos ${de('avisos')}, aumentos ${de('aumentos')})`, de('avisos') >= 5 && de('aumentos') >= 1 && de('deudores') >= 1 && de('arca') >= 1);
-  ok('lo atrasado vence hoy y queda marcado', todo.caruTareas.filter((t) => recurrentes(todo).some((c) => c.id === t.casoId)).some((t) => t.atrasada && t.vence === habil(dia())));
-  ok('también la renovación que cruzó mientras tanto, y no duplica las que había', casosDe(todo, 'cCruzoAntes').length === 1 && casosDe(todo, 'cCruzaHoy').length === 1);
+  // como máximo una por flujo, por más que hayan pasado 40 días (según qué día se corra, alguna mensual todavía no toca)
+  ok(`se pone al día sin acumular atrasos (avisos ${de('avisos')}, aumentos ${de('aumentos')})`, de('avisos') === 1 && ['aumentos', 'deudores', 'arca'].every((f) => de(f) <= 1));
+  ok('lo atrasado vence hoy y queda marcado', todo.caruTareas.filter((t) => recurrentes(todo).some((c) => c.id === t.casoId)).every((t) => (t.atrasada ? t.vence === habil(dia()) : t.vence >= dia())));
+  ok('no duplica las renovaciones que había', casosDe(todo, 'cCruzoAntes').length === 1 && casosDe(todo, 'cCruzaHoy').length === 1);
   const cuantos = todo.caruCasos.length;
   await atrasar();
   ok('correr dos veces no duplica casos', (await base()).caruCasos.length === cuantos);
 
-  await ir(emp, '#/propiedades/p4?tab=contrato');
+  // cargado después de la corrida: el motor todavía no lo vio, se arranca a mano
+  await contrato('cAMano', 5, 'p5', dia(10));
+  await ir(emp, '#/propiedades/p5?tab=contrato');
   await emp.click('[data-accion="car-renovacion"]');
   await emp.click('#confirmarBtn');
   await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿El propietario renueva?")');
-  ok('"Iniciar renovación" usa el mismo id que la automática', (await emp.evaluate(() => location.hash)) === `#/carmencita/renov_cCerca_${dia(10)}`);
-  ok('con el plazo pasado, vence hoy como atrasada', (await emp.locator('#carPendientes .badge-danger:has-text("Atrasada")').count()) === (habil(dia()) === dia() ? 1 : 0));
-  await ir(emp, '#/propiedades/p4?tab=contrato');
+  ok('"Iniciar renovación" usa el mismo id que la automática', (await emp.evaluate(() => location.hash)) === `#/carmencita/renov_cAMano_${dia(10)}`);
+  ok('con el plazo pasado, vence hoy como atrasada', (await emp.locator('#carPendientes .badge-danger:has-text("Atrasada")').count()) === 1);
+  await ir(emp, '#/propiedades/p5?tab=contrato');
   await emp.click('[data-accion="car-renovacion"]');
   await emp.waitForSelector('#carHistoria');
-  ok('tocarlo de nuevo lleva al mismo caso', casosDe(await base(), 'cCerca').length === 1);
+  ok('tocarlo de nuevo lleva al mismo caso', casosDe(await base(), 'cAMano').length === 1);
 
   await sembrar('arreglos/ar2', { propertyId: 'p2', ownerId: 'dueno1', contractId: 'cCruzaHoy', descripcion: 'Persiana trabada', etapa: 'Pendiente', urgente: false, fechaAviso: dia(), moneda: 'ARS', pagaQuien: 'propietario', historial: [] });
   await ir(emp, '#/arreglos');

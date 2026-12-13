@@ -89,7 +89,8 @@ export function montarShell(root, perfil) {
     verArreglosAbiertos(conPanel || seccion === 'inicio' || seccion === 'carmencita');
     // Carmencita: las tareas siempre (número del botón y avisos); equipo y casos, en su pantalla o con el panel abierto.
     verCaruTareas(hoyIso());
-    if (seccion !== 'carmencita') { verCaruFlujos(false); verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
+    verCaruFlujos(conPanel || seccion === 'carmencita');
+    if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
     if (conPanel) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
     verCaruCasos(conPanel || seccion === 'carmencita');

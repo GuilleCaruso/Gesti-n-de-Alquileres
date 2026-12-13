@@ -97,19 +97,19 @@ try {
   const ids = (x) => x.caruCasos.map((c) => c.id).sort();
   ok('el motor crea lo del lunes y la renovación que llega a 60 días: ' + ids(todo).join(', '), ids(todo).join() === esperados.join() && ids(todo).includes(`renov_c1_${dia(60)}`) && ids(todo).some((i) => i.startsWith('rec_avisos_')));
 
-  // ---------- un día sin abrir la app: al volver se pone al día, sin duplicar ----------
-  const ayer = dia(-1);
-  await sembrar('caruFlujos/ayer', { nombre: 'Tarea de ayer', descripcion: '', activo: true, version: 1, soloAdmin: false, arranque: 'recurrente',
-    recurrencia: { frecuencia: 'semanal', dia: diaDeSemana(ayer), responsable: { tipo: 'admin' } },
-    pasos: [{ id: 'a', tipo: 'tilde', titulo: 'Ayer', pregunta: '¿Hiciste lo de ayer?', responsable: { tipo: 'admin' }, plazo: { dias: 0, desde: 'pasoAnterior' }, luego: { accion: 'terminar', resultado: 'Hecho' } }] });
+  // ---------- algo de esta semana que todavía no se creó: se pone al día, sin duplicar ----------
+  // del lunes, para que ya haya pasado corra el día que corra (si hoy es lunes, es para hoy)
+  await sembrar('caruFlujos/ayer', { nombre: 'Tarea del lunes', descripcion: '', activo: true, version: 1, soloAdmin: false, arranque: 'recurrente',
+    recurrencia: { frecuencia: 'semanal', dia: 1, responsable: { tipo: 'admin' } },
+    pasos: [{ id: 'a', tipo: 'tilde', titulo: 'Lunes', pregunta: '¿Hiciste lo del lunes?', responsable: { tipo: 'admin' }, plazo: { dias: 0, desde: 'pasoAnterior' }, luego: { accion: 'terminar', resultado: 'Hecho' } }] });
   await sembrar('config/caru', { fechaArranque: lunes, ultimaCorrida: dia(-2) });
   const cuantos = ids(todo).length;
   await admin.reload();
   todo = await hasta((x) => x.caruCasos.length === cuantos + 1 && x.config.find((c) => c.id === 'caru')?.ultimaCorrida === dia());
   const deAyer = todo.caruCasos.find((c) => c.flujoId === 'ayer');
-  ok('se pone al día: crea la tarea que tocaba ayer, y nada se duplica', !!deAyer && ids(todo).filter((i) => i !== deAyer.id).join() === esperados.join());
+  ok('se pone al día: crea la tarea de esta semana, y nada se duplica', !!deAyer && ids(todo).filter((i) => i !== deAyer.id).join() === esperados.join());
   const suTarea = todo.caruTareas.find((t) => t.casoId === deAyer.id);
-  ok('queda como atrasada, para hoy (o el lunes)', suTarea.atrasada === true && suTarea.vence >= dia());
+  ok('queda para hoy (o el lunes), atrasada si no es lunes', suTarea.atrasada === (lunes !== dia()) && suTarea.vence >= dia());
   await admin.reload();
   await admin.waitForSelector('.page-title');
   await admin.waitForTimeout(800);

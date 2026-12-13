@@ -25,7 +25,11 @@ export function casoDeReparacion({ flujo, arreglo, propiedades, usuario, usuario
 
 // 1 = lunes … 7 = domingo
 const diaDeSemana = (iso) => ((new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
-const toca = ({ frecuencia, dia }, iso) => (frecuencia === 'semanal' ? diaDeSemana(iso) === dia : Number(iso.slice(8)) === dia);
+// La ocurrencia de la semana (o del mes) en curso, si su día ya llegó; si no, null. Las de antes no se acumulan.
+function ocurrencia({ frecuencia, dia }, hoy) {
+  const fecha = frecuencia === 'semanal' ? sumarDias(hoy, dia - diaDeSemana(hoy)) : `${hoy.slice(0, 7)}-${String(dia).padStart(2, '0')}`;
+  return fecha <= hoy ? fecha : null;
+}
 
 function casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }) {
   const { frecuencia } = flujo.recurrencia;
@@ -44,33 +48,54 @@ export function problemaConArranque(nueva, actual) {
   return '';
 }
 
-// `config` es config/caru; `casosAbiertos`, los casos abiertos que ve el usuario. Devuelve qué casos crear
-// y si, al terminar sin errores, hay que anotar la corrida de hoy.
-export function planDelMotor({ config, flujos, contratos, propiedades, casosAbiertos, usuario, usuarios, hoy }) {
-  const nada = { casos: [], marcar: false };
-  const { fechaArranque, ultimaCorrida } = config || {};
-  if (!fechaArranque || fechaArranque > hoy || (ultimaCorrida && ultimaCorrida >= hoy)) return nada;
+// Lo que los flujos programados tienen pendiente el día `hoy`, salvo lo que ya está abierto: la ocurrencia en curso de
+// cada recurrente y la renovación de cada contrato activo a 60 días o menos del final (los vencidos, no). Lo ya
+// cerrado lo saltea quien escribe, por el id fijo.
+function pendientes({ flujos, contratos, propiedades, casosAbiertos, usuario, usuarios, hoy }) {
   const activos = flujos.filter((f) => f.activo && !f.soloAdmin);
-  if (!activos.length) return nada;
-
+  const abiertos = new Set(casosAbiertos.map((c) => c.id));
   const casos = [];
-  const desde = ultimaCorrida && sumarDias(ultimaCorrida, 1) > fechaArranque ? sumarDias(ultimaCorrida, 1) : fechaArranque;
-  for (let fecha = desde; fecha <= hoy; fecha = sumarDias(fecha, 1)) {
-    for (const flujo of activos) {
-      if (flujo.arranque === 'recurrente' && toca(flujo.recurrencia, fecha)) casos.push(casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }));
-    }
+  for (const flujo of activos) {
+    const fecha = flujo.arranque === 'recurrente' && ocurrencia(flujo.recurrencia, hoy);
+    if (fecha && !abiertos.has(idRecurrente(flujo.id, flujo.recurrencia.frecuencia, fecha))) casos.push(casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }));
   }
 
-  // renovaciones: se revisan todos los contratos cada vez (uno cargado hoy puede haber cruzado los 60 días ayer)
   const renovacion = activos.find((f) => f.arranque === 'renovacion');
   const yaAbierta = new Set(casosAbiertos.filter((c) => c.origen?.tipo === 'renovacion').map((c) => c.contractId));
   if (renovacion) {
     for (const contrato of contratos) {
       if (contrato.estado !== 'Activo' || !contrato.fin || yaAbierta.has(contrato.id)) continue;
-      const cruza = sumarDias(contrato.fin, -60);
-      if (cruza < fechaArranque || cruza > hoy) continue;
+      if (sumarDias(contrato.fin, -60) > hoy || contrato.fin < hoy || abiertos.has(idRenovacion(contrato.id, contrato.fin))) continue;
       casos.push(casoDeRenovacion({ flujo: renovacion, contrato, propiedades, usuario, usuarios, hoy }));
     }
   }
-  return { casos, marcar: true };
+  return casos;
+}
+
+// `config` es config/caru; `casosAbiertos`, los casos abiertos que ve el usuario. Devuelve qué casos crear
+// y si, al terminar sin errores, hay que anotar la corrida de hoy. Corre aunque hoy ya haya corrido: los ids
+// fijos evitan duplicar, y así lo que se cargó después aparece en la próxima apertura.
+export function planDelMotor({ config, hoy, ...datos }) {
+  const { fechaArranque, ultimaCorrida } = config || {};
+  if (!fechaArranque || fechaArranque > hoy || !datos.flujos.some((f) => f.activo && !f.soloAdmin)) return { casos: [], marcar: false };
+  return { casos: pendientes({ ...datos, hoy }), marcar: !ultimaCorrida || ultimaCorrida < hoy };
+}
+
+// Las tareas que los flujos programados van a crear en los próximos 7 días, para mostrarlas antes (no se guardan).
+export function anticipadas({ config, hoy, ...datos }) {
+  const { fechaArranque } = config || {};
+  if (!fechaArranque) return [];
+  // lo pendiente de hoy se está creando: no se anuncia
+  const vistos = new Set(fechaArranque <= hoy ? pendientes({ ...datos, hoy }).map((c) => c.casoId) : []);
+  const tareas = [];
+  for (let n = 1; n <= 7; n++) {
+    const dia = sumarDias(hoy, n);
+    if (dia < fechaArranque) continue;
+    for (const { casoId, caso, tarea } of pendientes({ ...datos, hoy: dia })) {
+      if (vistos.has(casoId)) continue;
+      vistos.add(casoId);
+      tareas.push({ ...tarea, id: casoId, casoId, casoTitulo: caso.titulo, seCrea: dia });
+    }
+  }
+  return tareas;
 }

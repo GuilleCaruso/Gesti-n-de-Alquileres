@@ -387,6 +387,7 @@ input.invalido{border-color:var(--danger-600) !important; background:var(--dange
 
 /* ---------- Carmencita ---------- */
 .car-tarea{margin-bottom:12px;}
+.car-anticipada{margin-bottom:12px; border-style:dashed;}
 .car-alerta{border-color:var(--danger-600); background:var(--danger-bg);}
 .car-cab{display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;}
 .car-cab .cell-sub{display:block;}
