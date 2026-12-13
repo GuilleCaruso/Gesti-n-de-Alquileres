@@ -11,7 +11,7 @@ Estado: **versión 3, aprobado por Guillermo (10/12/2026)**; **etapas 1 a 6 impl
 | 1 | Servidor | Versión 1 **sin servidor**: Carmencita genera las tareas y revisa los plazos cuando alguien abre la app. La lógica va en funciones puras (`domain/caru.js`) para poder moverla después a un servidor (plan Blaze) sin rehacerla. |
 | 2 | Regla 23 | Carmencita gestiona **tareas** de tasación y ventas y una **memoria de ventas** propia (leads). No crea propiedades en venta. La regla 23 no cambia (anotado en `notas.md`). |
 | 3 | Plazos | Días corridos. Si un plazo cae **domingo**, pasa al lunes. El sábado es laborable. |
-| 4 | Contratos al arrancar | La renovación automática toma solo los contratos que cruzan los 60 días **después** de la fecha de arranque de Carmencita. Los que ya están más cerca se inician **a mano** desde la ficha del contrato, con el mismo id que el automático. |
+| 4 | Contratos al arrancar | (Cambiado el 13/12/2026) La renovación automática toma **todo contrato activo a 60 días o menos del final** cuyo fin no pasó, haya cruzado la marca antes o después del arranque. Los vencidos sin renovar no generan tarea. También se puede iniciar a mano desde la ficha, con el mismo id. |
 | 5 | Fin de cada flujo | Tasación sin respuesta tras 3 seguimientos → **lead inactivo**. Renovación aceptada → los pasos de papeles de la renovación (redacción, firmas, avisos a las dos partes). Entrega de llaves → la resuelve Administración y queda registrado quién hizo qué y cuándo. El depósito siempre se entrega al propietario. |
 | 6 | Reparaciones | Se arrancan a mano (desde el arreglo o desde Carmencita). Id fijo `rep_<arregloId>`. |
 | 7 | Recurrentes | Avisos de portales: lunes. Aumentos del mes siguiente: día 25 (cambiado el 13/12/2026; antes, día 1). Deudores: día 11. Facturación ARCA: día 25, al administrador, que la **deriva**. Liquidaciones: checklist que se arranca a mano. |
@@ -130,12 +130,14 @@ Carmencita no duplica datos de otros módulos (regla 8): guarda ids (`contractId
 
 ## 5. Motor sin servidor
 
-Corre en el navegador de cualquier usuario activo, al abrir la app, si `ultimaCorrida` es anterior a hoy:
+Corre en el navegador de cualquier usuario activo **cada vez que abre la app** (desde el 13/12/2026; antes, una vez por día):
 
-1. **Se pone al día:** recorre desde `ultimaCorrida + 1` (nunca antes de `fechaArranque`) hasta hoy, así un día sin nadie en la oficina no hace perder una recurrente.
-2. **Recurrentes:** por cada período, crea el caso `rec_…` y su primera tarea, con una transacción por caso (`get` del id fijo: si existe, sigue de largo). Si la fecha cae domingo, vence el lunes.
-3. **Renovación:** por cada contrato activo cuyo `fin − 60 días` cae entre `fechaArranque` y hoy, crea `renov_<contractId>_<fin>` si no existe. Los contratos ya están en memoria.
-4. Al terminar sin errores, escribe `ultimaCorrida = hoy`. Si falla a la mitad, al día siguiente se pone al día. Si dos personas lo corren a la vez, las transacciones evitan duplicados. **No se silencia ningún error.**
+1. **Recurrentes:** por cada flujo, como máximo **una** tarea: la de la semana en curso (semanal) o la del mes en curso (mensual), si su día ya pasó o es hoy. Las semanas y los meses anteriores no se acumulan. El día puede ser anterior a la fecha de arranque.
+2. **Renovación:** todo contrato activo con `fin − 60 días ≤ hoy ≤ fin`, sin una renovación abierta.
+3. Cada caso se crea con una transacción por su id fijo (`get`: si existe, abierto o cerrado, sigue de largo): correrlo muchas veces no duplica. Si la fecha cae domingo, vence el lunes; lo creado tarde queda marcado como atrasado.
+4. Al terminar sin errores, anota `ultimaCorrida = hoy` si todavía no estaba. Ya no decide si el motor corre. **No se silencia ningún error.**
+
+**Lo que viene (no se guarda):** Hoy muestra en "Próximos 7 días" lo que los flujos programados van a crear esos días, calculado al vuelo con el mismo motor, con la leyenda "Se crea el lunes 14/12" y sin botones. "Mías" son las del usuario y las de sus grupos.
 
 El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranque: 'manual'`), por eso el empleado puede leer cada id que verifica.
 
@@ -223,7 +225,7 @@ Entrega de llaves:
 3. **Depósito.** Siempre se entrega al propietario: se saca el paso del depósito y en su lugar va un paso opcional de texto, "¿Queda algo por resolver al final del contrato (descuentos, daños)?".
 4. **Renovación.** Se registra editando el mismo contrato; los papeles (redacción, firmas, avisos) se siguen en Carmencita.
 5. **Pasos y planilla** de tasación y de las recurrentes: aprobados.
-6. **Fecha de arranque de Carmencita:** lunes 14/12/2026 (`fechaArranque: "2026-12-14"`; la pone el administrador en Configuración).
+6. **Fecha de arranque de Carmencita:** se había fijado el lunes 14/12/2026; quedó cargada el **domingo 13/12/2026** (la pone el administrador en Configuración).
 
 ## 9. Fuera de alcance (versión 1)
 WhatsApp o mail automáticos, servidor, adjuntos, arranques automáticos nuevos desde el editor, propiedades en venta (regla 23), depósitos en Caja y días hábiles con feriados.

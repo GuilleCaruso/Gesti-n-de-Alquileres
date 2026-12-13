@@ -194,12 +194,12 @@ export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }
   } catch (e) { await cerrar(); throw e; }
 
   const errores = [];
-  const nueva = async (quien = 'admin') => {
+  const nueva = async (quien = 'admin', ahora = AHORA) => {
     const ctx = await navegador.newContext({ timezoneId: ZONA, locale: 'es-AR', viewport });
     await ctx.addInitScript(() => { window.print = () => {}; window.open = () => {}; });
     if (bloquearFuentes) await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     const pg = await ctx.newPage();
-    await pg.clock.setFixedTime(AHORA);
+    await pg.clock.setFixedTime(ahora);
     pg.on('pageerror', (e) => errores.push(e.message));
     await pg.goto(base);
     const [email, clave] = quien === 'admin' ? ['guillermo@test.com', 'clave-admin-1'] : ['laura@test.com', 'clave-emp-1'];

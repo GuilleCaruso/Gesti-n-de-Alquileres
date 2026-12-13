@@ -3,11 +3,11 @@
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { mensajeAlGuardar } from '../../domain/errores.js';
 import {
-  agruparHoy, derivar, deshacer, esMia, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
+  agruparHoy, derivar, deshacer, diaYFecha, esMia, estaAtrasada, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
   rutaDelEnlace, textoRespuesta, tomar,
 } from '../../domain/caru.js';
 import { alertasDe, datosDelPedido, deQuien, fichaConDireccion, pasoDePlanilla } from '../../domain/caru-ventas.js';
-import { casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
+import { anticipadas, casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
 import { armarFlujo, FLUJOS_V1, responsablePorDefecto } from '../../domain/caru-flujos.js';
 import { accionesDelEditor, claveDe, deClave, montarEditor, olvidarBorradores, vistaFlujos } from './carmencita-flujos.js';
 import { accionesDeVentas, botonPlanilla, vistaVentas } from './carmencita-ventas.js';
@@ -34,7 +34,7 @@ const boton = (accion, id, texto, clase = '', extra = '') => `<button class="btn
 // ---------- tarjeta de una tarea ----------
 const cuando = (t, hoy) => {
   const hora = t.hora ? ' ' + t.hora : '';
-  if (t.vence < hoy || (t.vence === hoy && t.atrasada)) return `<span class="badge badge-danger">Atrasada · ${isoATexto(t.vence)}</span>`;
+  if (estaAtrasada(t, hoy)) return `<span class="badge badge-danger">Atrasada · ${isoATexto(t.vence)}</span>`;
   if (t.vence === hoy) return `<span class="badge badge-warn">Hoy${hora}</span>`;
   return `<span class="badge badge-neutral">${isoATexto(t.vence)}${hora}</span>`;
 };
@@ -78,7 +78,28 @@ function tarjeta(d, perfil, t, caso, { enCaso = false } = {}) {
   </div>`;
 }
 
+// Una que todavía no existe: se muestra antes, sin botones.
+function tarjetaAnticipada(d, t) {
+  const quien = t.responsableUid ? nombreDe(d, t.responsableUid) : grupoNombre(d, t.grupo);
+  return `<div class="card card-pad car-anticipada" data-anticipada="${esc(t.id)}">
+    <div class="car-cab"><div><b>${esc(t.casoTitulo)}</b><span class="cell-sub">${esc(t.titulo)} · ${esc(quien)}</span></div>
+      <div class="car-marcas"><span class="badge badge-neutral">Se crea el ${diaYFecha(t.seCrea)}</span></div></div>
+    <div class="car-pregunta">${esc(t.pregunta)}</div>
+  </div>`;
+}
+
 // ---------- Hoy ----------
+// Lo que los flujos programados van a crear en los próximos 7 días.
+function loQueViene(d, perfil) {
+  if (d.errorCaruFlujos || d.errorCaruConfig || d.errorPagos) return { tareas: [], error: true };
+  if (!d.caruFlujos || !d.caruConfigListo || !d.listo) return { tareas: [], cargando: true };
+  try {
+    return { tareas: anticipadas({ config: d.caruConfig, flujos: d.caruFlujos, contratos: d.contratos, propiedades: d.propiedades, casosAbiertos: d.caruCasos, usuario: perfil, usuarios: d.equipo, hoy: hoyIso() }) };
+  } catch (e) {
+    console.error('No se pudo calcular lo que viene', e);
+    return { tareas: [], error: true };
+  }
+}
 // Solo administrador: las tareas reprogramadas 3 veces, de cualquiera y venzan cuando venzan.
 function alertas(d, casos, prefijo) {
   const lista = alertasDe(d.caruTareas);
@@ -102,16 +123,21 @@ export function vistaHoy(d, perfil, params, prefijo = 'car') {
   const casos = new Map(d.caruCasos.map((c) => [c.id, c]));
   const ver = esAdmin(perfil) ? params.get('ver') || '' : '';
   const g = agruparHoy(deQuien(d.caruTareas, ver, perfil, d.grupos), hoyIso());
+  const viene = loQueViene(d, perfil);
+  const proximas = [...g.proximas, ...deQuien(viene.tareas, ver, perfil, d.grupos)].sort((a, b) => a.vence.localeCompare(b.vence));
   const delAdmin = esAdmin(perfil) ? (enPanel ? '' : selectorDeQuien(d, perfil, ver)) + alertas(d, casos, prefijo) : '';
   const bloque = (titulo, lista, id) => (lista.length
-    ? `<section id="${id}"><h2 class="section-title car-titulo">${titulo} (${lista.length})</h2>${lista.map((t) => tarjeta(d, perfil, t, casos.get(t.casoId))).join('')}</section>` : '');
+    ? `<section id="${id}"><h2 class="section-title car-titulo">${titulo} (${lista.length})</h2>${lista.map((t) => (t.seCrea ? tarjetaAnticipada(d, t) : tarjeta(d, perfil, t, casos.get(t.casoId)))).join('')}</section>` : '');
   const avisos = typeof Notification !== 'undefined' && Notification.permission === 'default'
     ? '<div class="note-banner info" style="margin-bottom:14px;"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
-  const cuerpo = bloque('Atrasadas', g.atrasadas, `${prefijo}Atrasadas`) + bloque('Hoy', g.hoy, `${prefijo}DeHoy`) + bloque('Próximos 7 días', g.proximas, `${prefijo}Proximas`);
+  const cuerpo = bloque('Atrasadas', g.atrasadas, `${prefijo}Atrasadas`) + bloque('Hoy', g.hoy, `${prefijo}DeHoy`) + bloque('Próximos 7 días', proximas, `${prefijo}Proximas`);
   const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="${prefijo}ErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
   const sinFecha = esAdmin(perfil) && d.caruConfigListo && !d.caruConfig?.fechaArranque
     ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : '';
-  return motor + sinFecha + avisos + delAdmin + (cuerpo || vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.'));
+  const sinViene = viene.error ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div>No se pudo calcular lo que se crea en los próximos días. Revisá la conexión y volvé a entrar.</div></div>` : '';
+  // "nada" solo se dice cuando se sabe: con lo que viene calculado y sin fallas
+  const nada = viene.cargando ? CARGANDO : viene.error || errorMotor ? '' : vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.');
+  return motor + sinViene + sinFecha + avisos + delAdmin + (cuerpo || nada);
 }
 
 // ---------- Casos ----------
@@ -227,7 +253,7 @@ export function montar({ perfil, id, params }) {
   const t = id ? null : pestanaDe(params, perfil);
   verCaruEquipo(true);
   verCaruCasos(true);
-  verCaruFlujos(t === 'casos' || t === 'nuevo' || t === 'flujos');
+  verCaruFlujos(true); // Hoy los usa para anunciar lo que viene
   verCaruCerrados(t === 'casos' && params.get('e') === 'terminados' ? cuantos(params) : 0);
   verCaruCaso(id || null);
   verCaruLeads(t === 'ventas');
@@ -427,15 +453,15 @@ function ayudaModal({ ds }) {
 }
 
 // ---------- motor diario ----------
-// Corre al abrir la app, una vez por día. Si falla, se avisa y se puede reintentar.
+// Corre en cada apertura de la app (los ids fijos evitan duplicar). Si falla, se avisa y se puede reintentar.
 let intentado = null;
 let corriendo = false;
 let errorMotor = false;
 let repetir = false;
 export function motorSiHaceFalta(d, perfil) {
   const hoy = hoyIso();
-  const { fechaArranque, ultimaCorrida } = d.caruConfig || {};
-  if (corriendo || !d.listo || !fechaArranque || fechaArranque > hoy || (ultimaCorrida && ultimaCorrida >= hoy)) return;
+  const { fechaArranque } = d.caruConfig || {};
+  if (corriendo || !d.listo || !fechaArranque || fechaArranque > hoy) return;
   const clave = `${perfil.uid}|${hoy}|${fechaArranque}`;
   if (intentado === clave) return;
   intentado = clave;
@@ -465,7 +491,7 @@ export function tarjetaConfiguracion(d) {
     : actual ? `Arranca el <b>${isoATexto(actual)}</b>. Se puede pasar más adelante, nunca antes.` : '<b>Todavía no tiene fecha:</b> no crea tareas sola.';
   return `<div class="card card-pad" style="margin-top:16px;" id="cfgCaru">
     <div class="section-title" style="margin-bottom:4px;">Carmencita: fecha de arranque</div>
-    <div class="page-sub" style="margin-bottom:12px;">Desde esa fecha crea sola las tareas semanales y mensuales y las renovaciones de los contratos que lleguen a 60 días del final. ${estado}</div>
+    <div class="page-sub" style="margin-bottom:12px;">Desde esa fecha crea sola la tarea de la semana y la del mes en curso (cuando llega su día) y las renovaciones de los contratos a 60 días o menos del final. ${estado}</div>
     ${d.caruConfigListo && !d.errorCaruConfig ? `<button class="btn" data-accion="car-fecha">${actual ? 'Cambiar la fecha' : 'Poner la fecha'}</button>` : ''}
   </div>`;
 }
@@ -479,7 +505,7 @@ function fechaModal({ d, perfil }) {
     const nueva = fecha('carFecha');
     const problema = problemaConArranque(nueva, actual);
     if (problema) { aviso(problema); return; }
-    confirmar(`¿Carmencita arranca el ${isoATexto(nueva)}? Después no se puede adelantar.${nueva < hoyIso() ? ' Va a crear las tareas atrasadas desde ese día.' : ''}`, async () => {
+    confirmar(`¿Carmencita arranca el ${isoATexto(nueva)}? Después no se puede adelantar.`, async () => {
       try {
         await guardarFechaArranqueCaru(nueva);
         aviso('Fecha de arranque guardada');

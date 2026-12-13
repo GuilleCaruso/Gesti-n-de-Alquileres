@@ -1,7 +1,7 @@
 // Carmencita: lo que se ve en "Hoy", la memoria de ventas al responder y los flujos de la versión 1.
 import { describe, expect, test } from 'vitest';
 import {
-  agruparHoy, esMia, iniciarCaso, paraHoy, pideFecha, responder, respuestasDeCaso, rutaDelEnlace, textoRespuesta,
+  agruparHoy, diaYFecha, esMia, iniciarCaso, paraHoy, pideFecha, responder, respuestasDeCaso, rutaDelEnlace, textoRespuesta,
 } from '../../src/domain/caru.js';
 import { armarFlujo, cambiaronResponsables, cambiarResponsables, FLUJOS_V1, responsableActual, responsablePorDefecto } from '../../src/domain/caru-flujos.js';
 
@@ -21,6 +21,17 @@ describe('Hoy', () => {
     expect(r.atrasadas.map((x) => x.id)).toEqual(['a', 'e']);
     expect(r.hoy.map((x) => x.id)).toEqual(['b', 'c']);
     expect(r.proximas.map((x) => x.id)).toEqual(['d']); // el 22 queda fuera de los 7 días
+  });
+  test('el domingo, lo creado atrasado (vence el lunes) está en Atrasadas, no en Próximos, y cuenta en el número', () => {
+    const lista = [t('tarde', { vence: '2026-12-14', atrasada: true }), t('lunes', { vence: '2026-12-14' })];
+    const r = agruparHoy(lista, '2026-12-13');
+    expect(r.atrasadas.map((x) => x.id)).toEqual(['tarde']);
+    expect(r.proximas.map((x) => x.id)).toEqual(['lunes']);
+    expect(paraHoy(lista, emp, grupos, '2026-12-13').map((x) => x.id)).toEqual(['tarde']);
+  });
+  test('el día en que se crea una tarea anunciada se lee con su nombre', () => {
+    expect(diaYFecha('2026-12-14')).toBe('lunes 14/12');
+    expect(diaYFecha('2027-04-11')).toBe('domingo 11/04');
   });
   test('son mías las que tengo a mi nombre y las libres de mi grupo', () => {
     expect(esMia(t('a'), emp, grupos)).toBe(true);

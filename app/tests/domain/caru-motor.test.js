@@ -1,7 +1,8 @@
 // El motor diario de Carmencita (docs/caru.md, sección 5): qué casos hay que crear al abrir la app.
 import { describe, expect, test } from 'vitest';
 import { armarFlujo, FLUJOS_V1 } from '../../src/domain/caru-flujos.js';
-import { casoDeRenovacion, casoDeReparacion, planDelMotor, problemaConArranque } from '../../src/domain/caru-motor.js';
+import { deQuien } from '../../src/domain/caru-ventas.js';
+import { anticipadas, casoDeRenovacion, casoDeReparacion, planDelMotor, problemaConArranque } from '../../src/domain/caru-motor.js';
 
 const admin = { uid: 'a1', nombre: 'Admin Uno', rol: 'admin', activo: true };
 const emp = { uid: 'e1', nombre: 'Empleada Uno', rol: 'empleado', activo: true };
@@ -18,8 +19,10 @@ describe('cuándo corre', () => {
     expect(plan({}, '2026-12-14')).toEqual({ casos: [], marcar: false });
     expect(plan({ fechaArranque: '2026-12-20' }, '2026-12-14')).toEqual({ casos: [], marcar: false });
   });
-  test('si ya corrió hoy, no hace nada', () => {
-    expect(plan({ fechaArranque: '2026-12-14', ultimaCorrida: '2026-12-14' }, '2026-12-14')).toEqual({ casos: [], marcar: false });
+  test('aunque ya haya corrido hoy, revisa lo pendiente (y no vuelve a anotar el día)', () => {
+    const p = plan({ fechaArranque: '2026-12-14', ultimaCorrida: '2026-12-14' }, '2026-12-14');
+    expect(ids(p)).toEqual(['rec_avisos_2026-W51', 'rec_deudores_2026-12']);
+    expect(p.marcar).toBe(false);
   });
   test('sin flujos activos no anota la corrida (así no se pierde nada)', () => {
     expect(plan({ fechaArranque: '2026-12-14' }, '2026-12-14', { flujos: [] })).toEqual({ casos: [], marcar: false });
@@ -35,26 +38,76 @@ describe('fecha de arranque', () => {
   });
 });
 
-describe('recurrentes', () => {
-  test('el lunes del arranque: los avisos de portales, para ese día', () => {
-    const p = plan({ fechaArranque: '2026-12-14' }, '2026-12-14');
-    expect(ids(p)).toEqual(['rec_avisos_2026-W51']);
-    expect(p.marcar).toBe(true);
-    expect(p.casos[0].caso).toMatchObject({ flujoId: 'avisos', titulo: 'Mejorar avisos publicados – 14/12/2026', origen: { tipo: 'recurrente', id: 'avisos' } });
-    expect(p.casos[0].tarea).toMatchObject({ vence: '2026-12-14', atrasada: false, responsableUid: 'a1' });
+describe('ponerse al día: arranque el domingo 13/12', () => {
+  const config = { fechaArranque: '2026-12-13', ultimaCorrida: '2026-12-13' };
+  const contratos = [contrato('a40', '2027-01-22'), contrato('vencido', '2026-10-31')];
+
+  test('deudores de diciembre sí, aumentos y ARCA de noviembre no, renovación a 40 días sí, vencido sin renovar no', () => {
+    const p = plan(config, '2026-12-13', { contratos });
+    expect(ids(p)).toEqual(['rec_avisos_2026-W50', 'rec_deudores_2026-12', 'renov_a40_2027-01-22']);
+    const deudores = p.casos.find((c) => c.casoId === 'rec_deudores_2026-12');
+    expect(deudores.tarea).toMatchObject({ vence: '2026-12-14', atrasada: true, grupo: 'administracion' });
+    expect(p.casos.find((c) => c.casoId === 'renov_a40_2027-01-22').tarea).toMatchObject({ vence: '2026-12-14', atrasada: true });
   });
-  test('se pone al día cruzando una semana y un mes; lo atrasado vence hoy y queda marcado', () => {
+  test('la semana del 7/12 se crea atrasada y la del lunes 14 queda anunciada: el lunes hay dos', () => {
+    const p = plan(config, '2026-12-13');
+    expect(p.casos.find((c) => c.casoId === 'rec_avisos_2026-W50').tarea).toMatchObject({ vence: '2026-12-14', atrasada: true });
+    expect(ids(plan(config, '2026-12-14'))).toContain('rec_avisos_2026-W51');
+  });
+  test('la segunda corrida del mismo día no duplica', () => {
+    const casosAbiertos = plan(config, '2026-12-13', { contratos }).casos.map((c) => ({ id: c.casoId, ...c.caso }));
+    expect(plan(config, '2026-12-13', { contratos, casosAbiertos }).casos).toEqual([]);
+  });
+});
+
+describe('recurrentes', () => {
+  test('como máximo una por flujo: la de la semana y la del mes en curso, sin acumular atrasos viejos', () => {
     const p = plan({ fechaArranque: '2026-12-14', ultimaCorrida: '2026-12-22' }, '2027-01-12');
-    expect(ids(p)).toEqual(['rec_arca_2026-12', 'rec_aumentos_2026-12', 'rec_avisos_2026-W53', 'rec_avisos_2027-W01', 'rec_avisos_2027-W02', 'rec_deudores_2027-01']);
+    expect(ids(p)).toEqual(['rec_avisos_2027-W02', 'rec_deudores_2027-01']);
+    expect(p.casos[0].tarea).toMatchObject({ vence: '2027-01-12', atrasada: true });
+  });
+  test('el mensual cuyo día es hoy se crea para hoy', () => {
+    const p = plan({ fechaArranque: '2026-12-14' }, '2026-12-25');
     const aumentos = p.casos.find((c) => c.casoId === 'rec_aumentos_2026-12');
     expect(aumentos.caso.titulo).toBe('Aumentos del mes siguiente – diciembre 2026');
-    expect(aumentos.tarea).toMatchObject({ vence: '2027-01-12', atrasada: true, grupo: 'administracion', responsableUid: null });
+    expect(aumentos.tarea).toMatchObject({ vence: '2026-12-25', atrasada: false, grupo: 'administracion', responsableUid: null });
+    expect(ids(p)).toContain('rec_arca_2026-12');
   });
   test('un día de recurrencia que cae domingo vence el lunes', () => {
     // el 11 de abril de 2027 es domingo
-    const p = plan({ fechaArranque: '2027-04-10', ultimaCorrida: '2027-04-10' }, '2027-04-11');
+    const p = plan({ fechaArranque: '2027-04-10' }, '2027-04-11', { flujos: flujos.filter((f) => f.id === 'deudores') });
     expect(ids(p)).toEqual(['rec_deudores_2027-04']);
     expect(p.casos[0].tarea).toMatchObject({ vence: '2027-04-12', atrasada: false });
+  });
+});
+
+describe('lo que se viene en los próximos 7 días', () => {
+  const config = { fechaArranque: '2026-12-13' };
+  const viene = (hoy, extra = {}) => anticipadas({ config, flujos, contratos: [], propiedades, casosAbiertos: [], usuario: emp, usuarios, hoy, ...extra });
+  const lista = (r) => r.map((t) => `${t.casoId} ${t.seCrea}`);
+
+  test('el domingo 13 anuncia los avisos del lunes 14; lo que se crea hoy no se anuncia', () => {
+    const r = viene('2026-12-13');
+    expect(lista(r)).toEqual(['rec_avisos_2026-W51 2026-12-14']);
+    expect(r[0]).toMatchObject({ estado: 'pendiente', vence: '2026-12-14', atrasada: false, responsableUid: 'a1', casoTitulo: 'Mejorar avisos publicados – 14/12/2026' });
+  });
+  test('incluye el día 7 y las renovaciones que cruzan los 60 días en ese lapso', () => {
+    const r = viene('2026-12-18', { contratos: [contrato('c1', '2027-02-20'), contrato('lejos', '2027-06-30')] });
+    expect(lista(r)).toEqual(['rec_avisos_2026-W52 2026-12-21', 'renov_c1_2027-02-20 2026-12-22', 'rec_aumentos_2026-12 2026-12-25', 'rec_arca_2026-12 2026-12-25']);
+    expect(lista(viene('2026-12-14'))).toContain('rec_avisos_2026-W52 2026-12-21');
+  });
+  test('no anuncia lo que ya está abierto', () => {
+    expect(viene('2026-12-13', { casosAbiertos: [{ id: 'rec_avisos_2026-W51' }] })).toEqual([]);
+  });
+  test('"Mías" las filtra igual que a las tareas: las propias y las de los grupos', () => {
+    const r = viene('2026-12-23'); // avisos del 28 (administrador) y aumentos y ARCA del 25
+    const grupos = { administracion: { miembros: ['e1'] } };
+    expect(deQuien(r, '', emp, grupos).map((t) => t.casoId)).toEqual(['rec_aumentos_2026-12']);
+    expect(deQuien(r, '', admin, grupos).map((t) => t.casoId).sort()).toEqual(['rec_arca_2026-12', 'rec_avisos_2026-W53']);
+    expect(deQuien(r, 'todas', emp, grupos)).toHaveLength(3);
+  });
+  test('sin fecha de arranque no anuncia nada', () => {
+    expect(viene('2026-12-13', { config: {} })).toEqual([]);
   });
 });
 
@@ -62,14 +115,18 @@ describe('renovación', () => {
   const config = { fechaArranque: '2026-12-14', ultimaCorrida: '2026-12-15' };
   const renovaciones = (contratos, hoy, extra) => plan(config, hoy, { contratos, flujos: flujos.filter((f) => f.id === 'renovacion'), ...extra });
 
-  test('crea la del contrato que cruza los 60 días entre el arranque y hoy', () => {
+  test('crea la del contrato que cruza los 60 días hoy', () => {
     const p = renovaciones([contrato('c1', '2027-02-14')], '2026-12-16'); // 60 días antes: 16/12
     expect(ids(p)).toEqual(['renov_c1_2027-02-14']);
     expect(p.casos[0].caso).toMatchObject({ titulo: 'Renovación – Calle Uno 100', contractId: 'c1', grupo: 'administracion', origen: { tipo: 'renovacion', id: 'c1' } });
     expect(p.casos[0].tarea).toMatchObject({ pasoId: 'renueva', vence: '2026-12-16', atrasada: false });
   });
-  test('quedan afuera los que ya estaban a menos de 60 días al arrancar, los que no llegaron, los finalizados y los sin fecha de fin', () => {
-    const p = renovaciones([contrato('antes', '2027-02-11'), contrato('lejos', '2027-06-30'), contrato('fin', '2027-02-14', { estado: 'Finalizado' }), contrato('sin', '')], '2026-12-16');
+  test('también los que ya habían cruzado antes del arranque, hasta el día en que terminan', () => {
+    const p = renovaciones([contrato('antes', '2027-02-11'), contrato('hoy', '2026-12-16')], '2026-12-16');
+    expect(ids(p)).toEqual(['renov_antes_2027-02-11', 'renov_hoy_2026-12-16']);
+  });
+  test('quedan afuera los vencidos sin renovar, los que no llegaron, los finalizados y los sin fecha de fin', () => {
+    const p = renovaciones([contrato('vencido', '2026-12-15'), contrato('lejos', '2027-06-30'), contrato('fin', '2027-02-14', { estado: 'Finalizado' }), contrato('sin', '')], '2026-12-16');
     expect(p.casos).toEqual([]);
   });
   test('no abre otra si ese contrato ya tiene una renovación abierta, aunque haya cambiado la fecha de fin', () => {
