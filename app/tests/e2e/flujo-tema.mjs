@@ -101,6 +101,15 @@ try {
   await admin.reload();
   await admin.waitForSelector('.page-title:has-text("Hola")');
 
+  // ---------- el buscador global encuentra un DNI escrito sin puntos ----------
+  for (const escrito of ['10000000', '10 000 000']) {
+    await admin.fill('#buscadorGlobal', escrito);
+    await admin.waitForSelector('#resultados.show');
+    const res = await admin.locator('#resultados').innerText();
+    ok(`el buscador global encuentra el DNI 10.000.000 escribiendo "${escrito}"`, res.includes('Ejemplo') && res.includes('DNI 10.000.000'));
+  }
+  await admin.fill('#buscadorGlobal', '');
+
   // ---------- la impresión es igual con cualquier tema ----------
   // Se juntan: el HTML impreso, el estilo calculado de cada elemento (en modo impresión) y una captura de la hoja.
   const huella = async (pg, etiqueta) => {

@@ -39,7 +39,7 @@ export function vista({ d, params }) {
   const falta = totalMonedas(cobros.map((p) => [pagoTotal(p) - cobradoDe(p), p.moneda]));
   const nPagados = cobros.filter((p) => p.estado === 'Pagado').length;
   const nVencidos = cobros.filter((p) => estadoCobro(p, hoy) === 'Vencido').length;
-  if (q) cobros = cobros.filter((p) => { const c = C(p.contractId); return coincide(q, c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), nombreCompleto(P(c?.ownerId))); });
+  if (q) cobros = cobros.filter((p) => { const c = C(p.contractId); return coincide(q, c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), P(c?.tenantId)?.dni, nombreCompleto(P(c?.ownerId)), P(c?.ownerId)?.dni); });
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['propietario', 'Propietario'], ['estado', 'Estado (pendientes primero)']];
   const orden = ordenElegido('cobranzas', params, ORDENES, 'direccion');
   const peso = { Vencido: 0, Pendiente: 1, Parcial: 2, Pagado: 3 };
