@@ -1,5 +1,5 @@
 // Propiedades: lista con filtros, alta/edición y ficha con pestañas (Información, Contrato, Cobros).
-import { coincide } from '../../domain/busqueda.js';
+import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
@@ -27,7 +27,8 @@ export function vista({ d, params }) {
   let lista = d.propiedades.map((pr) => ({ pr, c: contratoVigente(d.contratos, pr.id), estado: estadoPropiedad(pr, d.contratos) }));
   if (filtro === 'alquiladas') lista = lista.filter((x) => x.estado === 'Alquilada');
   if (filtro === 'disponibles') lista = lista.filter((x) => x.estado === 'Disponible');
-  if (q) lista = lista.filter(({ pr, c }) => coincide(q, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''));
+  const buscable = ({ pr, c }) => [pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''];
+  if (q) lista = lista.filter((x) => coincide(q, ...buscable(x)));
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['propietario', 'Propietario'], ['inquilino', 'Inquilino'], ['localidad', 'Localidad']];
   const orden = ordenElegido('propiedades', params, ORDENES, 'direccion');
   const claves = {
@@ -38,6 +39,7 @@ export function vista({ d, params }) {
     localidad: (a, b) => compararTexto(a.pr.localidad, b.pr.localidad),
   };
   lista.sort((a, b) => claves[orden](a, b) || compararTexto(a.pr.direccion, b.pr.direccion));
+  lista = primeroLoMejor(q, lista, buscable);
   const filas = lista.map(({ pr, c, estado }) => `
     <tr class="clickable" data-nav="/propiedades/${esc(pr.id)}">
       <td><div class="cell-title">${esc(pr.direccion)}</div><div class="cell-sub">${esc(pr.tipo)} · ${esc(pr.localidad)}</div></td>

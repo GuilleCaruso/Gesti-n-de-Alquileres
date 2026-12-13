@@ -1,5 +1,5 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
-import { coincide } from '../../domain/busqueda.js';
+import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { alquilerVigente, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
@@ -41,8 +41,9 @@ export function vista({ d, params }) {
   if (filtro === 'revisar') lista = lista.filter((c) => c.estado === 'Activo' && c.revisarAumento);
   const aRevisar = d.contratos.filter((c) => c.estado === 'Activo' && c.revisarAumento).length;
   const exacto = numeroExacto(params);
+  const buscable = (c) => [c.numero, PR(c.propertyId).direccion, PR(c.propertyId).localidad, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId))];
   if (exacto) lista = lista.filter((c) => String(c.numero) === exacto);
-  else if (q) lista = lista.filter((c) => coincide(q, c.numero, PR(c.propertyId).direccion, PR(c.propertyId).localidad, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId))));
+  else if (q) lista = lista.filter((c) => coincide(q, ...buscable(c)));
   const ORDENES = [['numero', 'N° de carpeta'], ['direccion', 'Dirección'], ['inquilino', 'Inquilino'], ['propietario', 'Propietario'], ['vence', 'Fecha de fin'], ['aumento', 'Próximo aumento']];
   const orden = ordenElegido('contratos', params, ORDENES, filtro === 'porvencer' ? 'vence' : 'numero');
   const claves = {
@@ -54,6 +55,7 @@ export function vista({ d, params }) {
     aumento: (a, b) => Number(sinAumento(a)) - Number(sinAumento(b)) || String(a.proxAct || '').localeCompare(String(b.proxAct || '')),
   };
   lista.sort((a, b) => claves[orden](a, b) || compararNumero(a.numero, b.numero));
+  lista = primeroLoMejor(q, lista, buscable);
   const mesHoy = hoy.slice(0, 7);
   const filas = lista.map((c) => `
     <tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato">

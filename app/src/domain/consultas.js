@@ -1,7 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
-import { coincide, palabras } from './busqueda.js';
+import { coincide, palabras, primeroLoMejor } from './busqueda.js';
 import { nextPeriodo } from './formato.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado, sinAumento } from './negocio.js';
@@ -215,12 +215,13 @@ export function alquilerVigente(contrato, hoyIso) {
 export function buscar(q, { personas, propiedades, contratos }) {
   if (!palabras(q).length) return { propiedades: [], personas: [] };
   const P = (id) => personas.find((p) => p.id === id);
-  const props = propiedades.filter((pr) => {
+  const dePropiedad = (pr) => {
     const c = contratoVigente(contratos, pr.id);
-    return coincide(q, pr.id, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : '');
-  });
-  const ppl = personas.filter((p) => coincide(q, nombreCompleto(p), p.dni, p.telefono));
-  return { propiedades: props.slice(0, 8), personas: ppl.slice(0, 8) };
+    return [pr.id, pr.tipo, pr.direccion, pr.localidad, nombreCompleto(P(pr.ownerId)), c ? nombreCompleto(P(c.tenantId)) : '', c ? c.numero : ''];
+  };
+  const dePersona = (p) => [nombreCompleto(p), p.dni, p.telefono];
+  const mejores = (lista, de) => primeroLoMejor(q, lista.filter((x) => coincide(q, ...de(x))), de).slice(0, 8);
+  return { propiedades: mejores(propiedades, dePropiedad), personas: mejores(personas, dePersona) };
 }
 
 // ---------- deudores ----------

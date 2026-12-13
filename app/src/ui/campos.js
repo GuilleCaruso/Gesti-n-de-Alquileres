@@ -1,6 +1,6 @@
 // Campos de formulario propios: fecha en dd/mm/aaaa y selector de personas con búsqueda.
 // Se activan solos al abrir una ventana (abrirModal llama a prepararCampos).
-import { coincidePorComienzo } from '../domain/busqueda.js';
+import { coincidePorComienzo, primeroLoMejor } from '../domain/busqueda.js';
 import { esc, isoATexto, leerFecha } from '../domain/formato.js';
 
 const calendario = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>';
@@ -103,7 +103,7 @@ function prepararCombo(input) {
   const cerrar = () => { caja.classList.remove('show'); };
   const pintar = () => {
     const todas = opcionesCombo.get(id) || [];
-    const filtradas = todas.filter((o) => coincidePorComienzo(o.partes, input.value));
+    const filtradas = primeroLoMejor(input.value, todas.filter((o) => coincidePorComienzo(o.partes, input.value)), (o) => o.partes);
     visibles = filtradas.slice(0, 8);
     marcado = Math.min(marcado, Math.max(0, visibles.length - 1));
     caja.innerHTML = visibles.length
