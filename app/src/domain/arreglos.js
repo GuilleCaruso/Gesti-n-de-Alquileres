@@ -8,7 +8,7 @@ import { contratoVigente } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { movimientoPagado } from './liquidaciones.js';
 import { cargoAlInquilino, contratoDeLaFecha, cuentasDeGasto, QUIEN_PAGA, SIN_PROPIETARIO, validarFecha } from './gastos.js';
-import { cargadoHoy, cuentasPara, esAdmin } from './permisos.js';
+import { cargadoHoy, cuentasVisibles, esAdmin } from './permisos.js';
 
 export const ETAPAS = ['Pendiente', 'En curso', 'Arreglado'];
 export const ETAPAS_ABIERTAS = ['Pendiente', 'En curso'];
@@ -121,4 +121,4 @@ const pagadoPorEl = (a, usuario, ahora) => {
   return !!paso && paso.por === usuario.uid && cargadoHoy(paso.fecha + 'T12:00:00-03:00', ahora);
 };
 export const anularArregloPermitido = (a, cuentas, usuario, ahora) => a.etapa === 'Arreglado' && !a.anulado
-  && (esAdmin(usuario) || (pagadoPorEl(a, usuario, ahora) && cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === a.cuentaId)));
+  && (esAdmin(usuario) || (pagadoPorEl(a, usuario, ahora) && cuentasVisibles(cuentas, usuario).some((c) => c.id === a.cuentaId)));

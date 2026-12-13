@@ -2,8 +2,8 @@ rules_version = '2';
 
 // Reglas de seguridad de Caruso Propiedades.
 // Roles en usuarios/{uid}: rol = 'admin' | 'empleado', activo = true | false.
-// El empleado no ve la caja grande (cuentas con soloAdmin = true) ni sus movimientos,
-// y no puede registrar pagos (egresos) desde cuentas de efectivo.
+// El empleado no ve la caja grande (cuentas con soloAdmin = true) ni sus movimientos.
+// Desde cuentas de efectivo que ve (la caja chica) solo puede pagar gastos y arreglos; ningún otro egreso (regla 15).
 // Nada con historia se borra: se anula (ver PROJECT_RULES.md, regla 12).
 // El administrador puede borrar contratos cargados por error (la app no deja si tienen cobros).
 service cloud.firestore {
@@ -322,11 +322,30 @@ service cloud.firestore {
       function mitadesJuntas(m) {
         return m.origen.tipo != 'transferencia' || (esMitad(m) ? 'anulado' in getAfter(otraMitad(m)).data : esAdmin());
       }
-      // empleado: nunca caja grande, pagos solo desde bancos o billeteras, y nada de lo reservado al administrador
+      // empleado: nunca caja grande; desde efectivo solo gastos y arreglos; y nada de lo reservado al administrador
       function permitidoEmpleado(m) {
         let c = cuenta(m.cuentaId);
-        return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false)
+        return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false || m.origen.tipo in ['gasto', 'arreglo'])
           && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion']);
+      }
+      // un egreso en efectivo del empleado va atado a su gasto o arreglo: por fuera de la app no saca plata suelta
+      function egresoEnEfectivo(m) { return m.tipo == 'egreso' && cuenta(m.cuentaId).efectivo == true; }
+      function documentoDe(o) {
+        return o.tipo == 'gasto' ? /databases/$(database)/documents/serviciosPagados/$(o.id) : /databases/$(database)/documents/arreglos/$(o.id);
+      }
+      // al cargar: el gasto nace en este lote, o el arreglo pasa en este lote a tener este movimiento
+      // (la regla de cada uno controla que monto y cuenta coincidan)
+      function naceConSuDocumento() {
+        let o = nuevo().origen;
+        let ruta = documentoDe(o);
+        return !egresoEnEfectivo(nuevo())
+          || (getAfter(ruta).data.movimientoId == id && (o.tipo == 'gasto' ? !exists(ruta) : !('movimientoId' in get(ruta).data)));
+      }
+      // al anular: su gasto o arreglo queda anulado en el mismo lote
+      function seAnulaConSuDocumento() {
+        let ruta = documentoDe(resource.data.origen);
+        return !egresoEnEfectivo(resource.data)
+          || (existsAfter(ruta) && getAfter(ruta).data.get('movimientoId', null) == id && 'anulado' in getAfter(ruta).data);
       }
       // la única modificación: agregar "anulado" (una sola vez)
       function soloAnula() {
@@ -349,11 +368,11 @@ service cloud.firestore {
           : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id));
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
-      allow create: if activo() && valido() && (esAdmin() || permitidoEmpleado(nuevo()))
+      allow create: if activo() && valido() && (esAdmin() || (permitidoEmpleado(nuevo()) && naceConSuDocumento()))
         && nuevo().creadoPor == request.auth.uid;
       // el empleado, además, solo lo que cargó él y el mismo día
       allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen) && mitadesJuntas(resource.data)
-        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data)
+        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data) && seAnulaConSuDocumento()
           && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
       allow delete: if false;
     }
@@ -362,8 +381,8 @@ service cloud.firestore {
     // se cargan y se anulan (para corregir: se anula y se carga otro); la moneda es la de la cuenta
     match /serviciosPagados/{id} {
       function nuevo() { return request.resource.data; }
-      // regla 15: el empleado nunca paga desde efectivo ni desde la caja grande
-      function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
+      // regla 15: el empleado paga gastos también desde la caja chica, nunca desde una cuenta solo del administrador
+      function cuentaPermitida(d) { return esAdmin() || cuenta(d.cuentaId).soloAdmin == false; }
       function valido() {
         return nuevo().monto is number && nuevo().monto > 0
           && nuevo().cuentaId is string && nuevo().movimientoId is string
@@ -393,7 +412,8 @@ service cloud.firestore {
     // se cargan y se cambian mientras no movieron plata; al pasar a "Arreglado" quedan fijos y solo se anulan.
     match /arreglos/{id} {
       function nuevo() { return request.resource.data; }
-      function cuentaPermitida(d) { return esAdmin() || (cuenta(d.cuentaId).soloAdmin == false && cuenta(d.cuentaId).efectivo == false); }
+      // regla 15: como los gastos, también desde la caja chica
+      function cuentaPermitida(d) { return esAdmin() || cuenta(d.cuentaId).soloAdmin == false; }
       function datosBase() {
         return nuevo().descripcion is string && nuevo().descripcion.size() > 0
           && nuevo().pagaQuien in ['propietario', 'inquilino']

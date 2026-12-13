@@ -461,9 +461,9 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     await assertFails(crear('admin1', gasto('admin1', 'bancouno', { anulado: marca('admin1') })));
     await assertFails(crear('emp1', gasto('admin1')));
   });
-  test('el empleado no paga gastos en efectivo ni desde la caja grande; el administrador paga en efectivo', async () => {
-    await assertFails(crear('emp1', gasto('emp1', 'chica')));
-    await assertFails(crear('emp1', gasto('emp1', 'grande')));
+  test('el empleado paga gastos desde la caja chica, nunca desde la caja grande (regla 15)', async () => {
+    await assertSucceeds(crear('emp1', gasto('emp1', 'chica')));
+    await assertFails(crear('emp1', gasto('emp1', 'grande'), 'g2'));
     await assertSucceeds(crear('admin1', gasto('admin1', 'chica'), 'a1'));
   });
   test('la única modificación es agregar anulado, una sola vez', async () => {
@@ -477,8 +477,10 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     await assertFails(updateDoc(en('admin1'), { anulado: marca('admin1', 'otro') }));
     await assertFails(updateDoc(en('admin1'), { anulado: deleteField() }));
   });
-  test('el empleado no anula gastos pagados en efectivo ni desde la caja grande', async () => {
+  test('el empleado no anula gastos en efectivo que cargó otro ni los de la caja grande', async () => {
+    // el movimiento sembrado es de emp1: se le cambia el autor para el de otra persona
     await sembrar('g-chica', gasto('admin1', 'chica'));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'movimientos/mg-g-chica'), { creadoPor: 'admin1' }));
     await sembrar('g-grande', gasto('admin1', 'grande'));
     for (const id of ['g-chica', 'g-grande']) {
       await assertFails(anular('emp1', id));
@@ -494,10 +496,33 @@ describe('gastos de propiedades (serviciosPagados)', () => {
     await assertSucceeds(loteGasto('emp1', 'bancouno'));
     await assertSucceeds(anularLote('emp1'));
   });
-  test('el empleado desde efectivo no escribe ninguna de las dos cosas', async () => {
-    await assertFails(loteGasto('emp1', 'chica'));
+  test('desde la caja chica el empleado escribe las dos cosas y las anula juntas', async () => {
+    await assertSucceeds(loteGasto('emp1', 'chica'));
+    await assertSucceeds(anularLote('emp1'));
+  });
+  test('desde la caja grande el empleado no escribe ninguna de las dos cosas', async () => {
+    await assertFails(loteGasto('emp1', 'grande'));
     expect(await guardado('serviciosPagados/gl')).toBeUndefined();
     expect(await guardado('movimientos/mg')).toBeUndefined();
+  });
+  // por fuera de la app: de la caja chica no sale plata suelta, solo junto con su gasto o su arreglo
+  const suelto = (tipo, id, docId = 'suelto') => setDoc(doc(como('emp1'), 'movimientos/' + docId), movDe('emp1', tipo, id, 'chica', 100));
+  test('el empleado no saca de la caja chica un egreso sin su gasto o arreglo en el mismo lote', async () => {
+    await assertFails(suelto('gasto', 'no-existe'));
+    await assertFails(suelto('arreglo', 'no-existe'));
+    await sembrar('g1', gasto('admin1', 'chica'));
+    // reusando un gasto viejo, aunque apunte a este movimiento
+    await assertFails(suelto('gasto', 'g1'));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'serviciosPagados/g1'), { movimientoId: 'otro' }));
+    await assertFails(suelto('gasto', 'g1', 'otro'));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'arreglos/a-viejo'), { etapa: 'Arreglado', movimientoId: 'ya' }));
+    await assertFails(suelto('arreglo', 'a-viejo', 'ya'));
+  });
+  test('el empleado no anula desde la caja chica un egreso cuyo gasto no queda anulado', async () => {
+    await sembrar('g1', gasto('emp1', 'chica'));
+    await assertFails(updateDoc(doc(como('emp1'), 'movimientos/mg-g1'), { anulado: marca('emp1') }));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'movimientos/huerfano'), movDe('emp1', 'gasto', 'no-existe', 'chica', 100)));
+    await assertFails(updateDoc(doc(como('emp1'), 'movimientos/huerfano'), { anulado: marca('emp1') }));
   });
 });
 
@@ -551,11 +576,11 @@ describe('arreglos', () => {
     await sembrar('a2', nuevo('emp1'));
     await assertSucceeds(pasar('emp1', hecho('bancouno', delInq), 'a2'));
   });
-  test('nunca desde la caja grande; el empleado tampoco en efectivo', async () => {
+  test('nunca desde la caja grande; el empleado sí desde la caja chica (regla 15)', async () => {
     await sembrar('a1', nuevo('emp1'));
     await assertFails(pasar('admin1', hecho('grande')));
-    await assertFails(pasar('emp1', hecho('chica')));
-    await assertSucceeds(pasar('admin1', hecho('chica')));
+    await assertFails(pasar('emp1', hecho('grande')));
+    await assertSucceeds(pasar('emp1', hecho('chica')));
   });
   test('arreglado no se modifica: solo se anula, una vez', async () => {
     await sembrar('a1', { ...nuevo('emp1'), ...hecho() });
@@ -567,10 +592,13 @@ describe('arreglos', () => {
     await assertSucceeds(anular('emp1'));
     await assertFails(updateDoc(en('admin1'), { anulado: marca('admin1', 'otro') }));
   });
-  test('el empleado no anula uno pagado en efectivo', async () => {
+  test('el empleado anula el que pagó hoy desde la caja chica; el de otra persona, no', async () => {
     await sembrar('a1', { ...nuevo('emp1'), ...hecho('chica') });
-    await assertFails(anular('emp1'));
-    await assertSucceeds(anular('admin1'));
+    await assertSucceeds(anular('emp1'));
+    await sembrar('a2', { ...nuevo('emp1'), ...hecho('chica') });
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'movimientos/ma-a2'), { creadoPor: 'admin1' }));
+    await assertFails(anular('emp1', 'a2'));
+    await assertSucceeds(anular('admin1', 'a2'));
   });
   test('a cargo del inquilino no se anula si ese mes ya tiene cobros', async () => {
     await sembrar('a1', { ...nuevo('emp1'), ...hecho('bancouno', delInq) });

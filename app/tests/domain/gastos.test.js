@@ -65,8 +65,8 @@ describe('gasto y su movimiento', () => {
     expect(() => armarGasto(pedido({ cuenta: vieja }))).toThrow(/cuenta/);
     expect(armarGasto(pedido({ fecha: '2026-12-01' })).gasto.fecha).toBe('2026-12-01');
   });
-  test('el empleado no paga en efectivo ni desde una cuenta reservada', () => {
-    expect(() => armarGasto(pedido({ cuenta: chica }))).toThrow(/cuenta/);
+  test('el empleado paga en efectivo desde la caja chica, nunca desde una cuenta reservada (regla 15)', () => {
+    expect(armarGasto(pedido({ cuenta: chica })).gasto.cuentaId).toBe('chica');
     expect(() => armarGasto(pedido({ cuenta: grande }))).toThrow(/cuenta/);
     expect(armarGasto(pedido({ cuenta: chica, usuario: admin })).gasto.cuentaId).toBe('chica');
   });
@@ -76,8 +76,8 @@ describe('gasto y su movimiento', () => {
 });
 
 describe('cuentas desde las que se paga', () => {
-  test('empleado: bancos y billeteras activas; administrador: también efectivo', () => {
-    expect(cuentasDeGasto(cuentas, empleado).map((c) => c.id)).toEqual(['bancouno', 'billeterauno']);
+  test('activas y nunca las reservadas; el empleado también la caja chica', () => {
+    expect(cuentasDeGasto(cuentas, empleado).map((c) => c.id)).toEqual(['bancouno', 'billeterauno', 'chica']);
     expect(cuentasDeGasto(cuentas, admin).map((c) => c.id)).toEqual(['bancouno', 'billeterauno', 'chica']);
   });
 });
@@ -123,10 +123,10 @@ describe('historial por mes', () => {
 
 describe('quién anula un gasto', () => {
   const g = (cuentaId, extra = {}) => ({ id: 'g', cuentaId, creadoPor: 'e', ...extra });
-  test('el empleado solo si se pagó desde un banco o billetera que ve', () => {
+  test('el empleado solo si se pagó desde una cuenta que ve (también la caja chica)', () => {
     expect(puedeAnularGasto(g('bancouno'), cuentas, empleado)).toBe(true);
     expect(puedeAnularGasto(g('vieja'), cuentas, empleado)).toBe(true);
-    expect(puedeAnularGasto(g('chica'), cuentas, empleado)).toBe(false);
+    expect(puedeAnularGasto(g('chica'), cuentas, empleado)).toBe(true);
     expect(puedeAnularGasto(g('grande'), cuentas, empleado)).toBe(false);
     expect(puedeAnularGasto(g('no-visible'), cuentas, empleado)).toBe(false);
   });

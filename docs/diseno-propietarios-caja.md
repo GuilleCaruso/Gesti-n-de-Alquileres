@@ -135,7 +135,7 @@ Al pagar una liquidación desde una cuenta donde el propietario no tiene la plat
 | Saldo inicial, retiro de honorarios | Sí | No |
 | Cobro (genera movimiento) | Sí | Sí, en efectivo (caja chica) o transferencia (bancos y billeteras) |
 | Transferencias | Todas | Solo desde bancos o billeteras hacia cuentas que ve (nunca desde efectivo, regla 15) |
-| Gastos, arreglos, pago al especialista | Sí | Sí, desde bancos o billeteras |
+| Gastos, arreglos, pago al especialista | Sí | Sí, desde bancos, billeteras o la caja chica (regla 15, 13/12/2026); nunca una cuenta `soloAdmin` |
 | Emitir e imprimir liquidación | Sí | Sí |
 | Registrar pago o anular liquidación | Sí | No |
 | Total general, honorarios del mes, caja grande | Ve | No ve (regla 14) |

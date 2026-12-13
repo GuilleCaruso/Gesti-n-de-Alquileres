@@ -24,7 +24,7 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 
 13. Roles: **Administrador** y **Empleado**.
 14. El Empleado **no puede ver**: caja grande, total general de cajas y bancos, total de honorarios del mes, ni el resumen del administrador.
-15. El Empleado **no puede** registrar pagos desde efectivo (caja chica o grande). Cobra en efectivo o transferencia; paga y transfiere desde bancos o Mercado Pago.
+15. El Empleado **no puede** registrar pagos desde efectivo (caja chica o grande), salvo **gastos de propiedades y arreglos**, que sí puede pagar desde las cuentas de efectivo que ve (la caja chica), nunca desde una solo del administrador. Cobra en efectivo o transferencia; para todo lo demás paga y transfiere desde bancos o Mercado Pago.
 16. Los permisos se aplican en la base de datos (políticas de seguridad por fila), no solo escondiendo pantallas.
 17. Nunca subir al repositorio contraseñas, claves secretas ni datos personales reales (DNI, teléfonos) de clientes.
 

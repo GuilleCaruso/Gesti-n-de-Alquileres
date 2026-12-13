@@ -80,7 +80,8 @@ describe('pasar a Arreglado', () => {
     expect(() => armarArreglado(listo({ costo: 0 }))).toThrow(/mayor que cero/);
     expect(() => armarArreglado(listo({ especialista: ' ' }))).toThrow(/especialista|quién/);
     expect(() => armarArreglado(listo({ pagaQuien: '' }))).toThrow(/paga/);
-    expect(() => armarArreglado(listo({ cuenta: chica }))).toThrow(/cuenta/);
+    expect(armarArreglado(listo({ cuenta: chica })).cambios.cuentaId).toBe('chica');
+    expect(() => armarArreglado(listo({ cuenta: grande }))).toThrow(/cuenta/);
     expect(() => armarArreglado(listo({ cuenta: grande, usuario: admin }))).toThrow(/cuenta/);
     expect(() => armarArreglado(listo({ moneda: 'USD' }))).toThrow(/dólares/);
     expect(() => armarArreglado(listo({ arreglo: { ...pendiente, etapa: 'Arreglado' } }))).toThrow(/ya está/);
@@ -147,7 +148,8 @@ describe('listas', () => {
     const x = (cuentaId, extra = {}) => ({ etapa: 'Arreglado', cuentaId, historial: [{ etapa: 'Arreglado', fecha: hoy, por: 'e' }], ...extra });
     const cuentas = [banco, chica, grande];
     expect(anularArregloPermitido(x('banco'), cuentas, empleado)).toBe(true);
-    expect(anularArregloPermitido(x('chica'), cuentas, empleado)).toBe(false);
+    expect(anularArregloPermitido(x('chica'), cuentas, empleado)).toBe(true);
+    expect(anularArregloPermitido(x('grande'), cuentas, empleado)).toBe(false);
     expect(anularArregloPermitido(x('chica'), cuentas, admin)).toBe(true);
     expect(anularArregloPermitido(x('banco', { anulado: {} }), cuentas, admin)).toBe(false);
     expect(anularArregloPermitido({ etapa: 'Pendiente' }, cuentas, admin)).toBe(false);

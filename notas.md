@@ -2,6 +2,12 @@
 
 Bitácora de lo que vamos trabajando. Se actualiza en cada sesión.
 
+## Índice de notas
+
+Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`.
+
+- 13/12/2026 – [Efectivo en gastos y arreglos](docs/notas/2026-12-13-efectivo-gastos-arreglos.md)
+
 ## Archivos del repo
 
 | Archivo | Qué es |
