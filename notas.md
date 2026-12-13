@@ -1,6 +1,15 @@
 # Notas del proyecto – Caruso Propiedades
 
-Bitácora de lo que vamos trabajando. Se actualiza en cada sesión.
+Índice de las notas y, más abajo, el historial hasta el 13/12/2026 tal cual quedó.
+
+Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
+
+## Índice de notas
+
+Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
+
+- 13/12/2026 – [Nueva forma de trabajar: merge y notas](docs/notas/2026-12-13-forma-de-trabajo.md)
+- 13/12/2026 – [Efectivo en gastos y arreglos](docs/notas/2026-12-13-efectivo-gastos-arreglos.md)
 
 ## Archivos del repo
 
@@ -100,6 +109,8 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 
 ## Pendientes / próximos pasos
 
+Lo que estaba abierto pasó a [docs/pendientes.md](docs/pendientes.md). Acá queda lo hecho.
+
 - [x] Cargar el contexto del chat anterior (parcial: la transcripción corta en la primera versión).
 - [x] Subir al repo el PDF y el logo.
 - [x] Poner el logo real en la barra lateral.
@@ -124,11 +135,6 @@ Funciones clave ya hechas: cobrar / deshacer pago, generar recibo, actualizar co
 - [x] Guillermo: exportar Arcomercial y pasar solo títulos de columnas + 1-2 filas inventadas.
 - [x] Antes de importar datos reales: segundo proyecto `caruso-app-pruebas` (las vistas previas comparten base con producción). Resuelto: caruso-pruebas.
 - [x] Recorrer el prototipo pantalla por pantalla y anotar ajustes (el prototipo se cerró el 28/10/2026).
-- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el número de liquidación no tiene control de secuencia (se puede usar un número salteado, como el 999999, y trabar la numeración).
-- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el reparto de una transferencia puede no sumar el monto (el total de cada titular igual se conserva).
-- [ ] Caru: la forma permitida para el recordatorio (cambia solo vence e intento) también permite a un usuario activo, escribiendo por fuera de la app, postergar una tarea sin sumar a la alerta; la base no puede verificar que el paso tenga un destino recordatorio.
-- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el administrador puede borrar `config/grupos` (regla general de `config`).
-- [ ] Baja prioridad (seguridad, usando la base por fuera de la app): el texto de una nota de Ventas o de un "esto me cuesta" no tiene tamaño máximo en la base.
 - [x] Definir cómo se guardan los datos (sin esto la app no sirve para uso real). Resuelto: Firebase; la app real está en uso desde noviembre de 2026.
 
 ## Historial

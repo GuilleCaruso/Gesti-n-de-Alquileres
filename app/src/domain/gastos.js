@@ -4,14 +4,15 @@
 import { montoValido, ordenarCuentas } from './caja.js';
 import { contratoVigente, deudaDesde } from './consultas.js';
 import { isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
-import { cuentasPara, esAdmin, puedeAnularLoCargado } from './permisos.js';
+import { cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro'];
 // valor del filtro por propietario para los gastos de propiedades que no tienen uno
 export const SIN_PROPIETARIO = 'sinAsignar';
 
-// Cuentas desde las que se puede pagar: activas y nunca las solo del administrador; el empleado, nunca efectivo.
-export const cuentasDeGasto = (cuentas, usuario) => ordenarCuentas(cuentasPara(cuentas, usuario, 'egreso').filter((c) => c.activa !== false && !c.soloAdmin));
+// Cuentas desde las que se pagan gastos y arreglos: activas y nunca las solo del administrador.
+// También el empleado puede usar la caja chica (PROJECT_RULES 15); para lo demás vale cuentasPara.
+export const cuentasDeGasto = (cuentas, usuario) => ordenarCuentas(cuentasVisibles(cuentas, usuario).filter((c) => c.activa !== false && !c.soloAdmin));
 
 // El contrato que tenía la propiedad en esa fecha. Un activo vencido sin renovar sigue contando: el inquilino está.
 export function contratoDeLaFecha(contratos, propertyId, fecha) {
@@ -89,4 +90,4 @@ export function totalGastos(gastos) {
 
 // Los mismos permisos de firestore.rules. Una cuenta que el empleado no ve no está entre las suyas.
 export const puedeAnularGasto = (gasto, cuentas, usuario, ahora) => !gasto.anulado
-  && (esAdmin(usuario) || (puedeAnularLoCargado(usuario, gasto, ahora) && cuentasPara(cuentas, usuario, 'egreso').some((c) => c.id === gasto.cuentaId)));
+  && (esAdmin(usuario) || (puedeAnularLoCargado(usuario, gasto, ahora) && cuentasVisibles(cuentas, usuario).some((c) => c.id === gasto.cuentaId)));

@@ -129,7 +129,7 @@ try {
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay gastos")');
   await abrirAlta(emp);
   const cuentasEmp = (await opciones(emp, '#gaCuenta')).join();
-  ok('el empleado no puede elegir efectivo ni la caja reservada: ' + cuentasEmp, cuentasEmp === 'Banco Uno,Billetera Uno');
+  ok('el empleado puede elegir la caja chica, nunca la caja reservada: ' + cuentasEmp, cuentasEmp === 'Banco Uno,Billetera Uno,Caja chica de prueba');
   await emp.fill('#gaPropiedadBuscar', 'pueblo');
   ok('el buscador muestra las propiedades que coinciden', (await emp.locator('.combo-lista.show .combo-op').count()) === 3);
   await emp.fill('#gaPropiedadBuscar', 'pueblo ejem');
@@ -230,6 +230,20 @@ try {
   const excel = bajadas.find((x) => x.suggestedFilename().endsWith('.xlsx'));
   const hoja = excel ? await readSheet(await excel.path(), 'Gastos') : [];
   ok('la copia trae los gastos, en el Excel y en el .json', hoja.length === 4 && copia.serviciosPagados?.length === 3);
+
+  // ---------- el empleado paga desde la caja chica y lo anula (regla 15) ----------
+  await abrirAlta(emp);
+  await completar(emp, { propiedad: 'calle dos', tipo: 'Gas', monto: '800', cuenta: 'Caja chica de prueba' });
+  await emp.click('#gaGuardar');
+  await emp.waitForSelector('#toast:has-text("Gasto guardado")');
+  const enChica = (t) => t.serviciosPagados.find((x) => x.monto === 800);
+  const movDe = (t) => t.movimientos.find((m) => m.id === enChica(t)?.movimientoId);
+  let t = await cuandoSeVea(base, (x) => !!movDe(x));
+  ok('el empleado carga un gasto pagado desde la caja chica, con su egreso', enChica(t).cuentaId === ids['Caja chica de prueba'] && movDe(t).tipo === 'egreso' && movDe(t).creadoPor === 'empleadoGastos1');
+  await emp.locator('#gastosLista tr:has-text("$ 800") [data-accion="anular-gasto"]').click();
+  await emp.click('#confirmarBtn');
+  t = await cuandoSeVea(base, (x) => !!movDe(x)?.anulado);
+  ok('y lo anula: la plata vuelve a la caja chica', !!enChica(t).anulado && movDe(t).anulado?.por === 'empleadoGastos1');
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

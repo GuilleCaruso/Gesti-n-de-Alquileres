@@ -20,7 +20,8 @@ export const SOLO_LO_DE_HOY = 'Solo el administrador puede anular lo que cargó 
 // El empleado no ve la caja grande (cuentas soloAdmin).
 export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdmin(usuario) || !c.soloAdmin);
 
-// Cuentas que se ofrecen al cobrar (ingreso) o pagar (egreso): el empleado no paga en efectivo.
+// Cuentas que se ofrecen al cobrar (ingreso) o al sacar plata en transferencias (egreso): el empleado no, desde efectivo.
+// Gastos y arreglos son la excepción (PROJECT_RULES 15): usan cuentasDeGasto, en gastos.js.
 export const cuentasPara = (cuentas, usuario, modo) =>
   cuentasVisibles(cuentas, usuario).filter((c) => modo === 'ingreso' || esAdmin(usuario) || !c.efectivo);
 

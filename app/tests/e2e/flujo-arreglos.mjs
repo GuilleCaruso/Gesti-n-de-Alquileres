@@ -135,7 +135,7 @@ try {
   await ir(emp, '#/arreglos?t=encurso');
   await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-listo"]').click();
   const cuentas = (await emp.locator('#arCuenta option').allInnerTexts()).filter((t) => !t.startsWith('Elegí')).join();
-  ok('el empleado le paga al especialista solo desde bancos: ' + cuentas, cuentas === 'Banco Uno');
+  ok('el empleado le paga al especialista desde bancos o la caja chica, nunca la reservada: ' + cuentas, cuentas === 'Banco Uno,Caja chica de prueba');
   await emp.fill('#arCosto', '8000');
   await emp.selectOption('#arCuenta', { label: 'Banco Uno' });
   await emp.click('#arListo');
