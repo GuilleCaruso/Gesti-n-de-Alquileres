@@ -7,7 +7,7 @@ import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso,
 import { comboPersona, elegirPersona } from '../campos.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
-import { fichaContratoHtml } from './contratos.js';
+import { alquilerHtml, fichaContratoHtml } from './contratos.js';
 import { cobrosContratoHtml } from './cobranzas.js';
 
 const TIPOS = ['Casa', 'Departamento', 'Duplex', 'PH', 'Local comercial', 'Galpón', 'Terreno', 'Cochera', 'Otro'];
@@ -42,7 +42,7 @@ export function vista({ d, params }) {
       <td><div class="cell-title">${esc(pr.direccion)}</div><div class="cell-sub">${esc(pr.tipo)} · ${esc(pr.localidad)}</div></td>
       <td>${esc(nombreCompleto(P(pr.ownerId)))}</td>
       <td>${c ? esc(nombreCompleto(P(c.tenantId))) : '<span class="cell-sub">—</span>'}</td>
-      <td class="num tnum">${c ? money(c.alquilerActual, c.moneda) : '—'}</td>
+      <td class="num tnum">${c ? alquilerHtml(c, hoyIso()) : '—'}</td>
       <td>${badgeEstado(estado)} ${c && pendienteActualizacion(c, hoyIso()) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : ''}</td>
     </tr>`).join('');
   const pills = [['todas', 'Todas'], ['alquiladas', 'Alquiladas'], ['disponibles', 'Disponibles']]

@@ -6,9 +6,10 @@ import { gastosDelMes } from '../../domain/gastos.js';
 import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedadesDe, propietarios, saldoPorCuentas, saldoPropietario } from '../../domain/propietarios.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../../services/datos.js';
-import { lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
+import { hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
+import { alquilerHtml } from './contratos.js';
 import { exacto } from './caja-operaciones.js';
 import { direccion } from './gastos.js';
 import { listaLiquidaciones } from './liquidaciones.js';
@@ -85,7 +86,7 @@ function vistaFicha(d, perfil, id, params) {
     <td>${badgeEstado(estadoPropiedad(propiedad, d.contratos))}</td></tr>`);
   const contratos = contratosActivos(d.contratos).filter((c) => c.ownerId === id)
     .sort((a, b) => compararTexto(direccion(d, a.propertyId), direccion(d, b.propertyId)))
-    .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${money(c.alquilerActual, c.moneda)}</td></tr>`);
+    .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${alquilerHtml(c, hoyIso())}</td></tr>`);
   const abiertos = ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id }))
     .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${esc(a.etapa)}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');

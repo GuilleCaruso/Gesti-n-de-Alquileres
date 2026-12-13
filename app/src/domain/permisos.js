@@ -27,7 +27,7 @@ export const cuentasPara = (cuentas, usuario, modo) =>
 // Secciones del menú.
 export const SECCIONES = [
   { key: 'inicio', label: 'Inicio', icon: 'dashboard' },
-  { key: 'carmencita', label: 'Carmencita', icon: 'carmencita' },
+  { key: 'carmencita', label: 'Carmencita', icon: 'carmencita', enMenu: false }, // se abre con el botón de arriba
   { key: 'cobranzas', label: 'Cobranzas y recibos', icon: 'cobranzas' },
   { key: 'deudores', label: 'Deudores', icon: 'deudores' },
   { key: 'aumentos', label: 'Aumentos', icon: 'bolt' },

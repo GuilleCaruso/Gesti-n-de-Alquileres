@@ -7,6 +7,7 @@ import {
   ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
   numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar,
 } from '../../domain/liquidaciones.js';
+import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -195,7 +196,7 @@ function pagar(perfil, id) {
 function resumenPago(perfil, id, dia, lineas) {
   const armar = () => {
     const { d, l } = listos(id);
-    return armarPago({ liquidacion: l, liquidaciones: d.liquidaciones, lineas, cuentas: d.cuentas, nombre: nombreDe(d, l.ownerId), usuario: perfil, fecha: dia, fechaArranque: d.caja?.fechaArranque, hoy: hoyIso() });
+    return armarPago({ liquidacion: l, liquidaciones: d.liquidaciones, lineas, cuentas: d.cuentas, nombre: nombreDe(d, l.ownerId), usuario: perfil, fecha: dia, fechaArranque: d.caja?.fechaArranque, hoy: hoyIso(), movimientos: d.movimientos });
   };
   let armado;
   try { armado = armar(); } catch (e) { aviso(e.message); return; }
@@ -205,9 +206,12 @@ function resumenPago(perfil, id, dia, lineas) {
   const lineasTexto = armado.movimientos.map(({ data }) => `<li>${exacto(data.monto, data.moneda)} desde ${esc(nombreCuenta(d, perfil, data.cuentaId))}${
     data.monto > tiene[data.cuentaId] ? ' <span class="badge badge-danger">más de lo que hay de este propietario en esa cuenta</span>' : ''}${
     data.monto > saldoCuenta(d.movimientos, data.cuentaId) ? ' <span class="badge badge-danger">la cuenta queda en negativo</span>' : ''}</li>`).join('');
+  // lo que la app va a anotar para que el propietario no quede con plata en una cuenta y en contra en otra
+  const compensa = compensacionEntreCuentas(d.cuentas, armado.compensaciones.map((m) => m.data))
+    .map((x) => `${nombreCuenta(d, perfil, x.de)} → ${nombreCuenta(d, perfil, x.a)}: ${exacto(x.monto, x.moneda)}`);
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Confirmar el pago</div>
-    <div id="pgResumen">Se le paga a ${esc(nombreDe(d, l.ownerId))}:<ul>${lineasTexto}</ul>La liquidación queda <b>${armado.cambios.estado}</b>.</div>
+    <div id="pgResumen">Se le paga a ${esc(nombreDe(d, l.ownerId))}:<ul>${lineasTexto}</ul>La liquidación queda <b>${armado.cambios.estado}</b>.${compensa.length ? `<div class="page-sub">Se anota la compensación entre cuentas (no mueve plata): ${esc(compensa.join(' · '))}</div>` : ''}</div>
     ${controlHtml(d, l)}
     ${botonesModal('Registrar pago', 'pgConfirmar')}`);
   ponerEmisor(box, l);
@@ -235,8 +239,8 @@ function conConfirmacion(armar, mensaje, guardar, mensajeOk) {
 
 const deshacer = (perfil, id) => conConfirmacion(
   () => { const { d, l } = listos(id); return { numero: l.numero, ...armarDeshacerPago(l, d.liquidaciones, perfil) }; },
-  (a) => `¿Deshacer el último pago de la liquidación ${numeroTexto(a.numero)}? ${exacto(a.pago.monto, a.pago.moneda)} desde ${nombreCuenta(datos(), perfil, a.pago.cuentaId)}. La plata vuelve a figurar en esa cuenta.`,
-  (a) => deshacerPago({ id, movimientoId: a.movimientoId, cambios: a.cambios, motivo: 'Pago de liquidación deshecho' }),
+  (a) => `¿Deshacer el último pago de la liquidación ${numeroTexto(a.numero)}? ${exacto(a.pago.monto, a.pago.moneda)} desde ${nombreCuenta(datos(), perfil, a.pago.cuentaId)}. La plata vuelve a figurar en esa cuenta.${a.compensaciones.length ? ' También se anula la compensación entre cuentas de ese pago.' : ''}`,
+  (a) => deshacerPago({ id, movimientoId: a.movimientoId, compensaciones: a.compensaciones, cambios: a.cambios, motivo: 'Pago de liquidación deshecho' }),
   'Pago deshecho');
 
 const anular = (perfil, id) => conConfirmacion(

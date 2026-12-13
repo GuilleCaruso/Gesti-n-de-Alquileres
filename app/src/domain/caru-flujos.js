@@ -95,10 +95,10 @@ export const FLUJOS_V1 = [
   def('avisos', 'Mejorar avisos publicados', 'recurrente', ADMIN, [
     checklist('Avisos', '¿Mejoraste los avisos publicados?', ['Revisar fotos y títulos', 'Actualizar precios', 'Dar de baja lo alquilado', 'Responder consultas']),
   ], { recurrencia: semanal(1) }),
-  def('aumentos', 'Aumentos del mes', 'recurrente', GRUPO, [
-    checklist('Aumentos', '¿Hiciste los aumentos del mes?', ['Cargar ICL/IPC', 'Revisar Aumentos', 'Aplicar', 'Actualizar a mano los contratos que no entran en Actualizar todos', 'Avisar por WhatsApp', 'Imprimir notas'],
-      { enlace: { modulo: 'aumentos', filtro: 'manuales' } }),
-  ], { recurrencia: mensual(1) }),
+  def('aumentos', 'Aumentos del mes siguiente', 'recurrente', GRUPO, [
+    checklist('Aumentos', '¿Hiciste los aumentos del mes que viene?', ['Cargar ICL/IPC', 'Revisar Aumentos → Próximo mes', 'Aplicar los que rigen el mes que viene',
+      'Actualizar a mano los contratos que no entran en Actualizar todos', 'Avisar por WhatsApp', 'Imprimir notas'], { enlace: { modulo: 'aumentos', filtro: 'proximo' } }),
+  ], { recurrencia: mensual(25) }),
   def('deudores', 'Revisión de deudores', 'recurrente', GRUPO, [
     checklist('Deudores', '¿Revisaste los deudores?', ['Revisar Deudores', 'Mandar reclamos', 'Anotar promesas de pago'], { enlace: { modulo: 'deudores' } }),
   ], { recurrencia: mensual(11) }),
@@ -129,6 +129,20 @@ export function cambiarResponsables(flujo, responsable, pedido) {
     ...resto, version: (flujo.version || 1) + 1,
     ...(flujo.recurrencia ? { recurrencia: { ...flujo.recurrencia, responsable } } : {}),
     pasos: flujo.pasos.map((p) => (fijo(p) ? { ...p, responsable } : p.id === 'pedido' && pedido ? { ...p, responsable: pedido } : p)),
+  };
+}
+
+// La base ya tiene cargado el flujo del día 1: esto lo pasa al 25, con los textos del mes siguiente. Conserva quién se
+// ocupa. Devuelve null si no hay nada que actualizar (o si ya le cambiaron el nombre o el día).
+export function actualizarAumentos(flujo) {
+  const { recurrencia } = flujo || {};
+  if (flujo?.id !== 'aumentos' || flujo.nombre !== 'Aumentos del mes' || recurrencia?.frecuencia !== 'mensual' || recurrencia.dia !== 1) return null;
+  const v1 = FLUJOS_V1.find((f) => f.id === 'aumentos');
+  const [{ titulo, pregunta, items, enlace }] = v1.pasos;
+  const { id, actualizadoPor, actualizadoEn, ...resto } = flujo;
+  return {
+    ...resto, nombre: v1.nombre, recurrencia: { ...recurrencia, dia: v1.recurrencia.dia },
+    pasos: flujo.pasos.map((p) => (p.id === 'lista' ? { ...p, titulo, pregunta, items, enlace } : p)),
   };
 }
 

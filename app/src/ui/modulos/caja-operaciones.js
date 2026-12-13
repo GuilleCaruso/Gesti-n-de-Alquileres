@@ -12,6 +12,7 @@ import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso,
 export function nombreTitular(d, t) {
   if (t === 'honorarios') return 'Honorarios';
   if (t === 'sinAsignar') return 'Sin asignar';
+  if (t === 'compensacion') return 'Compensación';
   const p = d.personas.find((x) => 'prop:' + x.id === t);
   return p ? nombreCompleto(p) : 'Propietario sin datos';
 }

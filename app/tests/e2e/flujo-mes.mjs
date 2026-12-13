@@ -14,8 +14,8 @@
 //   Retiro de honorarios desde el Banco: 25.000
 // SALDOS FINALES            Ana        Beto      Honorarios   total
 //   Banco                     0                          0         0
-//   Billetera           -12.000                                -12.000
-//   Caja chica           12.000                     10.000      22.000
+//   Billetera                 0                                -12.000   (compensación -12.000)
+//   Caja chica                0                     10.000      22.000   (compensación +12.000)
 //   Caja grande               0                                      0
 //   Banco Dólar                     US$ 950         US$ 50   US$ 1.000
 //   total                     0     US$ 950  10.000 y US$ 50
@@ -290,7 +290,7 @@ try {
   await admin.waitForSelector('#fichaLiquidaciones tr:has-text("Pagada")');
   await admin.waitForFunction(() => /\$ 0(?![\d.])/.test(document.getElementById('fichaSaldo').textContent));
   const porCuenta = await texto(admin, '#fichaCuentas');
-  ok('la ficha: saldo 0, y por cuenta 12.000 y -12.000: ' + porCuenta, porCuenta.includes('$ 12.000') && porCuenta.includes('$ -12.000') && !porCuenta.includes('Banco Inventado'));
+  ok('la ficha: saldo 0 y sin plata en ninguna cuenta (lo compensa la app): ' + porCuenta, porCuenta.includes('No tiene plata en ninguna cuenta'));
   await ir(admin, '#/arreglos?t=arreglados');
   await admin.waitForSelector('#arreglosLista tr:has-text("Pagado")');
   ok('el arreglo a cargo del propietario queda Pagado', true);
@@ -305,7 +305,7 @@ try {
 
   s = await saldos();
   ok('SALDOS FINALES por cuenta y titular: ' + JSON.stringify(s), igual(s, {
-    'Banco Inventado': { Ana: 0, honorarios: 0 }, 'Billetera Inventada': { Ana: -12000 }, 'Caja chica de prueba': { Ana: 12000, honorarios: 10000 },
+    'Banco Inventado': { Ana: 0, honorarios: 0 }, 'Billetera Inventada': { Ana: 0, compensacion: -12000 }, 'Caja chica de prueba': { Ana: 0, honorarios: 10000, compensacion: 12000 },
     'Caja grande de prueba': { Ana: 0 }, 'Banco Dólar Inventado': { Beto: 950, honorarios: 50 },
   }));
   await ir(admin, `#/propietarios/${ids.beto}`);
@@ -321,11 +321,11 @@ try {
   const json = bajadas.find((x) => x.suggestedFilename().endsWith('.json'));
   const copia = json ? JSON.parse(await readFile(await json.path(), 'utf8')) : {};
   const cuantos = Object.fromEntries(['cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones', 'pagos', 'config'].map((k) => [k, copia[k]?.length]));
-  ok('la copia .json trae todas las colecciones: ' + JSON.stringify(cuantos), cuantos.cuentas === 5 && cuantos.movimientos === 11 && cuantos.serviciosPagados === 2 && cuantos.arreglos === 1 && cuantos.liquidaciones === 1 && cuantos.pagos === 3 && cuantos.config >= 1);
+  ok('la copia .json trae todas las colecciones: ' + JSON.stringify(cuantos), cuantos.cuentas === 5 && cuantos.movimientos === 13 && cuantos.serviciosPagados === 2 && cuantos.arreglos === 1 && cuantos.liquidaciones === 1 && cuantos.pagos === 3 && cuantos.config >= 1);
   const excel = bajadas.find((x) => x.suggestedFilename().endsWith('.xlsx'));
   const filas = {};
   for (const hoja of ['Cuentas', 'Movimientos', 'Gastos', 'Arreglos', 'Liquidaciones']) filas[hoja] = (await readSheet(await excel.path(), hoja)).length - 1;
-  ok('y el Excel sus hojas: ' + JSON.stringify(filas), filas.Cuentas === 5 && filas.Movimientos === 11 && filas.Gastos === 2 && filas.Arreglos === 1 && filas.Liquidaciones === 1);
+  ok('y el Excel sus hojas: ' + JSON.stringify(filas), filas.Cuentas === 5 && filas.Movimientos === 13 && filas.Gastos === 2 && filas.Arreglos === 1 && filas.Liquidaciones === 1);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

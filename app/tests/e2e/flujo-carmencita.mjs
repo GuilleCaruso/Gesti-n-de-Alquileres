@@ -144,8 +144,9 @@ try {
   await sembrar('arreglos/ar1', { propertyId: 'p1', ownerId: 'dueno1', contractId: null, descripcion: 'Pérdida en el baño', etapa: 'Pendiente', urgente: false, fechaAviso: dia(), moneda: 'ARS', pagaQuien: 'propietario', historial: [] });
 
   await ir(emp, '#/inicio');
-  await emp.waitForSelector('#inicioCarmencita:has-text("Nada para hoy")');
-  ok('Inicio: la tarjeta de Carmencita sin tareas', true);
+  await emp.click('#caruBtn');
+  await emp.waitForSelector('#caruPanel.show:has-text("No tenés tareas para hoy")');
+  ok('el panel de Carmencita sin tareas', true);
   await ir(emp, '#/carmencita?t=flujos');
   ok('la empleada no ve la pestaña Flujos', (await emp.locator('[data-param="t"][data-valor="flujos"]').count()) === 0);
   await ir(emp, '#/carmencita?t=nuevo');
@@ -158,8 +159,8 @@ try {
   await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿Cuál es la causa?")');
   ok('queda en el caso, con id fijo', (await emp.evaluate(() => location.hash)) === '#/carmencita/rep_ar1');
   const hoyHabil = habil(dia()) === dia();
-  const numero = async (pg) => ((await pg.locator('.nav-badge').count()) ? (await pg.textContent('.nav-badge')).trim() : '0');
-  ok('el menú cuenta la tarea de su grupo: ' + (await numero(emp)), (await numero(emp)) === (hoyHabil ? '1' : '0'));
+  const numero = async (pg) => ((await pg.locator('#caruBtn .caru-num').count()) ? (await pg.textContent('#caruBtn .caru-num')).trim() : '0');
+  ok('el botón cuenta la tarea de su grupo: ' + (await numero(emp)), (await numero(emp)) === (hoyHabil ? '1' : '0'));
 
   const tarea = (x, pasoId, casoId = 'rep_ar1', estado = 'pendiente') => x.caruTareas.find((t) => t.casoId === casoId && t.pasoId === pasoId && t.estado === estado);
   await emp.click('#carPendientes [data-accion="car-tomar"]');
@@ -249,7 +250,8 @@ try {
 
   // ---------- Etapa 2: tasación, avisos, derivar, reprogramar por una respuesta y cancelar ----------
   await ir(admin, '#/inicio');
-  await admin.waitForSelector('#inicioCarmencita');
+  await admin.click('#caruBtn');
+  await admin.waitForSelector('#caruPanel.show');
   await ir(emp, '#/carmencita?t=nuevo');
   await emp.click('.car-nuevo:has-text("Tasación") [data-accion="car-empezar"]');
   await emp.click('#confirmarBtn');
@@ -260,8 +262,8 @@ try {
   todo = await hasta((x) => x.caruLeads.length === 1);
   const tasacion = todo.caruCasos.find((c) => c.flujoId === 'tasacion');
   ok('el Pedido guarda el lead y pone la dirección en el título', todo.caruLeads[0].direccion === 'Calle Dos 200' && tasacion.titulo === 'Tasación – Calle Dos 200' && tasacion.leadId === todo.caruLeads[0].id);
-  await admin.waitForSelector('#inicioCarmencita:has-text("Calle Dos 200")', { timeout: hoyHabil ? 10000 : 1000 }).catch((e) => { if (hoyHabil) throw e; });
-  ok('Inicio muestra la tarea del administrador', !hoyHabil || (await numero(admin)) === '1');
+  await admin.waitForSelector('#caruPanel:has-text("Calle Dos 200")', { timeout: hoyHabil ? 10000 : 1000 }).catch((e) => { if (hoyHabil) throw e; });
+  ok('el panel muestra la tarea del administrador', !hoyHabil || (await numero(admin)) === '1');
 
   await ir(admin, '#/carmencita/' + tasacion.id);
   await responder(admin, '¿Cuándo es la visita?', async () => { await admin.fill('#carValor', escrito(dia())); await admin.fill('#carHora', '10:00'); });

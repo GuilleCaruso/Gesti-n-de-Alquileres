@@ -187,6 +187,29 @@ export function alquilerDelPeriodo(contrato, periodo) {
   return monto;
 }
 
+// ---------- aumentos del mes que viene ----------
+// Se pueden aplicar desde el 25 del mes anterior al que rigen. No hace falta nada más para que este mes no cambie:
+// alquilerDelPeriodo mira la fecha de cada línea del historial.
+export const DIA_APLICAR_PROXIMO = 25;
+export const puedeAplicarProximo = (hoyIso) => Number(hoyIso.slice(8, 10)) >= DIA_APLICAR_PROXIMO;
+
+// `porAplicar`: los que tienen la próxima actualización en el mes siguiente. `aplicados`: los que ya la tienen
+// cargada, con esa línea (la última del historial, la única que se puede deshacer).
+export function aumentosDelMesQueViene(contratos, hoyIso) {
+  const mes = nextPeriodo(hoyIso.slice(0, 7));
+  const suyos = contratosActivos(contratos).filter((c) => !sinAumento(c));
+  const porAplicar = suyos.filter((c) => String(c.proxAct || '').slice(0, 7) === mes && (!c.fin || c.proxAct <= c.fin));
+  const aplicados = suyos.map((contrato) => ({ contrato, linea: (contrato.historial || []).at(-1) })).filter((x) => x.linea?.fecha.slice(0, 7) === mes);
+  return { porAplicar, aplicados };
+}
+
+// El alquiler que rige este mes y, si ya está cargado uno que rige más adelante, desde cuándo y cuánto.
+export function alquilerVigente(contrato, hoyIso) {
+  const mes = hoyIso.slice(0, 7);
+  const futuros = (contrato.historial || []).filter((h) => h.fecha.slice(0, 7) > mes).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return { monto: alquilerDelPeriodo(contrato, mes), proximo: futuros.length ? { fecha: futuros[0].fecha, monto: futuros[0].nuevo } : null };
+}
+
 // Buscador global: dirección, localidad, tipo, ID, N° de contrato, propietario e inquilino; y personas por nombre o DNI.
 export function buscar(q, { personas, propiedades, contratos }) {
   const t = (q || '').trim().toLowerCase();
