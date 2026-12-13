@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -102,6 +103,8 @@ try {
   await admin.waitForSelector('.page-title:has-text("Hola")');
 
   // ---------- el buscador global encuentra un DNI escrito sin puntos ----------
+  // los resultados se calculan al escribir, una sola vez: se escribe recién cuando las personas ya llegaron
+  await cuandoSeVea(() => admin.evaluate(async () => (await import('/src/services/datos.js')).datos().personas.length), (n) => n >= 2);
   for (const escrito of ['10000000', '10 000 000']) {
     await admin.fill('#buscadorGlobal', escrito);
     await admin.waitForSelector('#resultados.show');

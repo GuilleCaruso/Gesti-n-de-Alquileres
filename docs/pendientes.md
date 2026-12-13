@@ -74,6 +74,9 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 56. Carmencita: la base no verifica que la tarea siguiente, el recordatorio o el cierre sean los que dice el flujo (un empleado podría cerrar un caso sin responder, o postergar una tarea sin sumar a la alerta). (10 y 11/12)
 57. El administrador puede borrar `config/grupos`. (11/12)
 58. El texto de una nota de Ventas o de un "esto me cuesta" no tiene tamaño máximo. (11/12)
+59. `saldoCobro` (`domain/consultas.js`) devuelve el total, y no cero, en un mes pagado. Hoy no lo usa ninguna pantalla (solo pruebas), así que nadie ve un número mal. Antes de usarla hay que corregirla o filtrar los pagados. (13/12)
+60. `.nav-item.active::before` (`styles.css`) parece una regla vacía, pero corre 11 px el ícono del ítem activo del menú. Sacarla cambia cómo se ve: queda para el rediseño. (13/12)
+61. Código que se podría sacar más adelante, y qué habría que verificar antes: `montoLiquidable`, `noLiquida`, `periodoDescuento` y `cambiaronResponsables` (solo las usan pruebas: hay que sacar esas pruebas); "Actualizar al día 25" (que el flujo de la base real ya se haya actualizado); la colección `serviciosPagados` (renombrarla es migrar datos); la regla de lectura de `deudasServicios` (que la colección esté vacía, y cambiar la prueba de reglas); los HTML de la raíz (que Guillermo ya no los quiera de referencia). (13/12)
 
 ## Para volver atrás una versión
 

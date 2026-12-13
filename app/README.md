@@ -44,7 +44,7 @@ Si un cambio de impresión es a propósito: actualizá el HTML con `ACTUALIZAR_R
 
 | Colección | Contenido | Quién la ve |
 |---|---|---|
-| `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Cada uno el suyo; el administrador, todos |
+| `usuarios/{uid}` | nombre, email, rol (`admin` / `empleado`), activo | Los lee todo usuario activo; los modifica solo el administrador |
 | `personas/{id}` | nombre, apellido, dni, cuit, telefono, email, domicilio, roles `[...]` y observaciones | Usuarios activos; no se pueden vaciar nombre ni apellido. Solo el administrador borra (la app no deja si figura en gastos, arreglos o movimientos) |
 | `propiedades/{id}` | direccion, localidad, tipo, estado, ownerId y el resto de la ficha | Usuarios activos; `ownerId` lo cambia solo el administrador y no se vacían dirección, localidad ni propietario. Solo el administrador borra (la app no deja si tiene contratos, gastos o arreglos) |
 | `contratos/{id}` | numero, propertyId, ownerId, tenantId, estado, moneda, alquilerActual, tenantId2, guarantorId, inicio, fin, proxAct, frecuencia, tipoAumento, pctFijo (tipoAumento: ICL, IPC, Fijo, Personalizado o SinAumento; con SinAumento, proxAct queda vacío), diaVencimiento, expensas `{aplica, monto}`, serviciosMes, honorarios `{tipo, valor}`, deudaDesde, obs | Usuarios activos; `ownerId` y `honorarios` los cambia solo el administrador (el contrato que crea un empleado lleva el dueño de la propiedad); no se vacían propiedad, inquilino, fechas, estado, alquiler ni propietario. Solo el administrador borra (la app no deja si tiene cobros, gastos, arreglos o movimientos) |

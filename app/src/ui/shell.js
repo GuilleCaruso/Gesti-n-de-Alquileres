@@ -44,7 +44,7 @@ export function montarShell(root, perfil) {
     <div class="overlay" id="navOverlay"></div>
     <div class="shell">
       <aside class="sidebar" id="sidebar">
-        <div class="brand"><img class="brand-logo" src="/logo-caruso.png" alt="Caruso Propiedades" style="display:block; width:100%; max-width:170px; border-radius:8px;"></div>
+        <div class="brand"><img class="brand-logo" src="/logo-caruso.png" alt="Caruso Propiedades"></div>
         <nav class="nav" id="navList"></nav>
         <div class="sidebar-foot">${esPruebas ? '<div class="proto-tag" id="avisoPruebas" style="margin-bottom:8px; color:var(--orange-on-pine); font-weight:700;">PRUEBAS · datos de mentira</div>' : ''}<div class="proto-tag"><span class="proto-dot"></span>${esc(perfil.nombre)} · ${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</div></div>
       </aside>
