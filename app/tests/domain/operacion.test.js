@@ -13,11 +13,11 @@ describe('normalización', () => {
     expect(normalizarOperacion(undefined)).toBe('');
   });
 
-  test('solo letras y números, de 4 a 30', () => {
+  test('solo letras y números, de 4 a 40', () => {
     expect(operacionValida('1234')).toBe(true);
-    expect(operacionValida('A'.repeat(30))).toBe(true);
+    expect(operacionValida('A'.repeat(40))).toBe(true);
     expect(operacionValida('123')).toBe(false);
-    expect(operacionValida('A'.repeat(31))).toBe(false);
+    expect(operacionValida('A'.repeat(41))).toBe(false);
     expect(operacionValida('12/34')).toBe(false);
     expect(operacionValida('ÑAND1')).toBe(false);
     expect(operacionValida('')).toBe(false);

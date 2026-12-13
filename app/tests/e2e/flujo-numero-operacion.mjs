@@ -111,7 +111,7 @@ try {
   await pg.waitForSelector('#toast:has-text("Cargá el N° de operación")');
   await pg.fill('#coOperacion', '1-2');
   await pg.click('#coOk');
-  await pg.waitForSelector('#toast:has-text("de 4 a 30")');
+  await pg.waitForSelector('#toast:has-text("de 4 a 40")');
   ok('sin número válido no cobra', (await pagoDe('Calle Dos 200')).pago === undefined);
   await pg.fill('#coOperacion', ' ab-12.34 cd ');
   await pg.screenshot({ path: SHOTS + '/numero-operacion.png' });
@@ -163,6 +163,60 @@ try {
   await pg.click('#coOk');
   await pg.waitForSelector('#coDup:visible');
   ok('también avisa por un cobro viejo', (await texto('#coDup')).includes(`contrato N° 11, Marzo ${hoy.getFullYear() - 2}`));
+  await pg.click('#modalOverlay.show [data-cerrar]');
+
+  // ---------- 40 caracteres: campos apilados, número entero a la vista y guardado completo ----------
+  const CAMPOS = ['#coMedio', '#coCuenta', '#coOperacion'];
+  const apilados = async (donde) => {
+    // el ancho de la columna es scrollWidth: en 320px el campo de fecha (desde antes) la ensancha unos píxeles
+    const grilla = pg.locator('#modalOverlay .form-grid');
+    const [marco, columna, ...cajas] = await Promise.all([grilla.boundingBox(), grilla.evaluate((e) => e.scrollWidth), ...CAMPOS.map((s) => pg.locator(s).boundingBox())]);
+    ok(`${donde}: medio, cuenta y N° de operación, uno debajo del otro y a todo el ancho`,
+      cajas.every((x, i) => Math.abs(x.x - marco.x) < 2 && Math.abs(x.width - columna) < 2 && (i === 0 || x.y >= cajas[i - 1].y + cajas[i - 1].height)));
+  };
+  // ancho y alto del contenido contra los del campo: si sobra contenido, el número se ve cortado
+  const entero = () => pg.locator('#coOperacion').evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight);
+  const ANCHO_MAXIMO = 'W'.repeat(40); // las letras más anchas
+  const LARGO = '1234567890ABCDEFGHIJ1234567890ABCDEFGHIJ';
+  for (const [tema, width, height] of [['claro', 1280, 900], ['oscuro', 1280, 900], ['claro', 360, 740], ['oscuro', 320, 700]]) {
+    await pg.setViewportSize({ width, height });
+    await pg.evaluate((t) => { if (t === 'oscuro') document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; }, tema);
+    await porTransferencia('Calle Tres 300', ANCHO_MAXIMO);
+    const donde = `${tema} ${width}px`;
+    await apilados(donde);
+    ok(`${donde}: 40 letras anchas se ven enteras`, await entero());
+    await pg.fill('#coOperacion', LARGO);
+    ok(`${donde}: 40 caracteres se ven enteros`, await entero());
+    await pg.locator('#coOperacion').scrollIntoViewIfNeeded();
+    await pg.screenshot({ path: `${SHOTS}/operacion-40-${tema}-${width}.png` });
+    await pg.click('#modalOverlay.show [data-cerrar]');
+  }
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.evaluate(() => { delete document.documentElement.dataset.theme; });
+
+  await porTransferencia('Calle Tres 300', LARGO + 'K');
+  await pg.click('#coOk');
+  await pg.waitForSelector('#toast:has-text("de 4 a 40")');
+  ok('41 caracteres no se cobran', !(await pagoDe('Calle Tres 300')).pago?.cobros?.length);
+  await pg.fill('#coOperacion', LARGO);
+  await pg.press('#coOperacion', 'Enter');
+  ok('Enter no agrega un salto de línea', (await pg.inputValue('#coOperacion')) === LARGO);
+  const reciboLargo = await confirmar();
+  ok('el recibo muestra los 40 caracteres', reciboLargo.includes(`Op. N° ${LARGO}`));
+  ok('los 40 caracteres se guardan completos', (await pagoDe('Calle Tres 300')).pago.cobros[0].operacion === LARGO);
+  await ir('#/cobranzas');
+  await fila('Calle Tres 300').locator('[data-accion="ver-recibo"]').click();
+  await pg.click('#imprimirRecibo');
+  await pg.emulateMedia({ media: 'print' });
+  await pg.setViewportSize({ width: 794, height: 1123 }); // A4
+  ok('impreso, el renglón con 40 caracteres no se sale del recibo', await pg.evaluate((n) => {
+    const renglon = [...document.querySelectorAll('#printArea .receipt-row')].find((x) => x.innerText.includes(n));
+    const valor = renglon?.querySelector('.rv');
+    return !!valor && renglon.scrollWidth <= renglon.clientWidth && valor.getBoundingClientRect().right <= renglon.getBoundingClientRect().right + 1;
+  }, LARGO));
+  await pg.screenshot({ path: SHOTS + '/operacion-40-impreso.png' });
+  await pg.emulateMedia({ media: null });
+  await pg.setViewportSize({ width: 1280, height: 900 });
   await pg.click('#modalOverlay.show [data-cerrar]');
 
   // ---------- Excel del resumen del mes ----------

@@ -430,6 +430,19 @@ try {
   await admin.click('[data-accion="fe-cancelar"].btn');
   await admin.waitForSelector('#carFlujos');
 
+  // una lista larga de puntos se puede recorrer entera (el campo tiene 5 renglones y barra)
+  await admin.click('button:has-text("Nuevo flujo")');
+  await admin.waitForSelector('#carEditor #fe_nombre');
+  await admin.selectOption('#fe_p1_tipo', 'checklist');
+  await admin.fill('#fe_p1_items', Array.from({ length: 12 }, (_, i) => `Punto ${i + 1}`).join('\n'));
+  ok('con 12 puntos la lista tiene barra y no corta las palabras', await admin.locator('#fe_p1_items').evaluate((e) => {
+    const estilo = getComputedStyle(e);
+    return e.scrollHeight > e.clientHeight && estilo.overflowY !== 'hidden' && estilo.wordBreak === 'normal';
+  }));
+  await admin.click('[data-accion="fe-cancelar"].btn');
+  await admin.click('#confirmarBtn');
+  await admin.waitForSelector('#carFlujos');
+
   // ---------- Etapa 5: memoria de ventas, planilla, alertas y vista de todos ----------
   const pedir = async (datosPedido) => {
     await ir(emp, '#/carmencita?t=nuevo');

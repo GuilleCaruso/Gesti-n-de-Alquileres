@@ -317,10 +317,10 @@ function cobrarModal(d, perfil, p) {
       <div class="field"><label for="coServ">Servicios</label><input type="number" id="coServ" min="0" step="100" value="${p.servicios || 0}" style="text-align:right;"></div>
       <div class="field"><label>Total del mes</label><input id="coTotal" disabled style="text-align:right; font-weight:700;"></div>
       <div class="field"><label for="coMonto" id="coMontoLabel">Cobrado ahora</label><input type="number" id="coMonto" min="0" style="text-align:right;"></div>
-      <div class="field"><label for="coMedio">Medio de pago</label><select id="coMedio"><option>Efectivo</option><option>Transferencia</option></select></div>
-      <div class="field" id="coOperacionFila" style="display:none;"><label for="coOperacion">N° de operación</label><input id="coOperacion" autocomplete="off"><span class="cell-sub">El del comprobante del inquilino.</span></div>
       <div class="field"><label for="coFecha">Fecha de pago</label>${inputFecha('coFecha', hoyIso())}</div>
-      <div class="field" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
+      <div class="field field-ancho"><label for="coMedio">Medio de pago</label><select id="coMedio"><option>Efectivo</option><option>Transferencia</option></select></div>
+      <div class="field field-ancho" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
+      <div class="field field-ancho" id="coOperacionFila" style="display:none;"><label for="coOperacion">N° de operación</label><textarea id="coOperacion" rows="1" autocomplete="off"></textarea><span class="cell-sub">El del comprobante del inquilino.</span></div>
     </div>
     <div class="note-banner warn" id="coDup" style="display:none; margin-bottom:12px;">${icon('alert')}<div><b id="coDupTexto"></b><div style="margin-top:6px;"><button type="button" class="btn btn-sm" id="coDupOk">Registrar igual</button></div></div></div>
     ${tramo ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div><b>Mes proporcional</b>: del ${tramo.desde} al ${tramo.hasta} (${tramo.dias} de ${tramo.total} días). El alquiler del mes entero es ${money(alquilerDelPeriodo(contrato, p.periodo), p.moneda)}. Expensas y servicios van enteros.</div></div>` : ''}
@@ -370,7 +370,14 @@ function cobrarModal(d, perfil, p) {
     sinAvisoDuplicado();
   };
   box.querySelector('#coMedio').addEventListener('change', refrescarOperacion);
-  box.querySelector('#coOperacion').addEventListener('input', sinAvisoDuplicado);
+  const operacionCampo = box.querySelector('#coOperacion');
+  // en el celular 40 caracteres no entran en un renglón: el campo crece para mostrarlos enteros
+  operacionCampo.addEventListener('input', () => {
+    operacionCampo.style.height = 'auto';
+    operacionCampo.style.height = `${operacionCampo.scrollHeight + operacionCampo.offsetHeight - operacionCampo.clientHeight}px`;
+    sinAvisoDuplicado();
+  });
+  operacionCampo.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
   refrescarOperacion();
   ['input', 'change'].forEach((ev) => box.querySelector('#coFecha').addEventListener(ev, refrescarCuenta));
   refrescarCuenta();
@@ -412,7 +419,7 @@ function cobrarModal(d, perfil, p) {
     if (campo('coMedio') === 'Transferencia') {
       operacion = normalizarOperacion(campo('coOperacion'));
       if (!operacionValida(operacion)) {
-        aviso(operacion ? 'El N° de operación tiene que tener de 4 a 30 letras o números' : 'Cargá el N° de operación del comprobante');
+        aviso(operacion ? 'El N° de operación tiene que tener de 4 a 40 letras o números' : 'Cargá el N° de operación del comprobante');
         return;
       }
       if (operacion !== confirmada) {
