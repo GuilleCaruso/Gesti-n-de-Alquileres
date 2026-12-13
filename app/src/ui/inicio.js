@@ -1,13 +1,12 @@
 // Pantalla Inicio (diseño aprobado por Guillermo). Los números salen de domain/inicio.js; acá solo se dibuja.
 // El empleado nunca ve montos totales (regla 14): no recibe caja, gráfico ni importes de deuda.
 import { esc, money, periodoLabel, totalMonedas } from '../domain/formato.js';
-import { resumenCobros } from '../domain/cobranzas.js';
 import { cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido, deudas } from '../domain/consultas.js';
 import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
 import { diasSinCopia } from '../domain/copia.js';
 import { cuentasEnLista } from '../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
-import { pendienteActualizacion } from '../domain/negocio.js';
+import { pagoTotal, pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
 import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
 import { icon } from './icons.js';
@@ -100,7 +99,7 @@ export function vistaInicio(perfil, d) {
   const t4 = tarjeta(aumentos, 'Aumentos pendientes', '', '/aumentos', aumentos ? 'warn-600' : 'accent');
   let t3;
   if (admin) {
-    const falta = resumenCobros(cobros, hoy).falta.split(' + ');
+    const falta = totalMonedas(cobros.map((p) => [p.estado === 'Pagado' ? 0 : pagoTotal(p) - (p.estado === 'Parcial' ? p.pagado || 0 : 0), p.moneda])).split(' + ');
     t3 = tarjeta(falta[0], 'Falta cobrar este mes', falta[1] ? '+ ' + falta[1] : '', '/cobranzas', 'ink-900');
   } else {
     t3 = tarjeta(abiertos ? abiertos.pendientes + abiertos.enCurso : '…', 'Arreglos abiertos', abiertos && abiertos.urgentes ? `${abiertos.urgentes} urgente${abiertos.urgentes === 1 ? '' : 's'}` : '', '/arreglos', abiertos && abiertos.urgentes ? 'danger-600' : 'ink-900');

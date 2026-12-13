@@ -5,8 +5,7 @@ import { alquilerVigente, compararNumero, compararTexto, mesDelContrato, textoMe
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
-import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, soyAdmin, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
@@ -94,7 +93,7 @@ export function fichaContratoHtml(d, c) {
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
       <button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>
       ${c.estado === 'Activo' && c.fin ? `<button class="btn btn-ghost" data-accion="car-renovacion" data-id="${esc(c.id)}">Iniciar renovación</button>` : ''}
-      ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
+      ${soyAdmin() ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
     </div>
     ${contratoVencido(c, hoyIso()) ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div><b>Contrato vencido el ${fdate(c.fin)}.</b> Se sigue cobrando hasta que lo resuelvas. Si se renovó, cargá la nueva fecha de fin con <b>Editar contrato</b>; si el inquilino se fue, tocá <b>Finalizar contrato</b>.</div></div>`
       : c.estado === 'Activo' && c.fin && diasParaVencer(c, hoyIso()) <= 60 ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div><b>Vence en ${diasParaVencer(c, hoyIso())} días</b> (${fdate(c.fin)}). Si se renueva, cargá la nueva fecha de fin con <b>Editar contrato</b>.</div></div>` : ''}
@@ -130,7 +129,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const selPersona = (idSel, valor, rol) => `<div style="display:flex; gap:8px;">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
   const h = v.honorarios || HONORARIOS_DEFAULT;
   // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
-  const reservado = !!id && !esAdmin(perfilEnUso());
+  const reservado = !!id && !soyAdmin();
   const noEditar = reservado ? 'disabled' : '';
   // meses posibles para arrancar el control de deuda: los últimos 12 (y el que ya tenga, si es más viejo)
   const deudaActual = id ? deudaDesde(c, hoyIso()) : null;
@@ -272,7 +271,7 @@ export const acciones = {
   },
   'borrar-contrato': async ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    if (!esAdmin(perfilEnUso())) return;
+    if (!soyAdmin()) return;
     let conCobros = true;
     if (!(await intentar(async () => { conCobros = await tieneCobros(c.id); }))) return;
     if (conCobros) { aviso('Este contrato tiene cobros registrados: no se puede borrar. Usá "Finalizar contrato".'); return; }

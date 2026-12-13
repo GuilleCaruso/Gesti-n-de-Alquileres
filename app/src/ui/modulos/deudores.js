@@ -1,10 +1,8 @@
 // Deudores: lo que quedó sin pagar de meses anteriores (y del mes actual, si ya venció), por contrato.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { totalesDeuda } from '../../domain/cobranzas.js';
-import { esc, money, periodoLabel } from '../../domain/formato.js';
+import { esc, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
-import { esAdmin } from '../../domain/permisos.js';
-import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
+import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, soyAdmin } from '../base.js';
 import { icon } from '../icons.js';
 
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
@@ -30,7 +28,7 @@ export function vista({ d, params }) {
   };
   lista.sort(claves[orden]);
   lista = primeroLoMejor(q, lista, buscable);
-  const { cantidad, meses, total } = totalesDeuda(todas);
+  const meses = todas.reduce((s, x) => s + x.items.length, 0);
   const filas = lista.map(({ contrato: c, items, saldo, moneda }) => {
     const t = P(c.tenantId);
     return `<tr>
@@ -46,9 +44,9 @@ export function vista({ d, params }) {
     <div class="page-head"><div><h1 class="page-title">Deudores</h1><div class="page-sub">Alquileres impagos de meses anteriores y los de este mes que ya vencieron. Tocá un mes para ir a cobrarlo.</div></div></div>
     ${d.errorCargos ? avisoSinCargos() : ''}
     <div class="stat-grid">
-      <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${cantidad ? 'danger' : 'ok'}-600);">${cantidad}</div><div class="stat-label">Inquilinos con deuda</div></div>
+      <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${todas.length ? 'danger' : 'ok'}-600);">${todas.length}</div><div class="stat-label">Inquilinos con deuda</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${meses}</div><div class="stat-label">Meses adeudados</div></div>
-      ${esAdmin(perfilEnUso()) ? `<div class="stat-tile"><div class="stat-value tnum">${total}</div><div class="stat-label">Deuda total</div></div>` : ''}
+      ${soyAdmin() ? `<div class="stat-tile"><div class="stat-value tnum">${totalMonedas(todas.map((x) => [x.saldo, x.moneda]))}</div><div class="stat-label">Deuda total</div></div>` : ''}
     </div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
       <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroDeudores" placeholder="Buscar N°, propiedad, inquilino o propietario..." value="${esc(params.get('q') || '')}"></div>

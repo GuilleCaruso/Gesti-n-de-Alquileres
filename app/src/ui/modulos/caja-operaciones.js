@@ -1,6 +1,6 @@
 // Operaciones de Caja y bancos: transferir entre cuentas, retirar honorarios y anular.
 // Siempre se muestra un resumen o una confirmación antes de escribir.
-import { esc, exacto, money } from '../../domain/formato.js';
+import { esc, money } from '../../domain/formato.js';
 import {
   anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, porTitular, saldoCuenta, titularesParaTransferir,
 } from '../../domain/caja.js';
@@ -16,6 +16,10 @@ export function nombreTitular(d, t) {
   const p = d.personas.find((x) => 'prop:' + x.id === t);
   return p ? nombreCompleto(p) : 'Propietario sin datos';
 }
+
+// Como money(), pero sin redondear cuando hay centavos: lo que se confirma es el importe exacto.
+export const exacto = (n, moneda) => (Number.isInteger(n) ? money(n, moneda)
+  : (moneda === 'USD' ? 'US$ ' : '$ ') + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 const opcion = (valor, texto, elegida) => `<option value="${esc(valor)}" ${valor === elegida ? 'selected' : ''}>${esc(texto)}</option>`;
 const lista = (vacia, opciones, elegida) => opcion('', vacia) + opciones.map(([v, t]) => opcion(v, t, elegida)).join('');

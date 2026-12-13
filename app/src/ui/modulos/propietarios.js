@@ -1,6 +1,6 @@
 // Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, exacto, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { gastosDelMes } from '../../domain/gastos.js';
@@ -11,6 +11,7 @@ import { hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../bas
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { alquilerHtml } from './contratos.js';
+import { exacto } from './caja-operaciones.js';
 import { direccion } from './gastos.js';
 import { listaLiquidaciones } from './liquidaciones.js';
 

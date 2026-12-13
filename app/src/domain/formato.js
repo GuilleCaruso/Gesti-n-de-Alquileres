@@ -2,9 +2,6 @@
 
 // Moneda de un contrato: 'ARS' (pesos, por defecto) o 'USD' (dólares).
 export const money = (n, moneda) => (moneda === 'USD' ? 'US$ ' : '$ ') + Math.round(n || 0).toLocaleString('es-AR');
-// Como money(), pero sin redondear cuando hay centavos: lo que se confirma es el importe exacto.
-export const exacto = (n, moneda) => (Number.isInteger(n) ? money(n, moneda)
-  : (moneda === 'USD' ? 'US$ ' : '$ ') + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 export const nombreMoneda = (moneda) => (moneda === 'USD' ? 'dólares estadounidenses' : 'pesos');
 // Total de varios importes que pueden estar en pesos y en dólares: "$ 1.000 + US$ 200".
 export function totalMonedas(items) {

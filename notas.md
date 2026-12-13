@@ -8,7 +8,6 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
-- 13/12/2026 – [Etapa 0 del rediseño: ordenar Cobranzas](docs/notas/2026-12-13-etapa0-ordenar-cobranzas.md)
 - 13/12/2026 – [Etapa 0 del rediseño: red de seguridad](docs/notas/2026-12-13-etapa0-red-de-seguridad.md)
 - 13/12/2026 – [Buscadores: primero lo que mejor coincide, y ceros en los dos lados](docs/notas/2026-12-13-buscador-orden-y-ceros.md)
 - 13/12/2026 – [Buscadores: palabras cortas y números](docs/notas/2026-12-13-buscador-cortas-numeros.md)
