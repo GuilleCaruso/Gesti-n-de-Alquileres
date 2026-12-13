@@ -20,10 +20,25 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Notas: índice en `../notas.md` y un
 npm install
 npm test             # reglas de negocio
 npm run test:rules   # seguridad (requiere Java)
-npm run test:e2e     # punta a punta (requiere Java y Chromium)
+npm run test:e2e     # punta a punta (requiere Java y Chromium; en Windows o Mac, con SIN_CAPTURAS=1)
 VITE_EMULADOR=1 npm run dev   # app local contra emuladores
 npm run build        # genera dist/ para Firebase Hosting
 ```
+
+### Red de seguridad
+
+Cinco recorridos usan los mismos datos ficticios y la misma fecha (15/12/2026, `tests/e2e/semilla.mjs`): que nada quede cortado a 1366×768 (`flujo-cortes`), la referencia de impresión (`flujo-impresion`), cerrar una ventana con datos, renovar un contrato vencido y los números que calculan Cobranzas y Deudores.
+
+Lo que hoy no pasa está marcado como **falla conocida** (sale como `CONOCIDA`). Si se arregla, la prueba falla y pide sacar la marca.
+
+**Impresión.** En `tests/e2e/referencias/impresion/` están el HTML impreso y una captura de cada hoja. Las capturas válidas son las de Linux (GitHub Actions).
+
+| Variable | Para qué |
+|---|---|
+| `SIN_CAPTURAS=1` | compara solo el HTML. Usala en Windows o Mac |
+| `ACTUALIZAR_REFERENCIAS=1` | vuelve a escribir las referencias (en Actions no se puede) |
+
+Si un cambio de impresión es a propósito: actualizá el HTML con `ACTUALIZAR_REFERENCIAS=1 SIN_CAPTURAS=1`, subí la rama, y cuando Actions falle por las capturas bajá el artifact (`gh run download <id> -n capturas-de-impresion -D <carpeta>`) y copiá los `.png` a `referencias/impresion/`. Las capturas también pueden cambiar si GitHub actualiza su imagen de Ubuntu (tipografías del sistema).
 
 ## Datos en Firestore
 

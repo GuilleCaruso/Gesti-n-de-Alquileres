@@ -1,0 +1,128 @@
+// Referencia de impresión: lo que va a la impresora, con datos y fecha fijos. Falla si cambia.
+// Por cada documento se guardan en referencias/impresion/ el HTML impreso y una captura de cada hoja.
+// Las capturas de referencia son las de Linux (las que genera GitHub Actions).
+//   SIN_CAPTURAS=1          compara solo el HTML (para Windows y Mac, donde las tipografías se dibujan distinto)
+//   ACTUALIZAR_REFERENCIAS=1  vuelve a escribir las referencias (no se puede en GitHub Actions)
+// Cuando algo no coincide, lo generado queda en $SHOTS/impresion/ (en Actions se baja como "capturas-de-impresion").
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { arrancar, ir, cerrarVentana, ok } from './semilla.mjs';
+
+const REFERENCIAS = join(dirname(fileURLToPath(import.meta.url)), 'referencias/impresion');
+const GENERADO = join(process.env.SHOTS || tmpdir(), 'impresion');
+const SIN_CAPTURAS = process.env.SIN_CAPTURAS === '1';
+const ACTUALIZAR = process.env.ACTUALIZAR_REFERENCIAS === '1';
+if (ACTUALIZAR && process.env.CI) throw new Error('ACTUALIZAR_REFERENCIAS no se puede usar en GitHub Actions');
+mkdirSync(REFERENCIAS, { recursive: true });
+mkdirSync(GENERADO, { recursive: true });
+
+const vistos = new Set();
+function comparar(archivo, contenido) {
+  vistos.add(archivo);
+  const ruta = join(REFERENCIAS, archivo);
+  writeFileSync(join(GENERADO, archivo), contenido);
+  if (ACTUALIZAR) { writeFileSync(ruta, contenido); console.log('ESCRITA ' + archivo); return; }
+  if (!existsSync(ruta)) { ok(`${archivo}: falta la referencia`, false); return; }
+  const referencia = readFileSync(ruta);
+  // en Windows git puede haber cambiado los fines de línea del HTML
+  const igual = typeof contenido === 'string' ? referencia.toString('utf8').replace(/\r\n/g, '\n') === contenido : referencia.equals(contenido);
+  ok(`${archivo}: igual a la referencia`, igual);
+}
+
+// Guarda lo que está en el área de impresión. `partes`: reparte las hojas en varios documentos (nombre, desde, hasta).
+async function documento(pg, partes) {
+  await pg.emulateMedia({ media: 'print' });
+  await pg.setViewportSize({ width: 794, height: 1123 });
+  await pg.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.querySelectorAll('#printArea img')].map((i) => i.decode()));
+  });
+  const hojas = pg.locator('#printArea .doc-page');
+  const total = await hojas.count();
+  for (const [nombre, desde = 0, hasta = total] of partes) {
+    const html = [];
+    for (let i = desde; i < hasta; i++) {
+      html.push(await hojas.nth(i).evaluate((e) => e.innerHTML));
+      if (!SIN_CAPTURAS) comparar(`${nombre}-${i - desde + 1}.png`, await hojas.nth(i).screenshot());
+    }
+    ok(`${nombre}: tiene contenido`, html.join('').length > 200);
+    comparar(`${nombre}.html`, html.join('\n<!-- hoja -->\n') + '\n');
+  }
+  await pg.emulateMedia({ media: 'screen' });
+  await pg.setViewportSize({ width: 1366, height: 768 });
+}
+// vacía el área antes de cada documento: así no se puede capturar el anterior
+const limpiar = (pg) => pg.evaluate(() => { document.getElementById('printArea').innerHTML = ''; });
+const hayImpresion = (pg) => pg.waitForSelector('#printArea .doc-page', { state: 'attached' });
+
+const app = await arrancar({ puerto: 5232, bloquearFuentes: true });
+try {
+  const pg = await app.nueva('admin');
+
+  // recibo, con dirección larga y N° de operación de 40 caracteres
+  await ir(pg, '#/cobranzas');
+  await pg.locator('#view tr:has-text("Avenida del Ejemplo") [data-accion="ver-recibo"]').click();
+  await pg.click('#imprimirRecibo');
+  await hayImpresion(pg);
+  await documento(pg, [['recibo']]);
+  await cerrarVentana(pg);
+
+  // recibos del mes: la primera hoja es la planilla de control
+  await limpiar(pg);
+  await pg.click('[data-accion="recibos-del-mes"]');
+  await pg.click('#rcOk');
+  await hayImpresion(pg);
+  await documento(pg, [['planilla-de-control', 0, 1], ['recibos-del-mes', 1]]);
+
+  await ir(pg, '#/propietarios/per01');
+  await pg.click('[data-accion="emitir-liquidacion"]');
+  await pg.click('#lqEmitir');
+  await pg.waitForSelector('#lqVista');
+  await limpiar(pg);
+  await pg.click('#lqImprimir');
+  await hayImpresion(pg);
+  await documento(pg, [['liquidacion']]);
+  await cerrarVentana(pg);
+
+  await ir(pg, '#/aumentos');
+  await limpiar(pg);
+  await pg.locator('#view tr:has-text("Avenida del Ejemplo") [data-accion="nota-aumento"]').click();
+  await hayImpresion(pg);
+  await documento(pg, [['nota-de-aumento']]);
+
+  await ir(pg, '#/caja');
+  await limpiar(pg);
+  await pg.click('[data-accion="resumen-imprimir"]');
+  await hayImpresion(pg);
+  await documento(pg, [['resumen-de-caja']]);
+
+  // planilla de visita: sale de un caso de tasación de Carmencita
+  const casoId = await pg.evaluate(async (hoy) => {
+    const c = await import('/src/services/caru.js');
+    const { iniciarCaso } = await import('/src/domain/caru.js');
+    const { FLUJOS_V1, armarFlujo } = await import('/src/domain/caru-flujos.js');
+    const { listarUsuarios } = await import('/src/services/usuarios.js');
+    const { auth } = await import('/src/services/firebase.js');
+    await c.guardarFlujos([armarFlujo(FLUJOS_V1.find((f) => f.id === 'tasacion'))]);
+    const usuarios = await listarUsuarios();
+    const usuario = usuarios.find((u) => u.uid === auth.currentUser.uid);
+    const flujo = (await c.flujosDelServidor()).find((f) => f.id === 'tasacion');
+    const nuevo = iniciarCaso({ flujo, titulo: 'Tasación – Avenida del Ejemplo de Nombre Muy Largo 2350, Torre 2, Piso 11, Departamento C', origen: { tipo: 'manual' }, usuario, usuarios, hoy });
+    const r = await c.crearCaso(nuevo);
+    return r.casoId;
+  }, '2026-12-15');
+  await ir(pg, `#/carmencita/${casoId}`);
+  await limpiar(pg);
+  await pg.locator('#view [data-accion="car-planilla"]').first().click();
+  await hayImpresion(pg);
+  await documento(pg, [['planilla-de-visita']]);
+
+  // una hoja que deja de imprimirse también es un cambio
+  const sobran = readdirSync(REFERENCIAS).filter((a) => !vistos.has(a) && !(SIN_CAPTURAS && a.endsWith('.png')));
+  ok('no quedó ninguna referencia sin imprimir: ' + sobran.join(', '), !sobran.length);
+  ok('sin errores en la página: ' + JSON.stringify(app.errores), app.errores.length === 0);
+} finally {
+  await app.cerrar();
+}
