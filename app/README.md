@@ -74,6 +74,8 @@ El saldo de una cuenta y lo de cada titular se calculan desde los movimientos no
 
 Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio (solo el administrador) y, en Configuración → Cuentas, los saldos iniciales. Una cuenta con movimientos no cambia de moneda ni de `soloAdmin` (lo controla la app).
 
+**Renovación.** Se hace editando el contrato. Si el fin se corre en un contrato vencido o a 60 días o menos, se anota en `contratos.historial` una línea `renovacion: true` que rige desde el día siguiente al fin anterior (`lineaRenovacion`, en `src/domain/consultas.js`): es el mismo mecanismo de los aumentos, así que cada mes se calcula con el alquiler de ese mes.
+
 **Cobranzas.** La pantalla está en `src/ui/modulos/cobranzas.js`, la ventana de cobro en `cobro-modal.js` y lo que se imprime en `recibo.js`; guardar, deshacer y restaurar un cobro, en `src/services/cobros.js`; las cuentas, en `src/domain/cobranzas.js`.
 
 **Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino, o un arreglo ya Arreglado que paga el inquilino, se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos y los arreglos (se leen siempre, solo los que son a cargo del inquilino). Lo pagado y el estado de un mes (con o sin cargos) salen siempre de los montos de sus cobros. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.

@@ -3,7 +3,7 @@
 import { esc, fdate, money } from '../../domain/formato.js';
 import {
   aumentosDelMesQueViene, compararNumero, compararTexto, contratosActivos, datosAumento, DIA_APLICAR_PROXIMO, deshacerUltimoAumento, mesDelContrato, nombreCompleto,
-  puedeAplicarProximo, textoMesContrato,
+  puedeAplicarProximo, textoMesContrato, ultimoAumento,
 } from '../../domain/consultas.js';
 import { computeNuevo, conPorcentaje, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { actualizar, guardarIndices } from '../../services/datos.js';
@@ -213,7 +213,8 @@ export const acciones = {
   },
   'whatsapp-aumento': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    const linea = ds.aplicado ? c.historial.at(-1) : { nuevo: valorNuevo(c), fecha: c.proxAct };
+    const linea = ds.aplicado ? ultimoAumento(c) : { nuevo: valorNuevo(c), fecha: c.proxAct };
+    if (!linea) return;
     if (linea.nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
     const t = d.personas.find((x) => x.id === c.tenantId);
     if (!t || !t.telefono) { aviso('El inquilino no tiene teléfono cargado'); return; }
@@ -221,7 +222,8 @@ export const acciones = {
   },
   'deshacer-proximo': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    const ultimo = c.historial.at(-1);
+    const ultimo = ultimoAumento(c);
+    if (!ultimo) return;
     confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El contrato queda otra vez para actualizar desde esa fecha.`, () => {
       const prev = { alquilerActual: c.alquilerActual, proxAct: c.proxAct, historial: c.historial };
       intentar(() => actualizar('contratos', c.id, deshacerUltimoAumento(c)), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento restaurado'));
@@ -229,7 +231,7 @@ export const acciones = {
   },
   'nota-aumento': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
-    if (ds.aplicado) { imprimirNotaAumento(d, c, c.historial.at(-1)); return; }
+    if (ds.aplicado) { if (ultimoAumento(c)) imprimirNotaAumento(d, c, ultimoAumento(c)); return; }
     const nuevo = valorNuevo(c);
     if (nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
     imprimirNotaAumento(d, c, { fecha: c.proxAct, anterior: c.alquilerActual, nuevo, indice: etiquetaAumento(c, d.indices, nuevo, porcentajeDe(c)) });
