@@ -79,7 +79,7 @@ export function montarShell(root, perfil) {
     const fuera = (...usan) => !usan.includes(seccion);
     // El administrador, al entrar en Inicio, lee los movimientos (para la tarjeta de caja) y los conserva mientras dure la sesión:
     // Inicio es a donde más se vuelve y cada lectura completa cuenta contra el cupo diario. El empleado nunca los lee en Inicio.
-    if (esAdmin(perfil) && seccion === 'inicio') { leyoInicio = true; verMovimientos('caja'); }
+    if (esAdmin(perfil) && seccion === 'inicio') { leyoInicio = true; verMovimientos('caja'); verLiquidaciones(true); }
     else if (esAdmin(perfil) && leyoInicio && datos().movimientosDe === 'caja') { /* se conservan */ }
     else if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
@@ -95,7 +95,8 @@ export function montarShell(root, perfil) {
     if (conPanel) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
     verCaruCasos(conPanel || seccion === 'carmencita');
-    if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
+    // el administrador las conserva desde Inicio (avisa las que faltan pagar), como los movimientos
+    if (fuera('propietarios', 'arreglos') && !(esAdmin(perfil) && leyoInicio)) verLiquidaciones(false);
     const d = datos();
     const ctx = { d, perfil, id, params, fichasEnPanel };
     // conservar el foco y el cursor si se está escribiendo en un filtro

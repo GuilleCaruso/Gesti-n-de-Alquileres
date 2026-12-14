@@ -125,6 +125,17 @@ export function estadoLiquidacion(l, liquidaciones) {
   return siguiente ? 'Incluida en la ' + numeroTexto(siguiente.numero) : l.estado;
 }
 
+// Como estadoLiquidacion, pero en pantalla una emitida que todavía se debe lo dice. No cambia lo guardado.
+export function textoEstado(l, liquidaciones) {
+  const estado = estadoLiquidacion(l, liquidaciones);
+  return estado === 'Emitida' && sePuedePagar(l, liquidaciones) ? 'Emitida, pendiente de pago' : estado;
+}
+
+// Las que hay que preguntar si se pagaron (también las pagadas en parte), de la más vieja a la más nueva.
+export const avisosSinPagar = (liquidaciones) => liquidaciones.filter((l) => sePuedePagar(l, liquidaciones))
+  .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || a.numero - b.numero)
+  .map((liquidacion) => ({ liquidacion, parcial: (liquidacion.pagos || []).length > 0, falta: pendiente(liquidacion) }));
+
 export const hayEnMoneda = (l, mon) => Object.values(l.totales?.[mon] || {}).some((v) => v);
 
 // Las líneas del papel, por moneda y por propiedad, desde los movimientos guardados en la liquidación
@@ -160,7 +171,9 @@ export const faltanMovimientos = (l, movimientos) => (l.movimientos || []).some(
 const esUltima = (l, liquidaciones) => liquidacionVigente(l) && !incluidaEn(l, liquidaciones);
 const hayPendiente = (l) => Object.values(pendiente(l)).some((v) => v > 0);
 
-export const puedePagar = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && l.estado !== 'Pagada' && hayPendiente(l);
+// Todavía se le debe algo de esta (lo registra el administrador).
+export const sePuedePagar = (l, liquidaciones) => esUltima(l, liquidaciones) && l.estado !== 'Pagada' && hayPendiente(l);
+export const puedePagar = (l, liquidaciones, usuario) => esAdmin(usuario) && sePuedePagar(l, liquidaciones);
 export const puedeDeshacerPago = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && (l.pagos || []).length > 0;
 export const puedeAnular = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && !(l.pagos || []).length;
 

@@ -5,7 +5,7 @@ import { saldoCuenta } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
   aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
-  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte,
+  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, textoEstado,
 } from '../../domain/liquidaciones.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
@@ -14,7 +14,7 @@ import { fecha, inputFecha } from '../campos.js';
 import { nombreCuenta } from './gastos.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
-const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
+export const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
 const delPropietario = (d, ownerId) => d.liquidaciones.filter((l) => l.ownerId === ownerId).sort((a, b) => (b.numero || 0) - (a.numero || 0));
 
 const accion = (nombre, l, texto) => `<button class="btn btn-sm btn-ghost" data-accion="${nombre}" data-id="${esc(l.id)}">${texto}</button>`;
@@ -24,7 +24,7 @@ export function listaLiquidaciones(d, perfil, ownerId) {
   const lista = delPropietario(d, ownerId);
   if (!lista.length) return '<div class="empty-state">Todavía no hay liquidaciones</div>';
   return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map((l) => `<tr>
-    <td>${esc(numeroTexto(l.numero))}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(estadoLiquidacion(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
+    <td>${esc(numeroTexto(l.numero))}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(textoEstado(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
     <td style="text-align:right;">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
       puedePagar(l, d.liquidaciones, perfil) ? accion('pagar-liquidacion', l, 'Registrar pago') : ''}${
       puedeDeshacerPago(l, d.liquidaciones, perfil) ? accion('deshacer-pago', l, 'Deshacer pago') : ''}${
@@ -81,18 +81,47 @@ function imprimirLiquidacion(d, perfil, l) {
   imprimir([liquidacionHtml(d, perfil, l)]);
 }
 
+// Las acciones de una emitida, a mano también al verla (las mismas que en la lista).
+const DESDE_LA_VISTA = [
+  ['lqAnular', 'Anular', puedeAnular, (perfil, id) => anular(perfil, id)],
+  ['lqDeshacer', 'Deshacer pago', puedeDeshacerPago, (perfil, id) => deshacer(perfil, id)],
+  ['lqPagar', 'Registrar pago', puedePagar, (perfil, id) => pagar(perfil, id)],
+];
+
 function verModal(d, perfil, l) {
-  const box = abrirModal(`<div class="doc doc-preview" id="lqVista">${liquidacionHtml(d, perfil, l)}</div>${botonesModal('Imprimir', 'lqImprimir')}`, true);
+  const acciones = DESDE_LA_VISTA.filter(([, , puede]) => puede(l, d.liquidaciones, perfil));
+  const box = abrirModal(`<div class="doc doc-preview" id="lqVista">${liquidacionHtml(d, perfil, l)}</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+      ${acciones.map(([id, texto]) => `<button class="btn" id="${id}">${texto}</button>`).join('')}
+      <button class="btn" data-cerrar>Cerrar</button>
+      <button class="btn btn-primary" id="lqImprimir">Imprimir</button></div>`, true);
   box.querySelector('#lqImprimir').onclick = () => imprimirLiquidacion(datos(), perfil, buscar(datos(), l.id) || l);
+  acciones.forEach(([id, , , hacer]) => { box.querySelector('#' + id).onclick = () => hacer(perfil, l.id); });
+}
+
+// La liquidación como saldría si se emitiera ahora.
+function armarAhora(perfil, ownerId) {
+  const d = datos();
+  if (!d.movimientos || !d.liquidaciones) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
+  return armarLiquidacion({ ownerId, movimientos: d.movimientos, contratos: d.contratos, liquidaciones: d.liquidaciones, usuario: perfil, fecha: hoyIso() });
+}
+
+// Ver cuánto hay que pagar sin emitir: no guarda nada ni se imprime.
+function previsualizar(perfil, ownerId) {
+  let armado;
+  try { armado = armarAhora(perfil, ownerId); } catch (e) { aviso(e.message); return; }
+  const l = { id: armado.id, ...armado.liquidacion };
+  const box = abrirModal(`
+    <div class="note-banner info" id="lqPrevia" style="margin-bottom:12px;"><div>Vista previa: no está emitida y no se guardó nada. A pagar: <b>${importes(l)}</b>.</div></div>
+    <div class="doc doc-preview" id="lqVista">${liquidacionHtml(datos(), perfil, l)}</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+      <button class="btn" data-cerrar>Cerrar</button><button class="btn btn-primary" id="lqPrevEmitir">Emitir</button></div>`, true);
+  box.querySelector('#lqPrevEmitir').onclick = () => emitir(perfil, ownerId);
 }
 
 // Resumen y confirmación. Al confirmar se vuelve a armar con los datos de ese momento; si cambiaron, no se guarda.
 function emitir(perfil, ownerId) {
-  const armar = () => {
-    const d = datos();
-    if (!d.movimientos || !d.liquidaciones) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
-    return armarLiquidacion({ ownerId, movimientos: d.movimientos, contratos: d.contratos, liquidaciones: d.liquidaciones, usuario: perfil, fecha: hoyIso() });
-  };
+  const armar = () => armarAhora(perfil, ownerId);
   let armado;
   try { armado = armar(); } catch (e) { aviso(e.message); return; }
   const l = armado.liquidacion;
@@ -133,7 +162,7 @@ function listos(id) {
   const d = datos();
   if (!d.movimientos || d.movimientosDe !== 'caja' || !d.liquidaciones || !d.cajaLista) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
   const l = buscar(d, id);
-  if (!l) throw new Error('Esa liquidación ya no está');
+  if (!l) throw new Error('Todavía se están leyendo los datos de esa liquidación. Intentá de nuevo.');
   return { d, l };
 }
 
@@ -240,14 +269,14 @@ function conConfirmacion(armar, mensaje, guardar, mensajeOk) {
 }
 
 const deshacer = (perfil, id) => conConfirmacion(
-  () => { const { d, l } = listos(id); return { numero: l.numero, ...armarDeshacerPago(l, d.liquidaciones, perfil) }; },
-  (a) => `¿Deshacer el último pago de la liquidación ${numeroTexto(a.numero)}? ${exacto(a.pago.monto, a.pago.moneda)} desde ${nombreCuenta(datos(), perfil, a.pago.cuentaId)}. La plata vuelve a figurar en esa cuenta.${a.compensaciones.length ? ' También se anula la compensación entre cuentas de ese pago.' : ''}`,
+  () => { const { d, l } = listos(id); return { numero: l.numero, propietario: nombreDe(d, l.ownerId), ...armarDeshacerPago(l, d.liquidaciones, perfil) }; },
+  (a) => `¿Deshacer el último pago de la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? ${exacto(a.pago.monto, a.pago.moneda)} desde ${nombreCuenta(datos(), perfil, a.pago.cuentaId)}. La plata vuelve a figurar en esa cuenta.${a.compensaciones.length ? ' También se anula la compensación entre cuentas de ese pago.' : ''}`,
   (a) => deshacerPago({ id, movimientoId: a.movimientoId, compensaciones: a.compensaciones, cambios: a.cambios, motivo: 'Pago de liquidación deshecho' }),
   'Pago deshecho');
 
 const anular = (perfil, id) => conConfirmacion(
-  () => { const { d, l } = listos(id); return { numero: l.numero, cambios: armarAnulacion(l, d.liquidaciones, perfil) }; },
-  (a) => `¿Anular la liquidación ${numeroTexto(a.numero)}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.`,
+  () => { const { d, l } = listos(id); return { numero: l.numero, propietario: nombreDe(d, l.ownerId), cambios: armarAnulacion(l, d.liquidaciones, perfil) }; },
+  (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.`,
   (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador'),
   'Liquidación anulada');
 
@@ -256,6 +285,8 @@ export const acciones = {
   'deshacer-pago': ({ perfil, ds }) => deshacer(perfil, ds.id),
   'anular-liquidacion': ({ perfil, ds }) => anular(perfil, ds.id),
   'emitir-liquidacion': ({ perfil, ds }) => emitir(perfil, ds.id),
+  'previsualizar-liquidacion': ({ perfil, ds }) => previsualizar(perfil, ds.id),
+  'todavia-no': () => aviso('El aviso queda hasta que registres el pago'),
   'ver-liquidacion': ({ d, perfil, ds }) => { const l = buscar(d, ds.id); if (l && d.movimientos) verModal(d, perfil, l); },
   'imprimir-liquidacion': ({ d, perfil, ds }) => { const l = buscar(d, ds.id); if (l) imprimirLiquidacion(d, perfil, l); },
 };
