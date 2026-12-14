@@ -472,10 +472,15 @@ export async function anularGasto(gasto, motivo) {
 // ---------- liquidaciones ----------
 // El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
 // La liquidación y los movimientos de sus adelantos, en un solo lote.
-export async function emitirLiquidacion(id, data, adelantos = []) {
+export async function emitirLiquidacion(id, data, adelantos = [], aviso = null) {
   const lote = writeBatch(db);
   lote.set(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
   adelantos.forEach((m) => crearEnLote(lote, m));
+  // la tarea de Carmencita que le avisa al administrador, junto con lo que avisa
+  if (aviso) {
+    lote.set(doc(db, 'caruCasos', aviso.casoId), { ...aviso.caso, ...firma(), creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+    lote.set(doc(db, 'caruTareas', aviso.casoId), { ...aviso.tarea, ...firma(), creadaEn: serverTimestamp() });
+  }
   await lote.commit();
 }
 

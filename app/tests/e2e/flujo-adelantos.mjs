@@ -205,6 +205,41 @@ try {
   await admin.waitForSelector('#fichaAdelantos', { state: 'detached' });
   ok('y al anular se deshacen', (await total('adelantos')) === 0);
 
+  // ---------- adelanta un empleado: el administrador se entera por una tarea ----------
+  await ir(emp, `#/propietarios/${ids.ana}`);
+  await emp.waitForSelector('#fichaSaldo');
+  await emp.click('[data-accion="emitir-liquidacion"]');
+  await emp.locator('#lqAdelantos summary').click();
+  await emp.locator(`#lqAdelantos label:has-text("Marta Prueba"):has-text("${MES_ANTERIOR}") input`).check();
+  await emp.click('#lqEmitir');
+  await emp.waitForSelector('#lqVista');
+  ok('el empleado adelanta, y no ve "Pagar"', (await emp.locator('#lqPagar').count()) === 0);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  const conTarea = await cuandoSeVea(base, (t) => t.caruTareas.length === 1);
+  const tarea = conTarea.caruTareas[0];
+  ok('queda una sola tarea: ' + tarea.pregunta, tarea.id === 'adel_3' && tarea.pregunta === `Laura adelantó $ 95.000 a Ana Ejemplo (Marta Prueba, ${MES_ANTERIOR})`);
+
+  await ir(admin, '#/carmencita');
+  const card = admin.locator('#view [data-tarea="adel_3"]');
+  // en el calendario del día; al tocarla se abre la tarjeta de la tarea
+  await admin.locator('#view [data-car-grupo="adel_3"]').click();
+  await card.waitFor();
+  ok('dice quién, cuánto, a quién y qué mes', (await card.innerText()).includes(`Laura adelantó $ 95.000 a Ana Ejemplo (Marta Prueba, ${MES_ANTERIOR})`));
+  const botones = await card.locator('button').allInnerTexts();
+  ok('con una sola acción, "Visto", y el enlace: ' + botones.join(' | '), botones.map((x) => x.trim()).join('|') === 'Visto|Ver caso|Ver liquidación →');
+  await admin.screenshot({ path: SHOTS + '/ad-tarea.png' });
+  await card.locator('button:has-text("Ver liquidación")').click();
+  await admin.waitForSelector('#modalOverlay.show #lqVista');
+  ok('el enlace abre esa liquidación', (await texto(admin, '#lqVista')).includes('Marta Prueba') && !(await admin.evaluate(() => location.hash)).includes('liq='));
+  await cerrar();
+  await admin.waitForTimeout(600);
+  ok('y no se vuelve a abrir sola', (await admin.locator('#modalOverlay.show').count()) === 0);
+  await ir(admin, '#/carmencita');
+  if (!(await card.isVisible())) await admin.locator('#view [data-car-grupo="adel_3"]').click();
+  await card.locator('button:has-text("Visto")').click();
+  await cuandoSeVea(base, (t) => t.caruTareas[0].estado === 'hecha');
+  ok('"Visto" la termina', (await base()).caruCasos[0].estado === 'cerrado');
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {

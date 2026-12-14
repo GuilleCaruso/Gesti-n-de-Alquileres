@@ -98,7 +98,7 @@ Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio 
 
 **Pendiente de pago.** "Ver sin emitir" arma la liquidación sin guardarla. Una emitida que todavía se debe se muestra "Emitida, pendiente de pago" y el administrador la ve como aviso en Inicio. Las pestañas de Propietarios por mes (Liquidados, A liquidar, Falta pagar) se calculan en `src/domain/propietarios-pestanas.js`.
 
-**Adelantos.** El administrador puede agregar a una liquidación meses que el inquilino debe (`src/domain/adelantos.js`): un movimiento de monto 0 deja el titular `adelantos` en negativo, y el cobro posterior de ese mes devuelve ahí la parte del propietario.
+**Adelantos.** El administrador o un empleado pueden agregar a una liquidación meses que el inquilino debe (`src/domain/adelantos.js`; si es un empleado, en el mismo lote nace una tarea de Carmencita `adel_<N°>` para el administrador): un movimiento de monto 0 deja el titular `adelantos` en negativo, y el cobro posterior de ese mes devuelve ahí la parte del propietario.
 
 **Redondeo.** En pesos se paga el neto al múltiplo de $ 1.000 más cercano (`totales.ARS.aPagar` y `.redondeo`; `neto` sigue siendo el saldo). La diferencia pasa a la liquidación siguiente. Cuando hay redondeo, debajo del neto van "Redondeo" y "A pagar"; sin redondeo queda el renglón del neto solo. Las emitidas antes no tienen esos campos y se ven y se pagan como se emitieron.
 

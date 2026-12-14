@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { armarAdelantos, candidatos, detalleAdelantos, pendienteDeRecuperar, recuperacionIniciada } from '../../src/domain/adelantos.js';
+import { armarAdelantos, avisoParaElAdmin, candidatos, detalleAdelantos, pendienteDeRecuperar, recuperacionIniciada } from '../../src/domain/adelantos.js';
 import { armarMovimientoCobro, armarRetiroHonorarios, filasTitulares, honorariosRetirables, motivoSinRestaurar } from '../../src/domain/caja.js';
 import { armarAnulacion, armarLiquidacion, armarPago, detalleLiquidacion, diferenciaPendiente, movimientosSinLiquidar, siguienteNumero } from '../../src/domain/liquidaciones.js';
+import { puedeResponder, responder, rutaDelEnlace } from '../../src/domain/caru.js';
 import { saldoPropietario } from '../../src/domain/propietarios.js';
 
 const HOY = '2026-12-15';
@@ -176,5 +177,51 @@ describe('retirar honorarios', () => {
     const movs = [...honorarios, adelanto('banco', 9000), { ...mov('usd', [{ titular: 'honorarios', monto: 50 }]), moneda: 'USD' }];
     expect(honorariosRetirables(movs, { id: 'usd', moneda: 'USD' })).toBe(50);
     expect(() => armarRetiroHonorarios({ cuenta: cuentas[1], monto: 2000, movimientos: movs, usuario: ADMIN, fecha: HOY, id: 'r' })).toThrow(/supera/);
+  });
+});
+
+describe('cuando adelanta un empleado, el administrador se entera', () => {
+  const EMPLEADO = { uid: 'emp', rol: 'empleado', activo: true, nombre: 'Laura' };
+  const usuarios = [EMPLEADO, { ...ADMIN, nombre: 'Guillermo' }];
+  const movs = (claves) => {
+    const d = datos();
+    return armarAdelantos({ elegidos: ofrecidos(d).filter((c) => claves.includes(c.periodo)), liquidacionId: '4', ownerId: 'ana', cuentas, usuario: EMPLEADO, fecha: HOY });
+  };
+  const aviso = (claves, usuario = EMPLEADO) => avisoParaElAdmin({ adelantos: movs(claves), liquidacionId: '4', ownerId: 'ana', usuario, usuarios, personas, contratos: [contrato()], hoy: HOY });
+
+  test('una tarea por liquidación, con id fijo, para el administrador', () => {
+    const { casoId, caso, tarea } = aviso(['2026-11']);
+    expect(casoId).toBe('adel_4');
+    expect(tarea).toMatchObject({ casoId: 'adel_4', pregunta: 'Laura adelantó $ 95.000 a Ana Ejemplo (Juan Prueba, Noviembre 2026)', responsableUid: 'admin', soloAdmin: false, estado: 'pendiente', vence: HOY });
+    expect(caso).toMatchObject({ flujoId: 'adelanto', estado: 'abierto', soloAdmin: false, origen: { tipo: 'adelanto', id: '4' } });
+    expect(caso.pasos[0]).toMatchObject({ tipo: 'opciones', enlace: { modulo: 'propietarios', id: 'ana', liquidacion: '4' } });
+    expect(caso.pasos[0].opciones.map((o) => o.valor)).toEqual(['Visto']);
+  });
+  test('varios meses van en la misma, con el total', () => {
+    expect(aviso(['2026-11', '2026-12']).tarea.pregunta).toBe('Laura adelantó $ 190.000 a Ana Ejemplo (Juan Prueba, Noviembre 2026; Juan Prueba, Diciembre 2026)');
+  });
+  test('si adelanta el administrador, o no hay adelantos, no hay tarea', () => {
+    expect(aviso(['2026-11'], ADMIN)).toBe(null);
+    expect(aviso([])).toBe(null);
+  });
+  test('el enlace abre esa liquidación en la ficha del propietario', () => {
+    expect(rutaDelEnlace(aviso(['2026-11']).caso.pasos[0].enlace, {})).toBe('#/propietarios/ana?liq=4');
+  });
+  test('sin un administrador activo no se puede adelantar', () => {
+    expect(() => avisoParaElAdmin({ adelantos: movs(['2026-11']), liquidacionId: '4', ownerId: 'ana', usuario: EMPLEADO, usuarios: [EMPLEADO], personas, contratos: [contrato()], hoy: HOY }))
+      .toThrow('No hay ningún administrador activo');
+  });
+  test('hasta 24 meses por liquidación', () => {
+    const uno = ofrecidos(datos())[0];
+    const elegidos = Array.from({ length: 25 }, () => uno);
+    expect(() => armarAdelantos({ elegidos, liquidacionId: '4', ownerId: 'ana', cuentas, usuario: EMPLEADO, fecha: HOY })).toThrow('hasta 24 meses');
+  });
+  test('solo el administrador la responde, y "Visto" la termina', () => {
+    const { caso, tarea } = aviso(['2026-11']);
+    const t = { id: 'adel_4', ...tarea };
+    expect(puedeResponder(t, EMPLEADO, {})).toBe(false);
+    const r = responder({ caso: { id: 'adel_4', ...caso }, tarea: t, valor: 'Visto', usuario: ADMIN, usuarios, grupos: {}, hoy: HOY });
+    expect(r.cambiosTarea.estado).toBe('hecha');
+    expect(r.cierre).toEqual({ resultado: 'Visto' });
   });
 });

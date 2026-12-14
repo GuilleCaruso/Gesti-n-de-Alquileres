@@ -293,17 +293,19 @@ service cloud.firestore {
           && e.reparto[0].titular == r[0].titular && e.moneda == nuevo().moneda && !('anulado' in e);
       }
       // adelanto de un alquiler sin cobrar: no mueve plata (monto 0): la parte del propietario sube y 'adelantos' queda en
-      // negativo. Solo el administrador, en una cuenta que todos ven, y nace en el mismo lote que su liquidación
+      // negativo. En una cuenta que todos ven, y nace en el mismo lote que su liquidación. Si lo carga un empleado,
+      // en ese lote nace también la tarea que le avisa al administrador
       function adelantoValido() {
         let o = nuevo().origen;
         let r = nuevo().reparto;
         let ruta = /databases/$(database)/documents/liquidaciones/$(o.id);
         let l = getAfter(ruta).data;
-        return esAdmin() && nuevo().tipo == 'ingreso' && nuevo().monto == 0 && nuevo().soloAdmin == false
+        return nuevo().tipo == 'ingreso' && nuevo().monto == 0 && nuevo().soloAdmin == false
           && id == 'adel-' + o.id + '-' + nuevo().contractId + '_' + nuevo().periodo
           && r is list && r.size() == 2 && r[0].titular == 'prop:' + l.ownerId && r[1].titular == 'adelantos'
           && r[0].monto is number && r[0].monto > 0 && r[1].monto is number && r[0].monto + r[1].monto == 0
-          && !exists(ruta) && l.creadoEn == request.time;
+          && !exists(ruta) && l.creadoEn == request.time
+          && (esAdmin() || getAfter(/databases/$(database)/documents/caruTareas/$('adel_' + o.id)).data.creadaEn == request.time);
       }
       // cobros, gastos y arreglos: cada parte mayor que cero, con titular conocido, y todas suman el monto.
       // Un cobro con reintegros puede tener hasta 6 partes; gastos y arreglos, 2 y nada a honorarios.
@@ -340,7 +342,7 @@ service cloud.firestore {
       function permitidoEmpleado(m) {
         let c = cuenta(m.cuentaId);
         return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false || m.origen.tipo in ['gasto', 'arreglo'])
-          && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion', 'adelanto']);
+          && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion']);
       }
       // un egreso en efectivo del empleado va atado a su gasto o arreglo: por fuera de la app no saca plata suelta
       function egresoEnEfectivo(m) { return m.tipo == 'egreso' && cuenta(m.cuentaId).efectivo == true; }
@@ -387,7 +389,7 @@ service cloud.firestore {
         && nuevo().creadoPor == request.auth.uid;
       // el empleado, además, solo lo que cargó él y el mismo día
       allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen) && mitadesJuntas(resource.data)
-        && (esAdmin() || (resource.data.soloAdmin == false && permitidoEmpleado(resource.data) && seAnulaConSuDocumento()
+        && (esAdmin() || (resource.data.soloAdmin == false && resource.data.origen.tipo != 'adelanto' && permitidoEmpleado(resource.data) && seAnulaConSuDocumento()
           && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
       allow delete: if false;
     }
@@ -487,6 +489,18 @@ service cloud.firestore {
       function cambia() { return nuevo().diff(resource.data).affectedKeys(); }
       // el caso nace abierto, a nombre de quien lo arranca y con el mismo soloAdmin que su flujo
       function nacimiento() {
+        return nuevo().origen.tipo == 'adelanto' ? deAdelanto() : deFlujo();
+      }
+      // el aviso de un alquiler adelantado no tiene flujo: nace en el mismo lote que su liquidación, con id fijo
+      function deAdelanto() {
+        let liq = /databases/$(database)/documents/liquidaciones/$(nuevo().origen.id);
+        return id == 'adel_' + nuevo().origen.id && nuevo().flujoId == 'adelanto' && nuevo().soloAdmin == false
+          && nuevo().titulo is string && nuevo().pasos is list && nuevo().pasos.size() == 1
+          && nuevo().estado == 'abierto' && !('cerradoPor' in nuevo())
+          && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+          && !exists(liq) && getAfter(liq).data.creadoEn == request.time;
+      }
+      function deFlujo() {
         let f = get(/databases/$(database)/documents/caruFlujos/$(nuevo().flujoId)).data;
         return nuevo().titulo is string && nuevo().pasos is list && nuevo().pasos.size() > 0 && nuevo().pasos.size() <= 40
           && nuevo().estado == 'abierto' && !('cerradoPor' in nuevo()) && nuevo().origen.tipo in ['manual', 'recurrente', 'renovacion', 'reparacion']
@@ -535,6 +549,12 @@ service cloud.firestore {
           && esDia(nuevo().vence) && nuevo().reprogramaciones == 0 && nuevo().alerta == false && nuevo().creadaEn == request.time
           && !('respondidaPor' in nuevo());
       }
+      // los ids adel_ son del aviso de un adelanto: su propio caso, y le llega a un administrador activo
+      function esAvisoDeAdelanto() {
+        let c = getAfter(/databases/$(database)/documents/caruCasos/$(id)).data;
+        let u = get(/databases/$(database)/documents/usuarios/$(nuevo().responsableUid)).data;
+        return nuevo().casoId == id && c.origen.tipo == 'adelanto' && u.rol == 'admin' && u.activo == true;
+      }
       // queda a mi nombre: ya era mía, o estaba libre en mi grupo (responder la toma)
       function quedaMia() {
         return nuevo().responsableUid == request.auth.uid
@@ -574,7 +594,8 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/usuarios/$(nuevo().responsableUid)).data.rol == 'admin');
       }
       allow read: if activo() && (resource == null || esAdmin() || resource.data.soloAdmin == false);
-      allow create: if activo() && nacimiento() && (nuevo().soloAdmin == false || esAdmin());
+      allow create: if activo() && nacimiento() && (nuevo().soloAdmin == false || esAdmin())
+        && (!id.matches('^adel_.*') || esAvisoDeAdelanto());
       allow update: if activo() && !cambia().hasAny(['casoId', 'pasoId', 'soloAdmin', 'grupo', 'titulo', 'pregunta', 'creadaEn', 'anteriorId'])
         && (esAdmin() ? delAdministrador() : resource.data.soloAdmin == false && delEmpleado());
       allow delete: if false;

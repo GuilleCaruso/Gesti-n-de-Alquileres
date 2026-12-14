@@ -13,7 +13,7 @@ import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { alquilerHtml } from './contratos.js';
 import { direccion } from './gastos.js';
-import { importes, listaLiquidaciones } from './liquidaciones.js';
+import { abrirDesdeEnlace, importes, listaLiquidaciones } from './liquidaciones.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -178,9 +178,11 @@ export function vista({ d, perfil, id, params }) {
   return id ? vistaFicha(d, perfil, id, params) : vistaLista(d, params);
 }
 
-export function montar({ id }) {
+export function montar(ctx) {
+  const { id } = ctx;
   verMovimientos('caja');
   verLiquidaciones(true);
   verGastos(!!id);
   verArreglos(!!id);
+  if (id) abrirDesdeEnlace(ctx);
 }

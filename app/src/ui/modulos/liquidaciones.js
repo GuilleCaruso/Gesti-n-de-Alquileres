@@ -2,7 +2,7 @@
 // Se usan desde la ficha del propietario.
 import { esc, exacto, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { pideCuenta, saldoCuenta } from '../../domain/caja.js';
-import { armarAdelantos, candidatos, cuentaDeAdelanto, recuperacionIniciada } from '../../domain/adelantos.js';
+import { armarAdelantos, avisoParaElAdmin, candidatos, cuentaDeAdelanto, recuperacionIniciada } from '../../domain/adelantos.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../domain/liquidaciones.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
+import { listarUsuarios } from '../../services/usuarios.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { nombreCuenta } from './gastos.js';
@@ -101,10 +102,10 @@ function verModal(d, perfil, l) {
   acciones.forEach(([id, , , hacer]) => { box.querySelector('#' + id).onclick = () => hacer(perfil, l.id); });
 }
 
-// Los alquileres sin cobrar que se le pueden adelantar. Solo el administrador y con la caja configurada.
+// Los alquileres sin cobrar que se le pueden adelantar, con la caja configurada.
 function adelantables(perfil, ownerId) {
   const d = datos();
-  if (!esAdmin(perfil) || !d.movimientos || !d.pagosListos || !d.cargosListos || !d.adelantosListos || !pideCuenta(d.caja?.fechaArranque, hoyIso())) return [];
+  if (!d.movimientos || !d.pagosListos || !d.cargosListos || !d.adelantosListos || !pideCuenta(d.caja?.fechaArranque, hoyIso())) return [];
   return candidatos({ ...d, ownerId, hoy: hoyIso() }).filter((c) => cuentaDeAdelanto(d.cuentas, c.moneda));
 }
 
@@ -175,8 +176,20 @@ function emitir(perfil, ownerId) {
     try { ahora = armar(); } catch (e) { aviso(e.message); return; }
     if (JSON.stringify(ahora) !== JSON.stringify(armado)) { aviso('Los datos cambiaron mientras confirmabas. Cerrá y volvé a intentarlo.'); return; }
     ok.disabled = true;
+    let paraElAdmin = null;
     try {
-      await emitirLiquidacion(ahora.id, ahora.liquidacion, ahora.adelantos);
+      // si adelanta un empleado hay que saber a qué administrador avisarle
+      if (ahora.adelantos.length && !esAdmin(perfil)) {
+        paraElAdmin = avisoParaElAdmin({ adelantos: ahora.adelantos, liquidacionId: ahora.id, ownerId, usuario: perfil, usuarios: await listarUsuarios(), personas: datos().personas, contratos: datos().contratos, hoy: hoyIso() });
+      }
+    } catch (e) {
+      console.error('No se pudo armar el aviso para el administrador', e);
+      aviso('No se guardó nada: no se pudo preparar el aviso para el administrador. Revisá la conexión e intentá de nuevo.');
+      ok.disabled = false;
+      return;
+    }
+    try {
+      await emitirLiquidacion(ahora.id, ahora.liquidacion, ahora.adelantos, paraElAdmin);
     } catch (e) {
       console.error(e);
       aviso(e.code === 'permission-denied' ? 'Otra persona emitió una liquidación recién. Volvé a intentarlo.' : 'No se pudo guardar. Revisá la conexión e intentá de nuevo.');
@@ -324,6 +337,18 @@ const anular = (perfil, id) => conConfirmacion(
   (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.${a.adelantos.length ? ' Los alquileres adelantados se deshacen: el inquilino los sigue debiendo.' : ''}`,
   (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', a.adelantos),
   'Liquidación anulada');
+
+// El enlace de la tarea de un adelanto (?liq=N) abre esa liquidación una sola vez: el parámetro se saca de la
+// dirección antes de abrir, así los redibujos no la vuelven a abrir.
+export function abrirDesdeEnlace({ d, perfil, params }) {
+  const numero = params?.get('liq');
+  if (!numero || !d.liquidaciones || !d.movimientos || !d.listo) return;
+  history.replaceState(null, '', location.hash.split('?')[0]);
+  const l = buscar(d, numero);
+  if (!l) { aviso('No se encontró esa liquidación'); return; }
+  if (l.estado === 'Anulada') aviso('Esa liquidación está anulada');
+  verModal(d, perfil, l);
+}
 
 export const acciones = {
   'pagar-liquidacion': ({ perfil, ds }) => pagar(perfil, ds.id),

@@ -46,7 +46,8 @@ function enlaceDe(d, caso, paso) {
   const propertyId = contratoDe(d, caso)?.propertyId || d.arreglosAbiertos?.find((a) => a.id === caso.arregloId)?.propertyId;
   const ruta = rutaDelEnlace(paso.enlace, { propertyId }).slice(1);
   const nombre = { contratos: 'Contrato', arreglos: 'Arreglos', cobranzas: 'Cobranzas', aumentos: 'Aumentos', deudores: 'Deudores', propietarios: 'Propietarios', gastos: 'Gastos' };
-  return `<button class="btn btn-sm" data-nav="${esc(ruta)}">Ir a ${nombre[paso.enlace.modulo] || paso.enlace.modulo} →</button>`;
+  const texto = paso.enlace.liquidacion ? 'Ver liquidación' : `Ir a ${nombre[paso.enlace.modulo] || paso.enlace.modulo}`;
+  return `<button class="btn btn-sm" data-nav="${esc(ruta)}">${texto} →</button>`;
 }
 
 function controles(t, paso) {
@@ -62,6 +63,8 @@ function tarjeta(d, perfil, t, caso, { enCaso = false } = {}) {
   const paso = caso?.pasos?.find((p) => p.id === t.pasoId);
   const libre = !t.responsableUid;
   const puede = paso && puedeResponder(t, perfil, d.grupos);
+  // el aviso de un adelanto tiene una sola acción, "Visto": no se reprograma ni se deriva
+  const soloVisto = caso?.origen?.tipo === 'adelanto';
   const quien = libre ? `${esc(grupoNombre(d, t.grupo))} · sin tomar` : esc(nombreDe(d, t.responsableUid));
   return `<div class="card card-pad car-tarea ${t.alerta ? 'car-alerta' : ''}" data-tarea="${esc(t.id)}">
     <div class="car-cab"><div><b>${esc(enCaso ? t.titulo : caso?.titulo || t.titulo)}</b><span class="cell-sub">${enCaso ? '' : esc(t.titulo) + ' · '}${quien}</span></div>
@@ -70,12 +73,12 @@ function tarjeta(d, perfil, t, caso, { enCaso = false } = {}) {
     <div class="car-botones">${puede ? controles(t, paso) : ''}</div>
     <div class="car-botones car-secundarios">
       ${libre && esMia(t, perfil, d.grupos) ? boton('car-tomar', t.id, 'Tomar') : ''}
-      ${(esAdmin(perfil) || t.responsableUid === perfil.uid) ? boton('car-reprogramar', t.id, 'Reprogramar', 'btn-ghost') : ''}
-      ${esAdmin(perfil) ? boton('car-derivar', t.id, 'Derivar', 'btn-ghost') : ''}
+      ${!soloVisto && (esAdmin(perfil) || t.responsableUid === perfil.uid) ? boton('car-reprogramar', t.id, 'Reprogramar', 'btn-ghost') : ''}
+      ${!soloVisto && esAdmin(perfil) ? boton('car-derivar', t.id, 'Derivar', 'btn-ghost') : ''}
       ${enCaso ? '' : `<button class="btn btn-sm btn-ghost" data-nav="/carmencita/${esc(t.casoId)}">Ver caso</button>`}
       ${caso ? enlaceDe(d, caso, paso) : ''}
       ${caso && pasoDePlanilla(caso.pasos) ? botonPlanilla(caso.id) : ''}
-      ${boton('car-ayuda', t.id, 'Carmencita, esto me cuesta', 'btn-ghost')}
+      ${soloVisto ? '' : boton('car-ayuda', t.id, 'Carmencita, esto me cuesta', 'btn-ghost')}
     </div>
   </div>`;
 }

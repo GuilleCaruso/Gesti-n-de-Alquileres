@@ -4,14 +4,17 @@
 // 'adelantos' y no al propietario. El estado (pendiente o recuperado) no se guarda: sale de los cobros.
 
 import { ordenarCuentas, repartoConCargos } from './caja.js';
+import { iniciarCaso } from './caru.js';
 import { parteDeCargos } from './cargos.js';
 import { cobrosDelMes, deudas, nombreCompleto } from './consultas.js';
-import { periodoLabel } from './formato.js';
+import { money, periodoLabel } from './formato.js';
 import { numeroTexto } from './liquidaciones.js';
 import { pagoBase, sumaCargos } from './negocio.js';
 import { esAdmin } from './permisos.js';
 
 export const ADELANTOS = 'adelantos';
+// Por liquidación: es lo que la prueba de reglas asegura que entra en un solo lote.
+export const MAX_ADELANTOS = 24;
 const centavos = (n) => Math.round((n || 0) * 100);
 const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
 const vigentes = (adelantos) => (adelantos || []).filter((m) => !m.anulado);
@@ -57,7 +60,7 @@ export const cuentaDeAdelanto = (cuentas, mon) =>
 
 // Los movimientos de los meses elegidos: [{id, data}]. Se guardan junto con la liquidación.
 export function armarAdelantos({ elegidos, liquidacionId, ownerId, cuentas, usuario, fecha }) {
-  if (elegidos.length && !esAdmin(usuario)) throw new Error('Los adelantos los carga el administrador');
+  if (elegidos.length > MAX_ADELANTOS) throw new Error(`Se pueden adelantar hasta ${MAX_ADELANTOS} meses por liquidación. Destildá algunos.`);
   return elegidos.map((e) => {
     const cuenta = cuentaDeAdelanto(cuentas, e.moneda);
     if (!cuenta) throw new Error('Para adelantar hace falta una cuenta de banco o billetera activa en esa moneda, que no sea solo del administrador');
@@ -68,6 +71,31 @@ export function armarAdelantos({ elegidos, liquidacionId, ownerId, cuentas, usua
       propertyId: e.contrato.propertyId || null, contractId: e.contrato.id, periodo: e.periodo, soloAdmin: false, creadoPor: usuario.uid,
     } };
   });
+}
+
+// Cuando adelanta un empleado, el administrador se entera por una tarea de Carmencita que solo se marca "Visto".
+// Una por liquidación, con id fijo, y se guarda en el mismo lote. Si adelanta el administrador no hay tarea.
+export function avisoParaElAdmin({ adelantos, liquidacionId, ownerId, usuario, usuarios, personas, contratos, hoy }) {
+  if (!adelantos.length || esAdmin(usuario)) return null;
+  const nombre = (id) => nombreCompleto(personas.find((x) => x.id === id));
+  const total = {};
+  adelantos.forEach(({ data }) => { total[data.moneda] = (total[data.moneda] || 0) + centavos(delDueno(data).monto); });
+  const meses = adelantos.map(({ data }) => `${nombre(contratos.find((c) => c.id === data.contractId)?.tenantId)}, ${periodoLabel(data.periodo)}`);
+  const texto = `${usuario.nombre} adelantó ${Object.entries(total).map(([mon, v]) => money(v / 100, mon)).join(' + ')} a ${nombre(ownerId)} (${meses.join('; ')})`;
+  const flujo = {
+    id: 'adelanto', nombre: 'Alquiler adelantado', activo: true, soloAdmin: false, version: 1,
+    pasos: [{
+      id: 'visto', titulo: 'Alquiler adelantado', pregunta: texto, tipo: 'opciones', responsable: { tipo: 'admin' }, plazo: { dias: 0 },
+      opciones: [{ valor: 'Visto', destino: { accion: 'terminar', resultado: 'Visto' } }],
+      enlace: { modulo: 'propietarios', id: ownerId, liquidacion: liquidacionId },
+    }],
+  };
+  const casoId = 'adel_' + liquidacionId;
+  const { caso, tarea } = iniciarCaso({
+    flujo, casoId, titulo: `Adelanto – ${nombre(ownerId)} (liquidación ${numeroTexto(Number(liquidacionId))})`,
+    origen: { tipo: 'adelanto', id: liquidacionId }, usuario, usuarios, hoy,
+  });
+  return { casoId, caso, tarea };
 }
 
 // El detalle de "Gastos absorbidos": un renglón por adelanto vigente, del más nuevo al más viejo.

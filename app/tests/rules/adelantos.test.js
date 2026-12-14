@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
 
@@ -21,6 +21,8 @@ beforeEach(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'usuarios/admin1'), { nombre: 'Administrador', rol: 'admin', activo: true });
     await setDoc(doc(db, 'usuarios/emp1'), { nombre: 'Empleado 1', rol: 'empleado', activo: true });
+    await setDoc(doc(db, 'usuarios/emp2'), { nombre: 'Empleado 2', rol: 'empleado', activo: true });
+    await setDoc(doc(db, 'usuarios/viejo'), { nombre: 'Administrador de antes', rol: 'admin', activo: false });
     await setDoc(doc(db, 'cuentas/uno'), { nombre: 'uno', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true });
     await setDoc(doc(db, 'cuentas/grande'), { nombre: 'grande', tipo: 'efectivo', efectivo: true, moneda: 'ARS', soloAdmin: true, activa: true });
   });
@@ -34,12 +36,21 @@ const adelanto = (periodo = '2026-11', extra = {}, uid = 'admin1') => ({ cuentaI
 const idDe = (periodo) => `adel-1-c1_${periodo}`;
 const liquidacion = (uid = 'admin1', movimientos = []) => ({ numero: 1, ownerId: 'ana', fecha: '2026-12-15', creadaPor: uid, movimientos, totales: {}, pagos: [], estado: 'Emitida', creadoEn: serverTimestamp() });
 
-// como la app: la liquidación y sus adelantos en un solo lote
-function emitir(uid, movs, datos) {
+const caso = (uid, extra = {}) => ({ flujoId: 'adelanto', titulo: 'Adelanto', pasos: [{ id: 'visto', tipo: 'opciones', opciones: [{ valor: 'Visto' }] }], estado: 'abierto', soloAdmin: false,
+  origen: { tipo: 'adelanto', id: '1' }, creadoPor: uid, creadoEn: serverTimestamp(), ...extra });
+const tarea = (extra = {}) => ({ casoId: 'adel_1', pasoId: 'visto', titulo: 'Adelanto', pregunta: 'x', soloAdmin: false, grupo: null, responsableUid: 'admin1', vence: '2026-12-15',
+  hora: null, atrasada: false, estado: 'pendiente', reprogramaciones: 0, alerta: false, intento: 0, anteriorId: null, creadaEn: serverTimestamp(), ...extra });
+
+// como la app: la liquidación, sus adelantos y (si adelanta un empleado) la tarea, en un solo lote
+function emitir(uid, movs, datos, aviso = uid === 'emp1', deTarea = {}) {
   const db = como(uid);
   const b = writeBatch(db);
   b.set(doc(db, 'liquidaciones/1'), datos || liquidacion(uid, Object.keys(movs)));
   Object.entries(movs).forEach(([id, m]) => b.set(doc(db, 'movimientos/' + id), m));
+  if (aviso) {
+    b.set(doc(db, 'caruCasos/adel_1'), caso(uid));
+    b.set(doc(db, 'caruTareas/adel_1'), tarea(deTarea));
+  }
   return b.commit();
 }
 function anular(uid, { movs = [], liq = true } = {}) {
@@ -56,8 +67,56 @@ describe('adelantos', () => {
     await assertSucceeds(emitir('admin1', Object.fromEntries(['2026-09', '2026-10', '2026-11'].map((p) => [idDe(p), adelanto(p)]))));
   });
 
-  test('el empleado no puede adelantar', async () => {
-    await assertFails(emitir('emp1', { [idDe('2026-11')]: adelanto('2026-11', {}, 'emp1') }));
+  const meses = (n, uid) => Object.fromEntries(Array.from({ length: n }, (_, i) => {
+    const p = `20${25 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+    return [idDe(p), adelanto(p, {}, uid)];
+  }));
+
+  test('el empleado adelanta si en el mismo lote queda la tarea para el administrador', async () => {
+    await assertFails(emitir('emp1', meses(1, 'emp1'), null, false));
+    await assertSucceeds(emitir('emp1', meses(1, 'emp1')));
+  });
+
+  test('la tarea le llega a un administrador activo, no a un empleado', async () => {
+    for (const responsableUid of ['emp1', 'emp2', 'viejo', null]) {
+      await assertFails(emitir('emp1', meses(1, 'emp1'), null, true, { responsableUid, ...(responsableUid ? {} : { grupo: 'x' }) }));
+    }
+    await assertFails(emitir('emp1', meses(1, 'emp1'), null, true, { estado: 'hecha' }));
+  });
+
+  test('nadie deja sembrada una tarea adel_ de otro caso', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'caruCasos/otro'), { soloAdmin: false, estado: 'abierto', origen: { tipo: 'manual' } });
+    });
+    for (const casoId of ['otro', 'adel_1']) {
+      await assertFails(setDoc(doc(como('emp1'), 'caruTareas/adel_1'), tarea({ casoId })));
+    }
+  });
+
+  test('el empleado adelanta veinticuatro meses en un solo lote', async () => {
+    await assertSucceeds(emitir('emp1', meses(24, 'emp1')));
+  });
+
+  test('el empleado no anula el adelanto ni responde la tarea', async () => {
+    await assertSucceeds(emitir('emp1', meses(1, 'emp1')));
+    await assertFails(anular('emp1', { movs: Object.keys(meses(1, 'emp1')), liq: false }));
+    const db = como('emp1');
+    await assertFails(updateDoc(doc(db, 'caruTareas/adel_1'), { estado: 'hecha', respondidaPor: 'emp1', respondidaEn: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'caruTareas/adel_1'), { estado: 'hecha', respondidaPor: 'admin1', respondidaEn: serverTimestamp() }));
+  });
+
+  test('la tarea de un adelanto no existe sin una liquidación nueva con ese número', async () => {
+    const db = como('emp1');
+    const suelto = writeBatch(db);
+    suelto.set(doc(db, 'caruCasos/adel_1'), caso('emp1'));
+    suelto.set(doc(db, 'caruTareas/adel_1'), tarea());
+    await assertFails(suelto.commit());
+    for (const extra of [{ soloAdmin: true }, { flujoId: 'otro' }, { origen: { tipo: 'adelanto', id: '9' } }, { estado: 'cerrado' }]) {
+      const b = writeBatch(db);
+      b.set(doc(db, 'liquidaciones/1'), liquidacion('emp1'));
+      b.set(doc(db, 'caruCasos/adel_1'), caso('emp1', extra));
+      await assertFails(b.commit());
+    }
   });
 
   test('no existe sin su liquidación nueva, ni para otro propietario, ni moviendo plata', async () => {
