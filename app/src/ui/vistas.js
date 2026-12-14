@@ -10,6 +10,7 @@ import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp, aviso } from './bas
 import { icon } from './icons.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 import { tarjetaConfiguracion as tarjetaCarmencita } from './modulos/carmencita.js';
+import { montarInstalar, tarjetaInstalar } from './instalar.js';
 
 // La fecha de la última copia se recuerda en esta computadora.
 const CLAVE_COPIA = 'caruso.ultimaCopia';
@@ -36,6 +37,7 @@ export function vistaConfiguracion(perfil, d) {
     </div>` : ''}
     ${esAdmin(perfil) ? tarjetaCuentas(d) : ''}
     ${esAdmin(perfil) ? tarjetaCarmencita(d) : ''}
+    ${tarjetaInstalar()}
     <div class="card card-pad" style="margin-top:16px;">
       <div class="section-title" style="margin-bottom:4px;">WhatsApp en esta computadora</div>
       <div class="page-sub" style="margin-bottom:12px;">Dónde se abren los avisos de aumento. Se guarda en esta computadora: cada PC puede tener el suyo.</div>
@@ -48,6 +50,7 @@ export function vistaConfiguracion(perfil, d) {
 }
 
 export function montarConfiguracion(perfil, alTerminar) {
+  montarInstalar();
   if (esAdmin(perfil)) montarCuentas();
   const copia = document.getElementById('cfgCopia');
   if (copia) copia.onclick = async () => {
