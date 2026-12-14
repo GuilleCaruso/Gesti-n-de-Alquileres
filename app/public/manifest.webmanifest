@@ -1,0 +1,38 @@
+{
+  "id": "/",
+  "name": "Caruso Propiedades",
+  "short_name": "Caruso",
+  "description": "Sistema de gestión de alquileres",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#004E3F",
+  "background_color": "#004E3F",
+  "icons": [
+    {
+      "src": "/iconos/192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/recortable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/iconos/recortable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
