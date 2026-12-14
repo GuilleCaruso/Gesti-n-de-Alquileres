@@ -7,20 +7,6 @@ import { arrancar, ir, quieta, cerrarVentana, ok } from './semilla.mjs';
 
 // "pantalla · qué" → se corrige en el rediseño
 const CONOCIDAS = [
-  '/contratos · buscador aplastado',
-  'empleado /contratos · buscador aplastado',
-  '/cobranzas · tabla 1: última columna',
-  '/cobranzas · tabla 1: botón Recibo',
-  '/cobranzas · tabla 1: botón Deshacer',
-  '/cobranzas · tabla 1: botón Seguir cobrando',
-  '/cobranzas · tabla 1: botón Cobrar',
-  'empleado /cobranzas · tabla 1: última columna',
-  'empleado /cobranzas · tabla 1: botón Recibo',
-  'empleado /cobranzas · tabla 1: botón Deshacer',
-  'empleado /cobranzas · tabla 1: botón Seguir cobrando',
-  'empleado /cobranzas · tabla 1: botón Cobrar',
-  '/aumentos?filtro=proximo · tabla 1: última columna',
-  '/aumentos?filtro=proximo · tabla 1: botón Actualizar',
   'ventana ficha de persona · botón principal "Guardar cambios": queda debajo del borde',
   'ventana nueva propiedad · botón principal "Guardar propiedad": queda debajo del borde',
   'ventana editar propiedad · botón principal "Guardar cambios": queda debajo del borde',
@@ -119,7 +105,8 @@ try {
   const boton = (selector) => (pg) => pg.locator(selector).first().click();
   const fila = (texto, selector) => (pg) => pg.locator(`#view tr:has-text("${texto}") ${selector}`).first().click();
 
-  const menu = await admin.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav));
+  // Inicio ya no está en los grupos (se entra por el logo): se suma a mano
+  const menu = ['/inicio', ...await admin.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];
   ok(`el menú tiene ${menu.length} pantallas`, menu.length >= 13);
   const rutas = [...menu, '/aumentos?filtro=proximo', '/aumentos?filtro=manuales', '/aumentos?ver=todos', '/caja/cta1', '/propietarios/per01',
     '/propiedades/pro01', '/propiedades/pro01?tab=contrato', '/propiedades/pro01?tab=cobros', '/carmencita', '/carmencita?vista=mes', '/propietarios?t=liquidados', '/propietarios?t=aliquidar', '/propietarios?t=impagos'];
@@ -166,7 +153,7 @@ try {
   await ventana(admin, '', '/propietarios/per01', 'ver sin emitir', boton('[data-accion="previsualizar-liquidacion"]'));
 
   const emp = await app.nueva('empleado');
-  const menuEmp = await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav));
+  const menuEmp = ['/inicio', ...await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];
   for (const r of menuEmp) await pantalla(emp, 'empleado ', r);
 
   console.log(`${miradas.length} pantallas y ventanas miradas`);

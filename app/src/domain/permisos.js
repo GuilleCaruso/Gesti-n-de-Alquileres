@@ -46,5 +46,19 @@ export const seccionesSistema = (usuario) =>
   [{ key: 'importar', label: 'Importar datos', icon: 'inbox', soloAdmin: true }, { key: 'usuarios', label: 'Usuarios', icon: 'personas', soloAdmin: true }, { key: 'configuracion', label: 'Configuración', icon: 'configuracion' }]
     .filter((s) => !s.soloAdmin || esAdmin(usuario));
 
+// La barra de arriba: tres grupos de trabajo con su nombre y Sistema como ícono. Inicio está en el logo y Carmencita en su campana.
+export const GRUPOS = [
+  { key: 'cobranza', label: 'Cobranza', secciones: ['cobranzas', 'deudores', 'aumentos'] },
+  { key: 'administracion', label: 'Administración', secciones: ['contratos', 'propiedades', 'personas'] },
+  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'arreglos', 'caja'] },
+  { key: 'sistema', label: 'Sistema', icon: 'configuracion', secciones: ['importar', 'usuarios', 'configuracion'] },
+];
+
+// Los grupos de un usuario, cada uno con las secciones que puede ver. Un grupo sin ninguna no aparece.
+export const menuDe = (usuario) => {
+  const todas = [...SECCIONES, ...seccionesSistema(usuario)];
+  return GRUPOS.map((g) => ({ ...g, items: g.secciones.map((k) => todas.find((s) => s.key === k)).filter(Boolean) })).filter((g) => g.items.length);
+};
+
 export const puedeEntrar = (key, usuario) =>
   SECCIONES.some((s) => s.key === key) || seccionesSistema(usuario).some((s) => s.key === key);

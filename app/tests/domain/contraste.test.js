@@ -27,7 +27,6 @@ const PARES = [
   ['--accent', '--surface'], ['--accent', '--paper-0'], ['--ink-900', '--danger-bg'], ['--ink-600', '--danger-bg'],
   ['--on-primary', '--saffron-500'], ['--on-primary', '--saffron-600'],
   ['--on-pine', '--pine-900'], ['--on-pine', '--pine-800'], ['--on-pine', '--pine-700'],
-  ['--sidebar-fg', '--pine-900'], ['--sidebar-fg-muted', '--pine-900'], ['--sidebar-fg-muted', '--pine-800'], ['--sidebar-fg', '--pine-700'],
   ['--orange-on-pine', '--pine-900'],
 ];
 
@@ -37,7 +36,7 @@ describe.each([['claro', claro], ['oscuro', oscuro]])('contraste en el tema %s',
     expect(v[fondo], fondo).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(ratio(v[texto], v[fondo]), `${texto} ${v[texto]} sobre ${fondo} ${v[fondo]}`).toBeGreaterThanOrEqual(4.5);
   });
-  it('la barra lateral es #004E3F en los dos temas', () => {
+  it('el verde de la marca es #004E3F en los dos temas', () => {
     expect(v['--pine-900'].toUpperCase()).toBe('#004E3F');
   });
 });

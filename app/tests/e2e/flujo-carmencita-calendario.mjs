@@ -3,6 +3,7 @@
 import { tmpdir } from 'node:os';
 import { arrancar, cuandoSeVea, escribir, ir, ok, quieta } from './semilla.mjs';
 import { armarFlujo, FLUJOS_V1 } from '../../src/domain/caru-flujos.js';
+import { cambiarTema } from './menu.mjs';
 
 const SHOTS = process.env.SHOTS || tmpdir();
 const LUNES = new Date('2026-12-14T09:00:00-03:00');
@@ -179,7 +180,7 @@ try {
     return !mal.length;
   };
   const sale = (sel) => admin.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth + 1); }).length, sel);
-  await admin.click('#temaBtn');
+  await cambiarTema(admin);
   for (const [nombre, ancho] of [['1366', 1366], ['320', 320]]) {
     await admin.setViewportSize({ width: ancho, height: 768 });
     for (const [vista, ruta] of [['semana', '#/carmencita?ver=todas'], ['mes', '#/carmencita?ver=todas&vista=mes']]) {

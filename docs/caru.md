@@ -165,7 +165,7 @@ El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranqu
 - **Carmencita → Ventas** (todos): leads activos, inactivos y convertidos; reactivar un lead y arrancar una tasación nueva. A un empleado no se le abren los casos que no puede ver ("Solo lo ve el administrador").
 - **Carmencita → Flujos** (admin): el editor (lista de pasos, tipo, responsable, plazo, destino de cada respuesta, reintentos, reordenar, activar o desactivar, y la opción "Solo lo ve el administrador"). Valida que cada "ir a" apunte a un paso que existe y avisa si un paso queda inalcanzable.
 - **Planilla de tasación:** "Imprimir planilla de visita" arma una hoja A4 con los campos del formulario de la visita.
-- **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Carmencita" en el arreglo; el botón "C" arriba a la derecha, que abre el panel (pestañas Hoy, Casos y Ventas, "+ Nuevo" y el selector "Mías / Todas" del administrador; Hoy es la agenda por día con las mismas tarjetas del calendario) (desde el 13/12/2026 reemplaza a la tarjeta "Carmencita: hoy" de Inicio y a la entrada del menú).
+- **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Carmencita" en el arreglo; la campana de arriba (hasta el 14/12/2026, un botón verde con una "C"), que abre el panel (pestañas Hoy, Casos y Ventas, "+ Nuevo" y el selector "Mías / Todas" del administrador; Hoy es la agenda por día con las mismas tarjetas del calendario) (desde el 13/12/2026 reemplaza a la tarjeta "Carmencita: hoy" de Inicio y a la entrada del menú).
 - **Usuarios:** edición de grupos (etapa 1).
 - **Configuración** (solo admin): fecha de arranque de Carmencita; no se puede adelantar una vez puesta (etapa 3).
 

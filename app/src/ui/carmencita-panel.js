@@ -1,11 +1,11 @@
-// Carmencita como asistente: el botón redondo de arriba y el panel lateral, que se abre sobre cualquier pantalla.
+// Carmencita como asistente: la campana de arriba y el panel lateral, que se abre sobre cualquier pantalla.
 // Las tarjetas son las de la pantalla Hoy, así que sus botones andan igual.
 import { esc } from '../domain/formato.js';
 import { agendaPanel, casosPanel, cuantasHoy, soloDelEquipo } from './modulos/carmencita.js';
 import { ventasPanel } from './modulos/carmencita-ventas.js';
 import { icon } from './icons.js';
 
-export const botonCarmencita = () => `<button class="caru-btn" id="caruBtn" aria-label="Carmencita" aria-haspopup="dialog" aria-expanded="false" aria-controls="caruPanel">C<span id="caruNumero"></span></button>`;
+export const botonCarmencita = () => `<button type="button" class="barra-btn" id="caruBtn" title="Carmencita" aria-label="Carmencita" aria-haspopup="dialog" aria-expanded="false" aria-controls="caruPanel">${icon('campana')}<span id="caruNumero"></span></button>`;
 export const marcoCarmencita = () => `<div class="drawer-overlay" id="caruFondo"><div class="drawer caru-panel" id="caruPanel" role="dialog" aria-modal="true" aria-label="Carmencita"></div></div>`;
 
 const PESTANAS = [['hoy', 'Hoy'], ['casos', 'Casos'], ['ventas', 'Ventas']];

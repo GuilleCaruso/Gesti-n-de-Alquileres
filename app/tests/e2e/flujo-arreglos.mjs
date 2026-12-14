@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { irPorMenu } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -108,7 +109,7 @@ try {
   // ---------- alta y etapas (el empleado) ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
-  await emp.click('.nav-item[data-nav="/arreglos"]');
+  await irPorMenu(emp, '/arreglos');
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay arreglos pendientes")');
   await emp.click('[data-accion="nuevo-arreglo"]');
   await emp.fill('#arPropiedadBuscar', 'PASAJE TRES,300');

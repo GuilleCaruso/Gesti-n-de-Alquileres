@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cambiarTema } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -77,21 +78,22 @@ try {
   // ---------- el botón ----------
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#caruBtn .caru-num');
-  ok('Carmencita no está en el menú lateral', (await admin.locator('#navList [data-nav="/carmencita"]').count()) === 0);
+  ok('Carmencita no está en el menú de secciones', (await admin.locator('#navList [data-nav="/carmencita"]').count()) === 0);
   ok('Inicio sin la tarjeta de Carmencita', (await admin.locator('#inicioCarmencita').count()) === 0);
   const caja = await admin.locator('#caruBtn').boundingBox();
-  ok('botón redondo de 44 px', Math.round(caja.width) === 44 && Math.round(caja.height) === 44 && (await admin.locator('#caruBtn').evaluate((e) => getComputedStyle(e).borderRadius)) === '50%');
+  ok('es una campana de 40 px, como los otros botones de la barra', Math.round(caja.width) === 40 && Math.round(caja.height) === 40 && (await admin.locator('#caruBtn > svg').count()) === 1);
   const n = await admin.locator('#caruBtn .caru-num').boundingBox();
   ok('el número va arriba a la derecha', n.x + n.width / 2 > caja.x + caja.width / 2 && n.y + n.height / 2 < caja.y + caja.height / 2);
-  ok('aria-label y la C', (await admin.getAttribute('#caruBtn', 'aria-label')) === 'Carmencita' && (await admin.textContent('#caruBtn')).trim().startsWith('C'));
+  ok('aria-label y nombre al pasar el mouse', (await admin.getAttribute('#caruBtn', 'aria-label')) === 'Carmencita' && (await admin.getAttribute('#caruBtn', 'title')) === 'Carmencita');
   ok('el número es el de las tareas vencidas o de hoy', (await numero(admin)) === '1');
   const colores = async () => {
     const boton = await estilo(admin, '#caruBtn');
     const num = await estilo(admin, '#caruBtn .caru-num');
-    return boton.fondo === 'rgb(0, 78, 63)' && boton.color === 'rgb(255, 255, 255)' && boton.letra.includes('Fraunces') && num.fondo === 'rgb(241, 151, 73)';
+    const texto = await admin.evaluate(() => getComputedStyle(document.body).color);
+    return boton.fondo === 'rgba(0, 0, 0, 0)' && boton.color === texto && num.fondo === 'rgb(241, 151, 73)';
   };
-  ok('verde, C blanca en Fraunces y número naranja (claro)', await colores());
-  await admin.click('#temaBtn');
+  ok('campana del color del texto y número naranja (claro)', await colores());
+  await cambiarTema(admin);
   ok('los mismos colores en oscuro', await colores());
 
   // ---------- el panel ----------
@@ -112,7 +114,7 @@ try {
     && (await admin.locator('#caruPanel [data-nav="/carmencita?t=nuevo"]').count()) === 1 && (await admin.locator('#caruPanel [data-nav="/carmencita"]').count()) === 1);
   await admin.screenshot({ path: SHOTS + '/carmencita-panel-oscuro.png' });
   await admin.click('#caruCerrar');
-  await admin.click('#temaBtn');
+  await cambiarTema(admin);
 
   // cerrar: X, Esc, afuera y el mismo botón; el foco vuelve al botón
   const abrir = async () => { await admin.click('#caruBtn'); await admin.waitForSelector('#caruPanel.show .car-carta'); };
@@ -175,7 +177,7 @@ try {
 
   // la pantalla completa en oscuro
   await ir(admin, '#/carmencita');
-  if ((await admin.evaluate(() => document.documentElement.getAttribute('data-theme'))) !== 'dark') await admin.click('#temaBtn');
+  if ((await admin.evaluate(() => document.documentElement.getAttribute('data-theme'))) !== 'dark') await cambiarTema(admin);
   const fondo = (await estilo(admin, 'body')).fondo.match(/\d+/g).map(Number);
   ok('la pantalla de Carmencita en oscuro', fondo[0] < 60 && fondo[1] < 60);
 

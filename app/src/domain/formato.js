@@ -54,6 +54,13 @@ export const prevPeriodo = (p) => {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 };
 
+// Las del círculo de usuario: la primera letra de las dos primeras palabras del nombre; sin nombre, la del usuario (email).
+export const iniciales = ({ nombre, email } = {}) => {
+  const palabras = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+  const letras = palabras.length ? palabras.slice(0, 2).map((p) => p[0]).join('') : String(email || '').trim().slice(0, 1);
+  return letras.toUpperCase() || '?';
+};
+
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 

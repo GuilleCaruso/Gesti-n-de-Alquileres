@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
+import { abrirMenuUsuario, cambiarTema } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -62,9 +63,9 @@ try {
   const boton = admin.locator('#temaBtn');
   ok('el botón avisa a qué tema cambia', (await boton.getAttribute('aria-label')) === 'Cambiar a tema oscuro');
   await admin.fill('#buscadorGlobal', 'xyz');
-  await boton.click();
+  await cambiarTema(admin);
   ok('al tocarlo pasa a oscuro, con fondo oscuro, sin perder lo escrito en el buscador', (await tema(admin)) === 'dark' && luz(await fondo(admin, 'body')) < 60 && (await admin.inputValue('#buscadorGlobal')) === 'xyz' && (await boton.getAttribute('aria-label')) === 'Cambiar a tema claro');
-  ok('la barra lateral sigue en #004E3F en oscuro', (await fondo(admin, '.sidebar')) === 'rgb(0, 78, 63)');
+  ok('la barra de arriba es oscura en oscuro', luz(await fondo(admin, '.topbar')) < 60);
   await admin.reload();
   await admin.waitForSelector('.page-title');
   ok('el tema se recuerda al recargar', (await tema(admin)) === 'dark' && (await boton.getAttribute('aria-label')) === 'Cambiar a tema claro');
@@ -77,7 +78,7 @@ try {
   await pgSin.reload({ waitUntil: 'domcontentloaded' });
   ok('el tema oscuro ya está puesto antes de que arranque la app (sin parpadeo)', (await tema(pgSin)) === 'dark' && luz(await fondo(pgSin, 'body')) < 60);
   await ctxSin.close();
-  await boton.click();
+  await cambiarTema(admin);
   ok('vuelve a claro y se recuerda', (await tema(admin)) === null && (await admin.evaluate(() => localStorage.getItem('caruso.tema'))) === 'claro');
 
   // ---------- datos de mentira ----------
@@ -160,7 +161,7 @@ try {
   };
   const claro = await imprimirTodo(admin);
   ok('se imprimen recibo, recibos del mes, liquidación y resumen (con el tema claro): ' + Object.entries(claro).filter(([k]) => k !== 'vistaLiquidacion').map(([k, h]) => k + ' ' + (h.html || '').length).join(', '), ['recibo', 'recibosMes', 'liquidacion', 'resumen'].every((k) => claro[k].html.length > 200));
-  await admin.locator('#temaBtn').click();
+  await cambiarTema(admin);
   ok('pasa a oscuro', (await tema(admin)) === 'dark');
   const oscuro = await imprimirTodo(admin);
   for (const k of ['recibo', 'recibosMes', 'liquidacion', 'resumen']) {
@@ -174,6 +175,7 @@ try {
   // ---------- cada pantalla en oscuro, con los dos roles ----------
   const pantallas = async (pg, nombre) => {
     const rutas = await pg.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav));
+    rutas.unshift('/inicio');
     let bien = rutas.length > 5;
     for (const r of rutas) {
       await ir(pg, '#' + r);
@@ -189,12 +191,13 @@ try {
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
   ok('el empleado también tiene el botón', (await emp.locator('#temaBtn').count()) === 1);
-  await emp.locator('#temaBtn').click();
+  await cambiarTema(emp);
   ok('y funciona', (await tema(emp)) === 'dark');
   await pantallas(emp, 'empleado');
   await emp.setViewportSize({ width: 390, height: 800 });
   await ir(emp, '#/inicio');
-  ok('en el celular el botón de tema se ve', await emp.locator('#temaBtn').isVisible());
+  await abrirMenuUsuario(emp);
+  ok('en el celular el botón de tema se ve en el menú de usuario', await emp.locator('#temaBtn').isVisible());
   await emp.screenshot({ path: SHOTS + '/oscuro-celular.png', fullPage: true });
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
