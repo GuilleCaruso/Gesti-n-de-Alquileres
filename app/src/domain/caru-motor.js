@@ -31,6 +31,12 @@ function ocurrencia({ frecuencia, dia }, hoy) {
   return fecha <= hoy ? fecha : null;
 }
 
+// ¿El próximo día hábil ya nace la siguiente? Pasa un domingo: lo de la semana que termina no se crea.
+function laReemplazanManana({ id, recurrencia }, fecha, hoy) {
+  const siguiente = ocurrencia(recurrencia, habil(hoy));
+  return !!siguiente && idRecurrente(id, recurrencia.frecuencia, siguiente) !== idRecurrente(id, recurrencia.frecuencia, fecha);
+}
+
 function casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }) {
   const { frecuencia } = flujo.recurrencia;
   const casoId = idRecurrente(flujo.id, frecuencia, fecha);
@@ -49,7 +55,7 @@ export function problemaConArranque(nueva, actual) {
 }
 
 // Lo que los flujos programados tienen pendiente el día `hoy`, salvo lo que ya está abierto: la ocurrencia en curso de
-// cada recurrente y la renovación de cada contrato activo a 60 días o menos del final (los vencidos, no). Lo ya
+// cada recurrente (salvo la que se reemplaza al día hábil siguiente) y la renovación de cada contrato activo a 60 días o menos del final (los vencidos, no). Lo ya
 // cerrado lo saltea quien escribe, por el id fijo.
 function pendientes({ flujos, contratos, propiedades, casosAbiertos, usuario, usuarios, hoy }) {
   const activos = flujos.filter((f) => f.activo && !f.soloAdmin);
@@ -57,7 +63,7 @@ function pendientes({ flujos, contratos, propiedades, casosAbiertos, usuario, us
   const casos = [];
   for (const flujo of activos) {
     const fecha = flujo.arranque === 'recurrente' && ocurrencia(flujo.recurrencia, hoy);
-    if (fecha && !abiertos.has(idRecurrente(flujo.id, flujo.recurrencia.frecuencia, fecha))) casos.push(casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }));
+    if (fecha && !laReemplazanManana(flujo, fecha, hoy) && !abiertos.has(idRecurrente(flujo.id, flujo.recurrencia.frecuencia, fecha))) casos.push(casoRecurrente({ flujo, fecha, usuario, usuarios, hoy }));
   }
 
   const renovacion = activos.find((f) => f.arranque === 'renovacion');

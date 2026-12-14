@@ -22,12 +22,15 @@ describe('Hoy', () => {
     expect(r.hoy.map((x) => x.id)).toEqual(['b', 'c']);
     expect(r.proximas.map((x) => x.id)).toEqual(['d']); // el 22 queda fuera de los 7 días
   });
-  test('el domingo, lo creado atrasado (vence el lunes) está en Atrasadas, no en Próximos, y cuenta en el número', () => {
+  test('lo que vence mañana nunca está atrasado, aunque se haya creado tarde un domingo; el lunes sí', () => {
     const lista = [t('tarde', { vence: '2026-12-14', atrasada: true }), t('lunes', { vence: '2026-12-14' })];
-    const r = agruparHoy(lista, '2026-12-13');
-    expect(r.atrasadas.map((x) => x.id)).toEqual(['tarde']);
-    expect(r.proximas.map((x) => x.id)).toEqual(['lunes']);
-    expect(paraHoy(lista, emp, grupos, '2026-12-13').map((x) => x.id)).toEqual(['tarde']);
+    const domingo = agruparHoy(lista, '2026-12-13');
+    expect(domingo.atrasadas).toEqual([]);
+    expect(domingo.proximas.map((x) => x.id)).toEqual(['lunes', 'tarde']);
+    expect(paraHoy(lista, emp, grupos, '2026-12-13')).toEqual([]);
+    const lunes = agruparHoy(lista, '2026-12-14');
+    expect(lunes.atrasadas.map((x) => x.id)).toEqual(['tarde']);
+    expect(lunes.hoy.map((x) => x.id)).toEqual(['lunes']);
   });
   test('el día en que se crea una tarea anunciada se lee con su nombre', () => {
     expect(diaYFecha('2026-12-14')).toBe('lunes 14/12');

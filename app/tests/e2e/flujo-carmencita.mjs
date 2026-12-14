@@ -340,8 +340,10 @@ try {
   todo = await base();
   const recurrentes = (x) => x.caruCasos.filter((c) => c.origen.tipo === 'recurrente');
   const de = (flujoId) => recurrentes(todo).filter((c) => c.flujoId === flujoId).length;
-  // como máximo una por flujo, por más que hayan pasado 40 días (según qué día se corra, alguna mensual todavía no toca)
-  ok(`se pone al día sin acumular atrasos (avisos ${de('avisos')}, aumentos ${de('aumentos')})`, de('avisos') === 1 && ['aumentos', 'deudores', 'arca'].every((f) => de(f) <= 1));
+  // como máximo una por flujo, por más que hayan pasado 40 días (según qué día se corra, alguna mensual todavía no toca).
+  // Un domingo, los avisos de los lunes no se crean: mañana nacen los de la semana nueva.
+  const domingo = new Date().getDay() === 0;
+  ok(`se pone al día sin acumular atrasos (avisos ${de('avisos')}, aumentos ${de('aumentos')})`, de('avisos') === (domingo ? 0 : 1) && ['aumentos', 'deudores', 'arca'].every((f) => de(f) <= 1));
   ok('lo atrasado vence hoy y queda marcado', todo.caruTareas.filter((t) => recurrentes(todo).some((c) => c.id === t.casoId)).every((t) => (t.atrasada ? t.vence === habil(dia()) : t.vence >= dia())));
   ok('no duplica las renovaciones que había', casosDe(todo, 'cCruzoAntes').length === 1 && casosDe(todo, 'cCruzaHoy').length === 1);
   const cuantos = todo.caruCasos.length;
@@ -355,7 +357,10 @@ try {
   await emp.click('#confirmarBtn');
   await emp.waitForSelector('#carPendientes .car-tarea:has-text("¿El propietario renueva?")');
   ok('"Iniciar renovación" usa el mismo id que la automática', (await emp.evaluate(() => location.hash)) === `#/carmencita/renov_cAMano_${dia(10)}`);
-  ok('con el plazo pasado, vence hoy como atrasada', (await emp.locator('#carPendientes .badge-danger:has-text("Atrasada")').count()) === 1);
+  // un domingo vence el lunes, así que ese día todavía no figura atrasada
+  const aMano = (await base()).caruTareas.find((t) => t.casoId === `renov_cAMano_${dia(10)}`);
+  ok('con el plazo pasado, vence hoy (o el lunes) como atrasada', aMano.atrasada === true && aMano.vence === habil(dia())
+    && (await emp.locator('#carPendientes .badge-danger:has-text("Atrasada")').count()) === (domingo ? 0 : 1));
   await ir(emp, '#/propiedades/p5?tab=contrato');
   await emp.click('[data-accion="car-renovacion"]');
   await emp.waitForSelector('#carHistoria');

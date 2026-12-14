@@ -318,8 +318,8 @@ export const esMia = (tarea, usuario, grupos) => tarea.responsableUid === usuari
 
 const porFecha = (a, b) => String(a.vence).localeCompare(String(b.vence)) || String(a.hora || '99').localeCompare(String(b.hora || '99')) || String(a.id).localeCompare(String(b.id));
 
-// Vencida, o creada tarde: la que se crea atrasada un domingo vence el lunes y ya está atrasada.
-export const estaAtrasada = (t, hoy) => t.vence < hoy || (!!t.atrasada && t.vence <= habil(hoy));
+// Vencida, o creada tarde y ya en su día. Lo que vence mañana no está atrasado (la creada tarde un domingo vence el lunes).
+export const estaAtrasada = (t, hoy) => t.vence < hoy || (!!t.atrasada && t.vence <= hoy);
 
 // "Hoy": atrasadas, de hoy y de los próximos 7 días.
 export function agruparHoy(tareas, hoy) {
