@@ -122,7 +122,7 @@ try {
   const menu = await admin.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav));
   ok(`el menú tiene ${menu.length} pantallas`, menu.length >= 13);
   const rutas = [...menu, '/aumentos?filtro=proximo', '/aumentos?filtro=manuales', '/aumentos?ver=todos', '/caja/cta1', '/propietarios/per01',
-    '/propiedades/pro01', '/propiedades/pro01?tab=contrato', '/propiedades/pro01?tab=cobros', '/carmencita', '/carmencita?vista=mes'];
+    '/propiedades/pro01', '/propiedades/pro01?tab=contrato', '/propiedades/pro01?tab=cobros', '/carmencita', '/carmencita?vista=mes', '/propietarios?t=liquidados', '/propietarios?t=aliquidar', '/propietarios?t=impagos'];
   for (const r of rutas) await pantalla(admin, '', r);
 
   await ventana(admin, '', '/cobranzas', 'registrar cobro', fila('Los Nogales 501', '[data-accion="cobrar"]'));
@@ -159,6 +159,11 @@ try {
   anotar('/propietarios/per01 con liquidación', await admin.evaluate(medirPantalla));
   await ventana(admin, '', '/propietarios/per01', 'ver liquidación', boton('[data-accion="ver-liquidacion"]'));
   await ventana(admin, '', '/propietarios/per01', 'pagar liquidación', boton('#view button:has-text("Registrar pago")'));
+
+  // con la liquidación emitida: el aviso de Inicio, la pestaña del mes y la vista sin emitir
+  await pantalla(admin, 'con una sin pagar ', '/inicio');
+  await pantalla(admin, 'con una sin pagar ', '/propietarios?t=liquidados');
+  await ventana(admin, '', '/propietarios/per01', 'ver sin emitir', boton('[data-accion="previsualizar-liquidacion"]'));
 
   const emp = await app.nueva('empleado');
   const menuEmp = await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav));

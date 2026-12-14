@@ -1,18 +1,19 @@
 // Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, exacto, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { aLiquidar, faltaPagar, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { gastosDelMes } from '../../domain/gastos.js';
 import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedadesDe, propietarios, saldoPorCuentas, saldoPropietario } from '../../domain/propietarios.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../../services/datos.js';
-import { hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
+import { avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { alquilerHtml } from './contratos.js';
 import { direccion } from './gastos.js';
-import { listaLiquidaciones } from './liquidaciones.js';
+import { importes, listaLiquidaciones } from './liquidaciones.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const encabezado = (sub) => `<div class="page-head"><div><h1 class="page-title">Propietarios</h1><div class="page-sub">${sub}</div></div></div>`;
@@ -30,27 +31,82 @@ function falta(d, id) {
   return '';
 }
 
+const PESTANAS = [['todos', 'Todos'], ['liquidados', 'Liquidados este mes'], ['aliquidar', 'A liquidar'], ['impagos', 'Falta pagar']];
+const buscable = ({ persona: p }) => [nombreCompleto(p), p.dni, p.telefono];
+const celdaNombre = (p) => `<td><div class="cell-title">${esc(p.apellido)}, ${esc(p.nombre)}</div><div class="cell-sub">${esc(p.telefono || '')}</div></td>`;
+const filaDe = (p, celdas) => `<tr class="clickable" data-nav="/propietarios/${esc(p.id)}">${celdaNombre(p)}${celdas}</tr>`;
+// a dónde vuelve el botón "Propietarios" de la ficha: la pestaña y el mes que se estaban mirando
+let volver = '/propietarios';
+
+// Por propietario (con su persona), filtrado por la búsqueda y ordenado por apellido.
+function conPersona(d, q, filas) {
+  const lista = filas.map((f) => ({ ...f, persona: persona(d, f.ownerId) })).filter((f) => f.persona && coincide(q, ...buscable(f)))
+    .sort((a, b) => compararTexto(a.persona.apellido, b.persona.apellido) || compararTexto(a.persona.nombre, b.persona.nombre));
+  return primeroLoMejor(q, lista, buscable);
+}
+
+// Lo de cada pestaña del mes. `null` en una: todavía no se puede saber quién está.
+function pestanasDelMes(d, q, periodo, ids) {
+  const sinCobros = !d.pagosListos || d.errorPagos || (!d.cargosListos && !d.errorCargos);
+  return {
+    liquidados: conPersona(d, q, liquidadosDelMes(periodo, d.liquidaciones)),
+    aliquidar: conPersona(d, q, [...aLiquidar(periodo, ids, d.movimientos, d.contratos, d.liquidaciones)].map(([ownerId, cuantos]) => ({ ownerId, cuantos }))),
+    impagos: sinCobros ? null : conPersona(d, q, [...faltaPagar(periodo, d.contratos, d.pagos, hoyIso(), d.cargos)].map(([ownerId, deben]) => ({ ownerId, deben }))),
+  };
+}
+
+function tablaDelMes(d, tab, lista, periodo) {
+  const mes = periodoLabel(periodo);
+  if (tab === 'liquidados') {
+    return lista.length ? tabla([['Propietario'], ['Liquidación'], ['A pagar', true], ['Estado']], lista.map((f) => filaDe(f.persona,
+      `<td>${esc(f.numero)}<div class="cell-sub">${fdate(f.liquidacion.fecha)}</div></td><td class="num tnum">${importes(f.liquidacion)}</td><td>${esc(f.estado)}</td>`)))
+      : nada('No hay liquidaciones emitidas en ' + mes);
+  }
+  if (tab === 'aliquidar') {
+    return lista.length ? tabla([['Propietario'], ['Sin liquidar'], ['Saldo $', true], ['Saldo US$', true]], lista.map((f) => {
+      const saldo = saldoPropietario(f.ownerId, d.movimientos, d.liquidaciones);
+      return filaDe(f.persona, `<td>${f.cuantos} ${f.cuantos === 1 ? 'movimiento' : 'movimientos'} de ${mes}</td><td class="num tnum">${exacto(saldo.ARS, 'ARS')}</td><td class="num tnum">${exacto(saldo.USD, 'USD')}</td>`);
+    })) : nada('No queda nada de ' + mes + ' sin liquidar');
+  }
+  return lista.length ? tabla([['Propietario'], ['Inquilino y propiedad'], ['Falta', true]], lista.map((f) => filaDe(f.persona,
+    `<td>${f.deben.map(({ contrato: c }) => `<div>${esc(nombre(d, c.tenantId))} · ${esc(direccion(d, c.propertyId))}</div>`).join('')}</td>
+      <td class="num tnum">${f.deben.map((x) => `<div>${money(x.saldo, x.moneda)}</div>`).join('')}</td>`)))
+    : nada('Nadie tiene sin pagar el alquiler de ' + mes);
+}
+
 function vistaLista(d, params) {
   const q = params.get('q') || '';
+  const tab = PESTANAS.some(([k]) => k === params.get('t')) ? params.get('t') : 'todos';
+  const periodo = params.get('p') || periodoActual();
+  const qs = params.toString();
+  volver = '/propietarios' + (qs ? '?' + qs : '');
   const todos = propietarios(d.personas, d.propiedades, d.contratos, d.movimientos, d.liquidaciones);
   const orden = ordenElegido('propietarios', params, ORDENES_PROPIETARIOS, 'nombre');
-  const buscable = ({ persona: p }) => [nombreCompleto(p), p.dni, p.telefono];
   const lista = primeroLoMejor(q, ordenarPropietarios(todos.filter((x) => coincide(q, ...buscable(x))), orden), buscable);
-  const filas = lista.map(({ persona: p, total, alquiladas, vacias, saldo }) => `
-    <tr class="clickable" data-nav="/propietarios/${esc(p.id)}">
-      <td><div class="cell-title">${esc(p.apellido)}, ${esc(p.nombre)}</div><div class="cell-sub">${esc(p.telefono || '')}</div></td>
+  const delMes = pestanasDelMes(d, q, periodo, todos.map((x) => x.persona.id));
+  const cantidad = (k) => (k === 'todos' ? lista.length : delMes[k] ? delMes[k].length : '…');
+  let cuerpo;
+  if (tab === 'todos') {
+    const filas = lista.map(({ persona: p, total, alquiladas, vacias, saldo }) => filaDe(p, `
       <td><div>${total}</div><div class="cell-sub">${alquiladas} alquilada(s) · ${vacias} vacía(s)</div></td>
       <td class="num tnum">${exacto(saldo.ARS, 'ARS')}</td>
-      <td class="num tnum">${exacto(saldo.USD, 'USD')}</td>
-    </tr>`);
+      <td class="num tnum">${exacto(saldo.USD, 'USD')}</td>`));
+    cuerpo = lista.length ? tabla([['Propietario'], ['Propiedades'], ['A pagar $', true], ['A pagar US$', true]], filas)
+      : vacio(todos.length ? 'No encontramos propietarios' : 'Todavía no hay propietarios');
+  } else if (!delMes[tab]) cuerpo = esperaPagos(d) || nada('Cargando…');
+  else cuerpo = tablaDelMes(d, tab, delMes[tab], periodo);
+  const selectorMes = `<div style="display:flex; align-items:center; gap:8px;">
+      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
+      <b id="propietariosMes">${periodoLabel(periodo)}</b>
+      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button></div>`;
   return `${encabezado(`${lista.length} de ${todos.length} propietarios`)}
+    <div class="tabs" id="propietariosPestanas">${PESTANAS.map(([k, l]) => `<button class="tab-btn ${tab === k ? 'active' : ''}" data-param="t" data-valor="${k === 'todos' ? '' : k}">${l} (${cantidad(k)})</button>`).join('')}</div>
     <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroPropietarios" placeholder="Buscar por nombre, DNI o teléfono..." value="${esc(params.get('q') || '')}"></div>
-      ${selectorOrden(ORDENES_PROPIETARIOS, orden)}
+      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroPropietarios" placeholder="Buscar por nombre, DNI o teléfono..." value="${esc(q)}"></div>
+      ${tab === 'todos' ? selectorOrden(ORDENES_PROPIETARIOS, orden) : selectorMes}
     </div>
-    <div class="table-wrap" id="propietariosLista">${lista.length
-      ? tabla([['Propietario'], ['Propiedades'], ['A pagar $', true], ['A pagar US$', true]], filas)
-      : vacio(todos.length ? 'No encontramos propietarios' : 'Todavía no hay propietarios')}</div>`;
+    ${tab === 'impagos' && d.errorCargos ? avisoSinCargos() : ''}
+    <div class="table-wrap" id="propietariosLista">${cuerpo}</div>`;
 }
 
 const saldoTile = (monto, moneda) => `<div class="stat-tile"><div class="stat-value tnum">${exacto(monto, moneda)}</div><div class="stat-label">${monto < 0 ? 'Saldo en ' + (moneda === 'USD' ? 'dólares' : 'pesos') + ' (le debe a la inmobiliaria)' : 'A pagar en ' + (moneda === 'USD' ? 'dólares' : 'pesos')}</div></div>`;
@@ -91,9 +147,10 @@ function vistaFicha(d, perfil, id, params) {
   const abiertos = ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id }))
     .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${esc(a.etapa)}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');
-  return `<div style="margin-bottom:10px;"><button class="btn btn-sm btn-ghost" data-nav="/propietarios">${icon('back')}Propietarios</button></div>
+  return `<div style="margin-bottom:10px;"><button class="btn btn-sm btn-ghost" data-nav="${esc(volver)}">${icon('back')}Propietarios</button></div>
     <div class="page-head"><div><h1 class="page-title">${esc(nombreCompleto(p))}</h1><div class="page-sub">${esc(contacto || 'Sin datos de contacto')}</div></div>
       <div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn" data-accion="ver-persona" data-id="${esc(id)}">Datos de la persona</button>
+      <button class="btn" data-accion="previsualizar-liquidacion" data-id="${esc(id)}">Ver sin emitir</button>
       <button class="btn btn-primary" data-accion="emitir-liquidacion" data-id="${esc(id)}">${icon('printer')}Emitir liquidación</button></div></div>
     ${avisos(d, perfil, id)}
     <div class="stat-grid" id="fichaSaldo">${saldoTile(saldo.ARS, 'ARS')}${saldoTile(saldo.USD, 'USD')}</div>
