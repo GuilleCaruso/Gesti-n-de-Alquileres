@@ -132,9 +132,9 @@ Carmencita no duplica datos de otros módulos (regla 8): guarda ids (`contractId
 
 Corre en el navegador de cualquier usuario activo **cada vez que abre la app** (desde el 13/12/2026; antes, una vez por día):
 
-1. **Recurrentes:** por cada flujo, como máximo **una** tarea: la de la semana en curso (semanal) o la del mes en curso (mensual), si su día ya pasó o es hoy. Las semanas y los meses anteriores no se acumulan. El día puede ser anterior a la fecha de arranque.
+1. **Recurrentes:** por cada flujo, como máximo **una** tarea: la de la semana en curso (semanal) o la del mes en curso (mensual), si su día ya pasó o es hoy. Las semanas y los meses anteriores no se acumulan. El día puede ser anterior a la fecha de arranque. Si el próximo día hábil ya nace la siguiente (un domingo, con las de los lunes), la anterior no se crea.
 2. **Renovación:** todo contrato activo con `fin − 60 días ≤ hoy ≤ fin`, sin una renovación abierta.
-3. Cada caso se crea con una transacción por su id fijo (`get`: si existe, abierto o cerrado, sigue de largo): correrlo muchas veces no duplica. Si la fecha cae domingo, vence el lunes; lo creado tarde queda marcado como atrasado.
+3. Cada caso se crea con una transacción por su id fijo (`get`: si existe, abierto o cerrado, sigue de largo): correrlo muchas veces no duplica. Si la fecha cae domingo, vence el lunes; lo creado tarde queda marcado como atrasado, y se muestra así desde el día en que vence (nunca antes).
 4. Al terminar sin errores, anota `ultimaCorrida = hoy` si todavía no estaba. Ya no decide si el motor corre. **No se silencia ningún error.**
 
 **Lo que viene (no se guarda):** Hoy muestra en "Próximos 7 días" lo que los flujos programados van a crear esos días, calculado al vuelo con el mismo motor, con la leyenda "Se crea el lunes 14/12" y sin botones. "Mías" son las del usuario y las de sus grupos.

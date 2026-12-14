@@ -44,15 +44,15 @@ describe('ponerse al día: arranque el domingo 13/12', () => {
 
   test('deudores de diciembre sí, aumentos y ARCA de noviembre no, renovación a 40 días sí, vencido sin renovar no', () => {
     const p = plan(config, '2026-12-13', { contratos });
-    expect(ids(p)).toEqual(['rec_avisos_2026-W50', 'rec_deudores_2026-12', 'renov_a40_2027-01-22']);
+    expect(ids(p)).toEqual(['rec_deudores_2026-12', 'renov_a40_2027-01-22']);
     const deudores = p.casos.find((c) => c.casoId === 'rec_deudores_2026-12');
     expect(deudores.tarea).toMatchObject({ vence: '2026-12-14', atrasada: true, grupo: 'administracion' });
     expect(p.casos.find((c) => c.casoId === 'renov_a40_2027-01-22').tarea).toMatchObject({ vence: '2026-12-14', atrasada: true });
   });
-  test('la semana del 7/12 se crea atrasada y la del lunes 14 queda anunciada: el lunes hay dos', () => {
-    const p = plan(config, '2026-12-13');
-    expect(p.casos.find((c) => c.casoId === 'rec_avisos_2026-W50').tarea).toMatchObject({ vence: '2026-12-14', atrasada: true });
+  test('el domingo no se crea la de los lunes de la semana que termina: mañana nace la nueva', () => {
+    expect(ids(plan(config, '2026-12-13'))).toEqual(['rec_deudores_2026-12']);
     expect(ids(plan(config, '2026-12-14'))).toContain('rec_avisos_2026-W51');
+    expect(ids(plan(config, '2026-12-14'))).not.toContain('rec_avisos_2026-W50');
   });
   test('la segunda corrida del mismo día no duplica', () => {
     const casosAbiertos = plan(config, '2026-12-13', { contratos }).casos.map((c) => ({ id: c.casoId, ...c.caso }));
@@ -78,6 +78,28 @@ describe('recurrentes', () => {
     const p = plan({ fechaArranque: '2027-04-10' }, '2027-04-11', { flujos: flujos.filter((f) => f.id === 'deudores') });
     expect(ids(p)).toEqual(['rec_deudores_2027-04']);
     expect(p.casos[0].tarea).toMatchObject({ vence: '2027-04-12', atrasada: false });
+  });
+});
+
+describe('ponerse al día antes de un domingo: solo se saltea lo que se reemplaza el próximo día hábil', () => {
+  const recurrente = (recurrencia) => [{ ...flujos.find((f) => f.id === 'avisos'), recurrencia: { ...recurrencia, responsable: { tipo: 'admin' } } }];
+  const casos = (recurrencia, hoy) => plan({ fechaArranque: '2026-10-01' }, hoy, { flujos: recurrente(recurrencia) });
+
+  test('la de los viernes vista el sábado se crea (el lunes todavía no nace la siguiente)', () => {
+    const p = casos({ frecuencia: 'semanal', dia: 5 }, '2026-12-12');
+    expect(ids(p)).toEqual(['rec_avisos_2026-W50']);
+    expect(p.casos[0].tarea).toMatchObject({ vence: '2026-12-12', atrasada: true });
+  });
+  test('la mensual del 30 vista el sábado 31 se crea (la de noviembre recién nace el 30/11)', () => {
+    expect(ids(casos({ frecuencia: 'mensual', dia: 30 }, '2026-10-31'))).toEqual(['rec_avisos_2026-10']);
+  });
+  test('la mensual del 11 vista el domingo 13 se crea para el lunes', () => {
+    const p = casos({ frecuencia: 'mensual', dia: 11 }, '2026-12-13');
+    expect(ids(p)).toEqual(['rec_avisos_2026-12']);
+    expect(p.casos[0].tarea).toMatchObject({ vence: '2026-12-14', atrasada: true });
+  });
+  test('una semanal programada en domingo se crea ese domingo', () => {
+    expect(ids(casos({ frecuencia: 'semanal', dia: 7 }, '2026-12-13'))).toEqual(['rec_avisos_2026-W50']);
   });
 });
 
