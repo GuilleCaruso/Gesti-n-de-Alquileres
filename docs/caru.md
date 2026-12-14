@@ -137,12 +137,12 @@ Corre en el navegador de cualquier usuario activo **cada vez que abre la app** (
 3. Cada caso se crea con una transacción por su id fijo (`get`: si existe, abierto o cerrado, sigue de largo): correrlo muchas veces no duplica. Si la fecha cae domingo, vence el lunes; lo creado tarde queda marcado como atrasado, y se muestra así desde el día en que vence (nunca antes).
 4. Al terminar sin errores, anota `ultimaCorrida = hoy` si todavía no estaba. Ya no decide si el motor corre. **No se silencia ningún error.**
 
-**Lo que viene (no se guarda):** Hoy muestra en "Próximos 7 días" lo que los flujos programados van a crear esos días, calculado al vuelo con el mismo motor, con la leyenda "Se crea el lunes 14/12" y sin botones. "Mías" son las del usuario y las de sus grupos.
+**Lo que viene (no se guarda):** Hoy muestra (en el calendario, punteado) lo que los flujos programados van a crear esos días, calculado al vuelo con el mismo motor, con la leyenda "Se crea el lunes 14/12" y sin botones. "Mías" son las del usuario y las de sus grupos.
 
 El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranque: 'manual'`), por eso el empleado puede leer cada id que verifica.
 
 **Avisos dentro de la app:**
-- **Hoy** y el **badge** comparten las mismas dos escuchas: mis tareas, y las de mi grupo sin tomar, pendientes hasta hoy + 7. El badge cuenta en pantalla las que vencen hasta hoy.
+- **Hoy** y el **badge** comparten una escucha de las tareas pendientes (desde el 14/12/2026 sin tope de fecha: el empleado, todas las que puede ver; el administrador, todas). Cada pantalla filtra: el badge cuenta las mías que vencen hasta hoy.
 - **Aviso en pantalla** cuando llega una tarea nueva.
 - **Notificación del navegador**, si se permite y la app está abierta.
 - **Alerta:** la tarea queda en rojo para todos, y la lista "Alertas" la ve solo el administrador.
@@ -151,8 +151,7 @@ El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranqu
 
 | Pantalla | Consulta | Índice |
 |---|---|---|
-| Hoy y badge (mías) | responsableUid == uid, estado == pendiente, vence ≤ hoy+7 | (responsableUid, estado, vence) |
-| Hoy y badge (grupo sin tomar) | grupo == g, responsableUid == null, estado == pendiente, vence ≤ hoy+7 | (grupo, responsableUid, estado, vence) |
+| Hoy, badge y casos del panel (empleado) | soloAdmin == false, estado == pendiente; filtro en pantalla | — (dos igualdades) |
 | Hoy del admin | estado == pendiente; filtro en pantalla | — |
 | Casos del empleado | soloAdmin == false, estado, ordenado por fecha | compuesto |
 | Casos cerrados | estado en [cerrado, cancelado], por fecha, con límite (el empleado suma soloAdmin == false) | (estado, creadoEn) y (soloAdmin, estado, creadoEn) |
@@ -160,13 +159,13 @@ El motor nunca crea casos soloAdmin (la opción es solo para flujos con `arranqu
 
 ## 6. Pantallas
 
-- **Carmencita → Hoy** (todos): vencidas en rojo, hoy, y los próximos 7 días. Cada tarea es una tarjeta con la pregunta de Carmencita ("¿Enviaste la tasación al propietario?"), sus botones o campos, y además Reprogramar, Tomar (si es del grupo), Ver caso y, si tiene, el acceso directo al módulo. Responder pide confirmación o muestra "Deshacer" (regla 5). El administrador tiene un selector "Mías / de cada persona / Todos" y la lista de **Alertas**.
+- **Carmencita → Hoy** (todos; desde el 14/12/2026 es un calendario, antes una lista): semana de lunes a domingo, con flechas y "Esta semana", o mes. Las atrasadas van arriba, en una franja roja, con "desde el dd/mm". Una tarjeta por tipo (flujo), responsable y día, con un color por tipo (rojo y naranja no se usan); un flujo nuevo recibe uno solo. Las que todavía no existen van punteadas y sin botones. Deudores (con la cantidad de deudas) y aumentos llevan a su pantalla y tienen además "Responder"; las demás abren sus tareas. Cada tarea abierta es una tarjeta con la pregunta de Carmencita ("¿Enviaste la tasación al propietario?"), sus botones o campos, y además Reprogramar, Tomar (si es del grupo), Ver caso y, si tiene, el acceso directo al módulo. Responder pide confirmación o muestra "Deshacer" (regla 5). El administrador tiene un selector "Mías / de cada persona / Todos" y la lista de **Alertas**.
 - **Carmencita → Casos:** abiertos y cerrados, con filtros; "Ver caso" muestra los eventos.
 - **Carmencita → Nuevo:** arranca un flujo manual. Los flujos "Solo lo ve el administrador" aparecen solo para el admin.
 - **Carmencita → Ventas** (todos): leads activos, inactivos y convertidos; reactivar un lead y arrancar una tasación nueva. A un empleado no se le abren los casos que no puede ver ("Solo lo ve el administrador").
 - **Carmencita → Flujos** (admin): el editor (lista de pasos, tipo, responsable, plazo, destino de cada respuesta, reintentos, reordenar, activar o desactivar, y la opción "Solo lo ve el administrador"). Valida que cada "ir a" apunte a un paso que existe y avisa si un paso queda inalcanzable.
 - **Planilla de tasación:** "Imprimir planilla de visita" arma una hoja A4 con los campos del formulario de la visita.
-- **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Carmencita" en el arreglo; el botón "C" arriba a la derecha, que abre el panel con las tareas de hoy (desde el 13/12/2026 reemplaza a la tarjeta "Carmencita: hoy" de Inicio y a la entrada del menú).
+- **Integraciones:** "Iniciar renovación" en la ficha del contrato; "Seguir con Carmencita" en el arreglo; el botón "C" arriba a la derecha, que abre el panel (pestañas Hoy, Casos y Ventas, "+ Nuevo" y el selector "Mías / Todas" del administrador; Hoy es la agenda por día con las mismas tarjetas del calendario) (desde el 13/12/2026 reemplaza a la tarjeta "Carmencita: hoy" de Inicio y a la entrada del menú).
 - **Usuarios:** edición de grupos (etapa 1).
 - **Configuración** (solo admin): fecha de arranque de Carmencita; no se puede adelantar una vez puesta (etapa 3).
 

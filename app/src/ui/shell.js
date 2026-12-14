@@ -88,15 +88,16 @@ export function montarShell(root, perfil) {
     const conPanel = panel.abierto();
     verArreglosAbiertos(conPanel || seccion === 'inicio' || seccion === 'carmencita');
     // Carmencita: las tareas siempre (número del botón y avisos); equipo y casos, en su pantalla o con el panel abierto.
-    verCaruTareas(hoyIso());
+    verCaruTareas();
     verCaruFlujos(conPanel || seccion === 'carmencita');
-    if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(false); verCaruFicha(null); }
+    const fichasEnPanel = panel.pideFichas();
+    if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(fichasEnPanel); verCaruFicha(null); }
     if (conPanel) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
     verCaruCasos(conPanel || seccion === 'carmencita');
     if (fuera('propietarios', 'arreglos')) verLiquidaciones(false);
     const d = datos();
-    const ctx = { d, perfil, id, params };
+    const ctx = { d, perfil, id, params, fichasEnPanel };
     // conservar el foco y el cursor si se está escribiendo en un filtro
     const activo = document.activeElement;
     const activoId = activo && activo.id && document.getElementById('view').contains(activo) ? activo.id : null;
@@ -138,6 +139,13 @@ export function montarShell(root, perfil) {
     if (e.target.closest('[data-cerrar]')) cerrarModal();
     const acc = e.target.closest('[data-accion]');
     if (acc && ACCIONES[acc.dataset.accion]) { e.preventDefault(); ACCIONES[acc.dataset.accion]({ d: datos(), perfil, ds: acc.dataset, el: acc }); return; }
+    // Carmencita: las pestañas y "Todas" del panel, y abrir las tareas de una tarjeta (en el panel o en la pantalla)
+    const tab = e.target.closest('[data-car-tab]');
+    if (tab) { panel.pestana(tab.dataset.carTab); return; }
+    const todas = e.target.closest('[data-car-ver]');
+    if (todas) { panel.verDe(todas.dataset.carVer); return; }
+    const grupo = e.target.closest('[data-car-grupo]');
+    if (grupo) { if (grupo.closest('#caruPanel')) panel.verGrupo(grupo.dataset.carGrupo); else setParam('g', grupo.dataset.carGrupo); return; }
     const par = e.target.closest('[data-param]');
     if (par) { setParam(par.dataset.param, par.dataset.valor); return; }
     const nav = e.target.closest('[data-nav]');
@@ -145,6 +153,8 @@ export function montarShell(root, perfil) {
     if (nav) { e.preventDefault(); if (nav.closest('#caruPanel')) panel.cerrar({ foco: false }); location.hash = '#' + nav.dataset.nav; ocultarResultados(); }
   };
   document.oninput = (e) => {
+    const quien = e.target.closest('[data-car-quien]');
+    if (quien) { panel.verDe(quien.value); return; }
     const f = e.target.closest('[data-filtro]');
     if (f && document.getElementById('view').contains(f)) setParam(f.dataset.filtro, f.value);
   };

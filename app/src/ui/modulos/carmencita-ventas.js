@@ -60,6 +60,16 @@ function ficha(d, id) {
       <button class="btn btn-sm btn-primary" data-accion="car-nota" data-id="${esc(f.id)}">Agregar nota</button></div></div>`;
 }
 
+// El panel lateral: las fichas en una lista corta, los activos primero.
+export function ventasPanel(d) {
+  if (d.errorCaruLeads) return vacio('No se pudo leer la memoria de ventas', 'Revisá la conexión y volvé a entrar.');
+  if (!d.caruLeads) return CARGANDO;
+  const orden = (f) => ESTADOS.findIndex(([k]) => k === f.estado);
+  const filas = [...d.caruLeads].sort((a, b) => orden(a) - orden(b) || String(a.direccion).localeCompare(String(b.direccion), 'es'))
+    .map((f) => `<button type="button" class="caru-fila" data-nav="/carmencita?t=ventas&l=${esc(f.id)}"><b>${esc(f.direccion)}</b><span class="cell-sub">${esc(f.contacto?.nombre || 'Sin contacto')} ${insignia(f.estado)}</span></button>`).join('');
+  return filas ? `<div id="caruPVentas">${filas}</div>` : vacio('No hay fichas todavía', 'Se crean solas al cargar el Pedido de una tasación.');
+}
+
 export function vistaVentas(d, params) {
   if (d.errorCaruLeads) return vacio('No se pudo leer la memoria de ventas', 'Revisá la conexión y volvé a entrar.');
   if (!d.caruLeads) return CARGANDO;

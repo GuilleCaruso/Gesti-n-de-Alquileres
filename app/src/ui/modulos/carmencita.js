@@ -3,9 +3,11 @@
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { mensajeAlGuardar } from '../../domain/errores.js';
 import {
-  agruparHoy, derivar, deshacer, diaYFecha, esMia, estaAtrasada, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
-  rutaDelEnlace, textoRespuesta, tomar,
+  agruparHoy, derivar, deshacer, esMia, estaAtrasada, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
+  rutaDelEnlace, sumarDias, textoRespuesta, tomar,
 } from '../../domain/caru.js';
+import { agrupar } from '../../domain/caru-calendario.js';
+import { agenda, calendario, franja } from './carmencita-calendario.js';
 import { alertasDe, datosDelPedido, deQuien, fichaConDireccion, pasoDePlanilla } from '../../domain/caru-ventas.js';
 import { anticipadas, casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
 import { armarFlujo, FLUJOS_V1, responsablePorDefecto } from '../../domain/caru-flujos.js';
@@ -78,16 +80,6 @@ function tarjeta(d, perfil, t, caso, { enCaso = false } = {}) {
   </div>`;
 }
 
-// Una que todavía no existe: se muestra antes, sin botones.
-function tarjetaAnticipada(d, t) {
-  const quien = t.responsableUid ? nombreDe(d, t.responsableUid) : grupoNombre(d, t.grupo);
-  return `<div class="card card-pad car-anticipada" data-anticipada="${esc(t.id)}">
-    <div class="car-cab"><div><b>${esc(t.casoTitulo)}</b><span class="cell-sub">${esc(t.titulo)} · ${esc(quien)}</span></div>
-      <div class="car-marcas"><span class="badge badge-neutral">Se crea el ${diaYFecha(t.seCrea)}</span></div></div>
-    <div class="car-pregunta">${esc(t.pregunta)}</div>
-  </div>`;
-}
-
 // ---------- Hoy ----------
 // Lo que los flujos programados van a crear en los próximos 7 días.
 function loQueViene(d, perfil) {
@@ -110,34 +102,84 @@ function alertas(d, casos, prefijo) {
 }
 
 // Solo administrador: de quién son las tareas que se miran.
-function selectorDeQuien(d, perfil, ver) {
+function selectorDeQuien(d, perfil, ver, enPanel) {
   const gente = [['', 'Mías'], ['todas', 'Todas'], ...d.equipo.filter((u) => u.activo && u.uid !== perfil.uid).map((u) => [u.uid, u.nombre])];
-  return `<div class="car-barra"><label class="orden-wrap"><span>Ver las tareas</span><select data-filtro="ver" id="carVer">${gente.map(([k, l]) => `<option value="${esc(k)}" ${k === ver ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>`;
+  return `<div class="car-barra"><label class="orden-wrap"><span>Ver las tareas</span><select ${enPanel ? 'data-car-quien id="caruPVer"' : 'data-filtro="ver" id="carVer"'}>${gente.map(([k, l]) => `<option value="${esc(k)}" ${k === ver ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>`;
 }
 
-// También la usa el panel lateral, con otro `prefijo` para no repetir ids y sin el selector de quién.
-export function vistaHoy(d, perfil, params, prefijo = 'car') {
-  const enPanel = prefijo !== 'car';
-  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return vacio('No se pudieron leer las tareas', 'Revisá la conexión y volvé a entrar.');
-  if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return CARGANDO;
+// Lo que necesitan Hoy y la agenda del panel, o el cartel de por qué no se puede mostrar todavía.
+function deHoy(d, perfil, quien, prefijo) {
+  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return { falta: vacio('No se pudieron leer las tareas', 'Revisá la conexión y volvé a entrar.') };
+  if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return { falta: CARGANDO };
+  const hoy = hoyIso();
   const casos = new Map(d.caruCasos.map((c) => [c.id, c]));
-  const ver = esAdmin(perfil) ? params.get('ver') || '' : '';
-  const g = agruparHoy(deQuien(d.caruTareas, ver, perfil, d.grupos), hoyIso());
+  const ver = esAdmin(perfil) ? quien : '';
   const viene = loQueViene(d, perfil);
-  const proximas = [...g.proximas, ...deQuien(viene.tareas, ver, perfil, d.grupos)].sort((a, b) => a.vence.localeCompare(b.vence));
-  const delAdmin = esAdmin(perfil) ? (enPanel ? '' : selectorDeQuien(d, perfil, ver)) + alertas(d, casos, prefijo) : '';
-  const bloque = (titulo, lista, id) => (lista.length
-    ? `<section id="${id}"><h2 class="section-title car-titulo">${titulo} (${lista.length})</h2>${lista.map((t) => (t.seCrea ? tarjetaAnticipada(d, t) : tarjeta(d, perfil, t, casos.get(t.casoId)))).join('')}</section>` : '');
+  const reales = deQuien(d.caruTareas, ver, perfil, d.grupos);
+  const anunciadas = deQuien(viene.tareas, ver, perfil, d.grupos);
+  const grupos = agrupar([...reales, ...anunciadas], { hoy, casos, flujos: d.caruFlujos || [] });
+  // cuántas hay a la vista (atrasadas, de hoy y de los próximos 7 días)
+  const cuantas = (tareas) => Object.values(agruparHoy(tareas, hoy)).reduce((s, x) => s + x.length, 0);
+  const mias = cuantas(reales);
+  const delEquipo = esAdmin(perfil) && !ver && !mias ? cuantas(d.caruTareas) : 0;
   const avisos = typeof Notification !== 'undefined' && Notification.permission === 'default'
     ? '<div class="note-banner info" style="margin-bottom:14px;"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
-  const cuerpo = bloque('Atrasadas', g.atrasadas, `${prefijo}Atrasadas`) + bloque('Hoy', g.hoy, `${prefijo}DeHoy`) + bloque('Próximos 7 días', proximas, `${prefijo}Proximas`);
   const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="${prefijo}ErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
   const sinFecha = esAdmin(perfil) && d.caruConfigListo && !d.caruConfig?.fechaArranque
     ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : '';
   const sinViene = viene.error ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div>No se pudo calcular lo que se crea en los próximos días. Revisá la conexión y volvé a entrar.</div></div>` : '';
+  const enPanel = prefijo !== 'car';
+  const delAdmin = esAdmin(perfil) ? selectorDeQuien(d, perfil, ver, enPanel) + alertas(d, casos, prefijo) : '';
   // "nada" solo se dice cuando se sabe: con lo que viene calculado y sin fallas
-  const nada = viene.cargando ? CARGANDO : viene.error || errorMotor ? '' : vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.');
-  return motor + sinViene + sinFecha + avisos + delAdmin + (cuerpo || nada);
+  let nada = '';
+  if (delEquipo) {
+    nada = `<div class="note-banner info car-del-equipo" id="${prefijo}DelEquipo"><div>No tenés tareas. Hay ${delEquipo} del equipo. <button type="button" class="btn btn-sm" ${enPanel ? 'data-car-ver="todas"' : 'data-param="ver" data-valor="todas"'}>Todas</button></div></div>`;
+  } else if (!mias && !cuantas(anunciadas)) {
+    nada = viene.cargando ? CARGANDO : viene.error || errorMotor ? '' : vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.');
+  }
+  return { hoy, casos, grupos, reales, delEquipo, nada, encabezado: motor + sinViene + sinFecha + avisos + delAdmin };
+}
+
+// Las tareas de una tarjeta del calendario, para responderlas. Las que ya se respondieron salen de la lista.
+function detalle(d, perfil, h, ids, volver) {
+  const pedidas = new Set(ids.split(','));
+  const lista = h.reales.filter((t) => pedidas.has(t.id) && t.estado === 'pendiente');
+  return `<button type="button" class="back-link" data-car-grupo="">${icon('back')}${volver}</button>
+    <section class="car-detalle">${lista.length ? lista.map((t) => tarjeta(d, perfil, t, h.casos.get(t.casoId))).join('') : vacio('No queda nada acá', 'Ya se respondieron o se pasaron a otra persona.')}</section>`;
+}
+
+// Hoy en pantalla completa: la franja de atrasadas y el calendario (o las tareas de la tarjeta que se abrió).
+export function vistaHoy(d, perfil, params) {
+  const h = deHoy(d, perfil, params.get('ver') || '', 'car');
+  if (h.falta) return h.falta;
+  const ids = params.get('g');
+  if (ids) return h.encabezado + detalle(d, perfil, h, ids, 'Volver al calendario');
+  return h.encabezado + h.nada + franja(d, h.grupos, h.casos, 'car') + calendario(d, h.grupos, h.casos, params);
+}
+
+// Hoy en el panel lateral: lo mismo, como agenda por día.
+export function agendaPanel(d, perfil, { ver, grupo }) {
+  const h = deHoy(d, perfil, ver, 'caruP');
+  if (h.falta) return h.falta;
+  if (grupo) return detalle(d, perfil, h, grupo, 'Volver a la agenda');
+  return h.encabezado + (h.delEquipo ? h.nada : '') + franja(d, h.grupos, h.casos, 'caruP')
+    + agenda(d, h.grupos, h.casos, 'caruP', h.hoy, sumarDias(h.hoy, 7)) + (h.delEquipo ? '' : h.nada);
+}
+
+// ¿El administrador no tiene nada propio pero el equipo sí?
+export const soloDelEquipo = (d, perfil, ver) => !ver && !!deHoy(d, perfil, '', 'caruP').delEquipo;
+
+// El panel: los casos abiertos, con el paso en el que está cada uno.
+export function casosPanel(d) {
+  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return vacio('No se pudieron leer los casos', 'Revisá la conexión y volvé a entrar.');
+  if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return CARGANDO;
+  const ms = (c) => c.creadoEn?.toMillis?.() ?? Date.now();
+  const filas = [...d.caruCasos].sort((a, b) => ms(b) - ms(a)).map((c) => {
+    const pasos = d.caruTareas.filter((t) => t.casoId === c.id && t.estado === 'pendiente')
+      .map((t) => `${t.titulo} · ${t.responsableUid ? nombreDe(d, t.responsableUid) : grupoNombre(d, t.grupo)}`).join(' / ');
+    return `<button type="button" class="caru-fila" data-nav="/carmencita/${esc(c.id)}"><b>${esc(c.titulo)}</b><span class="cell-sub">${esc(pasos || 'Sin paso pendiente')}</span></button>`;
+  }).join('');
+  return filas ? `<div id="caruPCasos">${filas}</div>` : vacio('No hay casos abiertos');
 }
 
 // ---------- Casos ----------
@@ -249,14 +291,14 @@ export function vista({ d, perfil, id, params }) {
     <div class="pill-row" style="margin-bottom:16px;">${pills}</div>${cuerpo}`;
 }
 
-export function montar({ perfil, id, params }) {
+export function montar({ perfil, id, params, fichasEnPanel }) {
   const t = id ? null : pestanaDe(params, perfil);
   verCaruEquipo(true);
   verCaruCasos(true);
   verCaruFlujos(true); // Hoy los usa para anunciar lo que viene
   verCaruCerrados(t === 'casos' && params.get('e') === 'terminados' ? cuantos(params) : 0);
   verCaruCaso(id || null);
-  verCaruLeads(t === 'ventas');
+  verCaruLeads(t === 'ventas' || fichasEnPanel);
   verCaruFicha(t === 'ventas' ? params.get('l') : null);
   if (t === 'flujos') montarEditor();
 }

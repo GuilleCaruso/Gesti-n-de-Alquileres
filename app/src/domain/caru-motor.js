@@ -100,7 +100,7 @@ export function anticipadas({ config, hoy, ...datos }) {
     for (const { casoId, caso, tarea } of pendientes({ ...datos, hoy: dia })) {
       if (vistos.has(casoId)) continue;
       vistos.add(casoId);
-      tareas.push({ ...tarea, id: casoId, casoId, casoTitulo: caso.titulo, seCrea: dia });
+      tareas.push({ ...tarea, id: casoId, casoId, casoTitulo: caso.titulo, flujoId: caso.flujoId, seCrea: dia });
     }
   }
   return tareas;
