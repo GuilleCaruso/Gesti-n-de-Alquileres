@@ -49,8 +49,8 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 37. En Cobranzas, para el empleado, con texto en el buscador las tarjetas mezclan cantidades: "Alquileres cobrados" y "Falta cobrar" comparan lo pagado del mes entero con lo filtrado, y "Falta cobrar" puede salir negativo. (13/12)
 
 38. Redondeo de liquidaciones: después de pagar una redondeada hacia arriba, el saldo del propietario queda en negativo por unos pesos (y en una cuenta) hasta la liquidación siguiente. Es lo esperado. (14/12)
-39. Redondeo de liquidaciones: un total a favor de menos de $ 2.500 redondea a $ 0: no hay botón de pago, la liquidación queda "Emitida" y pasa a la próxima. Si además tiene US$, al pagarlos queda "Pagada" y sus arreglos en pesos figuran "Pagado". (14/12)
-40. En una liquidación "Incluida en la N° X", el "falta" se muestra contra el importe redondeado; a la siguiente pasa el total menos lo pagado. (14/12)
+39. Redondeo de liquidaciones: un total a favor de menos de $ 500 redondea a $ 0: no hay botón de pago, la liquidación queda "Emitida" y pasa a la próxima. Si además tiene US$, al pagarlos queda "Pagada" y sus arreglos en pesos figuran "Pagado". (14/12)
+40. En una liquidación "Incluida en la N° X", el "falta" se muestra contra el importe redondeado; a la siguiente pasa el neto menos lo pagado. (14/12)
 
 ## Casos raros, datos viejos y crecimiento
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  aPagar, ajusteAnterior, armarDeshacerPago, armarLiquidacion, armarPago, diferenciaPendiente, montoPropuesto, movimientoPagado, pendiente, puedePagar, redondeoDe,
+  aPagar, ajusteAnterior, armarDeshacerPago, armarLiquidacion, armarPago, diferenciaPendiente, montoPropuesto, movimientoPagado, pendiente, puedePagar, redondeoDe, renglonesImporte,
 } from '../../src/domain/liquidaciones.js';
 import { porTitular } from '../../src/domain/caja.js';
 import { saldoPropietario } from '../../src/domain/propietarios.js';
@@ -28,8 +28,8 @@ const tiene = (movs, cuentaId) => porTitular(movs, cuentaId).find((f) => f.titul
 
 describe('redondeo al emitir', () => {
   test.each([
-    [579225, 580000], [571000, 570000], [574000, 575000], [577000, 575000],
-    [2500, 5000], [572500, 575000], [572499.99, 570000], [2499.99, 0], [580000, 580000],
+    [579225, 579000], [579600, 580000], [463150, 463000],
+    [579500, 580000], [579499.99, 579000], [500, 1000], [499.99, 0], [580000, 580000],
   ])('%s → %s', (total, queda) => {
     const l = emitir([mov(total)]);
     expect(l.totales.ARS.neto).toBe(total);
@@ -37,7 +37,7 @@ describe('redondeo al emitir', () => {
     expect(l.totales.ARS.redondeo).toBe(Math.round((queda - total) * 100) / 100);
   });
   test('en dólares no se redondea', () => {
-    const l = emitir([mov(579225), mov(1140.5, { cuentaId: 'usd', moneda: 'USD' })]);
+    const l = emitir([mov(579600), mov(1140.5, { cuentaId: 'usd', moneda: 'USD' })]);
     expect(l.totales.USD).toMatchObject({ neto: 1140.5, redondeo: 0, aPagar: 1140.5 });
   });
   test('un total negativo no se redondea', () => {
@@ -53,35 +53,35 @@ describe('redondeo al emitir', () => {
 
 describe('la diferencia pasa a la liquidación siguiente', () => {
   test('redondeada hacia arriba: la siguiente la descuenta, sin marcarla como ajuste por anulaciones', () => {
-    let movs = [mov(579225)];
+    let movs = [mov(579600)];
     let l = emitir(movs);
     expect(pendiente(l).ARS).toBe(580000);
     ({ movs, l } = pagar(movs, l, [['banco', 580000]]));
-    expect([l.estado, pendiente(l).ARS, saldoPropietario('ana', movs, [l]).ARS]).toEqual(['Pagada', 0, -775]);
+    expect([l.estado, pendiente(l).ARS, saldoPropietario('ana', movs, [l]).ARS]).toEqual(['Pagada', 0, -400]);
     movs.push(mov(100000));
     const segunda = emitir(movs, [l]);
-    expect(segunda.totales.ARS).toMatchObject({ saldoAnterior: -775, neto: 99225, redondeo: 775, aPagar: 100000 });
+    expect(segunda.totales.ARS).toMatchObject({ saldoAnterior: -400, neto: 99600, redondeo: 400, aPagar: 100000 });
     expect(ajusteAnterior(segunda, [l, segunda])).toBe(null);
     expect(diferenciaPendiente(segunda, [l, segunda], movs)).toBe(null);
   });
   test('redondeada hacia abajo: la siguiente la suma', () => {
-    let movs = [mov(571000)];
+    let movs = [mov(579225)];
     let l = emitir(movs);
-    ({ movs, l } = pagar(movs, l, [['banco', 570000]]));
+    ({ movs, l } = pagar(movs, l, [['banco', 579000]]));
     movs.push(mov(100000));
     const segunda = emitir(movs, [l]);
-    expect(segunda.totales.ARS).toMatchObject({ saldoAnterior: 1000, neto: 101000, redondeo: -1000, aPagar: 100000 });
+    expect(segunda.totales.ARS).toMatchObject({ saldoAnterior: 225, neto: 100225, redondeo: -225, aPagar: 100000 });
     expect(ajusteAnterior(segunda, [l, segunda])).toBe(null);
   });
   test('con la segunda pagada en parte, el control antes de pagar sigue coincidiendo', () => {
-    let movs = [mov(579225)];
+    let movs = [mov(579600)];
     let l = emitir(movs);
     ({ movs, l } = pagar(movs, l, [['banco', 580000]]));
     movs.push(mov(98000));
     let segunda = emitir(movs, [l]);
     expect(diferenciaPendiente(segunda, [l, segunda], movs)).toBe(null);
     ({ movs, l: segunda } = pagar(movs, segunda, [['banco', 50000]], [l, segunda]));
-    expect([segunda.estado, pendiente(segunda).ARS]).toEqual(['Pagada parcial', 45000]);
+    expect([segunda.estado, pendiente(segunda).ARS]).toEqual(['Pagada parcial', 48000]);
     expect(diferenciaPendiente(segunda, [l, segunda], movs)).toBe(null);
   });
   test('avisa si el importe a pagar no es el redondeo del total', () => {
@@ -92,27 +92,27 @@ describe('la diferencia pasa a la liquidación siguiente', () => {
   });
   test('no deja pagar más que el redondeado', () => {
     const movs = [mov(579225)];
-    expect(() => pagar(movs, emitir(movs), [['banco', 580000.01]])).toThrow(/más que lo pendiente/);
+    expect(() => pagar(movs, emitir(movs), [['banco', 579000.01]])).toThrow(/más que lo pendiente/);
   });
 });
 
 describe('compensación entre cuentas con redondeo', () => {
   const dos = (a, b) => [mov(a, { cuentaId: 'chica' }), mov(b)];
   test('hacia arriba: queda el negativo del redondeo en una sola cuenta, y al deshacer vuelve todo', () => {
-    let movs = dos(300000, 279225);
+    let movs = dos(300000, 279600);
     let l = emitir(movs);
     ({ movs, l } = pagar(movs, l, [['banco', 580000]]));
-    expect([tiene(movs, 'banco'), tiene(movs, 'chica')]).toEqual([-775, 0]);
+    expect([tiene(movs, 'banco'), tiene(movs, 'chica')]).toEqual([-400, 0]);
     expect(armarDeshacerPago(l, [l], admin).compensaciones).toHaveLength(2);
   });
   test('hacia abajo: queda el resto a favor en una sola cuenta', () => {
-    let movs = dos(300000, 271000);
+    let movs = dos(300000, 279225);
     let l = emitir(movs);
-    ({ movs, l } = pagar(movs, l, [['banco', 570000]]));
-    expect([tiene(movs, 'banco'), tiene(movs, 'chica')]).toEqual([0, 1000]);
+    ({ movs, l } = pagar(movs, l, [['banco', 579000]]));
+    expect([tiene(movs, 'banco'), tiene(movs, 'chica')]).toEqual([0, 225]);
   });
   test('un pago parcial de una redondeada solo cubre el negativo de la cuenta que pagó, como antes', () => {
-    let movs = dos(300000, 279225);
+    let movs = dos(300000, 279600);
     const { r } = pagar(movs, emitir(movs), [['banco', 100000]]);
     expect(r.compensaciones).toEqual([]);
   });
@@ -120,7 +120,7 @@ describe('compensación entre cuentas con redondeo', () => {
 
 describe('total que redondea a cero', () => {
   test('no hay nada que pagar y sus arreglos no figuran pagados hasta que se pague una posterior', () => {
-    const movs = [mov(32000), mov(30000, { tipo: 'egreso', origen: 'arreglo' })];
+    const movs = [mov(30300), mov(30000, { tipo: 'egreso', origen: 'arreglo' })];
     const l = emitir(movs);
     expect([l.totales.ARS.aPagar, puedePagar(l, [l], admin)]).toEqual([0, false]);
     expect(movimientoPagado(movs[1].id, [l])).toBe(false);
@@ -130,17 +130,32 @@ describe('total que redondea a cero', () => {
 });
 
 describe('lo que propone "Usar"', () => {
-  const l = () => emitir([mov(579225)]);
+  const l = () => emitir([mov(579600)]);
   test('si con esa cuenta se completa, propone el importe redondeado', () => {
-    expect(montoPropuesto(l(), 'ARS', 579225, 0)).toBe(580000);
+    expect(montoPropuesto(l(), 'ARS', 579600, 0)).toBe(580000);
   });
   test('con varias cuentas, el redondeo va en la que completa', () => {
     expect(montoPropuesto(l(), 'ARS', 300000, 0)).toBe(300000);
-    expect(montoPropuesto(l(), 'ARS', 279225, 300000)).toBe(280000);
+    expect(montoPropuesto(l(), 'ARS', 279600, 300000)).toBe(280000);
   });
   test('redondeada hacia abajo no propone de más, y sin plata no propone nada', () => {
-    const abajo = emitir([mov(571000)]);
-    expect(montoPropuesto(abajo, 'ARS', 571000, 0)).toBe(570000);
+    const abajo = emitir([mov(579225)]);
+    expect(montoPropuesto(abajo, 'ARS', 579225, 0)).toBe(579000);
     expect(montoPropuesto(abajo, 'ARS', -5000, 0)).toBe(0);
+  });
+});
+
+describe('qué renglones muestra cada moneda', () => {
+  const NETO = 'Neto a favor del propietario';
+  test('redondeada hacia arriba o hacia abajo: neto, redondeo con su signo y a pagar', () => {
+    expect(renglonesImporte(emitir([mov(579600)]), 'ARS')).toEqual([[NETO, '$ 579.600'], ['Redondeo', '+ $ 400'], ['A pagar', '$ 580.000']]);
+    expect(renglonesImporte(emitir([mov(463150)]), 'ARS')).toEqual([[NETO, '$ 463.150'], ['Redondeo', '\u2212 $ 150'], ['A pagar', '$ 463.000']]);
+  });
+  test('sin redondeo queda el renglón de siempre: múltiplo de 1.000, negativo, US$ y las emitidas antes', () => {
+    const l = emitir([mov(579000), mov(1140, { cuentaId: 'usd', moneda: 'USD' })]);
+    expect(renglonesImporte(l, 'ARS')).toEqual([[NETO, '$ 579.000']]);
+    expect(renglonesImporte(l, 'USD')).toEqual([[NETO, 'US$ 1.140']]);
+    expect(renglonesImporte(emitir([mov(12300, { tipo: 'egreso', origen: 'gasto' })]), 'ARS')).toEqual([[NETO, '$ -12.300']]);
+    expect(renglonesImporte({ totales: { ARS: { neto: 579225 } } }, 'ARS')).toEqual([[NETO, '$ 579.225']]);
   });
 });

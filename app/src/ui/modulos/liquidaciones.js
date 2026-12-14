@@ -5,7 +5,7 @@ import { saldoCuenta } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
   aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
-  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe,
+  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte,
 } from '../../domain/liquidaciones.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
@@ -15,10 +15,6 @@ import { nombreCuenta } from './gastos.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
 const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
-// como los negativos ("$ -1.000"), el signo va junto al número
-const conSigno = (monto, m) => (monto > 0 ? exacto(monto, m).replace('$ ', '$ +') : exacto(monto, m));
-// Los tres renglones: Total, Redondeo y A pagar.
-const tresRenglones = (l, m) => [['Total', exacto(l.totales[m].neto, m)], ['Redondeo', conSigno(redondeoDe(l, m), m)], ['A pagar', exacto(aPagar(l, m), m)]];
 const delPropietario = (d, ownerId) => d.liquidaciones.filter((l) => l.ownerId === ownerId).sort((a, b) => (b.numero || 0) - (a.numero || 0));
 
 const accion = (nombre, l, texto) => `<button class="btn btn-sm btn-ghost" data-accion="${nombre}" data-id="${esc(l.id)}">${texto}</button>`;
@@ -55,10 +51,7 @@ function totalesHtml(d, perfil, l, moneda) {
   return `<table style="margin-top:10px;"><tbody>
     ${fila('Cobrado', t.cobrado)}${fila('Honorarios', -t.honorarios)}${fila('Gastos', -t.gastos)}${fila('Arreglos', -t.arreglos)}${fila('Saldo anterior', t.saldoAnterior)}
     ${ajuste && ajuste[moneda] ? fila(`(el saldo anterior incluye este ajuste por operaciones anuladas después de la liquidación ${numeroTexto(ajuste.anterior.numero)})`, ajuste[moneda]) : ''}
-    ${t.aPagar === undefined
-      // emitida antes del redondeo: se sigue viendo como se firmó
-      ? `<tr class="doc-total"><td colspan="2">Neto a favor del propietario</td><td class="num">${exacto(t.neto, moneda)}</td></tr>`
-      : tresRenglones(l, moneda).map(([texto, monto], i) => `<tr${i === 2 ? ' class="doc-total"' : ''}><td colspan="2">${texto}</td><td class="num">${monto}</td></tr>`).join('')}
+    ${renglonesImporte(l, moneda).map(([texto, monto], i, todos) => `<tr${i === todos.length - 1 ? ' class="doc-total"' : ''}><td colspan="2">${texto}</td><td class="num">${monto}</td></tr>`).join('')}
     ${pagos.map((p) => `<tr><td colspan="2">Pagado el ${fdate(p.fecha)} – ${esc(nombreCuenta(d, perfil, p.cuentaId))}</td><td class="num">${exacto(p.monto, moneda)}</td></tr>`).join('')}
     ${pagos.length ? fila('Pendiente de pago', pendiente(l)[moneda]) : ''}
     </tbody></table>`;
@@ -108,7 +101,7 @@ function emitir(perfil, ownerId) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Emitir liquidación ${esc(numeroTexto(l.numero))}</div>
     <div id="lqResumen" style="margin-bottom:6px;">Para ${esc(quien)}: ${nuevos === 1 ? '1 movimiento nuevo' : nuevos + ' movimientos nuevos'}.
-      ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${tresRenglones(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}
+      ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${renglonesImporte(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}
       ${MONEDAS.some(([m]) => l.totales[m].neto > 0 && aPagar(l, m) === 0) ? '<div>Redondea a $ 0: no hay nada que pagar en pesos y pasa a la próxima.</div>' : ''}</div>
     <div class="page-sub">Emitir no paga nada: es el detalle para que el propietario lo firme.</div>
     ${botonesModal('Emitir', 'lqEmitir')}`);

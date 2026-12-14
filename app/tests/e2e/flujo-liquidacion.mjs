@@ -115,7 +115,7 @@ try {
   const vista = await texto(emp, '#lqVista');
   ok('el papel tiene número, propietario e inmobiliaria', vista.includes('N° 0001') && vista.includes('Ana Ejemplo') && vista.includes('10.000.000') && vista.includes('Caruso Propiedades'));
   ok('detalle por propiedad: ' + vista.slice(0, 600), vista.includes('Casa A 100') && vista.includes('Juan Prueba') && vista.includes('$ 540.000') && vista.includes('$ -27.000') && vista.includes('Gasto – Luz') && vista.includes('Arreglo – Plomero'));
-  ok('totales en pesos y en dólares por separado', vista.includes('Cobrado $ 840.000') && vista.includes('Honorarios $ -42.000') && vista.includes('Total $ 756.000 Redondeo $ -1.000 A pagar $ 755.000') && vista.includes('Total US$ 190 Redondeo US$ 0 A pagar US$ 190'));
+  ok('totales en pesos y en dólares por separado', vista.includes('Cobrado $ 840.000') && vista.includes('Honorarios $ -42.000') && vista.includes('Neto a favor del propietario $ 756.000') && vista.includes('Neto a favor del propietario US$ 190'));
   const mayus = vista.toUpperCase();
   ok('con espacio para la firma y la aclaración, y que no es factura', vista.includes('Firma del propietario') && vista.includes('Aclaración') && mayus.includes('DOCUMENTO NO VÁLIDO COMO FACTURA'));
   await emp.screenshot({ path: SHOTS + '/liquidacion.png' });
@@ -133,21 +133,21 @@ try {
   await emp.click('#modalOverlay.show [data-cerrar]');
   await emp.waitForSelector('#fichaLiquidaciones tr:has-text("N° 0001")');
   const fila = await texto(emp, '#fichaLiquidaciones tbody tr');
-  ok('aparece en la lista de la ficha: ' + fila, fila.includes('N° 0001') && fila.includes('$ 755.000') && fila.includes('Emitida'));
+  ok('aparece en la lista de la ficha: ' + fila, fila.includes('N° 0001') && fila.includes('$ 756.000') && fila.includes('Emitida'));
   ok('el saldo no cambia por emitir', (await texto(emp, '#fichaSaldo')).includes('$ 756.000'));
 
   // ---------- la segunda trae lo pendiente, y explica lo anulado después ----------
   await admin.evaluate(async (x) => {
     const m = await import('/src/services/datos.js');
     await m.anularMovimiento(x.ids.luz, 'de prueba');
-    await m.crearMovimiento({ cuentaId: x.ids['Billetera Uno'], moneda: 'ARS', soloAdmin: false, tipo: 'egreso', fecha: x.fecha, monto: 1000, propertyId: x.ids.casaA, reparto: [{ titular: 'prop:' + x.ids.ana, monto: 1000 }], origen: { tipo: 'gasto', id: 'otro', detalle: 'Agua – Casa A 100' } });
+    await m.crearMovimiento({ cuentaId: x.ids['Billetera Uno'], moneda: 'ARS', soloAdmin: false, tipo: 'egreso', fecha: x.fecha, monto: 1150, propertyId: x.ids.casaA, reparto: [{ titular: 'prop:' + x.ids.ana, monto: 1150 }], origen: { tipo: 'gasto', id: 'otro', detalle: 'Agua – Casa A 100' } });
   }, { ids, fecha: ARRANQUE });
-  await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('767.000'));
+  await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('766.850'));
   await emp.click('[data-accion="emitir-liquidacion"]');
   await emp.click('#lqEmitir');
   await emp.waitForSelector('#lqVista:has-text("N° 0002")');
   const segunda = await texto(emp, '#lqVista');
-  ok('la segunda trae el saldo anterior: ' + segunda.slice(-700), segunda.includes('Saldo anterior $ 768.000') && segunda.includes('ajuste por operaciones anuladas después de la liquidación N° 0001') && segunda.includes('Total $ 767.000 Redondeo $ -2.000 A pagar $ 765.000') && segunda.includes('Sin movimientos nuevos'));
+  ok('la segunda trae el saldo anterior: ' + segunda.slice(-700), segunda.includes('Saldo anterior $ 768.000') && segunda.includes('ajuste por operaciones anuladas después de la liquidación N° 0001') && segunda.includes('Neto a favor del propietario $ 766.850 Redondeo + $ 150 A pagar $ 767.000') && segunda.includes('Sin movimientos nuevos'));
   await emp.click('#modalOverlay.show [data-cerrar]');
   const lista = await texto(emp, '#fichaLiquidaciones');
   ok('la anterior queda incluida en la nueva: ' + lista, lista.includes('Incluida en la N° 0002') && lista.includes('Emitida'));
@@ -158,17 +158,31 @@ try {
   await admin.locator('#fichaLiquidaciones tbody tr').last().locator('[data-accion="imprimir-liquidacion"]').click();
   const otra = await admin.evaluate(() => document.getElementById('printArea').textContent.replace(/\s+/g, ' '));
   ok('se puede reimprimir tal como se emitió', otra.includes('N° 0001') && otra.includes('756.000') && otra.includes('Gasto – Luz'));
-  // las emitidas antes del redondeo no tienen esos campos: el papel sigue como se firmó
+
+  // las emitidas antes del redondeo no tienen esos campos: el papel sigue con su neto solo
   const vieja = await admin.evaluate(async () => {
     const ui = await import('/src/ui/modulos/liquidaciones.js');
     const m = await import('/src/services/datos.js');
-    const l = structuredClone(m.datos().liquidaciones.find((x) => x.id === '1'));
+    const l = structuredClone(m.datos().liquidaciones.find((x) => x.id === '2'));
     for (const t of Object.values(l.totales)) { delete t.aPagar; delete t.redondeo; }
     const hoja = document.createElement('div');
     hoja.innerHTML = ui.liquidacionHtml(m.datos(), { rol: 'admin', activo: true }, l);
     return hoja.textContent.replace(/\s+/g, ' ');
   });
-  ok('una emitida antes del redondeo muestra su neto, sin renglón de redondeo', vieja.includes('Neto a favor del propietario$ 756.000') && !vieja.includes('Redondeo') && !vieja.includes('A pagar'));
+  ok('una emitida antes del redondeo muestra su neto, sin renglón de redondeo', vieja.includes('Neto a favor del propietario$ 766.850') && !vieja.includes('Redondeo') && !vieja.includes('A pagar'));
+
+  // ---------- pagar la redondeada: "Usar" completa el importe y la diferencia queda en el saldo ----------
+  await admin.click('[data-accion="pagar-liquidacion"]');
+  await admin.locator('#pgCuentas tr:has-text("Banco Uno") [data-usar]').click();
+  await admin.locator('#pgCuentas tr:has-text("Caja chica") [data-usar]').click();
+  const puestos = [await admin.inputValue(`#pg_${ids['Banco Uno']}`), await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)];
+  ok('"Usar" suma el importe redondeado: ' + puestos, puestos[0] === '483000' && puestos[1] === '284000');
+  await admin.click('#pgOk');
+  await admin.click('#pgConfirmar');
+  await admin.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('-150'));
+  todo = await cuandoSeVea(base, (t) => t.liquidaciones.some((x) => x.id === '2' && x.pagos.length === 2));
+  ok('se paga $ 767.000 en pesos y quedan en contra los $ 150 del redondeo; faltan los dólares', todo.liquidaciones.find((x) => x.id === '2').estado === 'Pagada parcial'
+    && todo.movimientos.filter((m) => m.origen.tipo === 'liquidacion').reduce((s, m) => s + m.monto, 0) === 767000);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

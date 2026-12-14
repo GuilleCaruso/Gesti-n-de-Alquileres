@@ -36,7 +36,7 @@ describe('emitir', () => {
     expect(id).toBe('1');
     expect(liquidacion).toEqual({
       ownerId: 'ana', numero: 1, fecha: '2026-12-05', creadaPor: 'e', movimientos: movs.map((m) => m.id), pagos: [], estado: 'Emitida',
-      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, saldoAnterior: 0, neto: 756000, redondeo: -1000, aPagar: 755000 }, USD: CERO },
+      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, saldoAnterior: 0, neto: 756000, redondeo: 0, aPagar: 756000 }, USD: CERO },
     });
   });
   test('PRUEBA OBLIGATORIA: el neto de cada moneda es el saldo del propietario al emitir', () => {

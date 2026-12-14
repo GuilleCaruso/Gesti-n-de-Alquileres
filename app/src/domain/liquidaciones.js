@@ -4,7 +4,7 @@
 import { cuentasEnLista, montoValido, porTitular } from './caja.js';
 import { armarCompensaciones } from './compensacion.js';
 import { compararTexto, nombreCompleto } from './consultas.js';
-import { money, periodoLabel } from './formato.js';
+import { exacto, money, periodoLabel } from './formato.js';
 import { validarFecha } from './gastos.js';
 import { esAdmin } from './permisos.js';
 import { liquidacionVigente, saldoPropietario } from './propietarios.js';
@@ -17,14 +17,23 @@ const suma = (lista) => lista.reduce((s, r) => s + centavos(r.monto), 0);
 
 export const numeroTexto = (n) => 'N° ' + String(n ?? 0).padStart(4, '0');
 
-// En pesos, lo que se paga va al múltiplo de $ 5.000 más cercano (la mitad, hacia arriba). La diferencia no se
+// En pesos, lo que se paga va al múltiplo de $ 1.000 más cercano (la mitad, hacia arriba). La diferencia no se
 // pierde: queda en el saldo del propietario y entra en la liquidación siguiente. En centavos.
-const PASO = 500000;
+const PASO = 100000;
 const redondeado = (c, mon) => (mon === 'ARS' && c > 0 ? Math.floor((c + PASO / 2) / PASO) * PASO : c);
 
 // Las emitidas antes no tienen redondeo guardado: se paga su neto.
 export const aPagar = (l, mon) => l.totales?.[mon]?.aPagar ?? l.totales?.[mon]?.neto ?? 0;
 export const redondeoDe = (l, mon) => l.totales?.[mon]?.redondeo || 0;
+
+// Lo que se lee al pie de cada moneda, en pantalla y en el papel: [[texto, importe]]. El último es el que se paga.
+// Sin redondeo queda el renglón de siempre.
+export function renglonesImporte(l, mon) {
+  const neto = ['Neto a favor del propietario', exacto(l.totales?.[mon]?.neto ?? 0, mon)];
+  const redondeo = redondeoDe(l, mon);
+  if (!redondeo) return [neto];
+  return [neto, ['Redondeo', `${redondeo > 0 ? '+' : '\u2212'} ${exacto(Math.abs(redondeo), mon)}`], ['A pagar', exacto(aPagar(l, mon), mon)]];
+}
 
 const propios = (liquidaciones, ownerId) => liquidaciones.filter((l) => l.ownerId === ownerId && liquidacionVigente(l));
 

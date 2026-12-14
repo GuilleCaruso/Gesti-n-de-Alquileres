@@ -10,7 +10,7 @@
 //   -> Banco 470.000 (Ana 445.000, Honorarios 25.000) · Ana en total 623.000
 //   Transferencia "lo de Ana" Banco -> Caja grande: 445.000
 //   Liquidación de Ana: cobrado 708.000 - honorarios 35.000 - gastos 20.000 - arreglos 30.000 = 623.000
-//   A pagar (redondeado) 625.000. Pago: Caja grande 445.000 + Caja chica 180.000 (los 2.000 quedan en contra)
+//   Pago: Caja grande 445.000 + Caja chica 178.000
 //   Retiro de honorarios desde el Banco: 25.000
 // SALDOS FINALES            Ana        Beto      Honorarios   total
 //   Banco                     0                          0         0
@@ -240,7 +240,7 @@ try {
   await admin.waitForSelector('#lqVista:has-text("N° 0001")');
   await admin.click('#lqImprimir');
   const papel = await admin.evaluate(() => [window.impresiones, document.getElementById('printArea').textContent.replace(/\s+/g, ' ')]);
-  ok('la liquidación se imprime con sus totales: ' + papel[1].slice(-600), papel[0] >= 1 && ['Cobrado$ 708.000', 'Honorarios$ -35.000', 'Gastos$ -20.000', 'Arreglos$ -30.000', 'Total$ 623.000', 'Redondeo$ +2.000', 'A pagar$ 625.000', 'Firma del propietario'].every((x) => papel[1].replace(/ (?=\$)/g, '').includes(x)));
+  ok('la liquidación se imprime con sus totales: ' + papel[1].slice(-600), papel[0] >= 1 && ['Cobrado$ 708.000', 'Honorarios$ -35.000', 'Gastos$ -20.000', 'Arreglos$ -30.000', 'Neto a favor del propietario$ 623.000', 'Firma del propietario'].every((x) => papel[1].replace(/ (?=\$)/g, '').includes(x)));
   ok('el arreglo sale bajo la propiedad vacía, con su propia sección', /Casa C 300\s*Concepto\s*Fecha\s*Monto\s*Arreglo – Pérdida en el baño/.test(papel[1]));
   await admin.click('#modalOverlay.show [data-cerrar]');
 
@@ -283,16 +283,14 @@ try {
   let todo = await base();
   const cuentaId = (nombre) => todo.cuentas.find((c) => c.nombre === nombre).id;
   await admin.click('[data-accion="pagar-liquidacion"]');
-  await admin.locator('#pgCuentas tr:has-text("Caja grande") [data-usar]').click();
-  await admin.locator('#pgCuentas tr:has-text("Caja chica") [data-usar]').click();
-  ok('"Usar" completa el importe redondeado', (await admin.inputValue(`#pg_${cuentaId('Caja grande de prueba')}`)) === '445000' && (await admin.inputValue(`#pg_${cuentaId('Caja chica de prueba')}`)) === '180000');
+  await admin.fill(`#pg_${cuentaId('Caja grande de prueba')}`, '445000');
+  await admin.fill(`#pg_${cuentaId('Caja chica de prueba')}`, '178000');
   await admin.click('#pgOk');
   await admin.click('#pgConfirmar');
   await admin.waitForSelector('#fichaLiquidaciones tr:has-text("Pagada")');
-  await admin.waitForFunction(() => document.getElementById('fichaSaldo').textContent.includes('-2.000'));
+  await admin.waitForFunction(() => /\$ 0(?![\d.])/.test(document.getElementById('fichaSaldo').textContent));
   const porCuenta = await texto(admin, '#fichaCuentas');
-  ok('la ficha: quedan en contra los $ 2.000 del redondeo, en una sola cuenta (lo demás lo compensa la app): ' + porCuenta,
-    porCuenta.includes('Billetera Inventada') && porCuenta.includes('-2.000') && !porCuenta.includes('Caja chica'));
+  ok('la ficha: saldo 0 y sin plata en ninguna cuenta (lo compensa la app): ' + porCuenta, porCuenta.includes('No tiene plata en ninguna cuenta'));
   await ir(admin, '#/arreglos?t=arreglados');
   await admin.waitForSelector('#arreglosLista tr:has-text("Pagado")');
   ok('el arreglo a cargo del propietario queda Pagado', true);
@@ -307,7 +305,7 @@ try {
 
   s = await saldos();
   ok('SALDOS FINALES por cuenta y titular: ' + JSON.stringify(s), igual(s, {
-    'Banco Inventado': { Ana: 0, honorarios: 0 }, 'Billetera Inventada': { Ana: -2000, compensacion: -10000 }, 'Caja chica de prueba': { Ana: 0, honorarios: 10000, compensacion: 10000 },
+    'Banco Inventado': { Ana: 0, honorarios: 0 }, 'Billetera Inventada': { Ana: 0, compensacion: -12000 }, 'Caja chica de prueba': { Ana: 0, honorarios: 10000, compensacion: 12000 },
     'Caja grande de prueba': { Ana: 0 }, 'Banco Dólar Inventado': { Beto: 950, honorarios: 50 },
   }));
   await ir(admin, `#/propietarios/${ids.beto}`);

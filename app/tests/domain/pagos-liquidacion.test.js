@@ -19,7 +19,7 @@ const mov = (cuentaId, tipo, reparto, origen) => ({
 function escenario() {
   const movs = [
     mov('banco', 'ingreso', [['prop:ana', 513000], ['honorarios', 27000]], 'cobro'),
-    mov('chica', 'ingreso', [['prop:ana', 284000], ['honorarios', 15000]], 'cobro'),
+    mov('chica', 'ingreso', [['prop:ana', 285000], ['honorarios', 15000]], 'cobro'),
     mov('billetera', 'egreso', [['prop:ana', 12000]], 'gasto'),
     mov('banco', 'egreso', [['prop:ana', 30000]], 'arreglo'),
   ];
@@ -49,19 +49,19 @@ describe('registrar un pago', () => {
   test('en dos partes: Pagada parcial → Pagada, el saldo baja a cero y sigue siendo la suma de las cuentas', () => {
     let { movs, l } = escenario();
     ({ movs, l } = aplicar(movs, l, pagar(l, [['grande', 483000]])));
-    expect([l.estado, saldoPropietario('ana', movs, [l]).ARS, sumaCuentas(movs)]).toEqual(['Pagada parcial', 272000, 272000]);
-    ({ movs, l } = aplicar(movs, l, pagar(l, [['chica', 272000]])));
+    expect([l.estado, saldoPropietario('ana', movs, [l]).ARS, sumaCuentas(movs)]).toEqual(['Pagada parcial', 273000, 273000]);
+    ({ movs, l } = aplicar(movs, l, pagar(l, [['chica', 273000]])));
     expect([l.estado, l.pagos.length, saldoPropietario('ana', movs, [l]).ARS, sumaCuentas(movs)]).toEqual(['Pagada', 2, 0, 0]);
     expect([saldoCuenta(movs, 'grande'), porTitular(movs, 'chica').find((f) => f.titular === 'prop:ana').monto]).toEqual([0, 12000]);
   });
   test('en un solo paso desde dos cuentas', () => {
     const { l } = escenario();
-    const r = pagar(l, [['grande', 483000], ['chica', 272000]]);
+    const r = pagar(l, [['grande', 483000], ['chica', 273000]]);
     expect([r.cambios.estado, r.movimientos.length]).toEqual(['Pagada', 2]);
   });
   test('no deja pagar de más, ni cuentas o montos inválidos', () => {
     const { l } = escenario();
-    expect(() => pagar(l, [['grande', 483000], ['chica', 272000.01]])).toThrow(/más que lo pendiente/);
+    expect(() => pagar(l, [['grande', 483000], ['chica', 273000.01]])).toThrow(/más que lo pendiente/);
     expect(() => pagar(l, [['usd', 1]])).toThrow(/más que lo pendiente/);
     expect(() => pagar(l, [])).toThrow(/al menos/);
     expect(() => pagar(l, [['grande', 0]])).toThrow(/mayor que cero/);
@@ -88,19 +88,19 @@ describe('registrar un pago', () => {
   });
   test('las cuentas para pagar: primero donde tiene plata, de las monedas pendientes', () => {
     const { movs, l } = escenario();
-    expect(cuentasParaPagar(l, movs, cuentas).map((x) => [x.cuenta.id, x.tiene])).toEqual([['grande', 483000], ['chica', 284000], ['banco', 0], ['billetera', -12000]]);
+    expect(cuentasParaPagar(l, movs, cuentas).map((x) => [x.cuenta.id, x.tiene])).toEqual([['grande', 483000], ['chica', 285000], ['banco', 0], ['billetera', -12000]]);
   });
 });
 
 describe('deshacer y anular', () => {
   test('deshacer saca el último pago y anula su movimiento', () => {
     let { movs, l } = escenario();
-    ({ movs, l } = aplicar(movs, l, pagar(l, [['grande', 483000], ['chica', 272000]])));
+    ({ movs, l } = aplicar(movs, l, pagar(l, [['grande', 483000], ['chica', 273000]])));
     const r = armarDeshacerPago(l, [l], admin);
-    expect([r.movimientoId, r.pago.monto, r.cambios.estado, r.cambios.pagos.length]).toEqual(['p1', 272000, 'Pagada parcial', 1]);
+    expect([r.movimientoId, r.pago.monto, r.cambios.estado, r.cambios.pagos.length]).toEqual(['p1', 273000, 'Pagada parcial', 1]);
     movs = movs.map((m) => (m.id === 'p1' ? { ...m, anulado: { motivo: 'x' } } : m));
     l = { ...l, ...r.cambios };
-    expect([saldoPropietario('ana', movs, [l]).ARS, sumaCuentas(movs)]).toEqual([272000, 272000]);
+    expect([saldoPropietario('ana', movs, [l]).ARS, sumaCuentas(movs)]).toEqual([273000, 273000]);
     expect(armarDeshacerPago(l, [l], admin).cambios).toEqual({ estado: 'Emitida', pagos: [] });
   });
   test('quién y cuándo se puede', () => {
@@ -158,12 +158,12 @@ describe('antes de pagar: lo que dice la liquidación contra los movimientos', (
   test('un neto inflado se detecta: se informa lo que dan los movimientos', () => {
     const { movs, l } = escenario();
     const inflada = { ...l, totales: { ...l.totales, ARS: { ...l.totales.ARS, neto: 9999999 } } };
-    expect(diferenciaPendiente(inflada, [inflada], movs)).toEqual({ ARS: 755000, USD: 0 });
+    expect(diferenciaPendiente(inflada, [inflada], movs)).toEqual({ ARS: 756000, USD: 0 });
   });
   test('un movimiento anulado después de emitir también', () => {
     const { movs, l } = escenario();
     const sin = movs.map((m) => (m.id === l.movimientos[0] ? { ...m, anulado: { por: 'a' } } : m));
-    expect(diferenciaPendiente(l, [l], sin)).toEqual({ ARS: 755000 - 513000, USD: 0 });
+    expect(diferenciaPendiente(l, [l], sin)).toEqual({ ARS: 756000 - 513000, USD: 0 });
   });
   test('la segunda liquidación cuenta lo que arrastra de la primera; lo cargado después no entra', () => {
     const { movs, l } = escenario();
