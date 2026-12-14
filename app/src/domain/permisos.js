@@ -46,12 +46,12 @@ export const seccionesSistema = (usuario) =>
   [{ key: 'importar', label: 'Importar datos', icon: 'inbox', soloAdmin: true }, { key: 'usuarios', label: 'Usuarios', icon: 'personas', soloAdmin: true }, { key: 'configuracion', label: 'Configuración', icon: 'configuracion' }]
     .filter((s) => !s.soloAdmin || esAdmin(usuario));
 
-// La barra de arriba: las secciones van agrupadas detrás de 4 íconos. Inicio está en el logo y Carmencita en su campana.
+// La barra de arriba: tres grupos de trabajo con su nombre y Sistema como ícono. Inicio está en el logo y Carmencita en su campana.
 export const GRUPOS = [
-  { key: 'cobrar', label: 'Cobrar', icon: 'billete', secciones: ['cobranzas', 'deudores', 'aumentos'] },
-  { key: 'alquileres', label: 'Alquileres', icon: 'llave', secciones: ['contratos', 'propiedades', 'personas'] },
-  { key: 'plata', label: 'Plata', icon: 'billetera', secciones: ['propietarios', 'gastos', 'arreglos', 'caja'] },
-  { key: 'sistema', label: 'Sistema', icon: 'ajustes', secciones: ['importar', 'usuarios', 'configuracion'] },
+  { key: 'cobranza', label: 'Cobranza', secciones: ['cobranzas', 'deudores', 'aumentos'] },
+  { key: 'administracion', label: 'Administración', secciones: ['contratos', 'propiedades', 'personas'] },
+  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'arreglos', 'caja'] },
+  { key: 'sistema', label: 'Sistema', icon: 'configuracion', secciones: ['importar', 'usuarios', 'configuracion'] },
 ];
 
 // Los grupos de un usuario, cada uno con las secciones que puede ver. Un grupo sin ninguna no aparece.

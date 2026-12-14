@@ -11,11 +11,14 @@ const claves = (usuario) => menuDe(usuario).flatMap((g) => g.items.map((s) => s.
 describe('grupos del menú', () => {
   test('el administrador ve los cuatro, con las secciones en el orden pedido', () => {
     expect(menuDe(admin).map((g) => [g.label, g.items.map((s) => s.label)])).toEqual([
-      ['Cobrar', ['Cobranzas y recibos', 'Deudores', 'Aumentos']],
-      ['Alquileres', ['Contratos', 'Propiedades', 'Personas']],
-      ['Plata', ['Propietarios', 'Gastos', 'Arreglos', 'Caja y bancos']],
+      ['Cobranza', ['Cobranzas y recibos', 'Deudores', 'Aumentos']],
+      ['Administración', ['Contratos', 'Propiedades', 'Personas']],
+      ['Propietarios', ['Propietarios', 'Gastos', 'Arreglos', 'Caja y bancos']],
       ['Sistema', ['Importar datos', 'Usuarios', 'Configuración']],
     ]);
+  });
+  test('solo Sistema es un ícono; los otros tres van con su nombre', () => {
+    expect(menuDe(admin).filter((g) => g.icon).map((g) => g.key)).toEqual(['sistema']);
   });
   test('el empleado no ve Importar datos ni Usuarios', () => {
     expect(menuDe(empleado).find((g) => g.key === 'sistema').items.map((s) => s.key)).toEqual(['configuracion']);

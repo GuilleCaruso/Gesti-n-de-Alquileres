@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 14/12/2026 – [Barra de arriba: los grupos con nombre](docs/notas/2026-12-14-barra-nombres.md)
 - 14/12/2026 – [La barra lateral pasa a una barra arriba](docs/notas/2026-12-14-barra-superior.md)
 - 14/12/2026 – [App instalable en Chrome y Edge](docs/notas/2026-12-14-app-instalable.md)
 - 14/12/2026 – [Adelantos de alquileres sin cobrar, también por los empleados](docs/notas/2026-12-14-adelantos.md)

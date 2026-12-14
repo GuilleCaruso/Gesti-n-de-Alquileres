@@ -32,6 +32,9 @@ a{color:inherit;}
 .barra-btn > svg{width:21px; height:21px;}
 .barra-btn:hover, .barra-btn[aria-expanded="true"]{background:var(--paper-50); border-color:var(--border-strong);}
 .barra-btn.active{background:var(--pine-900); border-color:var(--pine-900); color:var(--on-pine);}
+.barra-nombre{width:auto; gap:4px; padding:0 8px 0 11px; font:inherit; font-size:14px; font-weight:600; white-space:nowrap;}
+.barra-btn.barra-nombre > svg{width:14px; height:14px; transform:rotate(90deg);}
+.menu-titulo{padding:8px 12px 2px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:1.2px; color:var(--ink-400);}
 #lupaBtn{display:none;}
 .nav{display:flex; align-items:center; gap:6px;}
 .menu{position:relative; display:flex;}
@@ -280,13 +283,16 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 #coOperacion{font:inherit; resize:none; overflow:hidden; word-break:break-all;}
 .field-ancho{grid-column:1/-1;}
 
-@media (max-width:860px){
-  .topbar{padding:10px 14px; gap:10px;}
-  .barra-logo img{height:34px;}
-  /* sin lugar al costado, el aviso de pruebas va sobre el borde de abajo del logo, sin sumar alto */
+/* sin lugar al costado, el aviso de pruebas va sobre el borde de abajo del logo, sin sumar alto ni achicar el buscador */
+@media (max-width:1200px){
   .barra-marca{position:relative;}
   .aviso-pruebas{position:absolute; left:50%; bottom:-9px; transform:translateX(-50%); font-size:9px; padding:0 4px;}
   .aviso-largo{display:none;}
+}
+
+@media (max-width:860px){
+  .topbar{padding:10px 14px; gap:10px;}
+  .barra-logo img{height:34px;}
   .content{padding:18px 16px 50px;}
   .stat-grid{grid-template-columns:repeat(2,1fr);}
   .kv-grid{grid-template-columns:1fr;}

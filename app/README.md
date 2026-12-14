@@ -14,7 +14,7 @@ Reglas obligatorias: `../PROJECT_RULES.md`. Notas: índice en `../notas.md` y un
 | `tests/rules/` | Pruebas de las reglas de seguridad (`../firestore.rules`) contra el emulador. |
 | `tests/e2e/` | Pruebas de punta a punta en el navegador contra los emuladores (usuarios, operación, caja, cobro con cuenta, transferencias, gastos, cargos al inquilino, arreglos, propietarios, liquidaciones, pagos de liquidaciones, compensación entre cuentas, los aumentos del mes siguiente, un mes completo y la tarjeta de arreglos con el resumen mensual, el tema claro/oscuro con la impresión, el nuevo Inicio, el N° de operación, las correcciones de la revisión general, Carmencita, su panel lateral, su calendario, una semana simulada de Carmencita y la barra de arriba). |
 
-**Barra de arriba** (`src/ui/shell.js`). Logo (Inicio), buscador global (una lupa hasta 600 px), los 4 grupos de secciones (`GRUPOS` en `src/domain/permisos.js`), la campana de Carmencita y el menú de usuario (nombre, rol, tema y Salir). Los desplegables y su teclado, en `src/ui/menu.js`. Una sección nueva se agrega a `SECCIONES` y a un grupo (si falta en el grupo, `tests/domain/menu.test.js` avisa).
+**Barra de arriba** (`src/ui/shell.js`). Logo (Inicio), buscador global (una lupa hasta 600 px), los grupos de secciones (Cobranza, Administración y Propietarios con su nombre, juntos en un ☰ hasta 900 px, y Sistema como ícono; `GRUPOS` en `src/domain/permisos.js`), la campana de Carmencita y el menú de usuario (nombre, rol, tema y Salir). Los desplegables y su teclado, en `src/ui/menu.js`. Una sección nueva se agrega a `SECCIONES` y a un grupo (si falta en el grupo, `tests/domain/menu.test.js` avisa).
 
 ## Comandos
 

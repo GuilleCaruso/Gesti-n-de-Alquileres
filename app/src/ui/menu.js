@@ -1,19 +1,39 @@
-// Los desplegables de la barra de arriba: los 4 grupos de secciones y el menú de usuario.
-// Se dibujan una sola vez al entrar: cuando llegan datos solo se cambia la marca, así un desplegable abierto no se cierra.
+// Los desplegables de la barra de arriba: los grupos de secciones y el menú de usuario.
+// Se dibujan al entrar (y si cambia el ancho): cuando llegan datos solo se cambia la marca, así un desplegable abierto no se cierra.
 import { esc, iniciales } from '../domain/formato.js';
 import { esAdmin, menuDe } from '../domain/permisos.js';
 import { icon } from './icons.js';
 import { botonTema } from './tema.js';
 
-// `boton` es lo que va adentro del botón de la barra; `lista`, lo que se despliega.
-const desplegable = ({ id, nombre, boton, lista, extra = '' }) => `<div class="menu">
-  <button type="button" class="barra-btn" ${extra} data-menu="menu-${id}" title="${esc(nombre)}" aria-label="${esc(nombre)}" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-${id}">${boton}</button>
+// `boton` es lo que va adentro del botón de la barra; `lista`, lo que se despliega. Con `conTexto` el botón ya dice su
+// nombre; si es un ícono, el nombre va en aria-label y al pasar el mouse.
+const desplegable = ({ id, nombre, boton, lista, conTexto = false, extra = '' }) => `<div class="menu">
+  <button type="button" class="barra-btn${conTexto ? ' barra-nombre' : ''}" ${extra} data-menu="menu-${id}"${conTexto ? '' : ` title="${esc(nombre)}" aria-label="${esc(nombre)}"`} aria-haspopup="menu" aria-expanded="false" aria-controls="menu-${id}">${boton}</button>
   <div class="menu-lista" id="menu-${id}" role="menu" aria-label="${esc(nombre)}" hidden>${lista}</div></div>`;
 
 const seccion = (s) => `<button type="button" class="nav-item" role="menuitem" tabindex="-1" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
 
-export const barraGrupos = (perfil) => `<nav class="nav" id="navList" aria-label="Secciones">${menuDe(perfil)
-  .map((g) => desplegable({ id: g.key, nombre: g.label, boton: icon(g.icon), lista: g.items.map(seccion).join(''), extra: `data-grupo="${g.items.map((s) => s.key).join(' ')}"` })).join('')}</nav>`;
+// para marcar el grupo de la sección en la que se está
+const claves = (secciones) => `data-grupo="${secciones.map((s) => s.key).join(' ')}"`;
+
+const grupo = (g) => desplegable({
+  id: g.key, nombre: g.label, lista: g.items.map(seccion).join(''), extra: claves(g.items), conTexto: !g.icon,
+  boton: g.icon ? icon(g.icon) : `<span>${esc(g.label)}</span>${icon('chevron')}`,
+});
+
+// Cuando los nombres no entran (`angosto`), los grupos con nombre van juntos en un solo botón (☰), cada uno con su título.
+const todoJunto = (grupos) => desplegable({
+  id: 'todo', nombre: 'Menú', boton: icon('menu'), extra: claves(grupos.flatMap((g) => g.items)),
+  lista: grupos.map((g) => `<div role="group" aria-label="${esc(g.label)}"><div class="menu-titulo" role="presentation">${esc(g.label)}</div>${g.items.map(seccion).join('')}</div>`).join(''),
+});
+
+export function barraGrupos(perfil, angosto) {
+  const grupos = menuDe(perfil);
+  const conNombre = grupos.filter((g) => !g.icon);
+  const conIcono = grupos.filter((g) => g.icon);
+  const dibujados = angosto && conNombre.length ? [todoJunto(conNombre), ...conIcono.map(grupo)] : grupos.map(grupo);
+  return `<nav class="nav" id="navList" aria-label="Secciones">${dibujados.join('')}</nav>`;
+}
 
 export const menuUsuario = (perfil) => desplegable({
   id: 'usuario',

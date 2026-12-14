@@ -37,6 +37,9 @@ let bajaCambios = null;
 
 const desdeUnAnio = () => { const [y, m] = periodoActual().split('-').map(Number); return `${y - 1}-${String(m).padStart(2, '0')}`; };
 
+// Por debajo de este ancho los nombres de los grupos no entran junto al buscador: van en el botón ☰.
+const sinLugar = window.matchMedia('(max-width: 900px)');
+
 export function montarShell(root, perfil) {
   fijarPerfil(perfil);
   carmencita.olvidarAvisos();
@@ -46,13 +49,22 @@ export function montarShell(root, perfil) {
       <header class="topbar">
         <div class="barra-marca"><button type="button" class="barra-logo" data-nav="/inicio" title="Inicio" aria-label="Inicio"><img src="/logo-caruso.png" alt="Caruso Propiedades"></button>${esPruebas ? '<span class="aviso-pruebas" id="avisoPruebas">PRUEBAS<span class="aviso-largo"> · datos de mentira</span></span>' : ''}</div>
         <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
-        <div class="topbar-right"><button type="button" class="barra-btn" id="lupaBtn" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="buscadorGlobal">${icon('search')}</button>${barraGrupos(perfil)}${botonCarmencita()}${menuUsuario(perfil)}</div>
+        <div class="topbar-right"><button type="button" class="barra-btn" id="lupaBtn" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="buscadorGlobal">${icon('search')}</button>${barraGrupos(perfil, sinLugar.matches)}${botonCarmencita()}${menuUsuario(perfil)}</div>
       </header>
       <div class="content"><div class="content-inner" id="view"></div></div>
       ${marcoCarmencita()}
     </div>`;
   const panel = crearPanel({ perfil, redibujar: () => render() });
   const menus = crearMenus();
+  let activa = '';
+  // al cruzar ese ancho se vuelven a dibujar los grupos (un desplegable abierto se cierra)
+  sinLugar.onchange = () => {
+    const nav = document.getElementById('navList');
+    if (!nav) return; // ya se salió: no hay barra
+    menus.cerrar();
+    nav.outerHTML = barraGrupos(perfil, sinLugar.matches);
+    marcarSeccion(activa);
+  };
   // en pantallas angostas el buscador es una lupa: se despliega sobre la barra
   const buscando = (si) => {
     root.querySelector('.topbar').classList.toggle('buscando', si);
@@ -106,7 +118,8 @@ export function montarShell(root, perfil) {
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
     else view.innerHTML = MODULOS[seccion].vista(ctx);
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);
-    marcarSeccion(seccion);
+    activa = seccion;
+    marcarSeccion(activa);
     panel.pintar(datos());
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
     if (activoId) {
