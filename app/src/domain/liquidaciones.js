@@ -4,7 +4,7 @@
 import { cuentasEnLista, montoValido, porTitular } from './caja.js';
 import { armarCompensaciones } from './compensacion.js';
 import { compararTexto, nombreCompleto } from './consultas.js';
-import { money, periodoLabel } from './formato.js';
+import { exacto, money, periodoLabel } from './formato.js';
 import { validarFecha } from './gastos.js';
 import { esAdmin } from './permisos.js';
 import { liquidacionVigente, saldoPropietario } from './propietarios.js';
@@ -16,6 +16,24 @@ const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
 const suma = (lista) => lista.reduce((s, r) => s + centavos(r.monto), 0);
 
 export const numeroTexto = (n) => 'N° ' + String(n ?? 0).padStart(4, '0');
+
+// En pesos, lo que se paga va al múltiplo de $ 1.000 más cercano (la mitad, hacia arriba). La diferencia no se
+// pierde: queda en el saldo del propietario y entra en la liquidación siguiente. En centavos.
+const PASO = 100000;
+const redondeado = (c, mon) => (mon === 'ARS' && c > 0 ? Math.floor((c + PASO / 2) / PASO) * PASO : c);
+
+// Las emitidas antes no tienen redondeo guardado: se paga su neto.
+export const aPagar = (l, mon) => l.totales?.[mon]?.aPagar ?? l.totales?.[mon]?.neto ?? 0;
+export const redondeoDe = (l, mon) => l.totales?.[mon]?.redondeo || 0;
+
+// Lo que se lee al pie de cada moneda, en pantalla y en el papel: [[texto, importe]]. El último es el que se paga.
+// Sin redondeo queda el renglón de siempre.
+export function renglonesImporte(l, mon) {
+  const neto = ['Neto a favor del propietario', exacto(l.totales?.[mon]?.neto ?? 0, mon)];
+  const redondeo = redondeoDe(l, mon);
+  if (!redondeo) return [neto];
+  return [neto, ['Redondeo', `${redondeo > 0 ? '+' : '\u2212'} ${exacto(Math.abs(redondeo), mon)}`], ['A pagar', exacto(aPagar(l, mon), mon)]];
+}
 
 const propios = (liquidaciones, ownerId) => liquidaciones.filter((l) => l.ownerId === ownerId && liquidacionVigente(l));
 
@@ -55,25 +73,34 @@ export function armarLiquidacion({ ownerId, movimientos, contratos, liquidacione
     nuevos.filter((m) => moneda(m) === mon).forEach((m) => Object.entries(columnas(ownerId, m, contratos)).forEach(([k, v]) => { t[k] += v; }));
     const neto = centavos(saldo[mon]);
     const anterior = neto - (t.cobrado - t.honorarios - t.gastos - t.arreglos);
-    return [mon, Object.fromEntries(Object.entries({ ...t, saldoAnterior: anterior, neto }).map(([k, v]) => [k, v / 100]))];
+    const paga = redondeado(neto, mon);
+    return [mon, Object.fromEntries(Object.entries({ ...t, saldoAnterior: anterior, neto, redondeo: paga - neto, aPagar: paga }).map(([k, v]) => [k, v / 100]))];
   }));
   // correlativo; el id del documento es el número, así dos personas a la vez no pueden repetirlo
   const numero = Math.max(0, ...liquidaciones.map((l) => l.numero || 0)) + 1;
   return { id: String(numero), liquidacion: { ownerId, numero, fecha, creadaPor: usuario.uid, movimientos: nuevos.map((m) => m.id), totales, pagos: [], estado: 'Emitida' } };
 }
 
+const menosPagos = (l, mon, monto) => (centavos(monto) - suma((l.pagos || []).filter((p) => moneda(p) === mon))) / 100;
+
+// Lo que falta pagar de este papel: sobre el importe redondeado.
 export function pendiente(l) {
-  return Object.fromEntries(MONEDAS.map((mon) => [mon, (centavos(l.totales?.[mon]?.neto) - suma((l.pagos || []).filter((p) => moneda(p) === mon))) / 100]));
+  return Object.fromEntries(MONEDAS.map((mon) => [mon, menosPagos(l, mon, aPagar(l, mon))]));
 }
 
+// Lo que de este papel pasa a la liquidación siguiente: sobre el total, con la diferencia del redondeo.
+const arrastra = (l) => Object.fromEntries(MONEDAS.map((mon) => [mon, menosPagos(l, mon, l.totales?.[mon]?.neto)]));
+
 // Antes de pagar: lo pendiente rehecho desde los movimientos de sus liquidaciones vigentes hasta esta, menos sus pagos.
-// Devuelve null si coincide con lo que dice el papel; si no, lo que dan los movimientos.
+// Devuelve null si coincide con lo que dice el papel (el total y su redondeo); si no, lo que dan los movimientos.
 export function diferenciaPendiente(l, liquidaciones, movimientos) {
   const hasta = propios(liquidaciones, l.ownerId).filter((x) => x.numero <= l.numero);
   const ids = new Set(hasta.flatMap((x) => x.movimientos || []));
   const real = saldoPropietario(l.ownerId, movimientos.filter((m) => ids.has(m.id)), hasta);
-  const dice = pendiente(l);
-  return MONEDAS.some((mon) => centavos(real[mon]) !== centavos(dice[mon])) ? real : null;
+  // los movimientos dan el total; aparte, el importe a pagar tiene que ser su redondeo
+  const total = arrastra(l);
+  const malRedondeado = (mon) => centavos(aPagar(l, mon)) !== (l.totales?.[mon]?.aPagar === undefined ? centavos(l.totales?.[mon]?.neto) : redondeado(centavos(l.totales[mon].neto), mon));
+  return MONEDAS.some((mon) => centavos(real[mon]) !== centavos(total[mon]) || malRedondeado(mon)) ? real : null;
 }
 
 // La siguiente liquidación vigente del mismo propietario, o null: lo pendiente pasa a ella.
@@ -87,7 +114,7 @@ export const anteriorDe = (l, liquidaciones) =>
 export function ajusteAnterior(l, liquidaciones) {
   const anterior = anteriorDe(l, liquidaciones);
   if (!anterior) return null;
-  const quedo = pendiente(anterior);
+  const quedo = arrastra(anterior);
   const [ARS, USD] = MONEDAS.map((mon) => (centavos(l.totales?.[mon]?.saldoAnterior) - centavos(quedo[mon])) / 100);
   return ARS || USD ? { anterior, ARS, USD } : null;
 }
@@ -171,7 +198,7 @@ export function armarPago({ liquidacion, liquidaciones, lineas, cuentas, nombre,
       cuentaId, moneda: mon, tipo: 'egreso', monto: valor, fecha, reparto: [{ titular: 'prop:' + liquidacion.ownerId, monto: valor }],
       origen: { tipo: 'liquidacion', id: liquidacion.id, detalle: `Liquidación ${numeroTexto(liquidacion.numero)} – ${nombre}` }, soloAdmin: cuenta.soloAdmin, creadoPor: usuario.uid,
     } };
-    const suyas = armarCompensaciones({ egreso, movimientos: hasta, cuentas });
+    const suyas = armarCompensaciones({ egreso, movimientos: hasta, cuentas, redondeo: centavos(redondeoDe(liquidacion, mon)) });
     hasta.push(egreso.data, ...suyas.map((m) => m.data));
     compensaciones.push(...suyas);
     pagos.push({ fecha, cuentaId, moneda: mon, monto: valor, movimientoId, por: usuario.uid, ...(suyas.length ? { compensaciones: suyas.map((m) => m.id) } : {}) });
@@ -204,8 +231,18 @@ export function cuentasParaPagar(l, movimientos, cuentas) {
     .sort((a, b) => b.tiene - a.tiene);
 }
 
-// ¿Ya se le pagó? La liquidación pagada, o que quedó en cero.
-const saldada = (l) => l.estado === 'Pagada' || (!!l.totales && Object.values(pendiente(l)).every((v) => v === 0));
+// Lo que propone "Usar" para una cuenta: lo que hay ahí sin pasarse de lo que falta (`otras`: lo ya puesto en otras
+// cuentas). Si con eso y el redondeo se completa, propone lo que falta.
+export function montoPropuesto(l, mon, tiene, otras) {
+  const resto = centavos(pendiente(l)[mon]) - centavos(otras);
+  const suyo = centavos(tiene);
+  if (suyo <= 0) return 0;
+  return Math.max(0, suyo + Math.max(0, centavos(redondeoDe(l, mon))) >= resto ? resto : suyo) / 100;
+}
+
+// ¿Ya se le pagó? La liquidación pagada, o que quedó en cero. Un total chico que redondea a 0 no está pagado.
+const sinPagarPorRedondeo = (l) => MONEDAS.some((mon) => l.totales?.[mon]?.neto > 0 && aPagar(l, mon) === 0);
+const saldada = (l) => l.estado === 'Pagada' || (!!l.totales && !sinPagarPorRedondeo(l) && Object.values(pendiente(l)).every((v) => v === 0));
 
 // Un movimiento está pagado al propietario cuando su liquidación quedó saldada, o cuando se saldó una posterior que arrastró su saldo.
 export const movimientoPagado = (movimientoId, liquidaciones) => liquidaciones.some((l) => liquidacionVigente(l) && (l.movimientos || []).includes(movimientoId)

@@ -1,7 +1,7 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
 import { conCargos } from './cargos.js';
-import { estadoLiquidacion, hayEnMoneda, pendiente } from './liquidaciones.js';
+import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
 const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
@@ -76,9 +76,9 @@ function hojasLiquidaciones({ personas, liquidaciones = [] }) {
     const t = l.totales[m];
     const pagado = (l.pagos || []).filter((p) => (p.moneda || 'ARS') === m).reduce((s, p) => s + Math.round(p.monto * 100), 0) / 100;
     return [l.numero, fechaTexto(l.fecha), nombre(personas.find((x) => x.id === l.ownerId)), estadoLiquidacion(l, liquidaciones), pesosODolares(m),
-      t.cobrado, t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
+      t.cobrado, t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, redondeoDe(l, m), aPagar(l, m), pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
   }));
-  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
+  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Redondeo', 'A pagar', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
 }
 
 export function hojasCopia(datos) {

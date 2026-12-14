@@ -4,8 +4,8 @@ import { esc, exacto, fdate } from '../../domain/formato.js';
 import { saldoCuenta } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
-  ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
-  numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar,
+  aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
+  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte,
 } from '../../domain/liquidaciones.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
@@ -14,7 +14,7 @@ import { fecha, inputFecha } from '../campos.js';
 import { nombreCuenta } from './gastos.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
-const netos = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(l.totales[m].neto, m)).join(' · ') || exacto(0, 'ARS');
+const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
 const delPropietario = (d, ownerId) => d.liquidaciones.filter((l) => l.ownerId === ownerId).sort((a, b) => (b.numero || 0) - (a.numero || 0));
 
 const accion = (nombre, l, texto) => `<button class="btn btn-sm btn-ghost" data-accion="${nombre}" data-id="${esc(l.id)}">${texto}</button>`;
@@ -23,8 +23,8 @@ const pagadoTexto = (l) => ((l.pagos || []).length ? MONEDAS.filter(([m]) => pen
 export function listaLiquidaciones(d, perfil, ownerId) {
   const lista = delPropietario(d, ownerId);
   if (!lista.length) return '<div class="empty-state">Todavía no hay liquidaciones</div>';
-  return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">Neto</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map((l) => `<tr>
-    <td>${esc(numeroTexto(l.numero))}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${netos(l)}</td><td>${esc(estadoLiquidacion(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
+  return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map((l) => `<tr>
+    <td>${esc(numeroTexto(l.numero))}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(estadoLiquidacion(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
     <td style="text-align:right;">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
       puedePagar(l, d.liquidaciones, perfil) ? accion('pagar-liquidacion', l, 'Registrar pago') : ''}${
       puedeDeshacerPago(l, d.liquidaciones, perfil) ? accion('deshacer-pago', l, 'Deshacer pago') : ''}${
@@ -51,7 +51,7 @@ function totalesHtml(d, perfil, l, moneda) {
   return `<table style="margin-top:10px;"><tbody>
     ${fila('Cobrado', t.cobrado)}${fila('Honorarios', -t.honorarios)}${fila('Gastos', -t.gastos)}${fila('Arreglos', -t.arreglos)}${fila('Saldo anterior', t.saldoAnterior)}
     ${ajuste && ajuste[moneda] ? fila(`(el saldo anterior incluye este ajuste por operaciones anuladas después de la liquidación ${numeroTexto(ajuste.anterior.numero)})`, ajuste[moneda]) : ''}
-    <tr class="doc-total"><td colspan="2">Neto a favor del propietario</td><td class="num">${exacto(t.neto, moneda)}</td></tr>
+    ${renglonesImporte(l, moneda).map(([texto, monto], i, todos) => `<tr${i === todos.length - 1 ? ' class="doc-total"' : ''}><td colspan="2">${texto}</td><td class="num">${monto}</td></tr>`).join('')}
     ${pagos.map((p) => `<tr><td colspan="2">Pagado el ${fdate(p.fecha)} – ${esc(nombreCuenta(d, perfil, p.cuentaId))}</td><td class="num">${exacto(p.monto, moneda)}</td></tr>`).join('')}
     ${pagos.length ? fila('Pendiente de pago', pendiente(l)[moneda]) : ''}
     </tbody></table>`;
@@ -100,7 +100,9 @@ function emitir(perfil, ownerId) {
   const quien = nombreCompleto(datos().personas.find((x) => x.id === ownerId));
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Emitir liquidación ${esc(numeroTexto(l.numero))}</div>
-    <div id="lqResumen" style="margin-bottom:6px;">Para ${esc(quien)}: ${nuevos === 1 ? '1 movimiento nuevo' : nuevos + ' movimientos nuevos'}. Neto: <b>${netos(l)}</b>.</div>
+    <div id="lqResumen" style="margin-bottom:6px;">Para ${esc(quien)}: ${nuevos === 1 ? '1 movimiento nuevo' : nuevos + ' movimientos nuevos'}.
+      ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${renglonesImporte(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}
+      ${MONEDAS.some(([m]) => l.totales[m].neto > 0 && aPagar(l, m) === 0) ? '<div>Redondea a $ 0: no hay nada que pagar en pesos y pasa a la próxima.</div>' : ''}</div>
     <div class="page-sub">Emitir no paga nada: es el detalle para que el propietario lo firme.</div>
     ${botonesModal('Emitir', 'lqEmitir')}`);
   const ok = box.querySelector('#lqEmitir');
@@ -180,8 +182,7 @@ function pagar(perfil, id) {
       const { cuenta, tiene } = cuentas[+b.dataset.usar];
       const mon = cuenta.moneda || 'ARS';
       const otras = cuentas.filter((x) => x.cuenta.id !== cuenta.id && (x.cuenta.moneda || 'ARS') === mon).reduce((s, x) => s + Math.round((+campo('pg_' + x.cuenta.id) || 0) * 100), 0);
-      const resto = (Math.round(pendiente(l)[mon] * 100) - otras) / 100;
-      box.querySelector('#pg_' + CSS.escape(cuenta.id)).value = Math.max(0, Math.min(tiene, resto)) || '';
+      box.querySelector('#pg_' + CSS.escape(cuenta.id)).value = montoPropuesto(l, mon, tiene, otras / 100) || '';
     };
   });
   box.querySelector('#pgOk').onclick = () => {
@@ -202,8 +203,10 @@ function resumenPago(perfil, id, dia, lineas) {
   const d = datos();
   const l = buscar(d, id);
   const tiene = Object.fromEntries(cuentasParaPagar(l, d.movimientos, d.cuentas).map((x) => [x.cuenta.id, x.tiene]));
+  // pasarse de lo que hay solo por el redondeo hacia arriba no es para avisar
+  const margen = (mon) => Math.max(0, redondeoDe(l, mon));
   const lineasTexto = armado.movimientos.map(({ data }) => `<li>${exacto(data.monto, data.moneda)} desde ${esc(nombreCuenta(d, perfil, data.cuentaId))}${
-    data.monto > tiene[data.cuentaId] ? ' <span class="badge badge-danger">más de lo que hay de este propietario en esa cuenta</span>' : ''}${
+    Math.round((data.monto - tiene[data.cuentaId]) * 100) > Math.round(margen(data.moneda) * 100) ? ' <span class="badge badge-danger">más de lo que hay de este propietario en esa cuenta</span>' : ''}${
     data.monto > saldoCuenta(d.movimientos, data.cuentaId) ? ' <span class="badge badge-danger">la cuenta queda en negativo</span>' : ''}</li>`).join('');
   // lo que la app va a anotar para que el propietario no quede con plata en una cuenta y en contra en otra
   const compensa = compensacionEntreCuentas(d.cuentas, armado.compensaciones.map((m) => m.data))
