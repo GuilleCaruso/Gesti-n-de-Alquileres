@@ -1,18 +1,19 @@
 // Caja y bancos: cuentas con su saldo y, al entrar en una, saldo por titular y movimientos del mes.
 // Las ventanas de transferir, retirar honorarios y anular están en caja-operaciones.js.
 import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
-import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda } from '../../domain/caja.js';
+import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda, reservado } from '../../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { verMovimientos } from '../../services/datos.js';
 import { periodoActual } from '../base.js';
 import { icon } from '../icons.js';
 import { acciones as accionesOperaciones, nombreTitular } from './caja-operaciones.js';
+import { adelantosDe, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
 import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
-const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación' };
+const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
 const monto = (n, moneda) => `<span class="tnum" ${n < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(n, moneda)}</span>`;
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('bank')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -37,6 +38,14 @@ function compensaciones(d, perfil) {
     <div class="table-wrap" id="cajaCompensacion" style="margin-bottom:16px;"><table><tbody>${lista.map((x) => `<tr><td>${esc(nombre(x.de))} → ${esc(nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 
+// Lo que la inmobiliaria adelantó de alquileres sin cobrar (solo administrador).
+function absorbidos(d) {
+  const lista = adelantosDe(d, () => true);
+  if (!lista.length) return sinAdelantosLeidos(d);
+  return `<div class="section-title" style="margin-bottom:8px;">Gastos absorbidos por la inmobiliaria</div>
+    <div class="table-wrap" id="cajaAbsorbidos" style="margin-bottom:16px;">${tablaAdelantos(d, lista)}</div>`;
+}
+
 function lista(d, perfil, periodo) {
   const cuentas = cuentasEnLista(cuentasVisibles(d.cuentas, perfil), d.movimientos);
   const t = totalesPorMoneda(cuentas, d.movimientos);
@@ -48,6 +57,7 @@ function lista(d, perfil, periodo) {
   return `${encabezado('Caja y bancos', 'Saldo de cada cuenta. Tocá una para ver de quién es la plata.', botones(d, perfil))}
     ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div></div></div>` : ''}
     ${compensaciones(d, perfil)}
+    ${esAdmin(perfil) ? absorbidos(d) : ''}
     ${cuentas.length ? tarjetaResumen(perfil, periodo) : ''}
     <div class="table-wrap">${cuentas.length
       ? `<table><thead><tr><th>Cuenta</th><th>Tipo</th><th class="num">Saldo</th></tr></thead><tbody>${filas}</tbody></table>`
@@ -60,7 +70,7 @@ function textoMovimiento(d, perfil, m) {
     // la otra mitad se busca entre lo que el usuario puede leer: si es de una cuenta reservada, el empleado no la nombra
     const otra = d.movimientos.find((x) => x.transferenciaId === m.transferenciaId && x.id !== m.id);
     const cuenta = otra && cuentasVisibles(d.cuentas, perfil).find((x) => x.id === otra.cuentaId);
-    const de = (m.reparto || []).filter((r) => esAdmin(perfil) || r.titular !== 'honorarios').map((r) => nombreTitular(d, r.titular));
+    const de = (m.reparto || []).filter((r) => esAdmin(perfil) || !reservado(r.titular)).map((r) => nombreTitular(d, r.titular));
     return `Transferencia ${m.tipo === 'egreso' ? 'a' : 'desde'} ${cuenta ? cuenta.nombre : 'otra cuenta'}${de.length ? ' – ' + de.join(', ') : ''}`;
   }
   if (m.origen?.tipo === 'retiroHonorarios') return esAdmin(perfil) ? 'Retiro de honorarios' : 'Retiro';
@@ -82,7 +92,7 @@ function detalle(d, perfil, c, periodo, pedido) {
   const porNombre = (a, b) => titular(a).localeCompare(titular(b), 'es');
   const filas = filasTitulares(d.movimientos, c.id, esAdmin(perfil)).sort((a, b) => porNombre(a.titular, b.titular));
   const delMes = movimientosDelMes(d.movimientos, c.id, periodo);
-  const permitido = (t) => esAdmin(perfil) || t !== 'honorarios';
+  const permitido = (t) => esAdmin(perfil) || !reservado(t);
   const filtro = pedido && permitido(pedido) && d.movimientos.some((m) => m.cuentaId === c.id && (m.reparto || []).some((r) => r.titular === pedido)) ? pedido : '';
   const elegibles = [...new Set([...delMes.flatMap((m) => (m.reparto || []).map((r) => r.titular)), filtro])].filter((t) => t && permitido(t)).sort(porNombre);
   const movs = filtro ? delMes.filter((m) => (m.reparto || []).some((r) => r.titular === filtro)) : delMes;

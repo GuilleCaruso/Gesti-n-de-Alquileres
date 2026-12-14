@@ -3,6 +3,7 @@
 import {
   armarMovimientoCobro, mismosCobros, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../domain/caja.js';
+import { pendienteDeRecuperar } from '../domain/adelantos.js';
 import { conEstado, montoPagado } from '../domain/negocio.js';
 import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../domain/permisos.js';
 import { actualizar, datos, guardar, guardarCobro, leer, nuevoId } from './datos.js';
@@ -74,14 +75,18 @@ export function crearCobros({ aviso, intentar }) {
       if (actual === undefined) return false;
       if (!mismosCobros(actual, guardado || cobro)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); return false; }
       const cobrosGuardados = actual?.cobros || [];
+      // sin saber qué se adelantó, el propietario podría cobrar dos veces el mismo mes
+      if (!d.adelantosListos) { aviso('Todavía no se pudieron leer los alquileres adelantados. Intentá de nuevo.'); return false; }
+      const porRecuperar = pendienteDeRecuperar(contrato.id, cobro.periodo, d.adelantos, [{ contractId: contrato.id, periodo: cobro.periodo, cobros: cobrosGuardados }]);
       const previos = await movimientosPrevios(d, contrato, cobrosGuardados);
       if (!previos) return false;
       const movimientoId = nuevoId('movimientos');
       const movimiento = armarMovimientoCobro({
         contrato, pago: { id, periodo: cobro.periodo, cobros: cobrosGuardados }, previos, monto, fecha: registro.fechaPago, cuenta,
-        propiedad, propietario: d.personas.find((x) => x.id === contrato.ownerId), uid: perfil.uid, aCargos, cargos,
+        propiedad, propietario: d.personas.find((x) => x.id === contrato.ownerId), uid: perfil.uid, aCargos, cargos, porRecuperar,
       });
-      Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId });
+      const vuelve = movimiento.reparto.find((r) => r.titular === 'adelantos')?.monto;
+      Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId, ...(vuelve ? { adelanto: vuelve } : {}) });
       escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
       deshacer = async () => { if (await deshacerCobroNuevo(id, prev || pendiente(), movimientoId)) await devolverFijos(); };
     }

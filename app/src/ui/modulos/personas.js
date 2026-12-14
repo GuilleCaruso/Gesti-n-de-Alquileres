@@ -1,4 +1,5 @@
 // Personas: una sola ficha por persona, con uno o más roles (PROJECT_RULES 8).
+import { adelantosDe, lineasObservacion } from './adelantos.js';
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc } from '../../domain/formato.js';
 import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
@@ -85,7 +86,10 @@ function relacionesHtml(d, id) {
     alquila.length ? `<div class="kv-label" style="margin:12px 0 4px;">Alquila</div>${alquila.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
     garantiza.length ? `<div class="kv-label" style="margin:12px 0 4px;">Garante de</div>${garantiza.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
   ].join('');
-  return bloques ? `<div class="divider"></div>${bloques}` : '';
+  const suyos = d.contratos.filter((c) => c.tenantId === id || c.tenantId2 === id).map((c) => c.id);
+  const adelantados = lineasObservacion(adelantosDe(d, (a) => suyos.includes(a.contractId)));
+  const todo = bloques + (adelantados ? `<div class="kv-label" style="margin:12px 0 4px;">Alquileres adelantados al propietario</div><div id="peAdelantos">${adelantados}</div>` : '');
+  return todo ? `<div class="divider"></div>${todo}` : '';
 }
 
 export const acciones = {

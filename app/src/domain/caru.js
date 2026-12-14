@@ -356,6 +356,8 @@ export function textoRespuesta(paso, valor, usuarios) {
 
 // A dónde lleva el acceso directo de un paso.
 export function rutaDelEnlace(enlace, { propertyId }) {
+  // la liquidación de un adelanto: la ficha del propietario con esa liquidación abierta
+  if (enlace.liquidacion) return `#/${enlace.modulo}/${enlace.id}?liq=${enlace.liquidacion}`;
   if (enlace.modulo === 'contratos' && propertyId) return `#/propiedades/${propertyId}?tab=contrato`;
   return `#/${enlace.modulo}${enlace.filtro ? '?filtro=' + enlace.filtro : ''}`;
 }

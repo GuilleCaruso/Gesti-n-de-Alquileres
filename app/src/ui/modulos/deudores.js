@@ -6,6 +6,7 @@ import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, n
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
+import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
 
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
 
@@ -36,7 +37,7 @@ export function vista({ d, params }) {
     return `<tr>
       <td class="cell-title tnum">${esc(c.numero || '—')}</td>
       <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}${c.estado !== 'Activo' ? ' · contrato finalizado' : ''}</div></td>
-      <td>${esc(nombreCompleto(t))}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div></td>
+      <td>${esc(nombreCompleto(t))}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && items.some((x) => x.periodo === a.periodo)))}</td>
       <td><div class="chiprow">${items.map((x) => `<button class="badge ${x.parcial ? 'badge-info' : 'badge-danger'}" style="border:0; cursor:pointer; font:inherit; font-size:12px; font-weight:700;" data-nav="/cobranzas?p=${esc(x.periodo)}&q=${encodeURIComponent(c.numero || '')}" title="Ir a cobrar ${esc(periodoLabel(x.periodo))}">${esc(mesCorto(x.periodo))} · ${money(x.saldo, moneda)}${x.parcial ? ' (saldo)' : ''}</button>`).join('')}</div></td>
       <td class="num tnum cell-title">${money(saldo, moneda)}<div class="cell-sub">${items.length} ${items.length === 1 ? 'mes' : 'meses'}</div></td>
       <td class="row-actions"><button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}">${icon('phone')}Reclamar</button></td>
@@ -45,6 +46,7 @@ export function vista({ d, params }) {
   return `
     <div class="page-head"><div><h1 class="page-title">Deudores</h1><div class="page-sub">Alquileres impagos de meses anteriores y los de este mes que ya vencieron. Tocá un mes para ir a cobrarlo.</div></div></div>
     ${d.errorCargos ? avisoSinCargos() : ''}
+    ${sinAdelantosLeidos(d)}
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${cantidad ? 'danger' : 'ok'}-600);">${cantidad}</div><div class="stat-label">Inquilinos con deuda</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${meses}</div><div class="stat-label">Meses adeudados</div></div>
