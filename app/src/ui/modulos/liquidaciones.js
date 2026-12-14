@@ -7,7 +7,7 @@ import { nombreCompleto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
   aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
-  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, siguienteNumero, textoEstado,
+  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, resumenTotal, siguienteNumero, textoEstado,
 } from '../../domain/liquidaciones.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
@@ -60,6 +60,14 @@ function totalesHtml(d, perfil, l, moneda) {
     </tbody></table>`;
 }
 
+// El pie con los totales de todo el desglose, pesos y dólares por separado.
+function resumenHtml(l) {
+  const partes = MONEDAS.map(([m, titulo]) => ({ titulo, filas: resumenTotal(l, m) })).filter((x) => x.filas.length);
+  if (!partes.length) return '';
+  return `<div class="doc-resumen" style="break-inside:avoid;"><h3>Resumen total</h3>${partes.map(({ titulo, filas }) => `${partes.length > 1 ? `<div class="doc-grupo">${titulo}</div>` : ''}
+    <table><tbody>${filas.map(([texto, monto], i) => `<tr${i === filas.length - 1 ? ' class="doc-total"' : ''}><td>${texto}</td><td class="num">${monto}</td></tr>`).join('')}</tbody></table>`).join('')}</div>`;
+}
+
 // El papel. Los totales, el número y la fecha son los guardados; las líneas salen de sus movimientos.
 export function liquidacionHtml(d, perfil, l) {
   const persona = d.personas.find((x) => x.id === l.ownerId);
@@ -72,6 +80,7 @@ export function liquidacionHtml(d, perfil, l) {
       const grupo = detalle.find((g) => g.moneda === m);
       return `<h3>${titulo}</h3>${grupo ? detalleHtml(grupo, m) : '<p>Sin movimientos nuevos.</p>'}${totalesHtml(d, perfil, l, m)}`;
     }).join('')}
+    ${resumenHtml(l)}
     <div class="doc-sign"><div>Firma del propietario</div><div>Aclaración</div></div>
     <div class="doc-nofactura">Documento no válido como factura</div>
     ${docFoot()}`;
@@ -112,16 +121,20 @@ function adelantables(perfil, ownerId) {
 // La liquidación como saldría si se emitiera ahora, con los meses adelantados de `claves`.
 function armarAhora(perfil, ownerId, claves = []) {
   const d = datos();
-  if (!d.movimientos || !d.liquidaciones) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
+  if (!d.movimientos || !d.liquidaciones || !d.cuentasListas || !d.pagosListos) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
   const disponibles = claves.length ? adelantables(perfil, ownerId) : [];
   const elegidos = disponibles.filter((c) => claves.includes(c.clave));
   if (elegidos.length !== claves.length) throw new Error('Cambió la deuda de un mes elegido. Cerrá y volvé a intentarlo.');
   const usuario = perfil;
   const adelantos = armarAdelantos({ elegidos, liquidacionId: String(siguienteNumero(d.liquidaciones)), ownerId, cuentas: d.cuentas, usuario, fecha: hoyIso() });
   const movimientos = [...d.movimientos, ...adelantos.map((m) => ({ id: m.id, ...m.data }))];
-  const armado = armarLiquidacion({ ownerId, movimientos, contratos: d.contratos, liquidaciones: d.liquidaciones, usuario, fecha: hoyIso() });
-  return { ...armado, adelantos };
+  const armado = armarLiquidacion({ ownerId, movimientos, contratos: d.contratos, liquidaciones: d.liquidaciones, cuentas: d.cuentas, pagos: d.pagos, usuario, fecha: hoyIso(), nombre: nombreDe(d, ownerId) });
+  // lo que se guarda junto con la liquidación: los adelantos y el ajuste de honorarios
+  return { ...armado, nuevos: armado.ajuste ? [...adelantos, armado.ajuste] : adelantos, adelantos };
 }
+
+// Los datos con los movimientos que todavía no llegaron (o no se guardaron): el detalle del papel sale de ellos.
+const conMovimientos = (d, nuevos) => ({ ...d, movimientos: [...(d.movimientos || []).filter((m) => !nuevos.some((x) => x.id === m.id)), ...nuevos.map((m) => ({ id: m.id, ...m.data }))] });
 
 // Ver cuánto hay que pagar sin emitir: no guarda nada ni se imprime.
 function previsualizar(perfil, ownerId) {
@@ -130,7 +143,7 @@ function previsualizar(perfil, ownerId) {
   const l = { id: armado.id, ...armado.liquidacion };
   const box = abrirModal(`
     <div class="note-banner info" id="lqPrevia" style="margin-bottom:12px;"><div>Vista previa: no está emitida y no se guardó nada. A pagar: <b>${importes(l)}</b>.</div></div>
-    <div class="doc doc-preview" id="lqVista">${liquidacionHtml(datos(), perfil, l)}</div>
+    <div class="doc doc-preview" id="lqVista">${liquidacionHtml(conMovimientos(datos(), armado.nuevos), perfil, l)}</div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
       <button class="btn" data-cerrar>Cerrar</button><button class="btn btn-primary" id="lqPrevEmitir">Emitir</button></div>`, true);
   box.querySelector('#lqPrevEmitir').onclick = () => emitir(perfil, ownerId);
@@ -149,10 +162,9 @@ function emitir(perfil, ownerId) {
   const resumen = () => {
     if (!armado) return `Para ${esc(quien)}: no hay movimientos nuevos. Podés adelantarle alquileres sin cobrar.`;
     const l = armado.liquidacion;
-    const nuevos = l.movimientos.length;
+    const nuevos = l.movimientos.length - (armado.ajuste ? 1 : 0);
     return `Para ${esc(quien)}: ${nuevos === 1 ? '1 movimiento nuevo' : nuevos + ' movimientos nuevos'}.
-      ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${renglonesImporte(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}
-      ${MONEDAS.some(([m]) => l.totales[m].neto > 0 && aPagar(l, m) === 0) ? '<div>Redondea a $ 0: no hay nada que pagar en pesos y pasa a la próxima.</div>' : ''}`;
+      ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${renglonesImporte(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}`;
   };
   const casillas = disponibles.map((c) => `<label style="display:flex; gap:8px; align-items:flex-start; padding:3px 0;"><input type="checkbox" class="lqAdelanto" value="${esc(c.clave)}">
     <span>${esc(nombreCompleto(datos().personas.find((x) => x.id === c.contrato.tenantId)))} – ${esc(periodoLabel(c.periodo))}: debe ${money(c.saldo, c.moneda)}, recibe <b>${money(c.recibe, c.moneda)}</b></span></label>`).join('');
@@ -189,7 +201,7 @@ function emitir(perfil, ownerId) {
       return;
     }
     try {
-      await emitirLiquidacion(ahora.id, ahora.liquidacion, ahora.adelantos, paraElAdmin);
+      await emitirLiquidacion(ahora.id, ahora.liquidacion, ahora.nuevos, paraElAdmin);
     } catch (e) {
       console.error(e);
       aviso(e.code === 'permission-denied' ? 'Otra persona emitió una liquidación recién. Volvé a intentarlo.' : 'No se pudo guardar. Revisá la conexión e intentá de nuevo.');
@@ -200,8 +212,7 @@ function emitir(perfil, ownerId) {
     cerrarModal();
     const d = datos();
     const guardada = buscar(d, ahora.id) || { id: ahora.id, ...ahora.liquidacion };
-    const movimientos = [...(d.movimientos || []).filter((m) => !ahora.adelantos.some((x) => x.id === m.id)), ...ahora.adelantos.map((m) => ({ id: m.id, ...m.data }))];
-    verModal({ ...d, movimientos, liquidaciones: [...(d.liquidaciones || []).filter((x) => x.id !== ahora.id), guardada] }, perfil, guardada);
+    verModal({ ...conMovimientos(d, ahora.nuevos), liquidaciones: [...(d.liquidaciones || []).filter((x) => x.id !== ahora.id), guardada] }, perfil, guardada);
   };
 }
 
@@ -323,8 +334,9 @@ const deshacer = (perfil, id) => conConfirmacion(
   (a) => deshacerPago({ id, movimientoId: a.movimientoId, compensaciones: a.compensaciones, cambios: a.cambios, motivo: 'Pago de liquidación deshecho' }),
   'Pago deshecho');
 
-// Los movimientos de sus adelantos que siguen vigentes: se anulan con ella.
+// Los movimientos que se anulan con ella: sus adelantos y su ajuste de honorarios, los que sigan vigentes.
 const adelantosDeLiquidacion = (d, l) => d.adelantos.filter((m) => !m.anulado && m.origen.id === l.id).map((m) => m.id);
+const ajustesDeLiquidacion = (d, l) => d.movimientos.filter((m) => !m.anulado && m.origen?.tipo === 'ajusteHonorarios' && m.origen.id === l.id).map((m) => m.id);
 
 const anular = (perfil, id) => conConfirmacion(
   () => {
@@ -332,10 +344,10 @@ const anular = (perfil, id) => conConfirmacion(
     const cambios = armarAnulacion(l, d.liquidaciones, perfil);
     if (!d.adelantosListos || !d.pagosListos) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
     if (recuperacionIniciada(l, d)) throw new Error('El inquilino ya pagó (todo o parte) de un mes adelantado en esta liquidación: primero deshacé ese cobro en Cobranzas.');
-    return { numero: l.numero, propietario: nombreDe(d, l.ownerId), cambios, adelantos: adelantosDeLiquidacion(d, l) };
+    return { numero: l.numero, propietario: nombreDe(d, l.ownerId), cambios, adelantos: adelantosDeLiquidacion(d, l), ajustes: ajustesDeLiquidacion(d, l) };
   },
   (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.${a.adelantos.length ? ' Los alquileres adelantados se deshacen: el inquilino los sigue debiendo.' : ''}`,
-  (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', a.adelantos),
+  (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', [...a.adelantos, ...a.ajustes]),
   'Liquidación anulada');
 
 // El enlace de la tarea de un adelanto (?liq=N) abre esa liquidación una sola vez: el parámetro se saca de la

@@ -25,9 +25,10 @@ const ana = () => [
   mov('egreso', 'gasto', 'deptoB', [['prop:ana', 12000]]),
   mov('egreso', 'arreglo', 'casaC', [['prop:ana', 30000]]),
 ];
-const emitir = (movimientos, liquidaciones = [], extra = {}) => armarLiquidacion({ ownerId: 'ana', movimientos, contratos, liquidaciones, usuario: empleado, fecha: '2026-12-05', ...extra });
+const cuentas = [{ id: 'banco', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true }];
+const emitir = (movimientos, liquidaciones = [], extra = {}) => armarLiquidacion({ ownerId: 'ana', movimientos, contratos, liquidaciones, cuentas, usuario: empleado, fecha: '2026-12-05', ...extra });
 const guardada = (r) => ({ id: r.id, ...r.liquidacion });
-const CERO = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, saldoAnterior: 0, neto: 0, redondeo: 0, aPagar: 0 };
+const CERO = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, alquileres: 0, expensas: 0, reintegros: 0, saldoAnterior: 0, neto: 0 };
 
 describe('emitir', () => {
   test('el ejemplo de Ana: 840.000 − 42.000 − 12.000 − 30.000 = 756.000', () => {
@@ -36,23 +37,25 @@ describe('emitir', () => {
     expect(id).toBe('1');
     expect(liquidacion).toEqual({
       ownerId: 'ana', numero: 1, fecha: '2026-12-05', creadaPor: 'e', movimientos: movs.map((m) => m.id), pagos: [], estado: 'Emitida',
-      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, saldoAnterior: 0, neto: 756000, redondeo: 0, aPagar: 756000 }, USD: CERO },
+      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, alquileres: 840000, expensas: 0, reintegros: 0, saldoAnterior: 0, neto: 756000 }, USD: CERO },
     });
   });
   test('PRUEBA OBLIGATORIA: el neto de cada moneda es el saldo del propietario al emitir', () => {
     const movs = [...ana(), mov('ingreso', 'cobro', 'casaA', [['prop:ana', 950.55], ['honorarios', 50.03]], { moneda: 'USD' })];
     const primera = guardada(emitir(movs));
     expect(primera.totales.ARS.neto).toBe(saldoPropietario('ana', movs, []).ARS);
-    expect(primera.totales.USD).toEqual({ cobrado: 1000.58, honorarios: 50.03, gastos: 0, arreglos: 0, saldoAnterior: 0, neto: 950.55, redondeo: 0, aPagar: 950.55 });
+    expect(primera.totales.USD).toEqual({ ...CERO, cobrado: 1000.58, honorarios: 50.03, alquileres: 1000.58, neto: 950.55 });
     // con una liquidación pagada en parte y movimientos nuevos
     const pagada = { ...primera, pagos: [{ moneda: 'ARS', monto: 700000.1 }] };
     movs.push(mov('egreso', 'gasto', 'casaA', [['prop:ana', 1000.05]]));
     const segunda = guardada(emitir(movs, [pagada]));
     expect(segunda.numero).toBe(2);
-    expect(segunda.movimientos).toEqual([movs.at(-1).id]);
-    expect(segunda.totales.ARS).toEqual({ cobrado: 0, honorarios: 0, gastos: 1000.05, arreglos: 0, saldoAnterior: 55999.9, neto: 54999.85, redondeo: 0.15, aPagar: 55000 });
-    expect(segunda.totales.ARS.neto).toBe(saldoPropietario('ana', movs, [pagada, segunda]).ARS);
-    expect(segunda.totales.USD).toEqual({ ...CERO, saldoAnterior: 950.55, neto: 950.55, aPagar: 950.55 });
+    expect(segunda.movimientos).toEqual([movs.at(-1).id, 'red-2']);
+    // quedaban 54.999,85: se pagan 55.000 y los 0,15 salen de honorarios
+    expect(segunda.totales.ARS).toEqual({ ...CERO, honorarios: -0.15, gastos: 1000.05, saldoAnterior: 55999.9, neto: 55000 });
+    const conAjuste = [...movs, { id: 'red-2', moneda: 'ARS', tipo: 'ingreso', monto: 0, reparto: [{ titular: 'prop:ana', monto: 0.15 }, { titular: 'honorarios', monto: -0.15 }], origen: { tipo: 'ajusteHonorarios' } }];
+    expect(segunda.totales.ARS.neto).toBe(saldoPropietario('ana', conAjuste, [pagada, segunda]).ARS);
+    expect(segunda.totales.USD).toEqual({ ...CERO, saldoAnterior: 950.55, neto: 950.55 });
   });
   test('si después se anula algo ya liquidado, el saldo anterior lo corrige y se puede explicar', () => {
     const movs = ana();

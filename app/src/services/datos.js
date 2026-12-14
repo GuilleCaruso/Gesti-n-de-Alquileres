@@ -471,11 +471,11 @@ export async function anularGasto(gasto, motivo) {
 
 // ---------- liquidaciones ----------
 // El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
-// La liquidación y los movimientos de sus adelantos, en un solo lote.
-export async function emitirLiquidacion(id, data, adelantos = [], aviso = null) {
+// La liquidación y sus movimientos (adelantos y ajuste de honorarios), en un solo lote.
+export async function emitirLiquidacion(id, data, movimientos = [], aviso = null) {
   const lote = writeBatch(db);
   lote.set(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
-  adelantos.forEach((m) => crearEnLote(lote, m));
+  movimientos.forEach((m) => crearEnLote(lote, m));
   // la tarea de Carmencita que le avisa al administrador, junto con lo que avisa
   if (aviso) {
     lote.set(doc(db, 'caruCasos', aviso.casoId), { ...aviso.caso, ...firma(), creadoPor: usuario.uid, creadoEn: serverTimestamp() });
@@ -499,11 +499,11 @@ export async function deshacerPago({ id, movimientoId, compensaciones = [], camb
   await lote.commit();
 }
 
-// `adelantos`: ids de sus movimientos de adelanto, que se anulan con ella.
-export async function anularLiquidacion(id, cambios, motivo, adelantos = []) {
+// `movimientos`: ids de sus adelantos y de su ajuste de honorarios, que se anulan con ella.
+export async function anularLiquidacion(id, cambios, motivo, movimientos = []) {
   const lote = writeBatch(db);
   lote.update(doc(db, 'liquidaciones', id), { ...cambios, anulada: marcaAnulado(motivo).anulado, ...firma() });
-  adelantos.forEach((m) => lote.update(doc(db, 'movimientos', m), marcaAnulado(motivo)));
+  movimientos.forEach((m) => lote.update(doc(db, 'movimientos', m), marcaAnulado(motivo)));
   await lote.commit();
 }
 

@@ -57,7 +57,7 @@ try {
   await admin.waitForSelector('td:has-text("Laura")');
   const base = () => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leerTodo())); });
 
-  // Ana: cobro del mes sin liquidar. Beto: su cobro se liquida y se paga; le queda un saldito del redondeo.
+  // Ana: cobro del mes sin liquidar. Beto: su cobro se liquida y se paga; los $ 400 del redondeo van a honorarios.
   // Caro: su inquilino debe el mes pasado. Dani: su contrato controla la deuda desde este mes.
   const ids = await admin.evaluate(async ({ fecha, periodo, anterior, anio }) => {
     const m = await import('/src/services/datos.js');
@@ -96,7 +96,7 @@ try {
   await admin.click('[data-accion="previsualizar-liquidacion"]');
   await admin.waitForSelector('#lqPrevia');
   const previa = await texto(admin, '#modalOverlay.show');
-  ok('la vista previa dice que no está emitida y cuánto hay que pagar, sin botón de imprimir', previa.includes('no está emitida') && previa.includes('A pagar: $ 100.000') && previa.includes('Neto a favor del propietario $ 100.400')
+  ok('la vista previa dice que no está emitida y cuánto hay que pagar, sin botón de imprimir', previa.includes('no está emitida') && previa.includes('A pagar: $ 100.000') && previa.includes('Neto a favor del propietario $ 100.000')
     && (await admin.locator('#lqImprimir:visible').count()) === 0);
   await admin.screenshot({ path: SHOTS + '/pp-previa.png' });
   await cerrar();
@@ -169,7 +169,7 @@ try {
   const liquidados = await pestana('liquidados');
   ok('Liquidados: entra Beto (Pagada); la anulada de Ana no: ' + liquidados, liquidados.includes('Ficticio') && liquidados.includes('Pagada') && !liquidados.includes('Ejemplo'));
   const aLiquidar = await pestana('aliquidar');
-  ok('A liquidar: entra Ana; Beto, que solo tiene el saldito del redondeo, no: ' + aLiquidar, aLiquidar.includes('Ejemplo') && !aLiquidar.includes('Ficticio'));
+  ok('A liquidar: entra Ana; Beto, que ya cobró todo, no: ' + aLiquidar, aLiquidar.includes('Ejemplo') && !aLiquidar.includes('Ficticio'));
   ok('cada pestaña dice cuántos son', (await texto(admin, '#propietariosPestanas')).includes('A liquidar (1)') && (await texto(admin, '#propietariosPestanas')).includes('Liquidados este mes (1)'));
 
   await ir(admin, '#/propietarios?t=impagos');

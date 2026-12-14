@@ -12,7 +12,7 @@ const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : 
 const pesosODolares = (m) => (m === 'USD' ? 'Dólares' : 'Pesos');
 const claveMoneda = (m) => (m === 'USD' ? 'USD' : 'ARS');
 
-const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto' };
+const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios' };
 
 // Los del mes `periodo` (aaaa-mm), por fecha y, a igual fecha, por id.
 const delMes = (m, periodo) => fechaDe(m).startsWith(periodo);
@@ -81,7 +81,7 @@ export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}
         : reparto.map((r) => `${nombreTitular(r.titular, personas)}: ${r.monto}`).join(' | ');
       return {
         // una compensación no es plata que entra ni que sale
-        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.origen?.tipo === 'compensacion' ? 'Compensación' : m.origen?.tipo === 'adelanto' ? 'Adelanto' : m.tipo === 'egreso' ? 'Salida' : 'Entrada',
+        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.origen?.tipo === 'compensacion' ? 'Compensación' : m.origen?.tipo === 'adelanto' ? 'Adelanto' : m.origen?.tipo === 'ajusteHonorarios' ? 'Ajuste' : m.tipo === 'egreso' ? 'Salida' : 'Entrada',
         monto: m.monto ?? null, origen: textoOrigen(m, movimientos, cuentas), titulares, cargo: usuarios[m.creadoPor] || m.creadoPor || '', anulado: !!m.anulado, operacion: operaciones[m.id] || '',
       };
     });

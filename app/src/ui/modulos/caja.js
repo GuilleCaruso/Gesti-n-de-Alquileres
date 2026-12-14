@@ -13,7 +13,7 @@ import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
-const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto' };
+const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
 const monto = (n, moneda) => `<span class="tnum" ${n < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(n, moneda)}</span>`;
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('bank')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -78,6 +78,11 @@ function textoMovimiento(d, perfil, m) {
   if (m.origen?.tipo === 'compensacion') {
     const suyo = Math.abs(m.reparto?.[0]?.monto || 0);
     return `${origen} – ${m.origen.detalle} (se reasignan ${money(suyo, m.moneda)}, sin mover plata)`;
+  }
+  if (m.origen?.tipo === 'ajusteHonorarios') {
+    // los honorarios no se le nombran al empleado (regla 14)
+    if (!esAdmin(perfil)) return `Ajuste – ${m.origen.detalle}`;
+    return `${origen} – ${m.origen.detalle} (se reasignan ${money(Math.abs(m.reparto?.[0]?.monto || 0), m.moneda)}, sin mover plata)`;
   }
   // el detalle de un cobro ya dice de qué alquiler es ("Alquiler noviembre 2026 – dirección – propietario")
   const detalleMov = m.origen?.detalle;
