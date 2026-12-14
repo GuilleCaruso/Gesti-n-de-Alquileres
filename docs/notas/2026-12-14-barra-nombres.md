@@ -10,7 +10,7 @@ Decidido con Guillermo después de ver la [barra nueva](2026-12-14-barra-superio
 ## Decisiones
 
 - Hasta 900 px de ancho los tres nombres no entran junto al buscador: van en un botón ☰ que los despliega con un título por grupo. Al cruzar ese ancho los grupos se vuelven a dibujar y lo abierto se cierra.
-- Desde 901 px el buscador queda de 220 px o más.
+- Desde 901 px el buscador queda de 220 px o más; hasta 1024 px la barra usa menos relleno para asegurarlo (en Linux las letras miden distinto).
 - El aviso "PRUEBAS · datos de mentira" va sobre el logo hasta 1200 px (antes 860), para no achicar el buscador.
 - Se sacaron los íconos `billete`, `llave`, `billetera` y `ajustes`; se sumó `menu` (☰).
 

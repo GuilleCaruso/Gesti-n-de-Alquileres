@@ -290,6 +290,11 @@ td.num, th.num{text-align:right; white-space:nowrap;}
   .aviso-largo{display:none;}
 }
 
+/* con los nombres a la vista y poco ancho, menos relleno para que el buscador no quede chico */
+@media (max-width:1024px){
+  .topbar{padding-left:16px; padding-right:16px; gap:10px;}
+}
+
 @media (max-width:860px){
   .topbar{padding:10px 14px; gap:10px;}
   .barra-logo img{height:34px;}
