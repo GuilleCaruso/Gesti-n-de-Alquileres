@@ -1,14 +1,15 @@
-// Estructura de la app logueada: barra lateral, buscador global, navegación por #/seccion/id?parametros
+// Estructura de la app logueada: barra de arriba, buscador global, navegación por #/seccion/id?parametros
 // y despacho de los botones (data-accion) a cada módulo.
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
-import { esAdmin, puedeEntrar, SECCIONES, seccionesSistema } from '../domain/permisos.js';
+import { esAdmin, puedeEntrar } from '../domain/permisos.js';
 import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { salir } from '../services/sesion.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual } from './base.js';
 import { icon } from './icons.js';
-import { botonTema, montarBotonTema } from './tema.js';
+import { montarBotonTema } from './tema.js';
+import { barraGrupos, crearMenus, marcarSeccion, menuUsuario } from './menu.js';
 import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
 import { montarInicio, vistaInicio } from './inicio.js';
 import * as personas from './modulos/personas.js';
@@ -41,24 +42,22 @@ export function montarShell(root, perfil) {
   carmencita.olvidarAvisos();
   if (esPruebas) document.title = 'PRUEBAS · Gestión de alquileres';
   root.innerHTML = `
-    <div class="overlay" id="navOverlay"></div>
     <div class="shell">
-      <aside class="sidebar" id="sidebar">
-        <div class="brand"><img class="brand-logo" src="/logo-caruso.png" alt="Caruso Propiedades"></div>
-        <nav class="nav" id="navList"></nav>
-        <div class="sidebar-foot">${esPruebas ? '<div class="proto-tag" id="avisoPruebas" style="margin-bottom:8px; color:var(--orange-on-pine); font-weight:700;">PRUEBAS · datos de mentira</div>' : ''}<div class="proto-tag"><span class="proto-dot"></span>${esc(perfil.nombre)} · ${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</div></div>
-      </aside>
-      <div class="main">
-        <div class="topbar">
-          <button class="hamburger" id="hamburgerBtn" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-          <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
-          <div class="topbar-right">${botonCarmencita()}${botonTema()}<button class="btn btn-sm" id="salirBtn">Salir</button></div>
-        </div>
-        <div class="content"><div class="content-inner" id="view"></div></div>
-      </div>
+      <header class="topbar">
+        <div class="barra-marca"><button type="button" class="barra-logo" data-nav="/inicio" title="Inicio" aria-label="Inicio"><img src="/logo-caruso.png" alt="Caruso Propiedades"></button>${esPruebas ? '<span class="aviso-pruebas" id="avisoPruebas">PRUEBAS<span class="aviso-largo"> · datos de mentira</span></span>' : ''}</div>
+        <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
+        <div class="topbar-right"><button type="button" class="barra-btn" id="lupaBtn" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="buscadorGlobal">${icon('search')}</button>${barraGrupos(perfil)}${botonCarmencita()}${menuUsuario(perfil)}</div>
+      </header>
+      <div class="content"><div class="content-inner" id="view"></div></div>
       ${marcoCarmencita()}
     </div>`;
   const panel = crearPanel({ perfil, redibujar: () => render() });
+  const menus = crearMenus();
+  // en pantallas angostas el buscador es una lupa: se despliega sobre la barra
+  const buscando = (si) => {
+    root.querySelector('.topbar').classList.toggle('buscando', si);
+    root.querySelector('#lupaBtn').setAttribute('aria-expanded', String(si));
+  };
 
   const leerRuta = () => {
     const [ruta, qs] = location.hash.slice(2).split('?');
@@ -67,11 +66,6 @@ export function montarShell(root, perfil) {
   };
 
   let leyoInicio = false;
-  function pintarMenu(activa) {
-    const item = (s) => `<button class="nav-item ${s.key === activa ? 'active' : ''}" data-nav="/${s.key}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`;
-    document.getElementById('navList').innerHTML = SECCIONES.filter((s) => s.enMenu !== false).map(item).join('') + `<div class="nav-label">Sistema</div>` + seccionesSistema(perfil).map(item).join('');
-  }
-
   function render(volverArriba) {
     let { seccion, id, params } = leerRuta();
     if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
@@ -112,14 +106,14 @@ export function montarShell(root, perfil) {
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
     else view.innerHTML = MODULOS[seccion].vista(ctx);
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);
-    pintarMenu(seccion);
+    marcarSeccion(seccion);
     panel.pintar(datos());
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
     if (activoId) {
       const el = document.getElementById(activoId);
       if (el) { el.focus({ preventScroll: true }); if (cursor != null && el.setSelectionRange) try { el.setSelectionRange(cursor, cursor); } catch { /* inputs sin cursor */ } }
     }
-    if (volverArriba) { document.body.classList.remove('sidebar-open'); window.scrollTo(0, 0); }
+    if (volverArriba) window.scrollTo(0, 0);
   }
 
   // cambia un parámetro de la ruta actual sin sumar historial (filtros, pestañas, mes)
@@ -133,7 +127,9 @@ export function montarShell(root, perfil) {
 
   // ---------- clics ----------
   document.onclick = (e) => {
-    if (!e.target.closest('.search-wrap')) ocultarResultados();
+    if (e.target.closest('#lupaBtn')) { menus.cerrar(); buscando(true); buscador.focus(); return; }
+    if (!e.target.closest('.search-wrap')) { ocultarResultados(); buscando(false); }
+    if (menus.clic(e)) return;
     if (e.target.id === 'modalOverlay') { cerrarModal(); return; }
     if (e.target.id === 'caruFondo' || e.target.closest('#caruCerrar')) { panel.cerrar(); return; }
     if (e.target.closest('#caruBtn')) { if (panel.abierto()) panel.cerrar(); else panel.abrir(); return; }
@@ -151,7 +147,7 @@ export function montarShell(root, perfil) {
     if (par) { setParam(par.dataset.param, par.dataset.valor); return; }
     const nav = e.target.closest('[data-nav]');
     // un acceso del panel lo cierra aunque ya se esté en esa pantalla
-    if (nav) { e.preventDefault(); if (nav.closest('#caruPanel')) panel.cerrar({ foco: false }); location.hash = '#' + nav.dataset.nav; ocultarResultados(); }
+    if (nav) { e.preventDefault(); if (nav.closest('#caruPanel')) panel.cerrar({ foco: false }); location.hash = '#' + nav.dataset.nav; ocultarResultados(); buscando(false); }
   };
   document.oninput = (e) => {
     const quien = e.target.closest('[data-car-quien]');
@@ -161,8 +157,12 @@ export function montarShell(root, perfil) {
   };
   // con una ventana abierta sobre el panel, Esc cierra solo la ventana
   document.onkeydown = (e) => {
-    if (e.key === 'Escape') { if (modalAbierto()) cerrarModal(); else panel.cerrar(); ocultarResultados(); }
-    else if (e.key === 'Tab' && panel.abierto() && !modalAbierto()) panel.tab(e);
+    if (e.key === 'Escape') {
+      if (modalAbierto()) cerrarModal(); else if (!menus.teclado(e)) panel.cerrar();
+      ocultarResultados();
+      if (e.target.id === 'buscadorGlobal') buscando(false);
+    } else if (e.key === 'Tab' && panel.abierto() && !modalAbierto()) panel.tab(e);
+    else if (!modalAbierto()) menus.teclado(e);
   };
 
   // ---------- buscador global ----------
@@ -183,10 +183,8 @@ export function montarShell(root, perfil) {
 
   montarBotonTema(root.querySelector('#temaBtn'));
   root.querySelector('#salirBtn').addEventListener('click', () => { detenerDatos(); salir(); });
-  root.querySelector('#hamburgerBtn').addEventListener('click', () => document.body.classList.add('sidebar-open'));
-  root.querySelector('#navOverlay').addEventListener('click', () => document.body.classList.remove('sidebar-open'));
 
-  window.onhashchange = () => { panel.cerrar({ foco: false, dibujar: false }); render(true); };
+  window.onhashchange = () => { menus.cerrar(); panel.cerrar({ foco: false, dibujar: false }); render(true); };
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();

@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { irPorMenu } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -106,7 +107,7 @@ try {
   // 756.000 del ejemplo, menos el agua de 1.000
   const SALDO = '$ 755.000';
   for (const [pg, rol] of [[admin, 'el administrador'], [emp, 'el empleado']]) {
-    await pg.click('.nav-item[data-nav="/propietarios"]');
+    await irPorMenu(pg, '/propietarios');
     await pg.waitForSelector('#propietariosLista tr:has-text("Ejemplo")');
     const fila = await texto(pg, '#propietariosLista tr:has-text("Ejemplo")');
     ok(`${rol} ve en la lista las propiedades y el saldo: ${fila}`, fila.includes('1 alquilada(s) · 1 vacía(s)') && fila.includes(SALDO) && fila.includes('US$ 200'));

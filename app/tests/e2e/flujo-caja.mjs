@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { irPorMenu } from './menu.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -101,7 +102,7 @@ try {
   await ir(admin, '#/');
   // Cambiado a propósito con el nuevo Inicio: el administrador lee los movimientos en Inicio (tarjeta Caja y bancos). El empleado no: ver flujo-inicio.mjs.
   ok('el administrador lee los movimientos en Inicio, para la tarjeta de caja', (await admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return m.datos().movimientosDe; })) === 'caja');
-  await admin.click('.nav-item[data-nav="/caja"]');
+  await irPorMenu(admin, '/caja');
   await admin.waitForSelector('#cajaTotal');
   ok('el administrador ve saldo y total: ' + (await texto(admin, '#cajaTotal')).replace(/\s+/g, ' '), (await texto(admin, '#view tr:has-text("Banco de prueba")')).includes('$ 1.500.000') && (await texto(admin, '#cajaTotal')).includes('$ 1.500.000'));
 
@@ -141,7 +142,7 @@ try {
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
-  await emp.click('.nav-item[data-nav="/caja"]');
+  await irPorMenu(emp, '/caja');
   await emp.waitForSelector('#view tr:has-text("Banco de prueba")');
   const vistaEmp = await texto(emp, '#view');
   ok('el empleado ve las cuentas comunes con su saldo', vistaEmp.includes('$ 1.600.000'));

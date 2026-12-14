@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { abrirMenuUsuario, irPorMenu } from './menu.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -58,7 +59,7 @@ try {
   ok('empleado sin acceso ve la pantalla con su UID', (await emp.inputValue('input[readonly]')) === uidEmp);
 
   // el administrador le da acceso
-  await admin.click('[data-nav="/usuarios"]');
+  await irPorMenu(admin, '/usuarios');
   await admin.waitForSelector('#nuUid');
   await admin.fill('#nuUid', uidEmp); await admin.fill('#nuNombre', 'Laura'); await admin.fill('#nuEmail', 'laura@test.com');
   await admin.click('#nuGuardar');
@@ -88,7 +89,7 @@ try {
   ok('al quitarle el acceso, el empleado queda afuera', true);
 
   // salir
-  await admin.click('#salirBtn'); await admin.waitForSelector('#loginEmail');
+  await abrirMenuUsuario(admin); await admin.click('#salirBtn'); await admin.waitForSelector('#loginEmail');
   ok('botón Salir', true);
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

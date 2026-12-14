@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { irPorMenu } from './menu.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -61,7 +62,7 @@ try {
   await admin.waitForSelector('td:has-text("Laura")');
 
   // ---------- sin fecha de arranque ----------
-  await admin.click('.nav-item[data-nav="/gastos"]');
+  await irPorMenu(admin, '/gastos');
   await admin.waitForSelector('#view .empty-state-title:has-text("Falta configurar la caja")');
   ok('sin fecha de arranque la pantalla lo explica y no deja cargar', (await admin.locator('[data-accion="nuevo-gasto"]').count()) === 0);
 
@@ -125,7 +126,7 @@ try {
   // ---------- el empleado carga un gasto de luz en una propiedad sin inquilino ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
-  await emp.click('.nav-item[data-nav="/gastos"]');
+  await irPorMenu(emp, '/gastos');
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay gastos")');
   await abrirAlta(emp);
   const cuentasEmp = (await opciones(emp, '#gaCuenta')).join();

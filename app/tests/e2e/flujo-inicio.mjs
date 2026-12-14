@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
+import { cambiarTema } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -166,9 +167,9 @@ try {
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioCajaSel');
   ok('una cuenta que ya no existe vuelve a Todas', (await admin.inputValue('#inicioCajaSel')) === 'todas');
-  await admin.locator('#temaBtn').click();
+  await cambiarTema(admin);
   await admin.screenshot({ path: SHOTS + '/inicio-admin-oscuro.png', fullPage: true });
-  await admin.locator('#temaBtn').click();
+  await cambiarTema(admin);
   await admin.setViewportSize({ width: 390, height: 800 });
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioCajaSel');
@@ -197,7 +198,7 @@ try {
   await emp.waitForSelector('#inicioArreglos .ini-arreglo');
   ok('ni al volver de Caja y bancos', (await movimientos(emp)).n === null);
   await emp.screenshot({ path: SHOTS + '/inicio-empleado-claro.png', fullPage: true });
-  await emp.locator('#temaBtn').click();
+  await cambiarTema(emp);
   await emp.screenshot({ path: SHOTS + '/inicio-empleado-oscuro.png', fullPage: true });
   await emp.setViewportSize({ width: 390, height: 800 });
   await ir(emp, '#/inicio');
