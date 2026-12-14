@@ -109,9 +109,9 @@ describe('copia de seguridad', () => {
       { id: '2', ownerId: 'p2', numero: 2, fecha: '2026-12-05', estado: 'Anulada', anulada: { motivo: 'error' }, movimientos: [], totales: { ARS: t(850, { saldoAnterior: 850 }), USD: t(10, { cobrado: 10 }) }, pagos: [] },
     ];
     const hoja = hojasCopia({ ...datos, liquidaciones }).find((h) => h.sheet === 'Liquidaciones').data;
-    expect(hoja[0]).toEqual(['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada']);
-    expect(hoja.slice(1).map((f) => [f[0], f[4], f[10], f[11], f[12]])).toEqual([[2, 'Pesos', 850, 0, 850], [2, 'Dólares', 10, 0, 10], [1, 'Pesos', 950, 100, 850]]);
-    expect(hoja.at(-1)).toEqual([1, '02/12/2026', 'Gómez, Ana', 'Emitida', 'Pesos', 1000, 50, 0, 0, 0, 950, 100, 850, 2, '']);
+    expect(hoja[0]).toEqual(['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Redondeo', 'A pagar', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada']);
+    expect(hoja.slice(1).map((f) => [f[0], f[4], f[10], f[11], f[12], f[13], f[14]])).toEqual([[2, 'Pesos', 850, 0, 850, 0, 850], [2, 'Dólares', 10, 0, 10, 0, 10], [1, 'Pesos', 950, 0, 950, 100, 850]]);
+    expect(hoja.at(-1)).toEqual([1, '02/12/2026', 'Gómez, Ana', 'Emitida', 'Pesos', 1000, 50, 0, 0, 0, 950, 0, 950, 100, 850, 2, '']);
     expect(JSON.parse(copiaCompleta({ ...datos, liquidaciones }, '2026-12-05T12:00:00.000Z')).liquidaciones.map((l) => l.id)).toEqual(['1', '2']);
   });
   test('días desde la última copia', () => {

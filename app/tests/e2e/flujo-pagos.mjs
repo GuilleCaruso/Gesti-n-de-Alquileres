@@ -158,7 +158,7 @@ try {
   await abrirFicha(admin);
   await admin.click('[data-accion="pagar-liquidacion"]');
   await admin.waitForSelector('#pgAviso');
-  ok('avisa si lo pendiente no coincide con los movimientos: ' + await texto(admin, '#pgAviso'), (await texto(admin, '#pgAviso')).includes('$ 768.000') && (await texto(admin, '#pgAviso')).includes('$ 756.000'));
+  ok('avisa si lo pendiente no coincide con los movimientos: ' + await texto(admin, '#pgAviso'), (await texto(admin, '#pgAviso')).includes('$ 768.000') && (await texto(admin, '#pgAviso')).includes('$ 755.000'));
   await admin.click('#modalOverlay.show [data-cerrar]');
   await marcar({});
 
@@ -174,20 +174,20 @@ try {
   await admin.fill(`#pg_${ids['Caja grande de prueba']}`, '');
   await admin.locator('#pgCuentas tr:has-text("Caja grande") [data-usar]').click();
   await admin.locator('#pgCuentas tr:has-text("Caja chica") [data-usar]').click();
-  ok('"Usar" pone lo que hay sin pasarse', (await admin.inputValue(`#pg_${ids['Caja grande de prueba']}`)) === '483000' && (await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)) === '273000');
+  ok('"Usar" pone lo que hay sin pasarse', (await admin.inputValue(`#pg_${ids['Caja grande de prueba']}`)) === '483000' && (await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)) === '272000');
   await admin.screenshot({ path: SHOTS + '/pago.png' });
   await admin.click('#pgOk');
   await admin.waitForSelector('#pgEmitida:not(:has-text("…"))');
   ok('antes de registrar el pago dice quién la emitió y, si coincide, no avisa nada: ' + await texto(admin, '#pgEmitida'), (await texto(admin, '#pgEmitida')).startsWith('Emitida por ') && (await admin.locator('#pgAviso').count()) === 0);
   const resumen = await texto(admin, '#pgResumen');
-  ok('muestra el resumen antes de guardar: ' + resumen, resumen.includes('$ 483.000') && resumen.includes('$ 273.000') && resumen.includes('Pagada') && (await base()).liquidaciones[0].pagos.length === 0);
+  ok('muestra el resumen antes de guardar: ' + resumen, resumen.includes('$ 483.000') && resumen.includes('$ 272.000') && resumen.includes('Pagada') && (await base()).liquidaciones[0].pagos.length === 0);
   await admin.click('#pgConfirmar');
   await admin.waitForSelector('#fichaLiquidaciones tr:has-text("Pagada")');
   let s = await saldos();
   ok('queda Pagada, con sus dos egresos', s.t.liquidaciones[0].estado === 'Pagada' && s.t.liquidaciones[0].pagos.length === 2 && s.t.movimientos.filter((m) => m.origen.tipo === 'liquidacion' && !m.anulado).length === 2);
-  ok('los saldos de las cuentas: ' + JSON.stringify(s.caja), s.caja['Caja grande de prueba'] === 0 && s.caja['Caja chica de prueba'] === 27000 && s.caja['Banco Uno'] === 27000 && s.caja['Billetera Uno'] === -12000);
-  await admin.waitForFunction(() => /\$ 0(?![\d.])/.test(document.getElementById('fichaSaldo').textContent));
-  ok('el saldo de Ana queda en 0', true);
+  ok('los saldos de las cuentas: ' + JSON.stringify(s.caja), s.caja['Caja grande de prueba'] === 0 && s.caja['Caja chica de prueba'] === 28000 && s.caja['Banco Uno'] === 27000 && s.caja['Billetera Uno'] === -12000);
+  await admin.waitForFunction(() => document.getElementById('fichaSaldo').textContent.includes('$ 1.000'));
+  ok('quedan a favor de Ana los $ 1.000 del redondeo', true);
   ok('ya no se puede anular (tiene pagos) ni pagar', (await admin.locator('[data-accion="anular-liquidacion"], [data-accion="pagar-liquidacion"]').count()) === 0);
   ok('el arreglo figura Pagado', await arregloDice(admin, 'Pagado'));
   ok('también para el empleado', await arregloDice(emp, 'Pagado'));

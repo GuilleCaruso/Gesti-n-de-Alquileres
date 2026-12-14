@@ -31,8 +31,9 @@ function cruzar(sobran, faltan) {
 
 // Las compensaciones de una línea de pago. `egreso` es {id, data}; `movimientos`, todo lo anterior a esa línea.
 // Si el propietario queda en 0 en total, se llevan a 0 todas sus cuentas. Si todavía se le debe algo, solo se cubre
-// el negativo que la línea dejó en la cuenta que pagó.
-export function armarCompensaciones({ egreso, movimientos, cuentas }) {
+// el negativo que la línea dejó en la cuenta que pagó. Con una liquidación redondeada (`redondeo`, en centavos), queda
+// saldada cuando su total es justo menos el redondeo: ese resto queda en una cuenta y las demás van a 0.
+export function armarCompensaciones({ egreso, movimientos, cuentas, redondeo = 0 }) {
   const { data } = egreso;
   const titular = data.reparto[0].titular;
   const tiene = new Map();
@@ -41,7 +42,8 @@ export function armarCompensaciones({ egreso, movimientos, cuentas }) {
     if (suyo) tiene.set(m.cuentaId, (tiene.get(m.cuentaId) || 0) + (m.tipo === 'egreso' ? -suyo : suyo));
   });
   const todas = [...tiene].filter(([, c]) => c !== 0);
-  const enCero = todas.reduce((s, [, c]) => s + c, 0) === 0;
+  const total = todas.reduce((s, [, c]) => s + c, 0);
+  const enCero = total === 0 || (redondeo !== 0 && total === -redondeo);
   const faltan = todas.filter(([id, c]) => c < 0 && (enCero || id === data.cuentaId))
     .map(([id, c]) => ({ id, monto: enCero ? -c : Math.min(-c, centavos(data.monto)) })).sort(mayorPrimero);
   const sobran = todas.filter(([, c]) => c > 0).map(([id, c]) => ({ id, monto: c })).sort(mayorPrimero);

@@ -146,9 +146,9 @@ describe('pagar desde una cuenta donde el propietario no tiene plata', () => {
 
   test('si una línea compensara más de 8 cuentas no se registra: después no se podría deshacer', () => {
     const muchas = Array.from({ length: 10 }, (_, i) => cta('c' + i, 'Cuenta ' + i, i));
-    const movs = muchas.slice(1).map((c) => mov(c.id, 'ingreso', 10));
+    const movs = muchas.slice(1).map((c) => mov(c.id, 'ingreso', 10000));
     const l = emitir(movs);
-    const armar = () => armarPago({ liquidacion: l, liquidaciones: [l], lineas: [{ cuentaId: 'c0', monto: 90, movimientoId: 'pm' }], cuentas: muchas, nombre: 'Ana', usuario: admin,
+    const armar = () => armarPago({ liquidacion: l, liquidaciones: [l], lineas: [{ cuentaId: 'c0', monto: 90000, movimientoId: 'pm' }], cuentas: muchas, nombre: 'Ana', usuario: admin,
       fecha: '2026-12-06', fechaArranque: '2026-12-01', hoy: '2026-12-07', movimientos: movs });
     expect(armar).toThrow(/más de 8 cuentas/);
   });

@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 14/12/2026 – [Liquidaciones: redondeo del importe a pagar](docs/notas/2026-12-14-redondeo-liquidaciones.md)
 - 14/12/2026 – [Carmencita: panel con pestañas y Hoy como calendario](docs/notas/2026-12-14-carmencita-panel-calendario.md)
 - 13/12/2026 – [Carmencita: el domingo, lo que vence el lunes no está atrasado](docs/notas/2026-12-13-carmencita-domingo.md)
 - 13/12/2026 – [Carmencita: ponerse al día y anunciar lo que viene](docs/notas/2026-12-13-carmencita-ponerse-al-dia.md)

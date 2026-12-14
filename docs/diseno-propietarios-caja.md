@@ -108,6 +108,8 @@ Solo entre cuentas de la misma moneda.
 
 **Liquidación.** Toma los movimientos del propietario no anulados y no incluidos en otra liquidación no anulada, más el saldo pendiente de las anteriores. Neto = saldo total del propietario. Pagar = egresos `prop:` desde una o varias cuentas. Queda "Pagada parcial" hasta cubrir el neto.
 
+**Redondeo (14/12/2026, pedido de la oficina).** En pesos, lo que se paga (`aPagar`) es el neto al múltiplo de $ 5.000 más cercano (la mitad, hacia arriba); cero, negativo y US$ no se redondean. `totales.<moneda>` guarda además `redondeo` y `aPagar`; `neto` sigue siendo el saldo. La diferencia queda en el saldo del propietario y entra en la liquidación siguiente. El ejemplo de abajo es sin redondeo.
+
 ### Ejemplo numérico (propietaria Ana, todo en pesos, honorarios 5%)
 
 | Operación | Cuenta | Reparto |
