@@ -3,7 +3,6 @@
 import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
-import { sumarDias } from '../domain/caru.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { esAdmin } from '../domain/permisos.js';
 
@@ -127,7 +126,7 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
   }, (err) => { console.error('Error al leer la configuración de Carmencita', err); estado.errorCaruConfig = true; avisar(); }));
   bajas.push(onSnapshot(doc(db, 'config', 'grupos'), (s) => {
     Object.assign(estado, { grupos: s.exists() ? s.data().grupos || {} : {}, gruposListos: true });
-    verCaruTareas(hoy);
+    verCaruTareas();
     avisar();
   }, (err) => { console.error('Error al leer los grupos', err); estado.errorCaru = true; avisar(); }));
 }
@@ -145,21 +144,19 @@ export function verCaruEquipo(si) {
   }, (err) => { console.error('Error al leer el equipo', err); estado.errorEquipo = true; avisar(); });
 }
 
-// Las tareas pendientes hasta hoy + 7: las mías y las de mis grupos sin tomar (el administrador, todas, y filtra en pantalla).
-// Se vuelve a armar si cambia el día o mis grupos.
-export function verCaruTareas(hoy) {
+// Las tareas pendientes, con cualquier fecha (el calendario muestra otras semanas y la lista de casos, el paso de cada
+// uno). El administrador, todas; el empleado, las que puede ver. Cada pantalla filtra: el número del botón, hasta hoy.
+// Se vuelve a armar si cambian mis grupos (para no avisar como nuevas las de un grupo al que me acaban de sumar).
+export function verCaruTareas() {
   if (!usuario || !estado.gruposListos) return;
   const mios = Object.keys(estado.grupos).filter((g) => estado.grupos[g].miembros?.includes(usuario.uid)).sort();
-  const clave = esAdmin(usuario) ? 'admin' : `${hoy}|${mios.join()}`;
+  const clave = esAdmin(usuario) ? 'admin' : `equipo|${mios.join()}`;
   if (clave === claveTareas) return;
   soltarTareas();
   claveTareas = clave;
   const col = collection(db, 'caruTareas');
-  const hasta = sumarDias(hoy, 7);
-  const consultas = esAdmin(usuario) ? [query(col, where('estado', '==', 'pendiente'))] : [
-    query(col, where('soloAdmin', '==', false), where('responsableUid', '==', usuario.uid), where('estado', '==', 'pendiente'), where('vence', '<=', hasta)),
-    ...mios.map((g) => query(col, where('soloAdmin', '==', false), where('grupo', '==', g), where('responsableUid', '==', null), where('estado', '==', 'pendiente'), where('vence', '<=', hasta))),
-  ];
+  const pendiente = where('estado', '==', 'pendiente');
+  const consultas = [esAdmin(usuario) ? query(col, pendiente) : query(col, where('soloAdmin', '==', false), pendiente)];
   const partes = consultas.map(() => null);
   bajasTareas = consultas.map((q, i) => onSnapshot(q, (snap) => {
     // `local`: lo escribió esta computadora y todavía no volvió del servidor (no se avisa como tarea nueva)

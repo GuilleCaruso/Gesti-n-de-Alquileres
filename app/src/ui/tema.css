@@ -19,6 +19,16 @@
   --info-600:#2F5FA3; --info-100:#E6EEF8;
   --violet-600:#6B46B8; --violet-100:#EFE9FB;
 
+  /* Carmencita: un color por tipo de tarea (texto y borde sobre su fondo). Sin rojo (atrasadas) ni naranja (botón principal). */
+  --car-azul:#22549F; --car-azul-bg:#E3EDFB;
+  --car-violeta:#593CA4; --car-violeta-bg:#EDE8FB;
+  --car-verde:#2C6A26; --car-verde-bg:#E3F2DD;
+  --car-turquesa:#0A616D; --car-turquesa-bg:#DAF0F3;
+  --car-magenta:#8E2C74; --car-magenta-bg:#F9E5F3;
+  --car-oliva:#5A5607; --car-oliva-bg:#F1EFD0;
+  --car-marron:#6D4A30; --car-marron-bg:#EFE5DC;
+  --car-pizarra:#435166; --car-pizarra-bg:#E6EAF1;
+
   /* Inicio */
   --accent:#004E3F; --house:#004E3F;
   --danger-bg:#FDF1EF; --danger-border:#F6D3CE;
@@ -38,6 +48,15 @@
   --danger-600:#FF8A7A; --danger-100:#4A2420;
   --info-600:#8DB4F0; --info-100:#1F2F47;
   --violet-600:#B9A2F0; --violet-100:#2E2646;
+
+  --car-azul:#93BCF5; --car-azul-bg:#1B2D47;
+  --car-violeta:#C0ABF6; --car-violeta-bg:#2C2547;
+  --car-verde:#9AD48E; --car-verde-bg:#1D3519;
+  --car-turquesa:#7FD3DD; --car-turquesa-bg:#10343A;
+  --car-magenta:#EFA6DA; --car-magenta-bg:#3F1D35;
+  --car-oliva:#D7D177; --car-oliva-bg:#33310F;
+  --car-marron:#D8B89D; --car-marron-bg:#36281D;
+  --car-pizarra:#B7C4D9; --car-pizarra-bg:#252F3D;
 
   --accent:#5FC795; --house:#8FD3B1;
   --danger-bg:#2A1715; --danger-border:#4A2420;

@@ -76,14 +76,16 @@ try {
   await admin.check('#grupoMiembros input[value="empleadaCaru1"]');
   await admin.click('#grupoGuardar');
   await admin.waitForSelector('#toast.show:has-text("Grupo guardado")');
-  ok('el administrador guarda los miembros de Administración', (await grupos(admin)).administracion.miembros.join() === 'empleadaCaru1');
+  // esperar el valor: leído apenas aparece el aviso, a veces todavía viene vacío
+  const guardado = await cuandoSeVea(() => grupos(admin), (g) => g.administracion?.miembros.join() === 'empleadaCaru1');
+  ok('el administrador guarda los miembros de Administración', guardado.administracion?.miembros.join() === 'empleadaCaru1');
   await admin.click('#toastUndo');
-  const deshecho = await cuandoSeVea(() => grupos(admin), (g) => !g.administracion.miembros.length);
+  const deshecho = await cuandoSeVea(() => grupos(admin), (g) => g.administracion && !g.administracion.miembros.length);
   ok('"Deshacer" devuelve los miembros anteriores', deshecho.administracion.miembros.length === 0);
   await admin.waitForSelector('#grupoMiembros input[value="empleadaCaru1"]:not(:checked)');
   await admin.check('#grupoMiembros input[value="empleadaCaru1"]');
   await admin.click('#grupoGuardar');
-  await cuandoSeVea(() => grupos(admin), (g) => g.administracion.miembros.length === 1);
+  await cuandoSeVea(() => grupos(admin), (g) => g.administracion?.miembros.length === 1);
   await admin.screenshot({ path: SHOTS + '/carmencita-grupos.png', fullPage: true });
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
@@ -289,7 +291,7 @@ try {
   todo = await hasta((x) => caso(x, tasacion.id).estado === 'cancelado');
   ok('cancelar el caso cierra sus tareas pendientes', !todo.caruTareas.some((t) => t.casoId === tasacion.id && t.estado === 'pendiente'));
   await ir(admin, '#/carmencita');
-  await admin.waitForSelector('#view .empty-state-title:has-text("No tenés tareas"), #view .car-tarea');
+  await admin.waitForSelector('#view .empty-state-title:has-text("No tenés tareas"), #view .car-carta, #view #carDelEquipo');
   await admin.screenshot({ path: SHOTS + '/carmencita-hoy.png', fullPage: true });
 
   // ---------- Etapa 3: fecha de arranque, motor diario y los botones del contrato y del arreglo ----------
@@ -323,7 +325,8 @@ try {
   ok('la fecha no se puede adelantar', config(await base()).fechaArranque === dia());
   await admin.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/carmencita');
-  await emp.waitForSelector('.car-tarea:has-text("¿El propietario renueva?")');
+  // Hoy es un calendario: la renovación es una tarjeta (puede caer en los días o en las atrasadas)
+  await emp.waitForSelector('#view .car-carta[data-flujo="renovacion"]');
   ok('la renovación aparece en Hoy', true);
 
   // se pone al día: como si nadie hubiera abierto la app en 40 días (la abre la empleada, sola)
@@ -377,7 +380,7 @@ try {
   await emp.waitForSelector('#carHistoria');
   ok('si el arreglo ya tiene caso, va directo', (await emp.evaluate(() => location.hash)) === '#/carmencita/rep_ar1');
   await ir(emp, '#/carmencita');
-  await emp.waitForSelector('.car-tarea');
+  await emp.waitForSelector('#view .car-carta');
   await emp.screenshot({ path: SHOTS + '/carmencita-hoy-empleada.png', fullPage: true });
 
   // ---------- Etapa 4: editor de flujos ----------
@@ -492,10 +495,10 @@ try {
   ok('el administrador tiene la lista de Alertas en Hoy', (await texto(admin, '#carAlertas')).includes('3 reprogramaciones'));
   const menu = await numero(admin);
   await admin.selectOption('#carVer', 'empleadaCaru1');
-  await admin.waitForSelector('#view .car-tarea:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")');
-  ok('el selector muestra las de otra persona sin cambiar el número del menú', (await numero(admin)) === menu && (await admin.locator('#view .car-tarea:has-text("Pasaje Ficha 10")').count()) === 0);
+  await admin.waitForSelector('#view .car-carta:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")');
+  ok('el selector muestra las de otra persona sin cambiar el número del menú', (await numero(admin)) === menu && (await admin.locator('#view .car-carta:has-text("Pasaje Ficha 10")').count()) === 0);
   await admin.selectOption('#carVer', 'todas');
-  await admin.waitForSelector('#view .car-tarea:has-text("Pasaje Ficha 10")');
+  await admin.waitForSelector('#view .car-carta:has-text("Pasaje Ficha 10")');
   ok('con "Todas" aparecen las de todos', true);
   await admin.screenshot({ path: SHOTS + '/carmencita-alertas.png', fullPage: true });
 

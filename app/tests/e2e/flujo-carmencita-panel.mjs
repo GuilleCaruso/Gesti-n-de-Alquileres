@@ -97,24 +97,25 @@ try {
   // ---------- el panel ----------
   ok('cerrado al entrar', !(await abierto(admin)));
   await admin.click('#caruBtn');
-  await admin.waitForSelector('#caruPanel.show .car-tarea:has-text("Caso del administrador")');
+  await admin.waitForSelector('#caruPanel.show .car-carta:has-text("Caso del administrador")');
   await admin.waitForTimeout(400);
   const p = await admin.locator('#caruPanel').boundingBox();
   ok('420 px pegado a la derecha', Math.round(p.width) === 420 && Math.round(p.x + p.width) === 1280);
   ok('es un diálogo con nombre', (await admin.getAttribute('#caruPanel', 'role')) === 'dialog' && (await admin.getAttribute('#caruPanel', 'aria-label')) === 'Carmencita');
   ok('saluda y dice cuántas hay', (await texto(admin, '#caruPanel')).includes('Soy Carmencita') && (await texto(admin, '#caruPanel')).includes('1 tarea para hoy'));
-  ok('solo las mías, con las atrasadas', !(await texto(admin, '#caruPanel')).includes('Caso de Laura') && (await admin.locator('#caruPanel #caruPAtrasadas .car-tarea').count()) === 1);
+  ok('solo las mías, con las atrasadas', !(await texto(admin, '#caruPanel')).includes('Caso de Laura') && (await admin.locator('#caruPanel #caruPAtrasadas .car-carta').count()) === 1);
   ok('el foco entra al panel', (await foco(admin)) === 'caruCerrar');
   for (let i = 0; i < 25; i++) await admin.keyboard.press('Tab');
   ok('Tab no se escapa del panel', await admin.evaluate(() => !!document.activeElement.closest('#caruPanel')));
-  const accesos = ['/carmencita?t=casos', '/carmencita?t=nuevo', '/carmencita?t=ventas', '/carmencita?t=flujos', '/carmencita'];
-  ok('el administrador tiene todos los accesos', (await Promise.all(accesos.map((r) => admin.locator(`#caruPanel [data-nav="${r}"]`).count()))).join() === '1,1,1,1,1');
+  // Casos y Ventas pasaron a ser pestañas; Flujos queda solo en pantalla completa
+  ok('pestañas, "+ Nuevo" y pantalla completa', (await admin.locator('#caruPanel [data-car-tab]').count()) === 3
+    && (await admin.locator('#caruPanel [data-nav="/carmencita?t=nuevo"]').count()) === 1 && (await admin.locator('#caruPanel [data-nav="/carmencita"]').count()) === 1);
   await admin.screenshot({ path: SHOTS + '/carmencita-panel-oscuro.png' });
   await admin.click('#caruCerrar');
   await admin.click('#temaBtn');
 
   // cerrar: X, Esc, afuera y el mismo botón; el foco vuelve al botón
-  const abrir = async () => { await admin.click('#caruBtn'); await admin.waitForSelector('#caruPanel.show .car-tarea'); };
+  const abrir = async () => { await admin.click('#caruBtn'); await admin.waitForSelector('#caruPanel.show .car-carta'); };
   await abrir(); await admin.click('#caruCerrar');
   ok('la X cierra y el foco vuelve', !(await abierto(admin)) && (await foco(admin)) === 'caruBtn');
   await abrir(); await admin.keyboard.press('Escape');
@@ -124,6 +125,7 @@ try {
 
   // una ventana abierta desde el panel: Esc cierra solo la ventana
   await abrir();
+  await admin.click('#caruPanel .car-carta-btn');
   await admin.click('#caruPanel [data-accion="car-reprogramar"]');
   await admin.waitForSelector('#modalOverlay.show');
   await admin.keyboard.press('Escape');
@@ -131,10 +133,13 @@ try {
 
   // datos nuevos con el panel abierto: sigue abierto y se actualiza
   await arrancar(admin, 'Segundo caso');
-  await admin.waitForSelector('#caruPanel .car-tarea:has-text("Segundo caso")');
+  await admin.click('#caruPanel .back-link');
+  // mismo flujo, responsable y día: las dos van en una tarjeta
+  await admin.waitForSelector('#caruPanel .car-carta:has-text("2 tareas de Prueba")');
   ok('lo nuevo aparece sin cerrar el panel', (await abierto(admin)) && (await numero(admin)) === '2');
 
   // responder desde el panel
+  await admin.click('#caruPanel .car-carta-btn');
   await admin.click('#caruPanel .car-tarea:has-text("Segundo caso") [data-accion="car-responder"]');
   const queda = await cuandoSeVea(() => numero(admin), (t) => t === '1');
   ok('responder desde el panel baja el número', queda === '1' && (await abierto(admin)));
@@ -144,18 +149,21 @@ try {
   await emp.waitForSelector('#caruBtn .caru-num');
   ok('la empleada: botón y sin tarjeta en Inicio', (await numero(emp)) === '1' && (await emp.locator('#inicioCarmencita').count()) === 0);
   await emp.click('#caruBtn');
-  await emp.waitForSelector('#caruPanel.show .car-tarea:has-text("Caso de Laura")');
-  ok('la empleada no tiene Flujos', (await emp.locator('#caruPanel [data-nav="/carmencita?t=flujos"]').count()) === 0 && (await emp.locator('#caruPanel [data-nav="/carmencita?t=ventas"]').count()) === 1);
+  await emp.waitForSelector('#caruPanel.show .car-carta:has-text("Caso de Laura")');
+  ok('la empleada no tiene Flujos', (await emp.locator('#caruPanel :text-is("Flujos")').count()) === 0 && (await emp.locator('#caruPanel [data-car-tab="ventas"]').count()) === 1);
+  await emp.click('#caruPanel [data-car-tab="casos"]');
   await emp.click('#caruPanel [data-nav="/carmencita?t=casos"]');
   await emp.waitForSelector('#carCasos');
   ok('el acceso lleva a la pantalla y cierra el panel', !(await abierto(emp)) && (await emp.evaluate(() => location.hash)) === '#/carmencita?t=casos');
   await ir(emp, '#/carmencita');
-  await emp.waitForSelector('#view .car-tarea:has-text("Caso de Laura")');
+  await emp.waitForSelector('#view .car-carta:has-text("Caso de Laura")');
   ok('la ruta de Carmencita sigue andando', true);
 
   await emp.setViewportSize({ width: 390, height: 780 });
   await emp.click('#caruBtn');
-  await emp.waitForSelector('#caruPanel.show .car-tarea');
+  // el panel recuerda la pestaña
+  await emp.click('#caruPanel [data-car-tab="hoy"]');
+  await emp.waitForSelector('#caruPanel.show .car-carta');
   await emp.waitForTimeout(400);
   const cel = await emp.locator('#caruPanel').boundingBox();
   const x = await emp.locator('#caruCerrar').boundingBox();

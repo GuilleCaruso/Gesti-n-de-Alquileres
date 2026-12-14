@@ -27,10 +27,14 @@ try {
   ok('crea deudores de diciembre, la del martes 8 y la renovación a 40 días; ni los avisos del 7 (mañana nacen los del 14), ni aumentos, ni ARCA, ni el vencido: ' + creados, creados === ESPERADOS);
 
   await ir(admin, '#/carmencita');
-  await admin.waitForSelector('#carProximas .car-anticipada');
-  const sinAtrasadas = async () => (await admin.locator('#carAtrasadas .car-tarea').count()) === 0 && (await admin.locator('#view .badge-danger:has-text("Atrasada")').count()) === 0;
+  // lo del lunes 14 cae en la semana siguiente del calendario
+  const semanaQueViene = async (pg) => { await pg.click('[aria-label="Semana siguiente"]'); await pg.waitForSelector('.car-dia[data-dia="2026-12-14"]'); };
+  await admin.waitForSelector('#carDeHoy[data-dia="2026-12-13"]');
+  await semanaQueViene(admin);
+  await admin.waitForSelector('.car-anticipada');
+  const sinAtrasadas = async () => (await admin.locator('#carAtrasadas .car-carta').count()) === 0 && (await admin.locator('#view .badge-danger:has-text("Atrasada")').count()) === 0;
   ok('a las 22:33 del domingo nada de lo que vence el lunes figura atrasado', await sinAtrasadas());
-  const anunciada = admin.locator('#carProximas .car-anticipada:has-text("Mejorar avisos publicados – 14/12/2026")');
+  const anunciada = admin.locator('.car-anticipada:has-text("Mejorar avisos publicados – 14/12/2026")');
   ok('anuncia los avisos del lunes', (await anunciada.innerText()).includes('Se crea el lunes 14/12'));
   ok('sin botones (ni Tomar)', (await admin.locator('.car-anticipada button').count()) === 0);
   ok('en "Mías" no está la del grupo que no integra', (await admin.locator('.car-anticipada:has-text("Tarea del martes")').count()) === 0);
@@ -38,8 +42,9 @@ try {
 
   await admin.selectOption('#carVer', 'todas');
   await admin.waitForSelector('.car-anticipada:has-text("Tarea del martes")');
-  ok('en "Todas", deudores y la renovación están en Próximos, para el lunes 14', await sinAtrasadas()
-    && (await admin.locator('#carProximas .car-tarea:has-text("¿Revisaste los deudores?"):has-text("14/12/2026"), #carProximas .car-tarea:has-text("¿El propietario renueva?"):has-text("14/12/2026")').count()) === 2);
+  const delLunes = '.car-dia[data-dia="2026-12-14"] .car-carta:not(.car-anticipada)';
+  ok('en "Todas", deudores y la renovación están en el calendario, el lunes 14', await sinAtrasadas()
+    && (await admin.locator(`${delLunes}[data-flujo="deudores"], ${delLunes}[data-flujo="renovacion"]`).count()) === 2);
 
   await admin.click('#caruBtn');
   await admin.waitForSelector('#caruPanel.show .car-anticipada:has-text("Se crea el lunes 14/12")');
@@ -53,7 +58,9 @@ try {
 
   const emp = await app.nueva('empleado', DOMINGO);
   await ir(emp, '#/carmencita');
-  await emp.waitForSelector('#carProximas .car-anticipada:has-text("Tarea del martes")');
+  await emp.waitForSelector('#carDeHoy');
+  await semanaQueViene(emp);
+  await emp.waitForSelector('.car-anticipada:has-text("Tarea del martes")');
   ok('la empleada ve anunciada la de su grupo y no la del administrador', (await emp.locator('.car-anticipada').count()) === 1
     && (await emp.locator('.car-anticipada:has-text("Se crea el martes 15/12")').count()) === 1
     && (await emp.locator('.car-anticipada [data-accion="car-tomar"]').count()) === 0);
