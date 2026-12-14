@@ -50,7 +50,7 @@ export function vista({ d, params }) {
     const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null, p.cargos ? 'reintegros ' + $(sumaCargos(p)) : null].filter(Boolean).join(' + ');
     // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo.
     // Lo mismo uno que llegó al máximo de pagos sin completarse.
-    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
+    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES || (p.cobros || []).some((x) => x.adelanto)) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub" style="color:var(--warn-600);">${icon('alert')} actualización pendiente</div>` : '';
     const tramo = c ? tramoProporcional(c, p) : null;
     return `<tr>

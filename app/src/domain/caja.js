@@ -26,7 +26,9 @@ export function porTitular(movs, cuentaId) {
 }
 
 // La fila "Honorarios" solo la ve el administrador (PROJECT_RULES, regla 14).
-export const filasTitulares = (movs, cuentaId, admin) => porTitular(movs, cuentaId).filter((f) => admin || f.titular !== 'honorarios');
+// La plata de la inmobiliaria (honorarios y lo que absorbió por adelantos) la ve solo el administrador.
+export const reservado = (titular) => titular === 'honorarios' || titular === 'adelantos';
+export const filasTitulares = (movs, cuentaId, admin) => porTitular(movs, cuentaId).filter((f) => admin || !reservado(f.titular));
 
 export function totalesPorMoneda(cuentas, movs) {
   const t = { ARS: 0, USD: 0 };
@@ -116,7 +118,7 @@ function repartoCobro(contrato, cobros, previos, monto) {
 }
 
 // Reparto de un cobro: honorarios solo sobre la parte base; lo que va a cargos vuelve entero a quien los adelantó.
-function repartoConCargos(contrato, cobros, previos, monto, aCargos, cargos) {
+export function repartoConCargos(contrato, cobros, previos, monto, aCargos, cargos) {
   const base = (centavos(monto) - centavos(aCargos)) / 100;
   if (!aCargos) return repartoCobro(contrato, cobros, previos, monto);
   const t = new Map();
@@ -126,9 +128,19 @@ function repartoConCargos(contrato, cobros, previos, monto, aCargos, cargos) {
   return [...t].filter(([, c]) => c > 0).map(([titular, c]) => ({ titular, monto: c / 100 }));
 }
 
+// Si ese mes se le adelantó al propietario, su parte del cobro vuelve a la inmobiliaria ('adelantos') hasta cubrirlo.
+function recuperando(reparto, ownerId, porRecuperar) {
+  if (!(porRecuperar > 0)) return reparto;
+  return reparto.flatMap((r) => {
+    if (r.titular !== 'prop:' + ownerId) return [r];
+    const vuelve = Math.min(centavos(r.monto), centavos(porRecuperar));
+    return [{ titular: 'adelantos', monto: vuelve / 100 }, { titular: r.titular, monto: (centavos(r.monto) - vuelve) / 100 }].filter((x) => x.monto > 0);
+  });
+}
+
 // El movimiento que genera un cobro. `pago` es el cobro del mes antes de sumar este pago;
 // `previos`, los movimientos que pide movimientosParaHonorarios; `aCargos`, la parte de este pago que va a `cargos`.
-export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid, aCargos = 0, cargos = [] }) {
+export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fecha, cuenta, propiedad, propietario, uid, aCargos = 0, cargos = [], porRecuperar = 0 }) {
   const moneda = contrato.moneda || 'ARS';
   if (cuenta.soloAdmin) throw new Error('No se cobra en una cuenta solo del administrador: cobrá en otra y después pasá la plata');
   if (cuenta.moneda !== moneda) throw new Error('La cuenta no es de la moneda del contrato');
@@ -136,7 +148,7 @@ export function armarMovimientoCobro({ contrato, pago, previos = [], monto, fech
   const dueno = contrato.ownerId ? nombreCompleto(propietario) : 'sin propietario';
   return {
     cuentaId: cuenta.id, moneda, tipo: 'ingreso', monto: centavos(monto) / 100, fecha,
-    reparto: repartoConCargos(contrato, pago.cobros || [], previos, monto, aCargos, cargos),
+    reparto: recuperando(repartoConCargos(contrato, pago.cobros || [], previos, monto, aCargos, cargos), contrato.ownerId, porRecuperar),
     origen: { tipo: 'cobro', id: pago.id, detalle: `Alquiler ${mes} – ${propiedad?.direccion || 'sin dirección'} – ${dueno}` },
     propertyId: contrato.propertyId || null, contractId: contrato.id, periodo: pago.periodo,
     soloAdmin: cuenta.soloAdmin, creadoPor: uid,
@@ -207,6 +219,8 @@ export const cobroSinCuentaSoloAdmin = (caja, usuario) => !!caja && !esAdmin(usu
 
 // Lo que la base no deja volver a guardar. Devuelve el motivo, o null si se puede restaurar.
 export function motivoSinRestaurar(cobros, anulados, fechaArranque, sinCuentaSoloAdmin = false) {
+  // volver a escribirlo devolvería plata de un adelanto que pudo haberse anulado o recuperado mientras tanto
+  if (cobros.some((x) => x.adelanto)) return 'Ese cobro devolvió un alquiler adelantado: cargalo de nuevo';
   if (cobros.some((x) => !x.movimientoId && pideCuenta(fechaArranque, x.fecha))) return 'Ese cobro era anterior a la caja: cargalo de nuevo eligiendo la cuenta.';
   if (sinCuentaSoloAdmin && cobros.some((x) => !x.movimientoId)) return COBRO_DEL_ADMIN;
   if (cobros.some((x) => x.movimientoId && !anulados.some((m) => m.id === x.movimientoId))) return 'El movimiento de uno de esos cobros ya estaba anulado: no se puede restaurar. Cargalo de nuevo.';
@@ -238,7 +252,7 @@ function repartoTransferencia({ origen, modo, titular, monto, movimientos, usuar
     return porTitular(movimientos, origen.id);
   }
   if (modo !== 'titular' && modo !== 'monto') throw new Error('Elegí qué pasar');
-  if (!titular || (titular === 'honorarios' && !esAdmin(usuario))) throw new Error('Elegí de quién es la plata');
+  if (!titular || (reservado(titular) && !esAdmin(usuario))) throw new Error('Elegí de quién es la plata');
   const tiene = porTitular(movimientos, origen.id).find((f) => f.titular === titular)?.monto || 0;
   if (!(tiene > 0)) throw new Error('Ese titular no tiene plata en la cuenta de origen');
   if (modo === 'titular') return [{ titular, monto: tiene }];
@@ -266,10 +280,20 @@ export function armarTransferencia({ origen, destino, modo, titular, monto, movi
   return { monto: total, reparto, movimientos: par };
 }
 
+// Lo adelantado y todavía no recuperado se descuenta de lo que se puede retirar de cada cuenta.
+// Lo pendiente se suma en todas las cuentas de esa moneda (se anota en una y puede volver en otra).
+export function honorariosRetirables(movimientos, cuenta) {
+  const honorarios = centavos(porTitular(movimientos, cuenta.id).find((f) => f.titular === 'honorarios')?.monto);
+  const mon = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
+  const absorbido = movimientos.filter((m) => !m.anulado && mon(m) === mon(cuenta))
+    .reduce((s, m) => s + signo(m) * (m.reparto || []).filter((r) => r.titular === 'adelantos').reduce((t, r) => t + centavos(r.monto), 0), 0);
+  return Math.max(0, honorarios + Math.min(0, absorbido)) / 100;
+}
+
 export function armarRetiroHonorarios({ cuenta, monto, movimientos, usuario, fecha, id }) {
   if (!esAdmin(usuario)) throw new Error('Los honorarios los retira solo el administrador');
   if (!cuenta) throw new Error('Elegí la cuenta');
-  const tiene = porTitular(movimientos, cuenta.id).find((f) => f.titular === 'honorarios')?.monto || 0;
+  const tiene = honorariosRetirables(movimientos, cuenta);
   if (!(tiene > 0)) throw new Error('Esa cuenta no tiene honorarios para retirar');
   const valor = montoValido(monto);
   if (centavos(valor) > centavos(tiene)) throw new Error('El monto supera los honorarios que hay en la cuenta');

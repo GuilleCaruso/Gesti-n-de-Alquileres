@@ -1,0 +1,89 @@
+// Adelantos de alquileres sin cobrar: la inmobiliaria le paga al propietario un mes que el inquilino todavía debe.
+// Es un movimiento de monto 0 (no entra plata): la parte del propietario sube y el titular 'adelantos' ("Gastos
+// absorbidos por la inmobiliaria") queda en negativo. Cuando el inquilino paga ese mes, esa parte del cobro va a
+// 'adelantos' y no al propietario. El estado (pendiente o recuperado) no se guarda: sale de los cobros.
+
+import { ordenarCuentas, repartoConCargos } from './caja.js';
+import { parteDeCargos } from './cargos.js';
+import { cobrosDelMes, deudas, nombreCompleto } from './consultas.js';
+import { periodoLabel } from './formato.js';
+import { numeroTexto } from './liquidaciones.js';
+import { pagoBase, sumaCargos } from './negocio.js';
+import { esAdmin } from './permisos.js';
+
+export const ADELANTOS = 'adelantos';
+const centavos = (n) => Math.round((n || 0) * 100);
+const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
+const vigentes = (adelantos) => (adelantos || []).filter((m) => !m.anulado);
+const delDueno = (m) => (m.reparto || []).find((r) => r.titular.startsWith('prop:'));
+
+// Lo que los cobros de ese mes ya devolvieron, en centavos.
+const devuelto = (contractId, periodo, pagos) => (pagos.find((p) => p.contractId === contractId && p.periodo === periodo)?.cobros || [])
+  .reduce((s, x) => s + centavos(x.adelanto), 0);
+
+export function pendienteDeRecuperar(contractId, periodo, adelantos, pagos) {
+  const suyos = vigentes(adelantos).filter((m) => m.contractId === contractId && m.periodo === periodo);
+  if (!suyos.length) return 0;
+  const adelantado = suyos.reduce((s, m) => s + centavos(delDueno(m)?.monto), 0);
+  return Math.max(0, adelantado - devuelto(contractId, periodo, pagos)) / 100;
+}
+
+// Los meses adeudados (lo mismo que Deudores) de los contratos de ese propietario, con lo que recibiría por cada uno:
+// lo mismo que si el inquilino pagara ahora todo lo que falta.
+export function candidatos({ ownerId, contratos, pagos, cargos, personas, movimientos, adelantos, hoy }) {
+  const yaAdelantados = new Set(vigentes(adelantos).map((m) => `${m.contractId}_${m.periodo}`));
+  return deudas(contratos.filter((c) => c.ownerId === ownerId), pagos, hoy, cargos)
+    .flatMap(({ contrato, items }) => items.map((item) => ({ contrato, item })))
+    .filter(({ contrato, item }) => !yaAdelantados.has(`${contrato.id}_${item.periodo}`))
+    .map(({ contrato, item }) => {
+      const p = cobrosDelMes([contrato], pagos.filter((x) => x.contractId === contrato.id), item.periodo, hoy, cargos)[0];
+      const aCargos = parteDeCargos({ monto: item.saldo, base: pagoBase(p), cargos: sumaCargos(p), pagadoYa: item.pagado, cobros: p.cobros });
+      const reparto = repartoConCargos(contrato, p.cobros || [], movimientos, item.saldo, aCargos, p.cargos);
+      const recibe = reparto.find((r) => r.titular === 'prop:' + ownerId)?.monto || 0;
+      const conHonorarios = reparto.some((r) => r.titular === 'honorarios');
+      const inquilino = nombreCompleto(personas.find((x) => x.id === contrato.tenantId));
+      return {
+        clave: `${contrato.id}_${item.periodo}`, contrato, periodo: item.periodo, saldo: item.saldo, moneda: moneda(contrato), recibe,
+        detalle: `Adelanto – ${inquilino} – ${periodoLabel(item.periodo)} (no cobrado)${conHonorarios ? ' · honorarios ya descontados' : ''}`,
+      };
+    })
+    .filter((c) => c.recibe > 0)
+    .sort((a, b) => a.periodo.localeCompare(b.periodo) || a.contrato.id.localeCompare(b.contrato.id));
+}
+
+// En qué cuenta queda anotado (no sale plata de ahí): un banco o billetera que todos ven.
+export const cuentaDeAdelanto = (cuentas, mon) =>
+  ordenarCuentas(cuentas.filter((c) => c.activa !== false && !c.soloAdmin && !c.efectivo && moneda(c) === mon))[0] || null;
+
+// Los movimientos de los meses elegidos: [{id, data}]. Se guardan junto con la liquidación.
+export function armarAdelantos({ elegidos, liquidacionId, ownerId, cuentas, usuario, fecha }) {
+  if (elegidos.length && !esAdmin(usuario)) throw new Error('Los adelantos los carga el administrador');
+  return elegidos.map((e) => {
+    const cuenta = cuentaDeAdelanto(cuentas, e.moneda);
+    if (!cuenta) throw new Error('Para adelantar hace falta una cuenta de banco o billetera activa en esa moneda, que no sea solo del administrador');
+    return { id: `adel-${liquidacionId}-${e.clave}`, data: {
+      cuentaId: cuenta.id, moneda: e.moneda, tipo: 'ingreso', monto: 0, fecha,
+      reparto: [{ titular: 'prop:' + ownerId, monto: e.recibe }, { titular: ADELANTOS, monto: -e.recibe }],
+      origen: { tipo: 'adelanto', id: liquidacionId, detalle: e.detalle },
+      propertyId: e.contrato.propertyId || null, contractId: e.contrato.id, periodo: e.periodo, soloAdmin: false, creadoPor: usuario.uid,
+    } };
+  });
+}
+
+// El detalle de "Gastos absorbidos": un renglón por adelanto vigente, del más nuevo al más viejo.
+export function detalleAdelantos({ adelantos, pagos, contratos }) {
+  return vigentes(adelantos).map((m) => {
+    const monto = delDueno(m)?.monto || 0;
+    const recuperado = Math.min(centavos(monto), devuelto(m.contractId, m.periodo, pagos)) / 100;
+    return {
+      id: m.id, ownerId: (delDueno(m)?.titular || '').slice(5), tenantId: contratos.find((c) => c.id === m.contractId)?.tenantId || null,
+      contractId: m.contractId, periodo: m.periodo, moneda: moneda(m), monto, recuperado, fecha: m.fecha, liquidacion: m.origen.id,
+      estado: recuperado >= monto ? 'Recuperado' : recuperado > 0 ? 'Recuperado en parte' : 'Pendiente',
+    };
+  }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || a.id.localeCompare(b.id));
+}
+
+// ¿Ya volvió algo de los adelantos de esta liquidación? Entonces no se anula sin deshacer antes esos cobros.
+export const recuperacionIniciada = (l, datos) => detalleAdelantos(datos).some((a) => a.liquidacion === l.id && a.recuperado > 0);
+
+export const observacion = (a) => `Adelantado al propietario el ${a.fecha.slice(8, 10)}/${a.fecha.slice(5, 7)} (liquidación ${numeroTexto(Number(a.liquidacion))})`;

@@ -1,9 +1,7 @@
 // Operaciones de Caja y bancos: transferir entre cuentas, retirar honorarios y anular.
 // Siempre se muestra un resumen o una confirmación antes de escribir.
 import { esc, exacto, money } from '../../domain/formato.js';
-import {
-  anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, porTitular, saldoCuenta, titularesParaTransferir,
-} from '../../domain/caja.js';
+import { anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, saldoCuenta, titularesParaTransferir, honorariosRetirables } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { anularMovimientos, datos, guardarMovimientos, nuevoId } from '../../services/datos.js';
@@ -13,6 +11,7 @@ export function nombreTitular(d, t) {
   if (t === 'honorarios') return 'Honorarios';
   if (t === 'sinAsignar') return 'Sin asignar';
   if (t === 'compensacion') return 'Compensación';
+  if (t === 'adelantos') return 'Gastos absorbidos';
   const p = d.personas.find((x) => 'prop:' + x.id === t);
   return p ? nombreCompleto(p) : 'Propietario sin datos';
 }
@@ -97,11 +96,10 @@ function transferirModal(perfil, cuentaId) {
   };
 }
 
-const honorariosEn = (movs, cuentaId) => porTitular(movs, cuentaId).find((f) => f.titular === 'honorarios')?.monto || 0;
 
 function retiroModal(perfil, cuentaId) {
   const d = datos();
-  const conHonorarios = cuentasVisibles(d.cuentas, perfil).filter((c) => honorariosEn(d.movimientos, c.id) > 0);
+  const conHonorarios = cuentasVisibles(d.cuentas, perfil).filter((c) => honorariosRetirables(d.movimientos, c) > 0);
   if (cuentaId ? !conHonorarios.some((c) => c.id === cuentaId) : !conHonorarios.length) {
     aviso(cuentaId ? 'Esa cuenta no tiene honorarios para retirar' : 'No hay honorarios para retirar en ninguna cuenta');
     return;
@@ -109,7 +107,7 @@ function retiroModal(perfil, cuentaId) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:12px;">Retirar honorarios</div>
     <div class="form-grid">
-      <div class="field"><label for="rhCuenta">Cuenta</label><select id="rhCuenta">${lista('Elegí la cuenta', conHonorarios.map((c) => [c.id, `${c.nombre} — ${exacto(honorariosEn(d.movimientos, c.id), c.moneda)}`]), cuentaId)}</select></div>
+      <div class="field"><label for="rhCuenta">Cuenta</label><select id="rhCuenta">${lista('Elegí la cuenta', conHonorarios.map((c) => [c.id, `${c.nombre} — ${exacto(honorariosRetirables(d.movimientos, c), c.moneda)}`]), cuentaId)}</select></div>
       <div class="field"><label for="rhMonto">Monto (sin puntos de miles)</label><input type="number" id="rhMonto" min="0" step="0.01" style="text-align:right;"></div>
     </div>
     ${botonesModal('Continuar', 'rhOk')}`);

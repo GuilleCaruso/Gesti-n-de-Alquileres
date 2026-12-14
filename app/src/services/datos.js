@@ -28,6 +28,9 @@ let bajaAbiertos = null;
 const liquidacionesVacias = () => ({ liquidaciones: null, errorLiquidaciones: false });
 Object.assign(estado, liquidacionesVacias());
 let bajaLiquidaciones = null;
+// Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
+const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
+Object.assign(estado, adelantosVacios());
 // Lo cargado a inquilinos (gastos y arreglos) se lee siempre: sin eso los montos a cobrar estarían mal.
 const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
 Object.assign(estado, cargosVacios());
@@ -120,6 +123,12 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     }, (err) => { console.error('Error al leer la configuración de caja', err); estado.errorCaja = true; avisar(); }),
   ];
   leerCargos();
+  // lo que venga de la memoria antes que del servidor puede estar incompleto: se cobraría de más al propietario
+  bajas.push(onSnapshot(query(collection(db, 'movimientos'), where('origen.tipo', '==', 'adelanto'), where('soloAdmin', '==', false)), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado.adelantosListos) return;
+    Object.assign(estado, { adelantos: docs(snap), adelantosListos: true, errorAdelantos: false });
+    avisar();
+  }, (err) => { console.error('Error al leer los adelantos', err); estado.errorAdelantos = true; avisar(); }));
   bajas.push(onSnapshot(doc(db, 'config', 'caru'), (s) => {
     Object.assign(estado, { caruConfig: s.exists() ? s.data() : null, caruConfigListo: true });
     avisar();
@@ -340,6 +349,7 @@ export function detenerDatos() {
   verArreglos(false);
   verArreglosAbiertos(false);
   verLiquidaciones(false);
+  Object.assign(estado, adelantosVacios());
   soltarCargos();
   soltarTareas();
   verCaruEquipo(false);
@@ -461,7 +471,13 @@ export async function anularGasto(gasto, motivo) {
 
 // ---------- liquidaciones ----------
 // El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.
-export const emitirLiquidacion = (id, data) => setDoc(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
+// La liquidación y los movimientos de sus adelantos, en un solo lote.
+export async function emitirLiquidacion(id, data, adelantos = []) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'liquidaciones', id), { ...data, ...firma(), creadoEn: serverTimestamp() });
+  adelantos.forEach((m) => crearEnLote(lote, m));
+  await lote.commit();
+}
 
 // Los pagos y sus egresos van juntos en un solo lote; las reglas rechazan uno sin el otro.
 export async function registrarPago({ id, movimientos, compensaciones = [], cambios }) {
@@ -478,7 +494,13 @@ export async function deshacerPago({ id, movimientoId, compensaciones = [], camb
   await lote.commit();
 }
 
-export const anularLiquidacion = (id, cambios, motivo) => updateDoc(doc(db, 'liquidaciones', id), { ...cambios, anulada: marcaAnulado(motivo).anulado, ...firma() });
+// `adelantos`: ids de sus movimientos de adelanto, que se anulan con ella.
+export async function anularLiquidacion(id, cambios, motivo, adelantos = []) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'liquidaciones', id), { ...cambios, anulada: marcaAnulado(motivo).anulado, ...firma() });
+  adelantos.forEach((m) => lote.update(doc(db, 'movimientos', m), marcaAnulado(motivo)));
+  await lote.commit();
+}
 
 // ---------- arreglos ----------
 // El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.

@@ -266,13 +266,14 @@ service cloud.firestore {
       function valido() {
         let c = cuenta(nuevo().cuentaId);
         return nuevo().tipo in ['ingreso', 'egreso']
-          && (nuevo().origen.tipo == 'compensacion' ? compensacionValida() : nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000)
+          && (nuevo().origen.tipo == 'compensacion' ? compensacionValida()
+            : nuevo().origen.tipo == 'adelanto' ? adelantoValido() : nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000)
           && nuevo().soloAdmin == c.soloAdmin
           && nuevo().creadoEn == request.time
           && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
-          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion']
+          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion', 'adelanto']
           // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
           && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
           && !('anulado' in nuevo())
@@ -291,6 +292,19 @@ service cloud.firestore {
           && e.creadoEn == request.time && e.tipo == 'egreso' && e.origen.tipo == 'liquidacion' && e.origen.id == o.id
           && e.reparto[0].titular == r[0].titular && e.moneda == nuevo().moneda && !('anulado' in e);
       }
+      // adelanto de un alquiler sin cobrar: no mueve plata (monto 0): la parte del propietario sube y 'adelantos' queda en
+      // negativo. Solo el administrador, en una cuenta que todos ven, y nace en el mismo lote que su liquidación
+      function adelantoValido() {
+        let o = nuevo().origen;
+        let r = nuevo().reparto;
+        let ruta = /databases/$(database)/documents/liquidaciones/$(o.id);
+        let l = getAfter(ruta).data;
+        return esAdmin() && nuevo().tipo == 'ingreso' && nuevo().monto == 0 && nuevo().soloAdmin == false
+          && id == 'adel-' + o.id + '-' + nuevo().contractId + '_' + nuevo().periodo
+          && r is list && r.size() == 2 && r[0].titular == 'prop:' + l.ownerId && r[1].titular == 'adelantos'
+          && r[0].monto is number && r[0].monto > 0 && r[1].monto is number && r[0].monto + r[1].monto == 0
+          && !exists(ruta) && l.creadoEn == request.time;
+      }
       // cobros, gastos y arreglos: cada parte mayor que cero, con titular conocido, y todas suman el monto.
       // Un cobro con reintegros puede tener hasta 6 partes; gastos y arreglos, 2 y nada a honorarios.
       function parte(r, i, titulares) {
@@ -302,7 +316,7 @@ service cloud.firestore {
           && math.abs(montoDe(r, 0) + montoDe(r, 1) + montoDe(r, 2) + montoDe(r, 3) + montoDe(r, 4) + montoDe(r, 5) - nuevo().monto) < 0.005;
       }
       function repartoValido(tipo, r) {
-        return tipo == 'cobro' ? r.size() <= 6 && partes(r, '^(prop:.+|honorarios|sinAsignar)$')
+        return tipo == 'cobro' ? r.size() <= 6 && partes(r, '^(prop:.+|honorarios|sinAsignar|adelantos)$')
           : !(tipo in ['gasto', 'arreglo']) || (r.size() <= 2 && partes(r, '^(prop:.+|sinAsignar)$'));
       }
       // transferencia: las dos mitades se llaman <transferenciaId>-egreso y -ingreso
@@ -326,7 +340,7 @@ service cloud.firestore {
       function permitidoEmpleado(m) {
         let c = cuenta(m.cuentaId);
         return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false || m.origen.tipo in ['gasto', 'arreglo'])
-          && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion']);
+          && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion', 'adelanto']);
       }
       // un egreso en efectivo del empleado va atado a su gasto o arreglo: por fuera de la app no saca plata suelta
       function egresoEnEfectivo(m) { return m.tipo == 'egreso' && cuenta(m.cuentaId).efectivo == true; }
@@ -365,6 +379,7 @@ service cloud.firestore {
         return o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
           : o.tipo == 'gasto' ? documentoAnulado(/databases/$(database)/documents/serviciosPagados/$(o.id))
           : o.tipo == 'compensacion' ? 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(o.pago)).data
+          : o.tipo == 'adelanto' ? 'anulada' in getAfter(/databases/$(database)/documents/liquidaciones/$(o.id)).data
           : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id));
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);

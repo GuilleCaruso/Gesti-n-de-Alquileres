@@ -45,8 +45,8 @@ Los nombres reales los carga el admin en la app; no se escriben en el código (e
 ### `movimientos/{id}` (ya tiene reglas; se amplían)
 ```
 { cuentaId, moneda, tipo: 'ingreso'|'egreso', monto, fecha: 'aaaa-mm-dd',
-  reparto: [{ titular: 'prop:<personaId>' | 'honorarios' | 'sinAsignar', monto }],   // suma = monto
-  origen: { tipo: 'cobro'|'gasto'|'arreglo'|'liquidacion'|'transferencia'|'retiroHonorarios'|'saldoInicial',
+  reparto: [{ titular: 'prop:<personaId>' | 'honorarios' | 'sinAsignar' | 'adelantos', monto }],   // suma = monto
+  origen: { tipo: 'cobro'|'gasto'|'arreglo'|'liquidacion'|'transferencia'|'retiroHonorarios'|'saldoInicial'|'adelanto',
             id, detalle },                     // id del pago/gasto/arreglo/liquidación/transferencia
   propertyId?, contractId?, periodo?,          // para mostrar "de qué alquiler"
   transferenciaId?,                            // une egreso e ingreso de una transferencia

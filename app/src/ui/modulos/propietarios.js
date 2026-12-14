@@ -14,6 +14,7 @@ import { badgeEstado } from './propiedades.js';
 import { alquilerHtml } from './contratos.js';
 import { direccion } from './gastos.js';
 import { importes, listaLiquidaciones } from './liquidaciones.js';
+import { adelantosDe, lineasObservacion, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const encabezado = (sub) => `<div class="page-head"><div><h1 class="page-title">Propietarios</h1><div class="page-sub">${sub}</div></div></div>`;
@@ -109,6 +110,14 @@ function vistaLista(d, params) {
     <div class="table-wrap" id="propietariosLista">${cuerpo}</div>`;
 }
 
+// Solo si alguna vez se le adelantó algo.
+function adelantadosDelDueno(d, perfil, id) {
+  const lista = adelantosDe(d, (a) => a.ownerId === id);
+  if (!lista.length) return sinAdelantosLeidos(d);
+  // la tabla (lo que absorbió la inmobiliaria) es del administrador; la observación la ve cualquiera
+  return seccion('Alquileres adelantados', (esAdmin(perfil) ? tablaAdelantos(d, lista) : '') + lineasObservacion(lista), 'fichaAdelantos');
+}
+
 const saldoTile = (monto, moneda) => `<div class="stat-tile"><div class="stat-value tnum">${exacto(monto, moneda)}</div><div class="stat-label">${monto < 0 ? 'Saldo en ' + (moneda === 'USD' ? 'dólares' : 'pesos') + ' (le debe a la inmobiliaria)' : 'A pagar en ' + (moneda === 'USD' ? 'dólares' : 'pesos')}</div></div>`;
 
 function avisos(d, perfil, id) {
@@ -159,7 +168,8 @@ function vistaFicha(d, perfil, id, params) {
     ${seccion('Contratos activos', contratos.length ? tabla([['Contrato'], ['Propiedad'], ['Inquilino'], ['Alquiler', true]], contratos) : nada('No tiene contratos activos'), 'fichaContratos')}
     ${seccion('Arreglos sin terminar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar'), 'fichaArreglos')}
     ${gastosYArreglos(d, id, params.get('p') || periodoActual())}
-    ${seccion('Liquidaciones', listaLiquidaciones(d, perfil, id), 'fichaLiquidaciones')}`;
+    ${seccion('Liquidaciones', listaLiquidaciones(d, perfil, id), 'fichaLiquidaciones')}
+    ${adelantadosDelDueno(d, perfil, id)}`;
 }
 
 export function vista({ d, perfil, id, params }) {
