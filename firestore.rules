@@ -117,15 +117,17 @@ service cloud.firestore {
         return l.concat([z, z, z, z, z, z, z, z, z, z, z, z]);
       }
       // dos cobros agregados juntos no pueden apuntar al mismo movimiento (sin movimiento, cada posición es distinta)
-      function distintos(c, n) {
-        return [c[n].get('movimientoId', n), c[n + 1].get('movimientoId', n + 1), c[n + 2].get('movimientoId', n + 2),
-          c[n + 3].get('movimientoId', n + 3), c[n + 4].get('movimientoId', n + 4), c[n + 5].get('movimientoId', n + 5)].toSet().size() == 6;
+      function distintos(a, n) {
+        return [a[0].get('movimientoId', n), a[1].get('movimientoId', n + 1), a[2].get('movimientoId', n + 2),
+          a[3].get('movimientoId', n + 3), a[4].get('movimientoId', n + 4), a[5].get('movimientoId', n + 5)].toSet().size() == 6;
       }
-      function agregados(l, n) {
-        let t = l.size();
-        return t - n <= 6 && distintos(completa(l), n)
-          && (t <= n || cobroNuevo(l[n])) && (t <= n + 1 || cobroNuevo(l[n + 1])) && (t <= n + 2 || cobroNuevo(l[n + 2]))
-          && (t <= n + 3 || cobroNuevo(l[n + 3])) && (t <= n + 4 || cobroNuevo(l[n + 4])) && (t <= n + 5 || cobroNuevo(l[n + 5]));
+      // l: la lista nueva; c: la misma completada; n: cuántos cobros había. Los agregados son l[n..n+5], vistos como a[0..5].
+      function agregados(l, c, n) {
+        let q = l.size() - n;
+        let a = c[n:n + 6];
+        return q <= 6 && distintos(a, n)
+          && cobroNuevo(a[0]) && (q <= 1 || cobroNuevo(a[1])) && (q <= 2 || cobroNuevo(a[2]))
+          && (q <= 3 || cobroNuevo(a[3])) && (q <= 4 || cobroNuevo(a[4])) && (q <= 5 || cobroNuevo(a[5]));
       }
       function quitados(l, t) {
         let n = l.size();
@@ -133,30 +135,36 @@ service cloud.firestore {
           && (n <= t || quitado(l[t])) && (n <= t + 1 || quitado(l[t + 1])) && (n <= t + 2 || quitado(l[t + 2]))
           && (n <= t + 3 || quitado(l[t + 3])) && (n <= t + 4 || quitado(l[t + 4])) && (n <= t + 5 || quitado(l[t + 5]));
       }
-      function cambioValido(antes, ahora) {
+      function cambioValido(antes, ahora, c) {
         let n = antes.size();
         let t = ahora.size();
         return ahora == antes
-          || (t > n ? t <= 12 && (n == 0 || ahora[0:n] == antes) && agregados(ahora, n)
+          || (t > n ? t <= 12 && (n == 0 || ahora[0:n] == antes) && agregados(ahora, c, n)
             : t < n && (t == 0 || antes[0:t] == ahora) && quitados(antes, t));
       }
       // `pagado` es la suma de los cobros: no se marca pagado sin cobros. Se suma posición por posición (hasta 12).
-      function pagadoCuadra() {
-        let l = nuevo().get('cobros', []);
-        let c = completa(l);
+      function pagadoCuadra(l, c) {
         let p = nuevo().get('pagado', 0);
         return l.size() <= 12 && p is number
           && math.abs(p - (c[0].monto + c[1].monto + c[2].monto + c[3].monto + c[4].monto + c[5].monto
             + c[6].monto + c[7].monto + c[8].monto + c[9].monto + c[10].monto + c[11].monto)) < 0.005;
       }
+      // el mes tal como queda: `cobros` se lee y se completa una sola vez
+      function mesValido(antes) {
+        let l = nuevo().get('cobros', []);
+        let c = completa(l);
+        return l is list && cambioValido(antes, l, c) && pagadoCuadra(l, c);
+      }
+      // `activo()` pregunta tres veces por el mismo perfil; acá basta leerlo (si no hay sesión o perfil, la lectura falla y no se permite)
+      function activoLiviano() { return get(perfilPath()).data.activo == true; }
       allow read: if activo();
-      allow create: if activo() && nuevo().contractId is string && nuevo().periodo is string
+      allow create: if activoLiviano() && nuevo().contractId is string && nuevo().periodo is string
         && id == nuevo().contractId + '_' + nuevo().periodo
-        && nuevo().get('cobros', []) is list && cambioValido([], nuevo().get('cobros', [])) && pagadoCuadra();
-      allow update: if activo()
+        && mesValido([]);
+      allow update: if activoLiviano()
         && nuevo().get('contractId', null) == resource.data.get('contractId', null)
         && nuevo().get('periodo', null) == resource.data.get('periodo', null)
-        && nuevo().get('cobros', []) is list && cambioValido(resource.data.get('cobros', []), nuevo().get('cobros', [])) && pagadoCuadra();
+        && mesValido(resource.data.get('cobros', []));
       allow delete: if false;
     }
 

@@ -18,7 +18,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 
 ## Esperan a Mariano
 
-12. El lote de 12 cobros en dos tandas deja solo 48 expresiones libres de las 1000 de las reglas (ya en `main`): la próxima vez que haya que tocar las reglas de cobros, primero simplificarlas. ¿Se hace una etapa para eso? (14/12)
+Nada por ahora.
 
 ## Esperan a Guillermo
 
@@ -66,7 +66,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 47. "Pago del mes" de la ficha del propietario mira solo el contrato vigente: en un mes viejo no muestra lo del contrato anterior de esa propiedad. (15/12)
 48. Hasta 12 cobros por mes y contrato; un mes con más de 18 pagos no se puede revertir. (05/12)
 49. Un pago de liquidación que compensaría más de 8 cuentas no se registra (hoy son 6 cuentas). (13/12)
-50. La regla de `pagos` está cerca del límite de 1000 expresiones de Firestore: cualquier chequeo nuevo ahí se prueba con los 12 cobros en dos tandas. (06/12)
+50. La regla de `pagos` sigue lejos de sobrar en expresiones: el peor lote (12 cobros con movimiento en dos tandas) deja unas 123 libres de las 1000 (eran 50). Un chequeo nuevo ahí se mide con `tests/rules/margen-pagos.test.js` (piso 110) y se prueba con los 12 cobros en dos tandas; el control de `conMovimiento` por cobro (unas 53 expresiones × 6) es lo que más pesa. (06/12, medido el 15/12)
 51. Un gasto o arreglo cuyo movimiento no existe no se puede anular; un documento sin fecha de creación le muestra "Anular" al empleado y la base lo rechaza. (05/12)
 52. "Deshacer" de "Importar → actualizar contratos" falla si el contrato no tenía alquiler antes de importar (el aviso habla de la conexión). (05/12)
 53. Un cobro viejo en una cuenta solo del administrador no se puede restaurar; el empleado no puede deshacerlo, y con honorarios fijos el resto de ese mes lo cobra el administrador. (04 y 05/12)

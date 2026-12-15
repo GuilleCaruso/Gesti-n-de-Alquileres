@@ -1,0 +1,65 @@
+// Margen de la regla de `pagos` frente al límite de 1000 expresiones por escritura (ver margen.js y docs/notas/2026-12-15-reglas-pagos-margen.md).
+// MEDIR_SOLO=regex mide solo los casos cuyo nombre coincide. Falla si el peor lote deja menos libres que el piso. Para medir otra versión de las reglas: MEDIR_REGLAS=ruta npm run test:rules
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { doc, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { medirMargen } from './margen.js';
+
+const reglas = readFileSync(process.env.MEDIR_REGLAS || resolve(__dirname, '../../../firestore.rules'), 'utf8');
+const PISO = Number(process.env.MARGEN_PISO ?? 110);
+const ID = 'c1_2026-12';
+
+const cobro = (movimientoId, monto = 100, extra = {}) => ({ fecha: '2026-12-05', monto, medio: 'Efectivo', ...(movimientoId ? { cuentaId: 'chica', movimientoId } : {}), ...extra });
+const viejo = () => cobro(null, 100, { fecha: '2026-11-30' });
+const pago = (cobros) => ({ contractId: 'c1', periodo: '2026-12', estado: cobros.length ? 'Parcial' : 'Pendiente', pagado: cobros.reduce((s, x) => s + x.monto, 0), cobros });
+const movCobro = (uid = 'emp1') => ({ cuentaId: 'chica', moneda: 'ARS', tipo: 'ingreso', monto: 100, soloAdmin: false, creadoPor: uid, fecha: '2026-12-05', creadoEn: serverTimestamp(),
+  reparto: [{ titular: 'sinAsignar', monto: 100 }], origen: { tipo: 'cobro', id: ID } });
+const ids = (n, desde = 0) => Array.from({ length: n }, (_, i) => 'm' + (desde + i));
+
+// el escenario siembra lo anterior y devuelve el lote que se va a medir
+function escenario(uid, { antes = [], despues, nuevos = [], anular = [] }) {
+  return async (env) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'usuarios/admin1'), { rol: 'admin', activo: true });
+      await setDoc(doc(db, 'usuarios/emp1'), { rol: 'empleado', activo: true });
+      await setDoc(doc(db, 'cuentas/chica'), { nombre: 'Caja chica', tipo: 'efectivo', moneda: 'ARS', efectivo: true, soloAdmin: false, activa: true });
+      await setDoc(doc(db, 'config/caja'), { fechaArranque: '2026-12-01' });
+      if (antes.length) await setDoc(doc(db, 'pagos/' + ID), pago(antes));
+      for (const c of antes.filter((x) => x.movimientoId)) await setDoc(doc(db, 'movimientos/' + c.movimientoId), { ...movCobro(), creadoEn: new Date() });
+    });
+    return () => {
+      const db = env.authenticatedContext(uid).firestore();
+      const b = writeBatch(db);
+      b.set(doc(db, 'pagos/' + ID), pago(despues), { merge: true });
+      nuevos.forEach((m) => b.set(doc(db, 'movimientos/' + m), movCobro(uid)));
+      anular.forEach((m) => b.update(doc(db, 'movimientos/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } }));
+      return b.commit();
+    };
+  };
+}
+const conMov = (n, desde = 0) => ids(n, desde).map((m) => cobro(m));
+
+const casos = {
+  'un cobro normal (empleado)': escenario('emp1', { despues: conMov(1), nuevos: ids(1) }),
+  'un cobro normal (administrador)': escenario('admin1', { despues: conMov(1), nuevos: ids(1) }),
+  '0 a 6 cobros con movimiento (empleado)': escenario('emp1', { despues: conMov(6), nuevos: ids(6) }),
+  '6 a 12 cobros con movimiento (empleado)': escenario('emp1', { antes: conMov(6), despues: conMov(12), nuevos: ids(6, 6) }),
+  '6 a 12 cobros con movimiento (administrador)': escenario('admin1', { antes: conMov(6), despues: conMov(12), nuevos: ids(6, 6) }),
+  '6 a 12 cobros sin movimiento (administrador)': escenario('admin1', { antes: Array.from({ length: 6 }, viejo), despues: Array.from({ length: 12 }, viejo) }),
+  'quitar 6 de 12 cobros con movimiento (empleado)': escenario('emp1', { antes: conMov(12), despues: conMov(6), anular: ids(6, 6) }),
+  'quitar 6 de 12 cobros con movimiento (administrador)': escenario('admin1', { antes: conMov(12), despues: conMov(6), anular: ids(6, 6) }),
+  'quitar 6 de 12 cobros sin movimiento (administrador)': escenario('admin1', { antes: Array.from({ length: 12 }, viejo), despues: Array.from({ length: 6 }, viejo) }),
+};
+
+describe('margen de la regla de pagos', () => {
+  test('el peor lote deja libres al menos el piso de expresiones', async () => {
+    const margenes = {};
+    const solo = process.env.MEDIR_SOLO ? new RegExp(process.env.MEDIR_SOLO) : null;
+    for (const [nombre, esc] of Object.entries(casos).filter(([n]) => !solo || solo.test(n))) margenes[nombre] = await medirMargen(reglas, esc);
+    console.log('MARGENES\n' + Object.entries(margenes).map(([n, m]) => `${String(m).padStart(5)}  ${n}`).join('\n'));
+    for (const [nombre, m] of Object.entries(margenes)) expect(m, nombre).toBeGreaterThanOrEqual(Math.max(PISO, 0));
+    expect(Math.min(...Object.values(margenes))).toBeGreaterThanOrEqual(PISO);
+  }, 600000);
+});
