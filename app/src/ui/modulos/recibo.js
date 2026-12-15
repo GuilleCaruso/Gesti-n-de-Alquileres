@@ -7,7 +7,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, cerrarModal, docFoot, docHead, hoyIso, imprimir, INMOBILIARIA, LOGO, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
 import { elegirCelular, mensajeRecibo, nombreArchivoRecibo } from '../../domain/recibo-whatsapp.js';
-import { enviarRecibo, imagenDelRecibo, textoAvisoEnvio } from '../recibo-whatsapp.js';
+import { copiarImagen, descargarImagen, enviarRecibo, imagenDelRecibo, textoAvisoCopia, textoAvisoEnvio } from '../recibo-whatsapp.js';
 import { personaModal } from './personas.js';
 
 export const lineaCargo = (c, moneda) => `Reintegro – ${c.concepto} – ${money(c.monto, moneda)}`;
@@ -63,15 +63,23 @@ export function verRecibo(d, p, opc) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   const inquilinos = [c.tenantId, c.tenantId2].map((id) => d.personas.find((x) => x.id === id)).filter(Boolean);
   const destino = operacion ? elegirCelular(inquilinos) : null;
+  const botones = `
+      <button class="btn" id="rwCopiar">Copiar recibo</button>
+      <button class="btn" id="rwDescargar">Descargar recibo</button>`;
   const whatsapp = !operacion ? '' : destino ? `
     <div id="rwBloque" style="margin-top:14px;">
-      <button class="btn" id="rwBoton">${icon('phone')}Enviar recibo por WhatsApp</button>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn" id="rwBoton">${icon('phone')}Enviar recibo por WhatsApp</button>${botones}
+      </div>
       <div class="cell-sub" style="margin-top:4px;">Copia el recibo y abre el chat del inquilino. En WhatsApp: Ctrl+V y Enter.</div>
       <div class="note-banner info" id="rwAviso" role="status" style="display:none; margin-top:10px;"></div>
     </div>` : `
     <div id="rwBloque" style="margin-top:14px;">
-      <button class="btn" disabled>${icon('phone')}Enviar recibo por WhatsApp</button>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn" disabled>${icon('phone')}Enviar recibo por WhatsApp</button>${botones}
+      </div>
       <div class="cell-sub" style="margin-top:4px;">El inquilino no tiene un celular válido cargado. <a href="#" id="rwFicha">Abrir su ficha</a></div>
+      <div class="note-banner info" id="rwAviso" role="status" style="display:none; margin-top:10px;"></div>
     </div>`;
   const box = abrirModal(reciboHtml(d, p, opc) + whatsapp + `
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">
@@ -81,22 +89,39 @@ export function verRecibo(d, p, opc) {
   box.querySelector('#imprimirRecibo').onclick = () => imprimir([reciboHtml(d, p, opc)]);
   const ficha = box.querySelector('#rwFicha');
   if (ficha) ficha.onclick = (e) => { e.preventDefault(); personaModal(d, inquilinos[0]?.id, () => verRecibo(d, p, opc)); };
-  const boton = box.querySelector('#rwBoton');
-  if (!boton) return;
+  if (!operacion) return;
   // la imagen se arma al abrir: en el clic ya está lista y el navegador deja usar el portapapeles
   const imagen = imagenDelRecibo(box.querySelector('.receipt-print'));
   imagen.catch((e) => console.error(e));
-  const nombre = destino.persona.nombre || nombreCompleto(destino.persona);
+  const archivo = nombreArchivoRecibo(c.numero, p.periodo);
   const aviso_ = box.querySelector('#rwAviso');
+  const mostrar = (texto) => { aviso_.textContent = texto; aviso_.style.display = texto ? '' : 'none'; };
+  const copiar = box.querySelector('#rwCopiar');
+  copiar.onclick = async () => {
+    copiar.disabled = true;
+    try { mostrar(textoAvisoCopia(await copiarImagen(imagen))); } finally { copiar.disabled = false; }
+  };
+  const descargar_ = box.querySelector('#rwDescargar');
+  descargar_.onclick = async () => {
+    descargar_.disabled = true;
+    try {
+      await descargarImagen(imagen, archivo);
+      mostrar(`Recibo descargado como ${archivo}.`);
+    } catch (e) {
+      console.error(e);
+      aviso('No se pudo preparar la imagen del recibo. Probá de nuevo o imprimilo.');
+    } finally { descargar_.disabled = false; }
+  };
+  const boton = box.querySelector('#rwBoton');
+  if (!boton) return;
+  const nombre = destino.persona.nombre || nombreCompleto(destino.persona);
   boton.onclick = async () => {
     boton.disabled = true;
     try {
-      const archivo = nombreArchivoRecibo(c.numero, p.periodo);
       const mensaje = mensajeRecibo({ nombre, periodo: p.periodo, direccion: pr.direccion || '', importe: monto, moneda: p.moneda, operacion });
       const r = await enviarRecibo({ imagen, telefono: destino.telefono, mensaje, archivo });
       const texto = textoAvisoEnvio(r, nombre);
-      aviso_.textContent = texto;
-      aviso_.style.display = texto ? '' : 'none';
+      mostrar(texto);
     } catch (e) {
       console.error(e);
       aviso('No se pudo preparar la imagen del recibo. Probá de nuevo o imprimilo.');
