@@ -124,10 +124,10 @@ export function porPagarAPropietarios(movimientos) {
   return { ARS: t.ARS / 100, USD: t.USD / 100 };
 }
 
-// Honorarios que entraron en el mes (partes "honorarios" de los cobros del mes, sin anulados), por moneda.
+// Honorarios que entraron en el mes (partes "honorarios" de los cobros del mes y de los ajustes al liquidar, sin anulados), por moneda.
 export function honorariosDelMes(movimientos, periodo) {
   const t = { ARS: 0, USD: 0 };
-  (movimientos || []).filter((m) => !m.anulado && m.origen?.tipo === 'cobro' && String(m.fecha || '').startsWith(periodo))
+  (movimientos || []).filter((m) => !m.anulado && ['cobro', 'ajusteHonorarios'].includes(m.origen?.tipo) && String(m.fecha || '').startsWith(periodo))
     .forEach((m) => (m.reparto || []).filter((r) => r.titular === 'honorarios').forEach((r) => { t[moneda(m.moneda)] += (m.tipo === 'egreso' ? -1 : 1) * centavos(r.monto); }));
   return { ARS: t.ARS / 100, USD: t.USD / 100 };
 }

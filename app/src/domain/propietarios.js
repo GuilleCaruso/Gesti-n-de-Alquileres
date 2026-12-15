@@ -6,7 +6,7 @@ import { cuentasVisibles, esAdmin } from './permisos.js';
 
 // Lo que le suma o le resta al propietario. Las transferencias no cuentan porque no cambian el total.
 // Ninguno de estos movimientos está en una cuenta solo del administrador: el empleado llega al mismo número.
-const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto'];
+const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto', 'ajusteHonorarios'];
 const centavos = (n) => Math.round((n || 0) * 100);
 const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
 const enPesos = (t) => ({ ARS: t.ARS / 100, USD: t.USD / 100 });

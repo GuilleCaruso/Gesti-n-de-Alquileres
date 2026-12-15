@@ -120,8 +120,8 @@ const MOVIMIENTOS = {
   mov02: delCobro('mov02', 'cta3', 'con02', 1435000, '2026-12-07'),
   mov03: delCobro('mov03', 'cta5', 'con06', 1200, '2026-12-09'),
   mov04: delCobro('mov04', 'cta1', 'con08', 200000, '2026-12-08'),
-  mov05: movimiento('cta3', 'egreso', 18500, '2026-12-10', [{ titular: 'prop:per01', monto: 18500 }], { tipo: 'gasto', id: 'gas01', detalle: 'Luz – Las Lilas 640, PB A' }),
-  mov06: movimiento('cta4', 'egreso', 18500, '2026-12-11', [{ titular: 'sinAsignar', monto: 18500 }], { tipo: 'gasto', id: 'gas02', detalle: 'Agua – gasto de prueba' }),
+  mov05: movimiento('cta3', 'egreso', 18500, '2026-12-10', [{ titular: 'prop:per01', monto: 18500 }], { tipo: 'gasto', id: 'gas01', detalle: 'Luz – Las Lilas 640, PB A' }, { propertyId: 'pro01', contractId: 'con01', periodo: '2026-12' }),
+  mov06: movimiento('cta4', 'egreso', 18500, '2026-12-11', [{ titular: 'sinAsignar', monto: 18500 }], { tipo: 'gasto', id: 'gas02', detalle: 'Agua – gasto de prueba' }, { propertyId: 'pro03', contractId: 'con03', periodo: '2026-12' }),
 };
 
 const gasto = (propertyId, contractId, tipo, monto, fecha, cuentaId, movimientoId, extra = {}) => ({

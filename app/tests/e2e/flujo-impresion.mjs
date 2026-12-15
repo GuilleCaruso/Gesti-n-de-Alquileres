@@ -119,6 +119,21 @@ try {
   await hayImpresion(pg);
   await documento(pg, [['planilla-de-visita']]);
 
+  // un propietario con dos alquileres en pesos: su liquidación termina con el "Resumen total". Va al final: emitir
+  // anota su ajuste de honorarios y cambiaría el resumen de caja
+  await ir(pg, '#/propietarios/per02');
+  await pg.click('[data-accion="emitir-liquidacion"]');
+  await pg.click('#lqEmitir');
+  await pg.waitForSelector('#lqVista');
+  await limpiar(pg);
+  await pg.click('#lqImprimir');
+  await hayImpresion(pg);
+  const papel = await pg.evaluate(() => document.getElementById('printArea').textContent);
+  const donde = papel.indexOf('Resumen total');
+  ok('con dos alquileres en pesos, el resumen total va entre el desglose y la firma', donde > papel.lastIndexOf('Concepto') && donde < papel.indexOf('Firma del propietario'));
+  await documento(pg, [['liquidacion-dos-alquileres']]);
+  await cerrarVentana(pg);
+
   // una hoja que deja de imprimirse también es un cambio
   const sobran = readdirSync(REFERENCIAS).filter((a) => !vistos.has(a) && !(SIN_CAPTURAS && a.endsWith('.png')));
   ok('no quedó ninguna referencia sin imprimir: ' + sobran.join(', '), !sobran.length);

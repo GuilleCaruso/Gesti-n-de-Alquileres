@@ -80,7 +80,7 @@ describe('la liquidación con adelantos', () => {
     expect(grupo.adelantos.map((a) => [a.concepto, a.monto])).toEqual([['Adelanto – Juan Prueba – Noviembre 2026 (no cobrado) · honorarios ya descontados', 95000]]);
   });
   test('sin adelantos no aparece el campo', () => {
-    const sin = armarLiquidacion({ ownerId: 'ana', movimientos: [{ id: 'm', moneda: 'ARS', tipo: 'ingreso', fecha: HOY, contractId: 'c1', reparto: [{ titular: 'prop:ana', monto: 10 }], origen: { tipo: 'cobro' } }], contratos: [contrato()], liquidaciones: [], usuario: ADMIN, fecha: HOY });
+    const sin = armarLiquidacion({ ownerId: 'ana', movimientos: [{ id: 'm', moneda: 'ARS', tipo: 'ingreso', fecha: HOY, contractId: 'c1', reparto: [{ titular: 'prop:ana', monto: 10000 }], origen: { tipo: 'cobro' } }], contratos: [contrato()], liquidaciones: [], usuario: ADMIN, fecha: HOY });
     expect('adelantos' in sin.liquidacion.totales.ARS).toBe(false);
   });
 });

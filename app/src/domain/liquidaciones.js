@@ -9,7 +9,8 @@ import { validarFecha } from './gastos.js';
 import { esAdmin } from './permisos.js';
 import { liquidacionVigente, saldoPropietario } from './propietarios.js';
 
-const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto'];
+const AJUSTE = 'ajusteHonorarios';
+const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto', AJUSTE];
 const MONEDAS = ['ARS', 'USD'];
 const centavos = (n) => Math.round((n || 0) * 100);
 const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
@@ -19,12 +20,15 @@ export const numeroTexto = (n) => 'N° ' + String(n ?? 0).padStart(4, '0');
 // correlativo; el id del documento es el número, así dos personas a la vez no pueden repetirlo
 export const siguienteNumero = (liquidaciones) => Math.max(0, ...liquidaciones.map((l) => l.numero || 0)) + 1;
 
-// En pesos, lo que se paga va al múltiplo de $ 1.000 más cercano (la mitad, hacia arriba). La diferencia no se
-// pierde: queda en el saldo del propietario y entra en la liquidación siguiente. En centavos.
+// En pesos, el neto a favor va siempre al múltiplo de $ 1.000 anterior (a favor de la inmobiliaria): con menos de $ 1.000
+// no se paga nada. La diferencia pasa a honorarios con un movimiento propio. En centavos.
 const PASO = 100000;
-const redondeado = (c, mon) => (mon === 'ARS' && c > 0 ? Math.floor((c + PASO / 2) / PASO) * PASO : c);
+const redondeado = (c, mon) => (mon !== 'ARS' || c <= 0 ? c : Math.floor(c / PASO) * PASO);
+// Solo para revisar las emitidas con "A pagar" a la vista, que iban al más cercano (la mitad, hacia arriba): no se tocan.
+const masCercano = (c) => Math.floor((c + PASO / 2) / PASO) * PASO;
 
-// Las emitidas antes no tienen redondeo guardado: se paga su neto.
+// Las emitidas entre el 14/12 y el pase a honorarios guardaron `redondeo` y `aPagar` (la diferencia quedó en el saldo):
+// se ven y se pagan como se firmaron. Las demás se pagan por su neto.
 export const aPagar = (l, mon) => l.totales?.[mon]?.aPagar ?? l.totales?.[mon]?.neto ?? 0;
 export const redondeoDe = (l, mon) => l.totales?.[mon]?.redondeo || 0;
 
@@ -57,6 +61,7 @@ function columnas(ownerId, m, contratos) {
   const suyo = suma((m.reparto || []).filter((r) => r.titular === 'prop:' + ownerId));
   const nada = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0 };
   if (m.origen.tipo === 'adelanto') return { ...nada, adelantos: suyo };
+  if (m.origen.tipo === AJUSTE) return { ...nada, honorarios: -suyo };
   if (m.origen.tipo !== 'cobro') return { ...nada, [m.origen.tipo === 'gasto' ? 'gastos' : 'arreglos']: suyo };
   const honorarios = duenoDelAlquiler(m, contratos) === ownerId ? suma((m.reparto || []).filter((r) => r.titular === 'honorarios')) : 0;
   // los honorarios de lo que devolvió un adelanto ya estaban descontados en él
@@ -72,24 +77,101 @@ export function movimientosSinLiquidar(ownerId, movimientos, contratos, liquidac
     && ((m.reparto || []).some((r) => r.titular === 'prop:' + ownerId) || (m.origen.tipo === 'cobro' && !delAdelanto(m) && duenoDelAlquiler(m, contratos) === ownerId)));
 }
 
-// Arma la liquidación con todo lo nuevo. El neto es el saldo del propietario en ese momento; el saldo anterior,
-// lo que falta para llegar a él (lo pendiente de la anterior, corregido si después se anuló algo ya liquidado).
-export function armarLiquidacion({ ownerId, movimientos, contratos, liquidaciones, usuario, fecha }) {
+// Cómo se compone lo cobrado, para el "Resumen total": alquileres, expensas y servicios (en proporción a lo que tenía el
+// mes, en pesos enteros) y reintegros (cargos al inquilino). Un cobro que no está en `pagos` va entero a alquileres.
+function composicion(ownerId, cobros, contratos, pagos) {
+  let reintegros = 0;
+  const meses = new Map();
+  cobros.forEach((m) => {
+    const { cobrado } = columnas(ownerId, m, contratos);
+    const pago = pagos.find((x) => x.id === m.origen.id);
+    const cargos = centavos(pago?.cobros?.find((x) => x.movimientoId === m.id)?.cargos);
+    // lo suyo del cobro antes de devolver un adelanto: todo menos lo que es de otros propietarios
+    const entero = centavos(m.monto) - suma(m.reparto.filter((r) => r.titular.startsWith('prop:') && r.titular !== 'prop:' + ownerId));
+    const delAlquiler = duenoDelAlquiler(m, contratos) === ownerId ? Math.min(entero, centavos(m.monto) - cargos) : 0;
+    const reintegro = entero ? Math.round((cobrado * (entero - delAlquiler)) / entero) : 0;
+    reintegros += reintegro;
+    const mes = meses.get(m.origen.id) || { pago, base: 0 };
+    mes.base += cobrado - reintegro;
+    meses.set(m.origen.id, mes);
+  });
+  let alquileres = 0;
+  let expensas = 0;
+  meses.forEach(({ pago, base }) => {
+    const otros = (pago?.expensas || 0) + (pago?.servicios || 0);
+    const parte = otros ? Math.min(base, Math.round((base * otros) / (((pago.importe || 0) + otros) * 100)) * 100) : 0;
+    expensas += parte;
+    alquileres += base - parte;
+  });
+  return { alquileres, expensas, reintegros };
+}
+
+// Contratos cuyo alquiler cobra este propietario en la liquidación (un reintegro de un alquiler ajeno no cuenta).
+const alquilerados = (ownerId, lista, contratos) => new Set(lista
+  .filter((m) => m.origen.tipo === 'adelanto' || (m.origen.tipo === 'cobro' && duenoDelAlquiler(m, contratos) === ownerId))
+  .map((m) => m.contractId));
+
+// El cobro del contrato que más honorarios deja en esta liquidación: a su línea se suma la diferencia del redondeo.
+function cobroConMasHonorarios(ownerId, cobros, contratos) {
+  const por = new Map();
+  cobros.forEach((m) => {
+    const { honorarios } = columnas(ownerId, m, contratos);
+    const x = por.get(m.contractId) || { total: 0, m };
+    por.set(m.contractId, { ...x, total: x.total + honorarios });
+  });
+  return [...por.values()].filter((x) => x.total > 0).sort((a, b) => b.total - a.total)[0]?.m || null;
+}
+
+// Dónde se anota el ajuste (no mueve plata): donde más tiene el propietario, siempre en una cuenta que todos ven.
+function cuentaDelAjuste(cuentas, movimientos, titular) {
+  const posibles = cuentasEnLista(cuentas.filter((c) => !c.soloAdmin && moneda(c) === 'ARS'), movimientos)
+    .map((cuenta) => ({ cuenta, tiene: centavos(porTitular(movimientos, cuenta.id).find((f) => f.titular === titular)?.monto) }));
+  const conPlata = posibles.filter((x) => x.tiene > 0).sort((a, b) => b.tiene - a.tiene)[0];
+  return (conPlata || posibles.find((x) => !x.cuenta.efectivo) || posibles[0])?.cuenta || null;
+}
+
+// `diferencia` (centavos) es lo que pasa del propietario a honorarios.
+function armarAjuste({ ownerId, diferencia, numero, cobros, contratos, cuentas, movimientos, usuario, fecha, nombre }) {
+  const cuenta = cuentaDelAjuste(cuentas, movimientos, 'prop:' + ownerId);
+  if (!cuenta) throw new Error('Para emitir hace falta una cuenta en pesos que no sea solo del administrador');
+  const destino = cobroConMasHonorarios(ownerId, cobros, contratos);
+  return { id: 'red-' + numero, data: {
+    cuentaId: cuenta.id, moneda: 'ARS', tipo: 'ingreso', monto: 0, fecha,
+    reparto: [{ titular: 'prop:' + ownerId, monto: -diferencia / 100 }, { titular: 'honorarios', monto: diferencia / 100 }],
+    origen: { tipo: AJUSTE, id: String(numero), detalle: `Liquidación ${numeroTexto(numero)} – ${nombre}` },
+    propertyId: destino?.propertyId || null, contractId: destino?.contractId || null, soloAdmin: false, creadoPor: usuario.uid,
+  } };
+}
+
+// Arma la liquidación con todo lo nuevo. El neto es el saldo del propietario redondeado (devuelve además el movimiento
+// del ajuste, que se guarda en el mismo lote); el saldo anterior, lo que falta para llegar al saldo (lo pendiente de
+// la anterior, corregido si después se anuló algo ya liquidado).
+export function armarLiquidacion({ ownerId, movimientos, contratos, liquidaciones, cuentas = [], pagos = [], usuario, fecha, nombre = '' }) {
   const nuevos = movimientosSinLiquidar(ownerId, movimientos, contratos, liquidaciones);
   const saldo = saldoPropietario(ownerId, movimientos, liquidaciones);
   if (!nuevos.length && !saldo.ARS && !saldo.USD) throw new Error('No hay nada para liquidar: no tiene movimientos nuevos ni saldo pendiente');
+  const numero = siguienteNumero(liquidaciones);
+  let ajuste = null;
   const totales = Object.fromEntries(MONEDAS.map((mon) => {
     const t = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, adelantos: 0 };
-    nuevos.filter((m) => moneda(m) === mon).forEach((m) => Object.entries(columnas(ownerId, m, contratos)).forEach(([k, v]) => { t[k] += v; }));
-    const neto = centavos(saldo[mon]);
-    const anterior = neto - (t.cobrado - t.honorarios - t.gastos - t.arreglos + t.adelantos);
+    const suyos = nuevos.filter((m) => moneda(m) === mon);
+    suyos.forEach((m) => Object.entries(columnas(ownerId, m, contratos)).forEach(([k, v]) => { t[k] += v; }));
+    const total = centavos(saldo[mon]);
+    const anterior = total - (t.cobrado - t.honorarios - t.gastos - t.arreglos + t.adelantos);
     // el campo solo existe cuando hay adelantos: las demás liquidaciones quedan como siempre
     if (!t.adelantos) delete t.adelantos;
-    const paga = redondeado(neto, mon);
-    return [mon, Object.fromEntries(Object.entries({ ...t, saldoAnterior: anterior, neto, redondeo: paga - neto, aPagar: paga }).map(([k, v]) => [k, v / 100]))];
+    const cobros = suyos.filter((m) => m.origen.tipo === 'cobro');
+    const neto = redondeado(total, mon);
+    if (neto !== total) {
+      t.honorarios += total - neto;
+      ajuste = armarAjuste({ ownerId, diferencia: total - neto, numero, cobros, contratos, cuentas, movimientos, usuario, fecha, nombre });
+    }
+    const importes = Object.fromEntries(Object.entries({ ...t, ...composicion(ownerId, cobros, contratos, pagos), saldoAnterior: anterior, neto }).map(([k, v]) => [k, v / 100]));
+    // con más de un alquiler en la moneda, el papel suma el "Resumen total"
+    return [mon, { ...importes, ...(alquilerados(ownerId, suyos, contratos).size > 1 ? { variosAlquileres: true } : {}) }];
   }));
-  const numero = siguienteNumero(liquidaciones);
-  return { id: String(numero), liquidacion: { ownerId, numero, fecha, creadaPor: usuario.uid, movimientos: nuevos.map((m) => m.id), totales, pagos: [], estado: 'Emitida' } };
+  const ids = [...nuevos.map((m) => m.id), ...(ajuste ? [ajuste.id] : [])];
+  return { id: String(numero), liquidacion: { ownerId, numero, fecha, creadaPor: usuario.uid, movimientos: ids, totales, pagos: [], estado: 'Emitida' }, ajuste };
 }
 
 const menosPagos = (l, mon, monto) => (centavos(monto) - suma((l.pagos || []).filter((p) => moneda(p) === mon))) / 100;
@@ -110,7 +192,12 @@ export function diferenciaPendiente(l, liquidaciones, movimientos) {
   const real = saldoPropietario(l.ownerId, movimientos.filter((m) => ids.has(m.id)), hasta);
   // los movimientos dan el total; aparte, el importe a pagar tiene que ser su redondeo
   const total = arrastra(l);
-  const malRedondeado = (mon) => centavos(aPagar(l, mon)) !== (l.totales?.[mon]?.aPagar === undefined ? centavos(l.totales?.[mon]?.neto) : redondeado(centavos(l.totales[mon].neto), mon));
+  const malRedondeado = (mon) => {
+    const t = l.totales?.[mon];
+    if (t?.aPagar === undefined) return false;
+    const neto = centavos(t.neto);
+    return centavos(t.aPagar) !== (mon === 'ARS' && neto > 0 ? masCercano(neto) : neto);
+  };
   return MONEDAS.some((mon) => centavos(real[mon]) !== centavos(total[mon]) || malRedondeado(mon)) ? real : null;
 }
 
@@ -149,10 +236,21 @@ export const avisosSinPagar = (liquidaciones) => liquidaciones.filter((l) => seP
 
 export const hayEnMoneda = (l, mon) => Object.values(l.totales?.[mon] || {}).some((v) => v);
 
+// El bloque "Resumen total" del pie: [[texto, importe]], solo los renglones que tienen algo, y el neto. Solo en la moneda
+// con más de un alquiler; las emitidas antes no lo guardaron y quedan como se firmaron.
+export function resumenTotal(l, mon) {
+  const t = l.totales?.[mon];
+  if (!t?.variosAlquileres) return [];
+  const filas = [['Alquileres cobrados', t.alquileres], ['Expensas y servicios', t.expensas], ['Reintegros', t.reintegros], ['Adelantos', t.adelantos],
+    ['Honorarios', -t.honorarios], ['Gastos', -t.gastos], ['Arreglos', -t.arreglos], ['Saldo anterior', t.saldoAnterior]];
+  return [...filas.filter(([, v]) => v), ['Neto a favor del propietario', t.neto]].map(([texto, v]) => [texto, exacto(v, mon)]);
+}
+
 // Las líneas del papel, por moneda y por propiedad, desde los movimientos guardados en la liquidación
 // (aunque después se hayan anulado: es lo que se firmó).
 export function detalleLiquidacion(l, { movimientos, contratos, propiedades, personas }) {
-  const suyos = (l.movimientos || []).map((id) => movimientos.find((m) => m.id === id)).filter(Boolean)
+  // un ajuste sin contrato (no había honorarios) se ve solo en los totales
+  const suyos = (l.movimientos || []).map((id) => movimientos.find((m) => m.id === id)).filter((m) => m && (m.origen.tipo !== AJUSTE || m.propertyId))
     .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   return MONEDAS.map((mon) => {
     const grupos = new Map();
@@ -163,6 +261,8 @@ export function detalleLiquidacion(l, { movimientos, contratos, propiedades, per
       const c = columnas(l.ownerId, m, contratos);
       if (m.origen.tipo === 'adelanto') {
         (g.adelantos ||= []).push({ concepto: m.origen.detalle, monto: c.adelantos / 100, fecha: m.fecha });
+      } else if (m.origen.tipo === AJUSTE) {
+        g.honorarios = (centavos(g.honorarios) + c.honorarios) / 100;
       } else if (m.origen.tipo === 'cobro') {
         const inquilino = personas.find((p) => p.id === contratos.find((x) => x.id === m.contractId)?.tenantId);
         g.cobros.push({ mes: m.periodo ? periodoLabel(m.periodo) : '—', inquilino: nombreCompleto(inquilino), monto: c.cobrado / 100, fecha: m.fecha });
