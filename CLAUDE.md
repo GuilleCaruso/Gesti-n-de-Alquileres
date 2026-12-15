@@ -9,11 +9,18 @@ Leé siempre, antes de tocar nada:
 ## Forma de trabajar
 - Antes de diseñar un módulo nuevo, pedile a Mariano cómo se hace hoy en la oficina (los pasos reales) y qué datos tienen que estar cargados para que funcione.
 - Antes de editar, mostrá un plan corto: qué archivos vas a tocar y por qué. Esperá el OK.
-- Si existe `.claude/agents/arquitecto-caruso.md`, el OK del plan y el del diff (antes del push) los da un subagente Opus con esas instrucciones. Se frena y se consulta solo si responde CONSULTAR.
+- **Modo mantenimiento (para gastar menos).** Hay tres tipos de cambio. Si no está claro cuál es, tratalo como el más alto de los posibles:
+  - **CHICO**: texto, visual o un bug acotado; no toca plata, lo que se imprime, `firestore.rules` ni datos guardados. Sin arquitecto. En local corré solo las pruebas relacionadas con lo que cambió (los archivos de dominio y e2e de esa pantalla). Si Actions da verde, mergeá y verificá la publicación.
+  - **PLATA/IMPRESIÓN/REGLAS**: una sola revisión del arquitecto con plan y diff juntos. En local, solo las pruebas relacionadas. No se mergea solo, salvo que Mariano lo autorice en el pedido.
+  - **GRANDE** (algo nuevo o rediseño): el circuito completo de siempre (arquitecto en el plan y en el diff final, las tres suites).
+- GitHub Actions corre las tres suites completas en todos los casos y es la condición para mergear. No las repitas completas en local salvo en cambios GRANDES o si Actions falla.
+- El arquitecto (`.claude/agents/arquitecto-caruso.md`, si existe) usa el modelo sonnet por defecto; pasale opus solo en PLATA/IMPRESIÓN/REGLAS y GRANDE. Lee el diff, `PROJECT_RULES.md` y SOLO las notas de `docs/notas/` del área que toca. Se frena y se consulta solo si responde CONSULTAR.
+- Al leer resultados de pruebas, mirá solo el resumen y las fallas, no la salida completa. No tomes ni mires capturas salvo que falle una prueba de impresión o Mariano las pida.
+- Informe final a Mariano: corto (qué cambió, PR, publicado sí/no, qué probar a mano). Las decisiones menores van en la nota del PR, no en el informe.
 - Una sola etapa por sesión. No toques archivos que no tengan que ver con la etapa (regla 2).
 - Lógica pura en `app/src/domain/` con pruebas; acceso a Firebase en `app/src/services/`; pantallas en `app/src/ui/` (regla 25).
 - Prohibido silenciar errores (nada de `catch` vacíos). Si algo falla, se avisa al usuario.
-- Antes de commitear, desde `app/`: `npm test`, `npm run test:rules` y `npm run test:e2e`. La variable `SHOTS` tiene que apuntar a una carpeta temporal que exista. No se commitea nada con pruebas en rojo, ni nuevas ni viejas.
+- Antes de commitear, desde `app/`, según el tipo de cambio (ver modo mantenimiento): `npm test`, `npm run test:rules` y `npm run test:e2e` completas solo en cambios GRANDES o si Actions falla; si no, solo las relacionadas. La variable `SHOTS` tiene que apuntar a una carpeta temporal que exista. No se commitea nada con pruebas en rojo, ni nuevas ni viejas.
 - Notas: cada cambio deja la suya en un archivo nuevo, `docs/notas/AAAA-MM-DD-tema.md` (decisiones, límites conocidos y pruebas cambiadas), y una línea con enlace en el índice de `notas.md`. No agregues entradas al historial viejo.
 - Pendientes y límites conocidos: en `docs/pendientes.md`, una sola lista ordenada por prioridad. Sumá lo que quede abierto y sacá lo que resuelvas.
 - Nunca subas datos reales, claves ni copias de seguridad (regla 17). El repo es público.
@@ -27,15 +34,17 @@ Leé siempre, antes de tocar nada:
 ## Merge y publicación (PROJECT_RULES 29)
 Mergear a `main` publica la app y las reglas en la base real.
 
-Mergeá vos, sin esperar una prueba manual, **solo si se cumplen las tres**:
-1. Las tres suites en verde.
-2. El arquitecto **APROBÓ** el diff final (el de lo último que se sube).
-3. GitHub Actions en verde en el pull request.
+Mergeá vos, sin esperar una prueba manual, **solo si se cumple lo que pide el tipo de cambio**:
+- CHICO: GitHub Actions en verde en el pull request.
+- PLATA/IMPRESIÓN/REGLAS: no se mergea solo, salvo autorización de Mariano en el pedido; en ese caso, el arquitecto **APROBÓ** el diff y Actions en verde.
+- GRANDE: las tres suites en verde, el arquitecto **APROBÓ** el diff final (el de lo último que se sube) y Actions en verde.
 
 **No mergees: frená y preguntale a Mariano** si:
 - el arquitecto dijo CONSULTAR;
 - el cambio escribe o migra datos reales;
-- cambia cómo se imprime algo (recibos, liquidaciones, notas, planillas).
+- cambia cómo se imprime algo (recibos, liquidaciones, notas, planillas)
+
+(salvo autorización expresa de Mariano en el pedido).
 
 Pasos:
 1. `gh pr ready <n>`
