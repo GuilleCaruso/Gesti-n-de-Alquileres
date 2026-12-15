@@ -22,7 +22,7 @@ El enlace de WhatsApp a un número solo lleva texto: no adjunta archivos, y la A
 
 ## Límites conocidos
 
-- Un número cargado con 15 y sin código de área (10 dígitos que empiezan con 15) pasa como válido y va a un número equivocado.
+- ~~Un número de 10 dígitos que empieza con 15 pasa como válido~~: resuelto en [celular con 15](2026-12-15-celular-con-15.md).
 - No se distingue un fijo de 10 dígitos de un celular.
 - Si el navegador no tiene permiso para el portapapeles, se descarga la imagen y hay que adjuntarla a mano.
 

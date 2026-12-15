@@ -1,19 +1,28 @@
 // Enviar el recibo de una transferencia por WhatsApp: qué número usar, qué texto escribir y cómo se llama el archivo.
 import { money, periodoLabel } from './formato.js';
 
-// Los dígitos del teléfono sin el 54 del país, sin el 0 de larga distancia y sin el 9 de celular.
-// Es lo que usan los links de WhatsApp de Deudores y Aumentos.
+// Los dígitos del teléfono sin el 54 del país, sin el 0 de larga distancia, sin el 9 de celular y sin el 15
+// que se marca entre el código de área y el número (11 15 2233-4455 → 1122334455).
+// Es lo que usan los links de WhatsApp del recibo, de Deudores y de Aumentos.
 export function normalizarCelular(telefono) {
   let d = String(telefono || '').replace(/\D/g, '');
   if (d.startsWith('54')) d = d.slice(2);
   if (d.startsWith('0')) d = d.slice(1);
   if (d.startsWith('9')) d = d.slice(1);
+  // con código de área de 2, 3 o 4 dígitos y el 15 adelante del número hay 12 dígitos
+  if (d.length === 12) {
+    const i = [2, 3, 4].find((n) => d.slice(n, n + 2) === '15');
+    if (i) d = d.slice(0, i) + d.slice(i + 2);
+  }
   return d;
 }
 
-// Un celular argentino usable: código de área + número = 10 dígitos.
-// Un "15" cargado entre el código de área y el número deja más de 10 dígitos y no es válido.
-export const celularValido = (telefono) => normalizarCelular(telefono).length === 10;
+// Un celular argentino usable: código de área + número = 10 dígitos, y ningún código de área empieza con 15:
+// un "15" + 8 dígitos es un celular sin código de área y no se sabe de dónde es.
+export const celularValido = (telefono) => {
+  const d = normalizarCelular(telefono);
+  return d.length === 10 && !d.startsWith('15');
+};
 
 // El primer inquilino del contrato con celular válido: { persona, telefono } o null.
 export function elegirCelular(inquilinos) {

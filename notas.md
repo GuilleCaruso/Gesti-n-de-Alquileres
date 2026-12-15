@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 15/12/2026 – [Celular con 15: arreglo del botón de WhatsApp](docs/notas/2026-12-15-celular-con-15.md)
 - 15/12/2026 – [Enviar el recibo por WhatsApp](docs/notas/2026-12-15-recibo-whatsapp.md)
 - 15/12/2026 – [Ficha del propietario: "Pago del mes"](docs/notas/2026-12-15-pago-del-mes.md)
 - 15/12/2026 – [Cambiar de usuario en una computadora compartida](docs/notas/2026-12-15-cambiar-de-usuario.md)
