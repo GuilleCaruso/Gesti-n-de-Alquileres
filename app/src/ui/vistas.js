@@ -163,6 +163,8 @@ export async function montarUsuarios(perfil, refrescar) {
     try {
       await darAcceso(v('nuUid'), { nombre: v('nuNombre'), email: v('nuEmail'), rol: v('nuRol') });
       aviso('Acceso dado a ' + v('nuNombre'));
+      // ya está guardado: si quedara escrito, al salir se preguntaría por datos sin guardar
+      ['nuUid', 'nuNombre', 'nuEmail'].forEach((id) => { document.getElementById(id).value = ''; });
       refrescar();
     } catch {
       aviso('No se pudo guardar. Revisá el UID.');

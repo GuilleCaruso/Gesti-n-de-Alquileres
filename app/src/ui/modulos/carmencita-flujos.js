@@ -77,6 +77,7 @@ function borradorDe(d, id) {
   return b;
 }
 const cambiado = (b) => JSON.stringify(b.flujo) !== b.original;
+export const hayBorradoresSinGuardar = () => [...borradores.values()].some(cambiado);
 
 // ---------- dibujo del editor ----------
 const opciones = (pares, elegido) => pares.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(elegido) ? 'selected' : ''}>${esc(l)}</option>`).join('');

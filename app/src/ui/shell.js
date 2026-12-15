@@ -4,9 +4,9 @@ import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
 import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
-import { salir } from '../services/sesion.js';
+import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
 import { esPruebas } from '../firebase-config.js';
-import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual } from './base.js';
+import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual, ventanaConDatos } from './base.js';
 import { icon } from './icons.js';
 import { montarBotonTema } from './tema.js';
 import { barraGrupos, crearMenus, marcarSeccion, menuUsuario } from './menu.js';
@@ -143,7 +143,13 @@ export function montarShell(root, perfil) {
     if (e.target.closest('#lupaBtn')) { menus.cerrar(); buscando(true); buscador.focus(); return; }
     if (!e.target.closest('.search-wrap')) { ocultarResultados(); buscando(false); }
     if (menus.clic(e)) return;
-    if (e.target.id === 'modalOverlay') { cerrarModal(); return; }
+    if (e.target.id === 'modalOverlay') {
+      // la ventana tapa la barra: tocar el círculo de usuario con datos escritos pregunta, en vez de cerrarla y perderlos
+      const sobreElCirculo = document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.id === 'usuarioBtn');
+      if (sobreElCirculo && ventanaConDatos()) pedirSalir('Cambiar de usuario');
+      else cerrarModal();
+      return;
+    }
     if (e.target.id === 'caruFondo' || e.target.closest('#caruCerrar')) { panel.cerrar(); return; }
     if (e.target.closest('#caruBtn')) { if (panel.abierto()) panel.cerrar(); else panel.abrir(); return; }
     if (e.target.closest('[data-cerrar]')) cerrarModal();
@@ -170,6 +176,7 @@ export function montarShell(root, perfil) {
   };
   // con una ventana abierta sobre el panel, Esc cierra solo la ventana
   document.onkeydown = (e) => {
+    if (teclaEnCapa(e)) return;
     if (e.key === 'Escape') {
       if (modalAbierto()) cerrarModal(); else if (!menus.teclado(e)) panel.cerrar();
       ocultarResultados();
@@ -195,9 +202,10 @@ export function montarShell(root, perfil) {
   resultados.addEventListener('click', () => { buscador.value = ''; setTimeout(ocultarResultados, 0); });
 
   montarBotonTema(root.querySelector('#temaBtn'));
-  root.querySelector('#salirBtn').addEventListener('click', () => { detenerDatos(); salir(); });
+  root.querySelector('#cambiarBtn').addEventListener('click', () => pedirSalir('Cambiar de usuario'));
+  root.querySelector('#salirBtn').addEventListener('click', () => pedirSalir('Salir'));
 
-  window.onhashchange = () => { menus.cerrar(); panel.cerrar({ foco: false, dibujar: false }); render(true); };
+  window.onhashchange = () => { cerrarCapa(); menus.cerrar(); panel.cerrar({ foco: false, dibujar: false }); render(true); };
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();

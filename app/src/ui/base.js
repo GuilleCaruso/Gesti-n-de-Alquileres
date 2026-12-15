@@ -33,10 +33,26 @@ export const selectorOrden = (opciones, actual) => `
   </label>`;
 
 // ---------- ventanas emergentes ----------
+// ¿Se escribió o eligió algo en la ventana abierta? Lo que la app completa sola no cuenta.
+let escrito = false;
+const escuchadas = new WeakSet();
+function anotarEscritura(box) {
+  if (escuchadas.has(box)) return;
+  escuchadas.add(box);
+  const anotar = () => { escrito = true; };
+  box.addEventListener('input', anotar);
+  box.addEventListener('change', anotar);
+  // elegir de un selector con búsqueda sin escribir antes
+  box.addEventListener('mousedown', (e) => { if (e.target.closest('.combo-op')) anotar(); }, true);
+}
+export const ventanaConDatos = () => modalAbierto() && escrito;
+
 export function abrirModal(html, ancho) {
   const m = document.getElementById('modalOverlay');
   const box = m.querySelector('.modal-box');
   box.innerHTML = html;
+  escrito = false;
+  anotarEscritura(box);
   box.classList.toggle('wide', !!ancho);
   m.classList.add('show');
   prepararCampos(box);
