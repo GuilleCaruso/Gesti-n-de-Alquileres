@@ -347,7 +347,7 @@ const anular = (perfil, id) => conConfirmacion(
     if (recuperacionIniciada(l, d)) throw new Error('El inquilino ya pagó (todo o parte) de un mes adelantado en esta liquidación: primero deshacé ese cobro en Cobranzas.');
     return { numero: l.numero, propietario: nombreDe(d, l.ownerId), cambios, adelantos: adelantosDeLiquidacion(d, l), ajustes: ajustesDeLiquidacion(d, l) };
   },
-  (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.${a.adelantos.length ? ' Los alquileres adelantados se deshacen: el inquilino los sigue debiendo.' : ''}`,
+  (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.${a.adelantos.length ? ' Los alquileres adelantados se deshacen: el inquilino los sigue debiendo.' : ''}${a.ajustes.length ? ' También se deshace el ajuste de honorarios de esta liquidación.' : ''}`,
   (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', [...a.adelantos, ...a.ajustes]),
   'Liquidación anulada');
 

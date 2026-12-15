@@ -220,6 +220,7 @@ try {
   ok('sin pagos, vuelve a deberse el neto', (await delPropietario()) === 766000);
   await admin.waitForSelector('[data-accion="anular-liquidacion"]');
   await admin.click('[data-accion="anular-liquidacion"]');
+  ok('la confirmación avisa que también se deshace el ajuste de honorarios', (await texto(admin, '#modalOverlay.show')).includes('También se deshace el ajuste de honorarios de esta liquidación.'));
   await admin.click('#confirmarBtn');
   todo = await cuandoSeVea(base, (t) => t.liquidaciones.find((x) => x.id === '2').estado === 'Anulada');
   ok('al anular se anula el ajuste y el saldo vuelve a su valor', todo.movimientos.find((m) => m.id === 'red-2').anulado && (await delPropietario()) === 766850);

@@ -85,7 +85,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 63. El control del neto antes de pagar una liquidación es un aviso, no bloquea. (05/12)
 64. El número de liquidación no tiene control de secuencia (se puede usar el 999999 y trabar la numeración). (05/12)
 65. El reparto de una transferencia puede no sumar el monto (el total de cada titular se conserva). (05/12)
-66. La base no verifica que las compensaciones de un pago sumen 0 entre cuentas ni que la línea de pago las enumere todas. Tampoco que el ajuste de honorarios de una liquidación sea el redondeo: solo que sea de menos de $ 1.000, uno por liquidación nueva y con neto redondo (un empleado podría pasar hasta $ 999,99 de un propietario a honorarios). (13 y 14/12)
+66. La base no verifica que las compensaciones de un pago sumen 0 entre cuentas ni que la línea de pago las enumere todas. Tampoco que el ajuste de honorarios de una liquidación sea el redondeo: solo que sea de menos de $ 1.000, uno por liquidación nueva y con neto redondo (un empleado, usando la base por fuera de la app, podría pasar hasta $ 999,99 por liquidación de un propietario a honorarios: límite conocido, aceptado por Mariano el 14/12). (13 y 14/12)
 67. No se exige que los egresos del empleado desde bancos o billeteras vayan junto con su gasto o arreglo, ni que un ingreso de cualquier cuenta esté atado a un cobro (se puede cargar un ingreso suelto). (04 y 13/12)
 68. La base no valida el `estado` de un mes en `pagos` (la app no lo usa, pero queda guardado). (06/12)
 69. Que la fecha de un cobro no sea posterior a hoy se controla solo en la app. (10/12)

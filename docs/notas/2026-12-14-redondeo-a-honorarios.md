@@ -15,7 +15,7 @@ Decidido por Mariano y Guillermo (14/12/2026). Cambia el pedido anterior ([redon
 Al **emitir**, en el mismo lote que la liquidación: un movimiento `red-<N°>` de monto 0, origen `ajusteHonorarios`, con reparto propietario −d y honorarios +d (d = lo que sobra). Va en `liquidacion.movimientos`. El saldo de la cuenta no cambia; cambia de quién es la plata. Por eso Caja y bancos, "Retirar honorarios", "Honorarios del mes" y el saldo del propietario dan bien sin cuentas aparte.
 
 - **Por qué al emitir y no al pagar:** con menos de $ 1.000 no hay pago; el neto sigue siendo igual al saldo; y una emitida sin pagar no se ajusta dos veces (la siguiente redondea solo lo nuevo).
-- **Deshacer:** "Anular" lo anula junto con la liquidación. "Deshacer pago" lo deja: es de la liquidación, y el neto que se debe sigue siendo el mismo.
+- **Deshacer:** "Anular" lo anula junto con la liquidación. "Deshacer pago" lo deja: es de la liquidación, y el neto que se debe sigue siendo el mismo. La confirmación de "Anular" lo avisa.
 - **Cuenta:** en pesos y que vean todos; donde más tiene el propietario.
 
 ## Las ya emitidas
