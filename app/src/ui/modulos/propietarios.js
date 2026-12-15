@@ -3,7 +3,7 @@ import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, exacto, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { aLiquidar, faltaPagar, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
-import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
+import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto, pagoDelMes } from '../../domain/consultas.js';
 import { gastosDelMes } from '../../domain/gastos.js';
 import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedadesDe, propietarios, saldoPorCuentas, saldoPropietario } from '../../domain/propietarios.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -140,16 +140,30 @@ function gastosYArreglos(d, id, periodo) {
     <div class="table-wrap" id="fichaGastos">${filas.length ? tabla([['Fecha'], ['Propiedad'], ['Concepto'], ['Monto', true]], filas) : nada('No hay gastos ni arreglos en ' + periodoLabel(periodo))}</div>`;
 }
 
+// La etiqueta de "Pago del mes". Sin los cobros y los cargos no se afirma ni cobrado ni no cobrado.
+function celdaPago(d, contrato, periodo) {
+  if (!contrato) return '—';
+  if (d.errorPagos || d.errorCargos) return '<span class="cell-sub">sin datos</span>';
+  if (!d.pagosListos || !d.cargosListos) return '<span class="cell-sub">Cargando…</span>';
+  // sin los adelantos leídos no se sabe si se adelantó: no se muestra (la ficha ya avisa si fallan)
+  const pago = pagoDelMes(contrato, periodo, { pagos: d.pagos, cargos: d.cargos, adelantos: d.adelantosListos ? d.adelantos : [], hoy: hoyIso() });
+  if (!pago) return '—';
+  if (pago.cobrado) return '<span class="badge badge-ok">Cobrado</span>';
+  return `<span class="badge badge-danger">No cobrado</span>${pago.falta ? `<div class="cell-sub">falta ${exacto(pago.falta, pago.moneda)}</div>` : ''}${pago.adelantado ? '<div class="cell-sub">adelantado</div>' : ''}`;
+}
+
 function vistaFicha(d, perfil, id, params) {
   const p = persona(d, id);
   if (!p) return vacio('Propietario no encontrado');
+  const periodo = params.get('p') || periodoActual();
   const saldo = saldoPropietario(id, d.movimientos, d.liquidaciones);
   const cuentas = saldoPorCuentas(id, d.movimientos, d.cuentas, perfil, saldo)
     .map((f) => `<tr><td>${esc(f.nombre)}</td><td class="num tnum">${exacto(f.monto, f.moneda)}</td></tr>`);
   const suyas = propiedadesDe(id, d.propiedades, d.contratos).map(({ propiedad, contrato }) => `<tr class="clickable" data-nav="/propiedades/${esc(propiedad.id)}">
     <td><div class="cell-title">${esc(propiedad.direccion)}</div><div class="cell-sub">${esc(propiedad.localidad || '')}</div></td>
     <td>${contrato ? `N° ${esc(contrato.numero || '—')} · ${esc(nombre(d, contrato.tenantId))}` : '<span class="cell-sub">sin inquilino</span>'}</td>
-    <td>${badgeEstado(estadoPropiedad(propiedad, d.contratos))}</td></tr>`);
+    <td>${badgeEstado(estadoPropiedad(propiedad, d.contratos))}</td>
+    <td>${celdaPago(d, contrato, periodo)}</td></tr>`);
   const contratos = contratosActivos(d.contratos).filter((c) => c.ownerId === id)
     .sort((a, b) => compararTexto(direccion(d, a.propertyId), direccion(d, b.propertyId)))
     .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${alquilerHtml(c, hoyIso())}</td></tr>`);
@@ -162,12 +176,13 @@ function vistaFicha(d, perfil, id, params) {
       <button class="btn" data-accion="previsualizar-liquidacion" data-id="${esc(id)}">Ver sin emitir</button>
       <button class="btn btn-primary" data-accion="emitir-liquidacion" data-id="${esc(id)}">${icon('printer')}Emitir liquidación</button></div></div>
     ${avisos(d, perfil, id)}
+    ${d.errorCargos ? avisoSinCargos() : ''}
     <div class="stat-grid" id="fichaSaldo">${saldoTile(saldo.ARS, 'ARS')}${saldoTile(saldo.USD, 'USD')}</div>
     ${seccion('En qué cuentas está', cuentas.length ? tabla([['Cuenta'], ['Suyo', true]], cuentas) : nada('No tiene plata en ninguna cuenta'), 'fichaCuentas')}
-    ${seccion('Propiedades', suyas.length ? tabla([['Propiedad'], ['Contrato e inquilino'], ['Estado']], suyas) : nada('No tiene propiedades cargadas'), 'fichaPropiedades')}
+    ${seccion('Propiedades', suyas.length ? tabla([['Propiedad'], ['Contrato e inquilino'], ['Estado'], [`Pago del mes<div class="cell-sub">${periodoLabel(periodo)}</div>`]], suyas) : nada('No tiene propiedades cargadas'), 'fichaPropiedades')}
     ${seccion('Contratos activos', contratos.length ? tabla([['Contrato'], ['Propiedad'], ['Inquilino'], ['Alquiler', true]], contratos) : nada('No tiene contratos activos'), 'fichaContratos')}
     ${seccion('Arreglos sin terminar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar'), 'fichaArreglos')}
-    ${gastosYArreglos(d, id, params.get('p') || periodoActual())}
+    ${gastosYArreglos(d, id, periodo)}
     ${seccion('Liquidaciones', listaLiquidaciones(d, perfil, id), 'fichaLiquidaciones')}
     ${adelantadosDelDueno(d, perfil, id)}`;
 }
