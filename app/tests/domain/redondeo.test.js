@@ -15,6 +15,7 @@ const cuentas = [cta('grande', 0, { soloAdmin: true, tipo: 'efectivo', efectivo:
 const contratos = [
   { id: 'cA', propertyId: 'casaA', ownerId: 'ana', tenantId: 'juan' },
   { id: 'cB', propertyId: 'casaB', ownerId: 'ana', tenantId: 'juan' },
+  { id: 'cX', propertyId: 'casaX', ownerId: 'beto', tenantId: 'juan' },
 ];
 const propiedades = [{ id: 'casaA', direccion: 'Casa A' }, { id: 'casaB', direccion: 'Casa B' }];
 const personas = [{ id: 'juan', nombre: 'Juan', apellido: 'Prueba' }];
@@ -48,10 +49,10 @@ const de = (movs, cuentaId, titular = 'prop:ana') => porTitular(movs, cuentaId).
 const saldo = (movs, liquidaciones) => saldoPropietario('ana', movs, liquidaciones).ARS;
 const honorarios = (movs) => ['grande', 'banco', 'chica'].reduce((s, c) => s + Math.round(de(movs, c, 'honorarios') * 100), 0) / 100;
 
-describe('el neto sale redondeado y la diferencia va a honorarios', () => {
+describe('el neto se redondea siempre para abajo y la diferencia va a honorarios', () => {
   test.each([
-    [579225, 579000, 225], [579600, 580000, -400], [579500, 580000, -500], [579499.99, 579000, 499.99],
-    [700, 0, 700], [999.99, 0, 999.99], [500, 0, 500], [1000, 1000, 0], [1499, 1000, 499], [1500, 2000, -500], [580000, 580000, 0],
+    [579225, 579000, 225], [579600, 579000, 600], [463150, 463000, 150], [579999.99, 579000, 999.99], [579000.01, 579000, 0.01],
+    [700, 0, 700], [999.99, 0, 999.99], [500, 0, 500], [1000, 1000, 0], [1999, 1000, 999], [580000, 580000, 0],
   ])('%s → neto %s, honorarios %s', (total, neto, diferencia) => {
     const antes = mov(total, { honorarios: 30000 });
     const { l, ajuste, movs } = emitir([antes]);
@@ -73,10 +74,10 @@ describe('el neto sale redondeado y la diferencia va a honorarios', () => {
       propertyId: 'casaB', contractId: 'cB', soloAdmin: false, creadoPor: 'a',
     } });
   });
-  test('se anota donde el propietario tiene la plata (o hay honorarios), nunca en una cuenta solo del administrador', () => {
+  test('se anota donde el propietario tiene más plata, nunca en una cuenta solo del administrador', () => {
     const movs = [mov(100000, { cuentaId: 'banco', honorarios: 9000 }), mov(479225, { cuentaId: 'chica' }), mov(900000, { cuentaId: 'grande' })];
     expect(emitir(movs).ajuste.data.cuentaId).toBe('chica');
-    expect(emitir([mov(479600, { cuentaId: 'chica' }), mov(100000, { honorarios: 9000 })]).ajuste.data.cuentaId).toBe('banco');
+    expect(emitir([mov(479600, { cuentaId: 'chica' }), mov(100000, { honorarios: 9000 })]).ajuste.data.cuentaId).toBe('chica');
   });
   test('sin ninguna cuenta donde anotarlo, no se emite', () => {
     expect(() => armarLiquidacion(conDatos([mov(579225)], { cuentas: [cuentas[0], cuentas[3]] }))).toThrow(/cuenta/);
@@ -117,12 +118,12 @@ describe('después de pagar, el saldo queda en cero', () => {
   });
   test('desde dos cuentas: todas quedan en cero, y "Deshacer pago" las devuelve', () => {
     let { l, movs } = emitir([mov(300000, { cuentaId: 'chica' }), mov(279600, { honorarios: 9000 })]);
-    ({ l, movs } = pagar(movs, l, [['banco', 580000]]));
+    ({ l, movs } = pagar(movs, l, [['banco', 579000]]));
     expect([de(movs, 'banco'), de(movs, 'chica'), saldo(movs, [l])]).toEqual([0, 0, 0]);
     const d = armarDeshacerPago(l, [l], admin);
     const vuelta = movs.filter((m) => m.id !== d.movimientoId && !d.compensaciones.includes(m.id));
     const antes = { ...l, ...d.cambios };
-    expect([saldo(vuelta, [antes]), antes.estado, pendiente(antes).ARS]).toEqual([580000, 'Emitida', 580000]);
+    expect([saldo(vuelta, [antes]), antes.estado, pendiente(antes).ARS]).toEqual([579000, 'Emitida', 579000]);
   });
   test('los honorarios retirables incluyen la diferencia, también cuando no se le paga nada', () => {
     const { l, movs } = emitir([mov(700, { honorarios: 30000 })]);
@@ -147,8 +148,8 @@ describe('después de pagar, el saldo queda en cero', () => {
   test('una emitida y sin pagar no se ajusta dos veces', () => {
     const primera = emitir([mov(579225, { honorarios: 30000 })]);
     const segunda = emitir([...primera.movs, mov(100600)], { liquidaciones: [primera.l] });
-    expect(segunda.l.totales.ARS).toMatchObject({ saldoAnterior: 579000, honorarios: -400, neto: 680000 });
-    expect(saldo(segunda.movs, [primera.l, segunda.l])).toBe(680000);
+    expect(segunda.l.totales.ARS).toMatchObject({ saldoAnterior: 579000, honorarios: 600, neto: 679000 });
+    expect(saldo(segunda.movs, [primera.l, segunda.l])).toBe(679000);
   });
 });
 
@@ -158,13 +159,9 @@ describe('dónde se ve la diferencia', () => {
     const { l, movs } = emitir([mov(100000, { honorarios: 5000 }), mov(479225, { honorarios: 25000, contractId: 'cB' })]);
     expect(detalle(l, movs).map((g) => [g.direccion, g.honorarios])).toEqual([['Casa A', 5000], ['Casa B', 25225]]);
   });
-  test('redondeo mayor que la línea de honorarios: la línea queda al revés', () => {
-    const { l, movs } = emitir([mov(579600, { honorarios: 100 })]);
-    expect([detalle(l, movs)[0].honorarios, l.totales.ARS.honorarios]).toEqual([-300, -300]);
-  });
   test('sin líneas de honorarios queda solo en los totales, sin propiedad inventada', () => {
     const { l, movs } = emitir([mov(12300.5, { tipo: 'egreso', origen: 'gasto', contractId: 'cA' }), mov(20000, { contractId: 'cB' })]);
-    expect(l.totales.ARS).toMatchObject({ honorarios: -300.5, neto: 8000 });
+    expect(l.totales.ARS).toMatchObject({ honorarios: 699.5, neto: 7000 });
     expect(detalle(l, movs).map((g) => [g.direccion, g.honorarios])).toEqual([['Casa A', 0], ['Casa B', 0]]);
   });
 });
@@ -198,14 +195,14 @@ describe('las ya emitidas no cambian', () => {
     expect(() => pagar(movs, l, [['banco', 580000.01]])).toThrow(/más que lo pendiente/);
     expect(diferenciaPendiente({ ...l, totales: { ...l.totales, ARS: { ...l.totales.ARS, aPagar: 900000 } } }, [l], movs)).toEqual({ ARS: 579600, USD: 0 });
   });
-  test('su saldito entra como saldo anterior en la siguiente, que ya redondea hacia honorarios', () => {
+  test('su saldito entra como saldo anterior en la siguiente, que ya redondea para abajo', () => {
     let { l, movs } = antigua(579600);
     ({ l, movs } = pagar(movs, l, [['banco', 580000]]));
     expect(saldo(movs, [l])).toBe(-400);
     expect(de(movs, 'banco')).toBe(-400);
     const segunda = emitir([...movs, mov(100225)], { liquidaciones: [l] });
-    expect(segunda.l.totales.ARS).toMatchObject({ saldoAnterior: -400, honorarios: -175, neto: 100000 });
-    expect(saldo(segunda.movs, [l, segunda.l])).toBe(100000);
+    expect(segunda.l.totales.ARS).toMatchObject({ saldoAnterior: -400, honorarios: 825, neto: 99000 });
+    expect(saldo(segunda.movs, [l, segunda.l])).toBe(99000);
     expect(ajusteAnterior(segunda.l, [l, segunda.l])).toBe(null);
   });
 });
@@ -223,10 +220,10 @@ describe('Resumen total', () => {
       pago('cB', 300000, 0, 0, [{ monto: 333000, movimientoId: 'mB', cargos: 33000 }]),
     ];
     const { l } = emitirEmpleado([a, b, gasto, arreglo], pagos);
-    expect(l.totales.ARS).toMatchObject({ alquileres: 800000, expensas: 40000, reintegros: 33000, honorarios: 41700, neto: 789000 });
+    expect(l.totales.ARS).toMatchObject({ alquileres: 800000, expensas: 40000, reintegros: 33000, honorarios: 42700, neto: 788000, variosAlquileres: true });
     expect(resumenTotal(l, 'ARS')).toEqual([
-      ['Alquileres cobrados', '$ 800.000'], ['Expensas y servicios', '$ 40.000'], ['Reintegros', '$ 33.000'], ['Honorarios', '$ -41.700'],
-      ['Gastos', '$ -12.300'], ['Arreglos', '$ -30.000'], [NETO, '$ 789.000'],
+      ['Alquileres cobrados', '$ 800.000'], ['Expensas y servicios', '$ 40.000'], ['Reintegros', '$ 33.000'], ['Honorarios', '$ -42.700'],
+      ['Gastos', '$ -12.300'], ['Arreglos', '$ -30.000'], [NETO, '$ 788.000'],
     ]);
     const t = l.totales.ARS;
     expect(t.alquileres + t.expensas + t.reintegros - t.honorarios - t.gastos - t.arreglos + t.saldoAnterior).toBe(t.neto);
@@ -241,10 +238,24 @@ describe('Resumen total', () => {
   test('un cobro que no está en los pagos leídos va entero a alquileres', () => {
     expect(emitirEmpleado([mov(95000, { honorarios: 5000 })], []).l.totales.ARS).toMatchObject({ alquileres: 100000, expensas: 0, reintegros: 0 });
   });
-  test('solo los renglones que tienen algo, con adelantos y saldo anterior', () => {
+  const adelantoDe = (contractId, monto) => ({ ...mov(0, { origen: 'adelanto', contractId }), reparto: [{ titular: 'prop:ana', monto }, { titular: 'adelantos', monto: -monto }], origen: { tipo: 'adelanto', id: '2', detalle: 'Adelanto' } });
+  test('solo aparece en la moneda que tiene más de un alquiler', () => {
+    const { l } = emitir([mov(100000), mov(200000, { contractId: 'cB' }), mov(500, { cuentaId: 'usd', moneda: 'USD' })]);
+    expect(resumenTotal(l, 'ARS')).toEqual([['Alquileres cobrados', '$ 300.000'], [NETO, '$ 300.000']]);
+    expect([resumenTotal(l, 'USD'), l.totales.USD.variosAlquileres]).toEqual([[], undefined]);
+  });
+  test('dos meses de un mismo contrato son un solo alquiler', () => {
+    const { l } = emitir([mov(100000), mov(100000)]);
+    expect([resumenTotal(l, 'ARS'), l.totales.ARS.variosAlquileres]).toEqual([[], undefined]);
+  });
+  test('el reintegro que le toca de un alquiler ajeno no cuenta', () => {
+    const ajeno = { ...mov(3000, { contractId: 'cX' }), monto: 103000 };
+    ajeno.reparto = [{ titular: 'prop:beto', monto: 95000 }, { titular: 'prop:ana', monto: 3000 }, { titular: 'honorarios', monto: 5000 }];
+    expect(resumenTotal(emitir([mov(100000), ajeno]).l, 'ARS')).toEqual([]);
+  });
+  test('solo los renglones que tienen algo, con adelantos (de dos contratos) y saldo anterior', () => {
     const primera = emitir([mov(579000)]);
-    const adelanto = { ...mov(0, { origen: 'adelanto' }), reparto: [{ titular: 'prop:ana', monto: 2000 }, { titular: 'adelantos', monto: -2000 }], origen: { tipo: 'adelanto', id: '2', detalle: 'Adelanto' } };
-    const segunda = emitir([...primera.movs, adelanto], { liquidaciones: [primera.l] });
+    const segunda = emitir([...primera.movs, adelantoDe('cA', 1000), adelantoDe('cB', 1000)], { liquidaciones: [primera.l] });
     expect(resumenTotal(segunda.l, 'ARS')).toEqual([['Adelantos', '$ 2.000'], ['Saldo anterior', '$ 579.000'], [NETO, '$ 581.000']]);
   });
 });

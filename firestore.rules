@@ -309,7 +309,7 @@ service cloud.firestore {
           && (esAdmin() || getAfter(/databases/$(database)/documents/caruTareas/$('adel_' + o.id)).data.creadaEn == request.time);
       }
       // ajuste de honorarios al liquidar (la diferencia del redondeo): no mueve plata (monto 0): pasa menos de $ 1.000
-      // entre el propietario y honorarios, en una cuenta en pesos que todos ven, y nace en el mismo lote que su
+      // del propietario a honorarios (nunca al revés), en una cuenta en pesos que todos ven, y nace en el mismo lote que su
       // liquidación, que lo enumera y queda con un neto en cero o múltiplo de 1.000
       function ajusteValido() {
         let o = nuevo().origen;
@@ -318,7 +318,7 @@ service cloud.firestore {
         let l = getAfter(ruta).data;
         return nuevo().tipo == 'ingreso' && nuevo().monto == 0 && nuevo().soloAdmin == false && nuevo().moneda == 'ARS' && id == 'red-' + o.id
           && r is list && r.size() == 2 && r[0].titular == 'prop:' + l.ownerId && r[1].titular == 'honorarios'
-          && r[0].monto is number && r[0].monto != 0 && r[0].monto > -1000 && r[0].monto < 1000
+          && r[0].monto is number && r[0].monto < 0 && r[0].monto > -1000
           && r[1].monto is number && r[0].monto + r[1].monto == 0
           && !exists(ruta) && l.creadoEn == request.time && id in l.movimientos
           && l.totales.ARS.neto >= 0 && l.totales.ARS.neto % 1000 == 0;

@@ -20,11 +20,12 @@ export const numeroTexto = (n) => 'N° ' + String(n ?? 0).padStart(4, '0');
 // correlativo; el id del documento es el número, así dos personas a la vez no pueden repetirlo
 export const siguienteNumero = (liquidaciones) => Math.max(0, ...liquidaciones.map((l) => l.numero || 0)) + 1;
 
-// En pesos, el neto a favor va al múltiplo de $ 1.000 más cercano (la mitad, hacia arriba); con menos de $ 1.000 no se
-// paga nada. La diferencia pasa a honorarios (o sale de ellos) con un movimiento propio. En centavos.
+// En pesos, el neto a favor va siempre al múltiplo de $ 1.000 anterior (a favor de la inmobiliaria): con menos de $ 1.000
+// no se paga nada. La diferencia pasa a honorarios con un movimiento propio. En centavos.
 const PASO = 100000;
-const multiplo = (c) => Math.floor((c + PASO / 2) / PASO) * PASO;
-const redondeado = (c, mon) => (mon !== 'ARS' || c <= 0 ? c : c < PASO ? 0 : multiplo(c));
+const redondeado = (c, mon) => (mon !== 'ARS' || c <= 0 ? c : Math.floor(c / PASO) * PASO);
+// Solo para revisar las emitidas con "A pagar" a la vista, que iban al más cercano (la mitad, hacia arriba): no se tocan.
+const masCercano = (c) => Math.floor((c + PASO / 2) / PASO) * PASO;
 
 // Las emitidas entre el 14/12 y el pase a honorarios guardaron `redondeo` y `aPagar` (la diferencia quedó en el saldo):
 // se ven y se pagan como se firmaron. Las demás se pagan por su neto.
@@ -105,6 +106,11 @@ function composicion(ownerId, cobros, contratos, pagos) {
   return { alquileres, expensas, reintegros };
 }
 
+// Contratos cuyo alquiler cobra este propietario en la liquidación (un reintegro de un alquiler ajeno no cuenta).
+const alquilerados = (ownerId, lista, contratos) => new Set(lista
+  .filter((m) => m.origen.tipo === 'adelanto' || (m.origen.tipo === 'cobro' && duenoDelAlquiler(m, contratos) === ownerId))
+  .map((m) => m.contractId));
+
 // El cobro del contrato que más honorarios deja en esta liquidación: a su línea se suma la diferencia del redondeo.
 function cobroConMasHonorarios(ownerId, cobros, contratos) {
   const por = new Map();
@@ -116,7 +122,7 @@ function cobroConMasHonorarios(ownerId, cobros, contratos) {
   return [...por.values()].filter((x) => x.total > 0).sort((a, b) => b.total - a.total)[0]?.m || null;
 }
 
-// Dónde se anota el ajuste (no mueve plata): donde más hay de quien la cede, siempre en una cuenta que todos ven.
+// Dónde se anota el ajuste (no mueve plata): donde más tiene el propietario, siempre en una cuenta que todos ven.
 function cuentaDelAjuste(cuentas, movimientos, titular) {
   const posibles = cuentasEnLista(cuentas.filter((c) => !c.soloAdmin && moneda(c) === 'ARS'), movimientos)
     .map((cuenta) => ({ cuenta, tiene: centavos(porTitular(movimientos, cuenta.id).find((f) => f.titular === titular)?.monto) }));
@@ -124,9 +130,9 @@ function cuentaDelAjuste(cuentas, movimientos, titular) {
   return (conPlata || posibles.find((x) => !x.cuenta.efectivo) || posibles[0])?.cuenta || null;
 }
 
-// `diferencia` (centavos) es lo que pasa del propietario a honorarios; negativa, al revés.
+// `diferencia` (centavos) es lo que pasa del propietario a honorarios.
 function armarAjuste({ ownerId, diferencia, numero, cobros, contratos, cuentas, movimientos, usuario, fecha, nombre }) {
-  const cuenta = cuentaDelAjuste(cuentas, movimientos, diferencia > 0 ? 'prop:' + ownerId : 'honorarios');
+  const cuenta = cuentaDelAjuste(cuentas, movimientos, 'prop:' + ownerId);
   if (!cuenta) throw new Error('Para emitir hace falta una cuenta en pesos que no sea solo del administrador');
   const destino = cobroConMasHonorarios(ownerId, cobros, contratos);
   return { id: 'red-' + numero, data: {
@@ -160,7 +166,9 @@ export function armarLiquidacion({ ownerId, movimientos, contratos, liquidacione
       t.honorarios += total - neto;
       ajuste = armarAjuste({ ownerId, diferencia: total - neto, numero, cobros, contratos, cuentas, movimientos, usuario, fecha, nombre });
     }
-    return [mon, Object.fromEntries(Object.entries({ ...t, ...composicion(ownerId, cobros, contratos, pagos), saldoAnterior: anterior, neto }).map(([k, v]) => [k, v / 100]))];
+    const importes = Object.fromEntries(Object.entries({ ...t, ...composicion(ownerId, cobros, contratos, pagos), saldoAnterior: anterior, neto }).map(([k, v]) => [k, v / 100]));
+    // con más de un alquiler en la moneda, el papel suma el "Resumen total"
+    return [mon, { ...importes, ...(alquilerados(ownerId, suyos, contratos).size > 1 ? { variosAlquileres: true } : {}) }];
   }));
   const ids = [...nuevos.map((m) => m.id), ...(ajuste ? [ajuste.id] : [])];
   return { id: String(numero), liquidacion: { ownerId, numero, fecha, creadaPor: usuario.uid, movimientos: ids, totales, pagos: [], estado: 'Emitida' }, ajuste };
@@ -188,7 +196,7 @@ export function diferenciaPendiente(l, liquidaciones, movimientos) {
     const t = l.totales?.[mon];
     if (t?.aPagar === undefined) return false;
     const neto = centavos(t.neto);
-    return centavos(t.aPagar) !== (mon === 'ARS' && neto > 0 ? multiplo(neto) : neto);
+    return centavos(t.aPagar) !== (mon === 'ARS' && neto > 0 ? masCercano(neto) : neto);
   };
   return MONEDAS.some((mon) => centavos(real[mon]) !== centavos(total[mon]) || malRedondeado(mon)) ? real : null;
 }
@@ -228,11 +236,11 @@ export const avisosSinPagar = (liquidaciones) => liquidaciones.filter((l) => seP
 
 export const hayEnMoneda = (l, mon) => Object.values(l.totales?.[mon] || {}).some((v) => v);
 
-// El bloque "Resumen total" del pie: [[texto, importe]], solo los renglones que tienen algo, y el neto.
-// Las emitidas antes no guardaron cómo se componía lo cobrado: quedan como se firmaron.
+// El bloque "Resumen total" del pie: [[texto, importe]], solo los renglones que tienen algo, y el neto. Solo en la moneda
+// con más de un alquiler; las emitidas antes no lo guardaron y quedan como se firmaron.
 export function resumenTotal(l, mon) {
   const t = l.totales?.[mon];
-  if (t?.alquileres === undefined || !hayEnMoneda(l, mon)) return [];
+  if (!t?.variosAlquileres) return [];
   const filas = [['Alquileres cobrados', t.alquileres], ['Expensas y servicios', t.expensas], ['Reintegros', t.reintegros], ['Adelantos', t.adelantos],
     ['Honorarios', -t.honorarios], ['Gastos', -t.gastos], ['Arreglos', -t.arreglos], ['Saldo anterior', t.saldoAnterior]];
   return [...filas.filter(([, v]) => v), ['Neto a favor del propietario', t.neto]].map(([texto, v]) => [texto, exacto(v, mon)]);

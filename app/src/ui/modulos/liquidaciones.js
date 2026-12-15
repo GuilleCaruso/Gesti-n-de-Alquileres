@@ -64,7 +64,8 @@ function totalesHtml(d, perfil, l, moneda) {
 function resumenHtml(l) {
   const partes = MONEDAS.map(([m, titulo]) => ({ titulo, filas: resumenTotal(l, m) })).filter((x) => x.filas.length);
   if (!partes.length) return '';
-  return `<div class="doc-resumen" style="break-inside:avoid;"><h3>Resumen total</h3>${partes.map(({ titulo, filas }) => `${partes.length > 1 ? `<div class="doc-grupo">${titulo}</div>` : ''}
+  const dosMonedas = MONEDAS.filter(([m]) => hayEnMoneda(l, m)).length > 1;
+  return `<div class="doc-resumen" style="break-inside:avoid;"><h3>Resumen total</h3>${partes.map(({ titulo, filas }) => `${dosMonedas ? `<div class="doc-grupo">${titulo}</div>` : ''}
     <table><tbody>${filas.map(([texto, monto], i) => `<tr${i === filas.length - 1 ? ' class="doc-total"' : ''}><td>${texto}</td><td class="num">${monto}</td></tr>`).join('')}</tbody></table>`).join('')}</div>`;
 }
 

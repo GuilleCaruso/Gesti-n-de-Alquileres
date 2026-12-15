@@ -56,14 +56,18 @@ function anular(uid, { liq = true } = {}) {
 }
 
 describe('ajuste de honorarios al liquidar', () => {
-  test('lo cargan el administrador y el empleado junto con la liquidación, en los dos sentidos', async () => {
+  test('lo cargan el administrador y el empleado junto con la liquidación, de menos de $ 1.000', async () => {
     await assertSucceeds(emitir('admin1', { 'red-1': ajuste() }));
     await env.clearFirestore();
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'usuarios/emp1'), { nombre: 'Empleado 1', rol: 'empleado', activo: true });
       await setDoc(doc(ctx.firestore(), 'cuentas/uno'), { nombre: 'uno', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true });
     });
-    await assertSucceeds(emitir('emp1', { 'red-1': ajuste('emp1', { reparto: reparto(-400) }) }));
+    await assertSucceeds(emitir('emp1', { 'red-1': ajuste('emp1', { reparto: reparto(999.99) }) }));
+  });
+
+  test('solo va del propietario a honorarios, nunca al revés', async () => {
+    for (const uid of ['admin1', 'emp1']) await assertFails(emitir(uid, { 'red-1': ajuste(uid, { reparto: reparto(-400) }) }));
   });
 
   test('no existe sin su liquidación nueva, ni moviendo plata, ni de $ 1.000 o más, ni fuera de las cuentas en pesos que ven todos', async () => {

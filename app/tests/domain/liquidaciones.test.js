@@ -37,7 +37,7 @@ describe('emitir', () => {
     expect(id).toBe('1');
     expect(liquidacion).toEqual({
       ownerId: 'ana', numero: 1, fecha: '2026-12-05', creadaPor: 'e', movimientos: movs.map((m) => m.id), pagos: [], estado: 'Emitida',
-      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, alquileres: 840000, expensas: 0, reintegros: 0, saldoAnterior: 0, neto: 756000 }, USD: CERO },
+      totales: { ARS: { cobrado: 840000, honorarios: 42000, gastos: 12000, arreglos: 30000, alquileres: 840000, expensas: 0, reintegros: 0, saldoAnterior: 0, neto: 756000, variosAlquileres: true }, USD: CERO },
     });
   });
   test('PRUEBA OBLIGATORIA: el neto de cada moneda es el saldo del propietario al emitir', () => {
@@ -51,9 +51,9 @@ describe('emitir', () => {
     const segunda = guardada(emitir(movs, [pagada]));
     expect(segunda.numero).toBe(2);
     expect(segunda.movimientos).toEqual([movs.at(-1).id, 'red-2']);
-    // quedaban 54.999,85: se pagan 55.000 y los 0,15 salen de honorarios
-    expect(segunda.totales.ARS).toEqual({ ...CERO, honorarios: -0.15, gastos: 1000.05, saldoAnterior: 55999.9, neto: 55000 });
-    const conAjuste = [...movs, { id: 'red-2', moneda: 'ARS', tipo: 'ingreso', monto: 0, reparto: [{ titular: 'prop:ana', monto: 0.15 }, { titular: 'honorarios', monto: -0.15 }], origen: { tipo: 'ajusteHonorarios' } }];
+    // quedaban 54.999,85: se pagan 54.000 y los 999,85 van a honorarios
+    expect(segunda.totales.ARS).toEqual({ ...CERO, honorarios: 999.85, gastos: 1000.05, saldoAnterior: 55999.9, neto: 54000 });
+    const conAjuste = [...movs, { id: 'red-2', moneda: 'ARS', tipo: 'ingreso', monto: 0, reparto: [{ titular: 'prop:ana', monto: -999.85 }, { titular: 'honorarios', monto: 999.85 }], origen: { tipo: 'ajusteHonorarios' } }];
     expect(segunda.totales.ARS.neto).toBe(saldoPropietario('ana', conAjuste, [pagada, segunda]).ARS);
     expect(segunda.totales.USD).toEqual({ ...CERO, saldoAnterior: 950.55, neto: 950.55 });
   });

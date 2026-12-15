@@ -53,7 +53,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 38. En pantallas de 320 px, el campo "Fecha de pago" de "Registrar cobro" ensancha el formulario 8 px (ya pasaba antes). (13/12)
 39. En Cobranzas, para el empleado, con texto en el buscador las tarjetas mezclan cantidades: "Alquileres cobrados" y "Falta cobrar" comparan lo pagado del mes entero con lo filtrado, y "Falta cobrar" puede salir negativo. (13/12)
 
-40. Diferencia del redondeo (va a honorarios): se anota en una sola cuenta. Si ahí los honorarios no alcanzan para un redondeo hacia arriba, quedan en negativo por hasta $ 500 y "Retirar honorarios" de otra cuenta no los descuenta. Si la liquidación no tiene honorarios, o son menos que la diferencia, "Honorarios" sale con el signo al revés (y sin línea en ninguna propiedad). Si después se deshace un cobro, el ajuste queda y lo absorbe la liquidación siguiente (o se va al anularla). (14/12)
+40. Diferencia del redondeo (va a honorarios): si ningún cobro de la liquidación dejó honorarios, se ve en el total pero en ninguna línea de propiedad. Si después se deshace un cobro, el ajuste queda y lo absorbe la liquidación siguiente (o se va al anularla). (14/12)
 41. Liquidaciones emitidas con "Redondeo" y "A pagar" a la vista (antes de que la diferencia pasara a honorarios): dejaron en el saldo del propietario unos pesos a favor o en contra, que entran como "Saldo anterior" en la siguiente. Una que redondeó a $ 0 sigue "Emitida" sin nada que pagar. No se migran. (14/12)
 42. En esas mismas, si quedan "Incluida en la N° X", el "falta" se muestra contra el importe redondeado; a la siguiente pasa el neto menos lo pagado. (14/12)
 43. El aviso de Inicio también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
@@ -85,7 +85,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 63. El control del neto antes de pagar una liquidación es un aviso, no bloquea. (05/12)
 64. El número de liquidación no tiene control de secuencia (se puede usar el 999999 y trabar la numeración). (05/12)
 65. El reparto de una transferencia puede no sumar el monto (el total de cada titular se conserva). (05/12)
-66. La base no verifica que las compensaciones de un pago sumen 0 entre cuentas ni que la línea de pago las enumere todas. Tampoco que el ajuste de honorarios de una liquidación sea el redondeo: solo que sea de menos de $ 1.000, uno por liquidación nueva y con neto redondo (un empleado podría pasar hasta $ 999 entre un propietario y honorarios). (13 y 14/12)
+66. La base no verifica que las compensaciones de un pago sumen 0 entre cuentas ni que la línea de pago las enumere todas. Tampoco que el ajuste de honorarios de una liquidación sea el redondeo: solo que sea de menos de $ 1.000, uno por liquidación nueva y con neto redondo (un empleado podría pasar hasta $ 999,99 de un propietario a honorarios). (13 y 14/12)
 67. No se exige que los egresos del empleado desde bancos o billeteras vayan junto con su gasto o arreglo, ni que un ingreso de cualquier cuenta esté atado a un cobro (se puede cargar un ingreso suelto). (04 y 13/12)
 68. La base no valida el `estado` de un mes en `pagos` (la app no lo usa, pero queda guardado). (06/12)
 69. Que la fecha de un cobro no sea posterior a hoy se controla solo en la app. (10/12)

@@ -118,8 +118,8 @@ try {
   ok('totales en pesos y en dólares por separado', vista.includes('Cobrado $ 840.000') && vista.includes('Honorarios $ -42.000') && vista.includes('Neto a favor del propietario $ 756.000') && vista.includes('Neto a favor del propietario US$ 190'));
   const RESUMEN = 'Alquileres cobrados $ 840.000 Honorarios $ -42.000 Gastos $ -12.000 Arreglos $ -30.000 Neto a favor del propietario $ 756.000';
   const pie = await texto(emp, '#lqVista .doc-resumen');
-  ok('al final, el resumen total en pesos y en dólares por separado, solo con lo que tiene algo: ' + pie, pie.toUpperCase().startsWith('RESUMEN TOTAL EN PESOS') && pie.includes(RESUMEN)
-    && pie.includes('En dólares Alquileres cobrados US$ 200 Honorarios US$ -10 Neto a favor del propietario US$ 190') && !pie.includes('Saldo anterior') && !pie.includes('Adelantos'));
+  ok('al final, el resumen total solo de la moneda con dos alquileres, con lo que tiene algo: ' + pie, pie.toUpperCase().startsWith('RESUMEN TOTAL EN PESOS') && pie.includes(RESUMEN)
+    && !pie.toUpperCase().includes('EN DÓLARES') && !pie.includes('US$') && !pie.includes('Saldo anterior') && !pie.includes('Adelantos'));
   const mayus = vista.toUpperCase();
   ok('con espacio para la firma y la aclaración, y que no es factura', vista.includes('Firma del propietario') && vista.includes('Aclaración') && mayus.includes('DOCUMENTO NO VÁLIDO COMO FACTURA'));
   await emp.screenshot({ path: SHOTS + '/liquidacion.png' });
@@ -148,24 +148,24 @@ try {
     await m.crearMovimiento({ cuentaId: x.ids['Billetera Uno'], moneda: 'ARS', soloAdmin: false, tipo: 'egreso', fecha: x.fecha, monto: 1150, propertyId: x.ids.casaA, reparto: [{ titular: 'prop:' + x.ids.ana, monto: 1150 }], origen: { tipo: 'gasto', id: 'otro', detalle: 'Agua – Casa A 100' } });
   }, { ids, fecha: ARRANQUE });
   await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('766.850'));
-  // "Ver sin emitir": el mismo papel, con el resumen y el neto ya redondeado, sin guardar nada
+  // "Ver sin emitir": el mismo papel, con el neto ya redondeado para abajo, sin guardar nada
   await emp.click('[data-accion="previsualizar-liquidacion"]');
   await emp.waitForSelector('#lqPrevia');
   const previa = await texto(emp, '#modalOverlay.show');
-  ok('"Ver sin emitir" muestra el resumen total con la diferencia en honorarios: ' + previa.slice(-500), previa.includes('Honorarios $ 150 Gastos $ -1.150 Saldo anterior $ 768.000 Neto a favor del propietario $ 767.000')
-    && !previa.includes('Redondeo') && (await base()).liquidaciones.length === 1 && (await base()).movimientos.every((m) => m.origen.tipo !== 'ajusteHonorarios'));
+  ok('"Ver sin emitir" muestra la diferencia en honorarios, y sin cobros no hay resumen: ' + previa.slice(-500), previa.includes('Honorarios $ -850 Gastos $ -1.150')
+    && previa.includes('Neto a favor del propietario $ 766.000') && !previa.toUpperCase().includes('RESUMEN TOTAL') && !previa.includes('Redondeo') && (await base()).liquidaciones.length === 1 && (await base()).movimientos.every((m) => m.origen.tipo !== 'ajusteHonorarios'));
   await emp.click('#modalOverlay.show [data-cerrar]');
   await emp.click('[data-accion="emitir-liquidacion"]');
   ok('el ajuste no se cuenta como movimiento nuevo', (await texto(emp, '#lqResumen')).includes('1 movimiento nuevo'));
   await emp.click('#lqEmitir');
   await emp.waitForSelector('#lqVista:has-text("N° 0002")');
   const segunda = await texto(emp, '#lqVista');
-  ok('la segunda trae el saldo anterior: ' + segunda.slice(-700), segunda.includes('Saldo anterior $ 768.000') && segunda.includes('ajuste por operaciones anuladas después de la liquidación N° 0001') && segunda.includes('Neto a favor del propietario $ 767.000') && !segunda.includes('766.850') && !segunda.includes('Redondeo') && !segunda.includes('A pagar') && segunda.includes('Sin movimientos nuevos'));
+  ok('la segunda trae el saldo anterior: ' + segunda.slice(-700), segunda.includes('Saldo anterior $ 768.000') && segunda.includes('ajuste por operaciones anuladas después de la liquidación N° 0001') && segunda.includes('Neto a favor del propietario $ 766.000') && !segunda.includes('766.850') && !segunda.includes('Redondeo') && !segunda.includes('A pagar') && segunda.includes('Sin movimientos nuevos'));
   todo = await cuandoSeVea(base, (t) => t.liquidaciones.length === 2);
   const ajuste = todo.movimientos.find((m) => m.id === 'red-2');
-  ok('la diferencia queda anotada de honorarios al propietario, sin mover plata: ' + JSON.stringify(ajuste?.reparto), ajuste.monto === 0 && ajuste.cuentaId === ids['Banco Uno']
-    && ajuste.reparto[0].monto === 150 && ajuste.reparto[1].titular === 'honorarios' && ajuste.reparto[1].monto === -150);
-  await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('767.000'));
+  ok('la diferencia queda anotada del propietario a honorarios, sin mover plata: ' + JSON.stringify(ajuste?.reparto), ajuste.monto === 0 && ajuste.cuentaId === ids['Banco Uno']
+    && ajuste.reparto[0].monto === -850 && ajuste.reparto[1].titular === 'honorarios' && ajuste.reparto[1].monto === 850);
+  await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('766.000'));
   await emp.click('#modalOverlay.show [data-cerrar]');
   const lista = await texto(emp, '#fichaLiquidaciones');
   ok('la anterior queda incluida en la nueva: ' + lista, lista.includes('Incluida en la N° 0002') && lista.includes('Emitida'));
@@ -201,12 +201,12 @@ try {
   await admin.locator('#pgCuentas tr:has-text("Banco Uno") [data-usar]').click();
   await admin.locator('#pgCuentas tr:has-text("Caja chica") [data-usar]').click();
   const puestos = [await admin.inputValue(`#pg_${ids['Banco Uno']}`), await admin.inputValue(`#pg_${ids['Caja chica de prueba']}`)];
-  ok('"Usar" suma el neto: ' + puestos, puestos[0] === '483150' && puestos[1] === '283850');
+  ok('"Usar" suma el neto: ' + puestos, puestos[0] === '482150' && puestos[1] === '283850');
   await admin.click('#pgOk');
   await admin.click('#pgConfirmar');
   todo = await cuandoSeVea(base, (t) => t.liquidaciones.some((x) => x.id === '2' && x.pagos.length === 2));
-  ok('se pagan $ 767.000 y en pesos no queda saldo; faltan los dólares', todo.liquidaciones.find((x) => x.id === '2').estado === 'Pagada parcial'
-    && todo.movimientos.filter((m) => m.origen.tipo === 'liquidacion').reduce((s, m) => s + m.monto, 0) === 767000 && (await delPropietario()) === 0);
+  ok('se pagan $ 766.000 y en pesos no queda saldo; faltan los dólares', todo.liquidaciones.find((x) => x.id === '2').estado === 'Pagada parcial'
+    && todo.movimientos.filter((m) => m.origen.tipo === 'liquidacion').reduce((s, m) => s + m.monto, 0) === 766000 && (await delPropietario()) === 0);
 
   // ---------- deshacer el pago y anular devuelven todo ----------
   await admin.waitForSelector('[data-accion="deshacer-pago"]');
@@ -217,7 +217,7 @@ try {
   await admin.click('[data-accion="deshacer-pago"]');
   await admin.click('#confirmarBtn');
   await cuandoSeVea(base, (t) => t.liquidaciones.find((x) => x.id === '2').pagos.length === 0);
-  ok('sin pagos, vuelve a deberse el neto', (await delPropietario()) === 767000);
+  ok('sin pagos, vuelve a deberse el neto', (await delPropietario()) === 766000);
   await admin.waitForSelector('[data-accion="anular-liquidacion"]');
   await admin.click('[data-accion="anular-liquidacion"]');
   await admin.click('#confirmarBtn');
