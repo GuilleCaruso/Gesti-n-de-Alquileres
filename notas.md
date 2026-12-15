@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 15/12/2026 – [Cambiar de usuario en una computadora compartida](docs/notas/2026-12-15-cambiar-de-usuario.md)
 - 14/12/2026 – [Íconos deformados: engranaje, llave y llama](docs/notas/2026-12-14-icono-configuracion.md)
 - 14/12/2026 – [Barra de arriba: los grupos con nombre](docs/notas/2026-12-14-barra-nombres.md)
 - 14/12/2026 – [La barra lateral pasa a una barra arriba](docs/notas/2026-12-14-barra-superior.md)

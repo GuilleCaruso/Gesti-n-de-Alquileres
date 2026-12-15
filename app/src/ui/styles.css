@@ -309,6 +309,19 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 .login-box{background:var(--surface); border-radius:16px; padding:28px 26px; width:min(380px,100%); box-shadow:var(--shadow-2);}
 .login-logo{display:block; width:170px; margin:0 auto 18px; border-radius:8px;}
 .login-error{color:var(--danger-600); font-size:13px; font-weight:600; min-height:18px; margin:8px 0;}
+.recientes:not(:empty){margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border);}
+.recientes-titulo{font-size:12px; font-weight:700; color:var(--ink-600); margin-bottom:6px;}
+.recientes-lista{list-style:none; margin:0 0 4px; padding:0; display:flex; flex-direction:column; gap:4px;}
+.recientes-lista li{display:flex; gap:4px;}
+.reciente{flex:1; min-width:0; display:flex; flex-direction:column; text-align:left; padding:5px 10px; border:1px solid var(--border); border-radius:9px; background:var(--paper-50); color:var(--ink-900); cursor:pointer; font:inherit; font-size:13px; line-height:1.3;}
+.reciente:hover{border-color:var(--border-strong);}
+.reciente b, .reciente span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.reciente span{font-size:12px; color:var(--ink-600);}
+.reciente-quitar{flex:none; width:34px; display:flex; align-items:center; justify-content:center; border:0; border-radius:9px; background:transparent; color:var(--ink-400); cursor:pointer;}
+.reciente-quitar:hover{background:var(--paper-50); color:var(--ink-900);}
+.reciente-quitar svg{width:14px; height:14px;}
+/* la pregunta antes de salir va encima de la ventana abierta, sin tocarla */
+.modal-overlay.capa-salida{z-index:75;}
 
 /* íconos dentro de textos chicos (avisos en tablas) */
 .cell-sub svg{width:12px; height:12px; vertical-align:-1px;}

@@ -12,6 +12,7 @@ import { alertasDe, datosDelPedido, deQuien, fichaConDireccion, pasoDePlanilla }
 import { anticipadas, casoDeRenovacion, casoDeReparacion, problemaConArranque } from '../../domain/caru-motor.js';
 import { armarFlujo, FLUJOS_V1, responsablePorDefecto } from '../../domain/caru-flujos.js';
 import { accionesDelEditor, claveDe, deClave, montarEditor, olvidarBorradores, vistaFlujos } from './carmencita-flujos.js';
+export { hayBorradoresSinGuardar } from './carmencita-flujos.js';
 import { accionesDeVentas, botonPlanilla, vistaVentas } from './carmencita-ventas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
@@ -666,7 +667,9 @@ export const cuantasHoy = (d, perfil) => (d.caruTareas ? paraHoy(d.caruTareas, p
 // Avisa las tareas mías que llegan después de la primera lectura y que no escribí yo.
 let conocidas = null;
 let conocidasDe = null;
-export const olvidarAvisos = () => { conocidas = null; conocidasDe = null; olvidarBorradores(); };
+// los avisos del navegador que se mostraron: se cierran cuando se va el usuario
+const mostrados = [];
+export const olvidarAvisos = () => { conocidas = null; conocidasDe = null; mostrados.splice(0).forEach((n) => n.close()); olvidarBorradores(); };
 export function avisarTareasNuevas(d, perfil) {
   if (!d.caruTareas) return;
   const mias = d.caruTareas.filter((t) => esMia(t, perfil, d.grupos));
@@ -678,6 +681,6 @@ export function avisarTareasNuevas(d, perfil) {
   const texto = nuevas.length === 1 ? `${nuevas[0].titulo}: ${nuevas[0].pregunta}` : `Tenés ${nuevas.length} tareas nuevas`;
   aviso('Carmencita — ' + texto);
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try { new Notification('Carmencita', { body: texto }); } catch (e) { console.error('El navegador no pudo mostrar el aviso', e); }
+    try { mostrados.push(new Notification('Carmencita', { body: texto })); } catch (e) { console.error('El navegador no pudo mostrar el aviso', e); }
   }
 }

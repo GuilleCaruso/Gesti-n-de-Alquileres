@@ -35,13 +35,16 @@ export function barraGrupos(perfil, angosto) {
   return `<nav class="nav" id="navList" aria-label="Secciones">${dibujados.join('')}</nav>`;
 }
 
+const quien = (perfil) => String(perfil.nombre || '').trim() || perfil.email || '';
+
 export const menuUsuario = (perfil) => desplegable({
   id: 'usuario',
-  nombre: `Usuario: ${perfil.nombre || perfil.email || ''}`,
+  nombre: `Usuario: ${quien(perfil)}`,
   extra: 'id="usuarioBtn"',
   boton: `<span class="avatar">${esc(iniciales(perfil))}</span>`,
-  lista: `<div class="menu-quien" role="none"><b>${esc(perfil.nombre || perfil.email)}</b><span>${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</span></div>
+  lista: `<div class="menu-quien" role="none"><b>${esc(quien(perfil))}</b><span>${esAdmin(perfil) ? 'Administrador' : 'Empleado'}</span></div>
     ${botonTema()}
+    <button type="button" class="nav-item" role="menuitem" tabindex="-1" id="cambiarBtn">${icon('personas')}<span>Cambiar de usuario</span></button>
     <button type="button" class="nav-item" role="menuitem" tabindex="-1" id="salirBtn">${icon('salir')}<span>Salir</span></button>`,
 });
 
@@ -85,7 +88,7 @@ export function crearMenus() {
       if (boton) { if (boton === abierto()) cerrar(); else abrir(boton, e.detail === 0 ? 0 : undefined); return true; }
       if (!e.target.closest('.menu-lista')) cerrar();
       // elegir una sección o salir cierra; cambiar el tema lo deja abierto, para ver cómo quedó
-      else if (e.target.closest('[data-nav], #salirBtn')) cerrar({ foco: true });
+      else if (e.target.closest('[data-nav], #cambiarBtn, #salirBtn')) cerrar({ foco: true });
       return false;
     },
     teclado(e) {

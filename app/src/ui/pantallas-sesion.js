@@ -2,6 +2,8 @@
 import { esc } from '../domain/formato.js';
 import { mensajeAlIngresar } from '../domain/errores.js';
 import { entrar, recuperarClave, salir } from '../services/sesion.js';
+import { icon } from './icons.js';
+import { quitarReciente, recientes } from './recientes.js';
 
 const marco = (contenido) => `<div class="login-wrap"><div class="login-box"><img class="login-logo" src="/logo-caruso.png" alt="Caruso Propiedades">${contenido}</div></div>`;
 
@@ -11,16 +13,45 @@ export function pantallaSinConfigurar(root) {
     <div class="page-sub">La app todavía no tiene los datos de conexión. Seguí el Paso 1 del instructivo y pasale a Claude el bloque <b>firebaseConfig</b>.</div>`);
 }
 
+// "Usuarios de esta computadora": un clic completa el mail; la contraseña la pone la persona o el navegador.
+function listaRecientes(lista) {
+  if (!lista.length) return '';
+  return `<div class="recientes-titulo">Usuarios de esta computadora</div>
+    <ul class="recientes-lista">${lista.map((u) => `<li>
+      <button type="button" class="reciente" data-email="${esc(u.email)}"><b>${esc(u.nombre || u.email)}</b><span>${esc(u.email)}</span></button>
+      <button type="button" class="reciente-quitar" data-quitar="${esc(u.email)}" title="Quitar de la lista" aria-label="Quitar a ${esc(u.nombre || u.email)} de la lista">${icon('x')}</button></li>`).join('')}</ul>
+    <button type="button" class="btn btn-ghost btn-block" id="otraCuentaBtn">Usar otra cuenta</button>`;
+}
+
 export function pantallaIngreso(root) {
   root.innerHTML = marco(`
+    <div class="recientes" id="recientes">${listaRecientes(recientes())}</div>
     <form id="loginForm">
-      <div class="field" style="margin-bottom:12px;"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="loginClave">Contraseña</label><input id="loginClave" type="password" autocomplete="current-password" required></div>
+      <div class="field" style="margin-bottom:12px;"><label for="loginEmail">Email</label><input id="loginEmail" name="username" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="loginClave">Contraseña</label><input id="loginClave" name="password" type="password" autocomplete="current-password" required></div>
       <div class="login-error" id="loginError"></div>
       <button class="btn btn-primary btn-block" type="submit" id="loginBtn">Entrar</button>
       <button class="btn btn-ghost btn-block" type="button" id="olvideBtn" style="margin-top:8px;">Olvidé mi contraseña</button>
     </form>`);
   const error = root.querySelector('#loginError');
+  const caja = root.querySelector('#recientes');
+  const campoEmail = root.querySelector('#loginEmail');
+  const campoClave = root.querySelector('#loginClave');
+  const completar = (email, foco) => {
+    campoEmail.value = email;
+    campoClave.value = ''; // que no quede la de otro
+    error.textContent = '';
+    foco.focus();
+  };
+  caja.addEventListener('click', (e) => {
+    const elegido = e.target.closest('[data-email]');
+    const fuera = e.target.closest('[data-quitar]');
+    if (elegido) completar(elegido.dataset.email, campoClave);
+    else if (fuera) {
+      quitarReciente(fuera.dataset.quitar);
+      caja.innerHTML = listaRecientes(recientes());
+    } else if (e.target.closest('#otraCuentaBtn')) completar('', campoEmail);
+  });
   root.querySelector('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = root.querySelector('#loginBtn');
