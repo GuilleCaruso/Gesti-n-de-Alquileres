@@ -1,5 +1,6 @@
 // Piezas comunes de pantalla: ventanas emergentes, avisos con "Deshacer", impresión y links de WhatsApp.
 import { esc, fdate } from '../domain/formato.js';
+import { normalizarCelular } from '../domain/recibo-whatsapp.js';
 import { mensajeAlGuardar } from '../domain/errores.js';
 import { icon } from './icons.js';
 import { prepararCampos } from './campos.js';
@@ -142,10 +143,7 @@ export const modoWhatsApp = () => { try { return localStorage.getItem(CLAVE_WA) 
 export const fijarModoWhatsApp = (m) => { try { localStorage.setItem(CLAVE_WA, m === 'app' ? 'app' : 'web'); } catch { /* sin almacenamiento: queda en web */ } };
 
 export function linkWhatsApp(telefono, mensaje, modo = modoWhatsApp()) {
-  let d = String(telefono || '').replace(/\D/g, '');
-  if (d.startsWith('54')) d = d.slice(2);
-  if (d.startsWith('0')) d = d.slice(1);
-  if (d.startsWith('9')) d = d.slice(1);
+  const d = normalizarCelular(telefono);
   const q = `phone=549${d}&text=${encodeURIComponent(mensaje)}`;
   return modo === 'app' ? `whatsapp://send?${q}` : `https://web.whatsapp.com/send?${q}`;
 }
