@@ -114,8 +114,8 @@ try {
   const url2 = await pg.evaluate(() => window.__abiertos.at(-1));
   ok('con el primero sin celular escribe al segundo', url2.includes('phone=5491155551234&') && decodeURIComponent(url2).startsWith('https://web.whatsapp.com/send?phone=5491155551234&text=Hola Elena,'));
 
-  // ---- ninguno con celular válido (uno con 15 de más): botón apagado y enlace a la ficha
-  await escribir('personas/per18', { nombre: 'Elena', apellido: 'Muestra', roles: ['Inquilino'], telefono: '011 15 5555-1234' });
+  // ---- ninguno con celular válido (un 15 + 8 dígitos, sin característica): botón apagado y enlace a la ficha
+  await escribir('personas/per18', { nombre: 'Elena', apellido: 'Muestra', roles: ['Inquilino'], telefono: '15 5555-1234' });
   await pg.reload(); await pg.waitForSelector('.page-title');
   await preparar();
   await abrirRecibo('Avenida del Ejemplo');
