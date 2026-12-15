@@ -154,6 +154,22 @@ export function cobrosDeFicha(c, pagos, hoyIso, fuentes, cantidad = 12) {
   return lista.slice(-cantidad).reverse();
 }
 
+// "Pago del mes" de una propiedad en la ficha del propietario, con el mismo criterio que Cobranzas y Deudores.
+// null: no hay nada que decir (sin contrato activo, el mes no le toca, o es anterior a "Controlar deuda desde" y no
+// hay nada registrado: no se sabe qué pasó, y esos cobros ni se leen). `falta` solo si pagó una parte.
+export function pagoDelMes(contrato, periodo, { pagos, cargos, adelantos, hoy }) {
+  if (contrato?.estado !== 'Activo') return null;
+  const p = cobrosDelMes([contrato], pagos.filter((x) => x.contractId === contrato.id), periodo, hoy, cargos)[0];
+  if (!p || (periodo < deudaDesde(contrato, hoy) && p.nuevo && !p.cargos)) return null;
+  const cobrado = p.estado === 'Pagado';
+  return {
+    cobrado,
+    falta: p.estado === 'Parcial' ? Math.round((pagoTotal(p) - p.pagado) * 100) / 100 : 0,
+    moneda: p.moneda,
+    adelantado: !cobrado && (adelantos || []).some((a) => !a.anulado && a.contractId === contrato.id && a.periodo === periodo),
+  };
+}
+
 // Estado para mostrar: un pendiente con vencimiento pasado es "Vencido".
 export function estadoCobro(pago, hoyIso) {
   if (pago.estado === 'Pagado' || pago.estado === 'Parcial') return pago.estado;
