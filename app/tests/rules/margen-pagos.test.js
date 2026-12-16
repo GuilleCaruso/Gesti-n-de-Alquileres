@@ -18,14 +18,14 @@ const movCobro = (uid = 'emp1') => ({ cuentaId: 'chica', moneda: 'ARS', tipo: 'i
 const ids = (n, desde = 0) => Array.from({ length: n }, (_, i) => 'm' + (desde + i));
 
 // el escenario siembra lo anterior y devuelve el lote que se va a medir
-function escenario(uid, { antes = [], despues, nuevos = [], anular = [] }) {
+function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja = false }) {
   return async (env) => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'usuarios/admin1'), { rol: 'admin', activo: true });
       await setDoc(doc(db, 'usuarios/emp1'), { rol: 'empleado', activo: true });
       await setDoc(doc(db, 'cuentas/chica'), { nombre: 'Caja chica', tipo: 'efectivo', moneda: 'ARS', efectivo: true, soloAdmin: false, activa: true });
-      await setDoc(doc(db, 'config/caja'), { fechaArranque: '2026-12-01' });
+      if (!sinCaja) await setDoc(doc(db, 'config/caja'), { fechaArranque: '2026-12-01' });
       if (antes.length) await setDoc(doc(db, 'pagos/' + ID), pago(antes));
       for (const c of antes.filter((x) => x.movimientoId)) await setDoc(doc(db, 'movimientos/' + c.movimientoId), { ...movCobro(), creadoEn: new Date() });
     });
@@ -51,6 +51,7 @@ const casos = {
   'quitar 6 de 12 cobros con movimiento (empleado)': escenario('emp1', { antes: conMov(12), despues: conMov(6), anular: ids(6, 6) }),
   'quitar 6 de 12 cobros con movimiento (administrador)': escenario('admin1', { antes: conMov(12), despues: conMov(6), anular: ids(6, 6) }),
   'quitar 6 de 12 cobros sin movimiento (administrador)': escenario('admin1', { antes: Array.from({ length: 12 }, viejo), despues: Array.from({ length: 6 }, viejo) }),
+  'quitar 6 de 12 cobros sin movimiento (empleado, sin caja)': escenario('emp1', { antes: Array.from({ length: 12 }, viejo), despues: Array.from({ length: 6 }, viejo), sinCaja: true }),
 };
 
 describe('margen de la regla de pagos', () => {

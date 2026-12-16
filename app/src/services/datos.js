@@ -545,6 +545,40 @@ const hayAlguno = async (coleccion, campo, valor) => !(await getDocsFromServer(q
 export const contratoConHistoria = async (contratoId) =>
   (await hayAlguno('serviciosPagados', 'contractId', contratoId)) || hayAlguno('movimientos', 'contractId', contratoId);
 
+const porContratos = async (coleccion, ids) => {
+  const res = [];
+  for (let i = 0; i < ids.length; i += 30) {
+    const lote = ids.slice(i, i + 30);
+    const q = lote.length === 1
+      ? query(collection(db, coleccion), where('contractId', '==', lote[0]))
+      : query(collection(db, coleccion), where('contractId', 'in', lote));
+    res.push(...docs(await getDocsFromServer(q)));
+  }
+  return res;
+};
+
+// Historia de uno o varios contratos leída del servidor (para controlar cambios de moneda).
+// Usa solo consultas permitidas también al empleado (en movimientos, solo adelantos con soloAdmin == false).
+export async function historiasContratosDelServidor(contratoIds) {
+  const ids = [...new Set((contratoIds || []).filter(Boolean))];
+  if (!ids.length) return { contratos: [], pagos: [], gastos: [], arreglos: [], adelantos: [] };
+  const [contratos, pagos, gastos, arreglos, adelantos] = await Promise.all([
+    Promise.all(ids.map((id) => leerDelServidor('contratos', id))),
+    porContratos('pagos', ids),
+    porContratos('serviciosPagados', ids),
+    porContratos('arreglos', ids),
+    getDocsFromServer(query(collection(db, 'movimientos'), where('origen.tipo', '==', 'adelanto'), where('soloAdmin', '==', false))).then(docs),
+  ]);
+  const conjunto = new Set(ids);
+  return {
+    contratos: contratos.filter(Boolean),
+    pagos,
+    gastos,
+    arreglos,
+    adelantos: adelantos.filter((m) => conjunto.has(m.contractId)),
+  };
+}
+
 // ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
 // si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
 export async function personaConHistoria(personaId) {

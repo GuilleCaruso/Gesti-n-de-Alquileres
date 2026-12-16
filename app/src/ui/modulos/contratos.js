@@ -1,12 +1,12 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, motivoNoCambiarMoneda, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
-import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
+import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
@@ -271,9 +271,33 @@ export function contratoModal(d, id, propiedadId, borrador) {
     if (id && x.alquilerActual === c.alquilerActual) delete x.alquilerActual;
     const deudaElegida = id ? campo('ctDeuda') : '';
     if (id && deudaElegida && deudaElegida >= x.inicio.slice(0, 7) && deudaElegida !== deudaActual) x.deudaDesde = deudaElegida;
+    const cambiaMoneda = !!id && x.moneda !== (c.moneda || 'ARS');
+    if (id && !cambiaMoneda) delete x.moneda;
     const datosC = id ? x : { ...x, alquilerInicial: x.alquilerActual, historial: [], estado: 'Activo' };
     let nuevoId = id;
     guardarBtn.disabled = true;
+    if (cambiaMoneda) {
+      let historia;
+      try {
+        historia = await historiasContratosDelServidor([id]);
+      } catch (e) {
+        console.error(e);
+        if (!guardarBtn.isConnected || !modalAbierto()) return;
+        aviso('No se pudo revisar si el contrato tiene historia. Revisá la conexión e intentá de nuevo.');
+        guardarBtn.disabled = false;
+        return;
+      }
+      if (!guardarBtn.isConnected || !modalAbierto()) return;
+      const actual = historia.contratos[0] || c;
+      const nuevasLineas = historial ? historial.slice((c.historial || []).length) : [];
+      const paraRevisar = nuevasLineas.length ? { ...actual, historial: [...(actual.historial || []), ...nuevasLineas] } : actual;
+      const motivo = motivoNoCambiarMoneda(paraRevisar, x.moneda, historia);
+      if (motivo) {
+        aviso(motivo);
+        guardarBtn.disabled = false;
+        return;
+      }
+    }
     const ok = await intentar(async () => {
       nuevoId = await guardar('contratos', id, datosC);
       // el inquilino y el garante quedan con su rol en Personas

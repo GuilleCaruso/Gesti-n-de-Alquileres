@@ -837,10 +837,25 @@ describe('A1 · pagos: los cobros no se pierden ni se inventan', () => {
     await assertSucceeds(lote('emp1', pago([cobro('m0')]), { anular: ['m1'] }));
     await assertSucceeds(lote('emp1', pago([]), { anular: ['m0'] }));
   });
-  test('un cobro sin movimiento (anterior a la caja) se puede revertir', async () => {
+  test('quitar cobro sin movimiento: con caja solo el administrador; sin caja los dos; con movimiento inexistente cualquiera', async () => {
+    // sin caja configurada: tanto el empleado como el administrador pueden quitarlo
     await sembrarPago([cobro(null), cobro(null)]);
-    await arranque();
     await assertSucceeds(lote('emp1', pago([cobro(null)])));
+    await assertSucceeds(lote('admin1', pago([])));
+    // con caja configurada (incluso sin fechaArranque): solo el administrador
+    await sinReglas((db) => setDoc(doc(db, 'config/caja'), { otro: 1 }));
+    await sembrarPago([cobro(null), cobro(null)]);
+    await assertFails(lote('emp1', pago([cobro(null)])));
+    await assertSucceeds(lote('admin1', pago([cobro(null)])));
+    await arranque();
+    await assertFails(lote('emp1', pago([])));
+    await assertSucceeds(lote('admin1', pago([])));
+    // mezcla de cobro sin movimiento y con movimiento: con caja el empleado no quita el sin movimiento
+    await sembrarPago([cobro(null), cobro('m1')]);
+    await assertFails(lote('emp1', pago([]), { anular: ['m1'] }));
+    await assertSucceeds(lote('admin1', pago([]), { anular: ['m1'] }));
+    // un cobro cuyo movimiento no existe sigue pudiéndose quitar también por el empleado, incluso con caja
+    await sinReglas((db) => setDoc(doc(db, 'pagos/' + ID), pago([cobro('fantasma')])));
     await assertSucceeds(lote('emp1', pago([])));
   });
   test('hasta 6 cobros por escritura y 12 en el mes', async () => {
