@@ -646,6 +646,69 @@ service cloud.firestore {
       }
     }
 
+    // ---------- entradas de alquileres nuevos ----------
+    // Borrador → Para confirmar → Confirmada (solo admin, en el mismo lote que crea el contrato), o Descartada con motivo.
+    // Control de concurrencia por `version` (sube de a 1 en cada escritura). Nadie las borra.
+    match /entradas/{id} {
+      function nuevo() { return request.resource.data; }
+      function firmaActualizacion() { return nuevo().actualizadoPor == request.auth.uid && nuevo().actualizadoEn == request.time; }
+      function sinCierre() { return !('confirmadoPor' in nuevo()) && !('confirmadoEn' in nuevo()) && !('descartada' in nuevo()) && !('resultado' in nuevo()); }
+      function devolucionIgual() {
+        return ('devolucion' in nuevo()) == ('devolucion' in resource.data)
+          && nuevo().get('devolucion', null) == resource.data.get('devolucion', null);
+      }
+      function devolucionValida() {
+        return esAdmin() && resource.data.estado == 'para_confirmar' && firmada(nuevo().devolucion)
+          && nuevo().devolucion.get('comentario', null) is string && nuevo().devolucion.comentario.size() > 0;
+      }
+      function aBorrador() {
+        return nuevo().estado == 'borrador' && sinCierre()
+          && !('enviadoPor' in nuevo()) && !('enviadoEn' in nuevo())
+          && (devolucionIgual() || devolucionValida());
+      }
+      function aParaConfirmar() {
+        return resource.data.estado == 'borrador' && nuevo().estado == 'para_confirmar' && sinCierre()
+          && nuevo().enviadoPor == request.auth.uid && nuevo().enviadoEn == request.time
+          && (!('devolucion' in nuevo()) || devolucionIgual());
+      }
+      function contratoCreado() {
+        let ruta = /databases/$(database)/documents/contratos/$(nuevo().resultado.contratoId);
+        return !exists(ruta) && existsAfter(ruta)
+          && getAfter(ruta).data.get('entradaId', null) == id
+          && getAfter(ruta).data.creadoEn == request.time;
+      }
+      function aConfirmada() {
+        return esAdmin() && nuevo().estado == 'confirmada' && !('descartada' in nuevo())
+          && nuevo().confirmadoPor == request.auth.uid && nuevo().confirmadoEn == request.time
+          && (resource.data.estado == 'para_confirmar'
+            ? nuevo().enviadoPor == resource.data.enviadoPor && nuevo().enviadoEn == resource.data.enviadoEn
+            : nuevo().enviadoPor == request.auth.uid && nuevo().enviadoEn == request.time)
+          && nuevo().resultado is map && nuevo().resultado.get('contratoId', null) is string && contratoCreado();
+      }
+      function aDescartada() {
+        return nuevo().estado == 'descartada'
+          && !('confirmadoPor' in nuevo()) && !('confirmadoEn' in nuevo()) && !('resultado' in nuevo())
+          && ('enviadoPor' in nuevo()) == ('enviadoPor' in resource.data)
+          && ('enviadoEn' in nuevo()) == ('enviadoEn' in resource.data)
+          && nuevo().get('enviadoPor', null) == resource.data.get('enviadoPor', null)
+          && nuevo().get('enviadoEn', null) == resource.data.get('enviadoEn', null)
+          && firmada(nuevo().descartada)
+          && nuevo().descartada.get('motivo', null) is string && nuevo().descartada.motivo.size() > 0;
+      }
+      allow read: if activo();
+      allow create: if activo() && firmaActualizacion() && sinCierre() && !('devolucion' in nuevo())
+        && nuevo().version == 1
+        && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+        && ((nuevo().estado == 'borrador' && !('enviadoPor' in nuevo()) && !('enviadoEn' in nuevo()))
+          || (nuevo().estado == 'para_confirmar' && nuevo().enviadoPor == request.auth.uid && nuevo().enviadoEn == request.time));
+      allow update: if activo() && firmaActualizacion()
+        && resource.data.estado in ['borrador', 'para_confirmar']
+        && nuevo().creadoPor == resource.data.creadoPor && nuevo().creadoEn == resource.data.creadoEn
+        && nuevo().version is int && resource.data.version is int && nuevo().version == resource.data.version + 1
+        && (aBorrador() || aParaConfirmar() || aConfirmada() || aDescartada());
+      allow delete: if false;
+    }
+
     // para la copia de seguridad y el resumen: todos los eventos y notas juntos, solo el administrador
     match /{ruta=**}/eventos/{evento} { allow read: if esAdmin(); }
     match /{ruta=**}/notas/{nota} { allow read: if esAdmin(); }

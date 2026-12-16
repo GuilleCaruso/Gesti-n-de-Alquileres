@@ -9,6 +9,21 @@ import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
 export const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || '—' : '—');
 
+// Garantes de un contrato: lee `guarantorIds` (contratos nuevos) o `guarantorId` (contratos viejos, sin migrar).
+export function garantesDe(c) {
+  if (!c) return [];
+  const base = Array.isArray(c.guarantorIds) && c.guarantorIds.length
+    ? c.guarantorIds
+    : (c.guarantorId ? [c.guarantorId] : []);
+  return [...new Set(base.filter(Boolean))];
+}
+
+// Arma la dupla de campos para guardar en Firestore manteniendo `guarantorId` como el primero.
+export function normalizarGarantes(ids) {
+  const guarantorIds = [...new Set((ids || []).filter(Boolean))];
+  return { guarantorIds, guarantorId: guarantorIds[0] || null };
+}
+
 // Suma meses a una fecha ISO sin desbordar (31/01 + 1 mes = 28 o 29/02, no 3/03).
 // Fin de contrato por defecto: 2 años menos un día (01/09/2025 → 31/08/2027).
 export function finPorDefecto(inicio, meses = 24) {

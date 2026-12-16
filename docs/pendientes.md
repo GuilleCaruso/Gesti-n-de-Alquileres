@@ -21,6 +21,7 @@ Nada por ahora.
 
 ## Esperan a Guillermo
 
+12. **Entrada (Etapa 1 de 2):** revisar en el link de prueba la nueva pantalla Administración → Entrada (pasos, textos, orden de campos y confirmación en lote). Etapa 2 pendiente: generación del contrato en Word a partir de estos datos. (16/12)
 13. **Avisar a Guillermo (no hay que decidir nada):** renovar ya no cambia los meses anteriores. Editando fin y alquiler de un contrato vencido o a 60 días o menos, el alquiler nuevo rige desde el primer mes del período renovado y queda en el historial como "Renovación". Las renovaciones cargadas antes del 13/12 no se corrigen solas: si alguna dejó meses sin cobrar con el alquiler nuevo, se corrige el alquiler al cobrarlos. (13/12)
 14. Tarea de datos: Guillermo carga los honorarios reales con la planilla. (10/12)
 15. Carmencita: el checklist "Aumentos del mes" tiene un punto que no estaba en la lista aprobada ("Actualizar a mano los contratos que no entran en Actualizar todos") y el acceso directo usa un campo `enlace.filtro` que no figura en el diseño. (11/12)

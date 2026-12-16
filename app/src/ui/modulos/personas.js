@@ -2,7 +2,8 @@
 import { adelantosDe, lineasObservacion } from './adelantos.js';
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc } from '../../domain/formato.js';
-import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
+import { contratoVigente, garantesDe, nombreCompleto } from '../../domain/consultas.js';
+import { TRATAMIENTOS } from '../../domain/entrada.js';
 import { borrar, guardar, personaConHistoria } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, lupa, perfilEnUso } from '../base.js';
@@ -50,6 +51,11 @@ export function personaModal(d, id, alGuardar, rolInicial) {
       <div class="field"><label for="peTel">Teléfono / WhatsApp</label><input id="peTel" value="${esc(p.telefono || '')}" placeholder="Ej: 11 2233-4455"></div>
       <div class="field"><label for="peEmail">Email</label><input id="peEmail" value="${esc(p.email || '')}" placeholder="Opcional"></div>
       <div class="field" style="grid-column:1/-1;"><label for="peDom">Domicilio</label><input id="peDom" value="${esc(p.domicilio || '')}" placeholder="Opcional"></div>
+      <div class="form-grid-3 field-ancho">
+        <div class="field"><label for="peTrat">Tratamiento</label><select id="peTrat"><option value="">—</option>${TRATAMIENTOS.map((t) => `<option value="${t}" ${p.tratamiento === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label for="peNac">Nacionalidad</label><input id="peNac" value="${esc(p.nacionalidad || '')}" placeholder="Opcional"></div>
+        <div class="field"><label for="peEstCiv">Estado civil</label><input id="peEstCiv" value="${esc(p.estadoCivil || '')}" placeholder="Opcional"></div>
+      </div>
     </div>
     <div class="field" style="margin-bottom:6px;"><label>Roles (puede tener más de uno)</label></div>
     <div style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:6px;">
@@ -64,6 +70,7 @@ export function personaModal(d, id, alGuardar, rolInicial) {
     const datosP = {
       nombre: campo('peNombre'), apellido: campo('peApellido'), dni: campo('peDni'), cuit: campo('peCuit'),
       telefono: campo('peTel'), email: campo('peEmail'), domicilio: campo('peDom'),
+      tratamiento: campo('peTrat'), nacionalidad: campo('peNac'), estadoCivil: campo('peEstCiv'),
       roles: [...box.querySelectorAll('.peRol:checked')].map((x) => x.value),
     };
     if (!datosP.nombre || !datosP.apellido) { aviso('Completá nombre y apellido'); return; }
@@ -82,7 +89,7 @@ export function personaModal(d, id, alGuardar, rolInicial) {
 function relacionesHtml(d, id) {
   const comoDueno = d.propiedades.filter((pr) => pr.ownerId === id);
   const alquila = d.contratos.filter((c) => c.estado === 'Activo' && (c.tenantId === id || c.tenantId2 === id));
-  const garantiza = d.contratos.filter((c) => c.estado === 'Activo' && c.guarantorId === id);
+  const garantiza = d.contratos.filter((c) => c.estado === 'Activo' && garantesDe(c).includes(id));
   const PR = (pid) => d.propiedades.find((x) => x.id === pid);
   const fila = (pr, extra) => `<div class="task-row"><div class="task-text">${esc(pr.direccion)}<div class="task-sub">${esc(pr.localidad)}${extra ? ' · ' + extra : ''}</div></div><button class="btn btn-sm" data-cerrar data-nav="/propiedades/${esc(pr.id)}">Ver</button></div>`;
   const bloques = [
@@ -104,7 +111,7 @@ export const acciones = {
     if (!esAdmin(perfilEnUso()) || !p) return;
     const usos = [
       ...d.propiedades.filter((pr) => pr.ownerId === p.id).map((pr) => 'propietario de ' + pr.direccion),
-      ...d.contratos.filter((c) => [c.tenantId, c.tenantId2, c.guarantorId, c.ownerId].includes(p.id)).map((c) => 'figura en el contrato N° ' + (c.numero || '—')),
+      ...d.contratos.filter((c) => [c.tenantId, c.tenantId2, ...garantesDe(c), c.ownerId].includes(p.id)).map((c) => 'figura en el contrato N° ' + (c.numero || '—')),
     ];
     if (usos.length) { aviso(`No se puede borrar: ${[...new Set(usos)].join('; ')}.`); return; }
     // regla 12: los gastos y movimientos viejos a su nombre son historia

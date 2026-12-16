@@ -28,6 +28,10 @@ let bajaAbiertos = null;
 const liquidacionesVacias = () => ({ liquidaciones: null, errorLiquidaciones: false });
 Object.assign(estado, liquidacionesVacias());
 let bajaLiquidaciones = null;
+// Entradas de alquileres nuevos: todas en #/entrada, o solo las "para_confirmar" para el aviso en Inicio (admin).
+const entradasVacias = () => ({ entradas: null, entradasModo: null, errorEntradas: false });
+Object.assign(estado, entradasVacias());
+let bajaEntradas = null;
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
@@ -324,6 +328,23 @@ export function verLiquidaciones(si) {
     (err) => { console.error('Error al leer liquidaciones', err); estado.errorLiquidaciones = true; avisar(); });
 }
 
+// Entradas de alquileres nuevos: 'todas' (pantalla Entrada), 'pendientes' (aviso en Inicio para admin) o null (soltar).
+export function verEntradas(modo) {
+  if (modo === estado.entradasModo) return;
+  if (bajaEntradas) bajaEntradas();
+  bajaEntradas = null;
+  Object.assign(estado, entradasVacias(), { entradasModo: modo });
+  if (!modo) return;
+  const q = modo === 'pendientes'
+    ? query(collection(db, 'entradas'), where('estado', '==', 'para_confirmar'))
+    : collection(db, 'entradas');
+  bajaEntradas = onSnapshot(q, (snap) => {
+    estado.entradas = snap.docs.map((x) => ({ id: x.id, ...x.data(), local: x.metadata.hasPendingWrites }));
+    estado.errorEntradas = false;
+    avisar();
+  }, (err) => { console.error('Error al leer entradas', err); estado.errorEntradas = true; avisar(); });
+}
+
 const soltarCargos = () => { bajasCargos.forEach((baja) => baja()); bajasCargos = []; };
 
 export function leerCargos() {
@@ -349,6 +370,7 @@ export function detenerDatos() {
   verArreglos(false);
   verArreglosAbiertos(false);
   verLiquidaciones(false);
+  verEntradas(null);
   Object.assign(estado, adelantosVacios());
   soltarCargos();
   soltarTareas();
@@ -398,7 +420,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);
