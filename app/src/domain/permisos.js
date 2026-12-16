@@ -1,10 +1,9 @@
 // Qué puede ver y hacer cada rol en pantalla.
 // Ojo: esto solo ordena la interfaz. La seguridad real está en firestore.rules.
+import { diaArgentina } from './hoy.js';
 
 export const esAdmin = (usuario) => !!usuario && usuario.rol === 'admin' && usuario.activo === true;
 
-// Día de calendario en Argentina (UTC-3), igual que lo cuenta firestore.rules.
-const diaArgentina = (d) => new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 // Para las fechas que no pueden ser futuras (cobros): hoy es el día de Argentina.
 export const fechaPosteriorAHoy = (fecha, ahora = new Date()) => fecha > diaArgentina(ahora);
 

@@ -1,6 +1,7 @@
 // Carmencita → Ventas (todos): la memoria de ventas, con sus casos y notas. No son propiedades (PROJECT_RULES 23).
 // Y la planilla para completar a mano en la visita.
 import { esc, isoATexto } from '../../domain/formato.js';
+import { fechaHoraArgentina } from '../../domain/hoy.js';
 import { iniciarCaso, respuestasDeCaso } from '../../domain/caru.js';
 import { flujoDeTasacion, pasoDePlanilla } from '../../domain/caru-ventas.js';
 import { agregarNota, flujosDelServidor, reactivarFicha } from '../../services/caru.js';
@@ -16,10 +17,7 @@ const insignia = (e) => { const x = ESTADOS.find(([k]) => k === e); return `<spa
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('carmencita')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const CARGANDO = '<div class="empty-state">Cargando…</div>';
 const contactoDe = (f) => [f.contacto?.nombre, f.contacto?.telefono].filter(Boolean).join(' · ') || '—';
-const fechaHora = (m) => {
-  const x = typeof m?.toDate === 'function' ? m.toDate() : null;
-  return x ? `${x.toLocaleDateString('es-AR')} ${x.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : 'recién';
-};
+const fechaHora = (m) => fechaHoraArgentina(m) || 'recién';
 export const botonPlanilla = (casoId, clase = 'btn-ghost') => `<button class="btn btn-sm ${clase}" data-accion="car-planilla" data-id="${esc(casoId)}">${icon('doc')}Imprimir planilla de visita</button>`;
 
 // ---------- lista y ficha ----------

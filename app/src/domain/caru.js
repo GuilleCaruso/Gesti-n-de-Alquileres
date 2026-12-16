@@ -3,6 +3,7 @@
 // Las fechas son texto aaaa-mm-dd.
 
 import { isoATexto, money } from './formato.js';
+import { diaArgentina } from './hoy.js';
 import { cargadoHoy, esAdmin } from './permisos.js';
 
 export const ALERTA_DESDE = 3;
@@ -33,10 +34,7 @@ export const idReparacion = (arregloId) => `rep_${arregloId}`;
 export const idRecurrente = (flujoId, frecuencia, iso) => `rec_${flujoId}_${frecuencia === 'semanal' ? semanaIso(iso) : iso.slice(0, 7)}`;
 
 // El día de calendario en Argentina (UTC-3) de una hora del servidor (Timestamp de Firestore o Date); null si todavía no llegó.
-export function diaDe(momentoServidor) {
-  const d = typeof momentoServidor?.toDate === 'function' ? momentoServidor.toDate() : momentoServidor;
-  return d instanceof Date ? aIso(new Date(d.getTime() - 3 * 3600 * 1000)) : null;
-}
+export const diaDe = (momentoServidor) => diaArgentina(momentoServidor);
 
 // ---------- vencimientos ----------
 const fechaDeRespuesta = (v) => (esFecha(v) ? v : esFecha(v?.fecha) ? v.fecha : null);

@@ -19,6 +19,7 @@ Leé siempre, antes de tocar nada:
 - Informe final a Mariano: corto (qué cambió, PR, publicado sí/no, qué probar a mano). Las decisiones menores van en la nota del PR, no en el informe.
 - Una sola etapa por sesión. No toques archivos que no tengan que ver con la etapa (regla 2).
 - Lógica pura en `app/src/domain/` con pruebas; acceso a Firebase en `app/src/services/`; pantallas en `app/src/ui/` (regla 25).
+- Para saber qué día es hoy (o de qué día/mes es un momento) se usa `domain/hoy.js` (`hoyArgentina`, `diaArgentina`), nunca la hora local de la PC (`getFullYear`, `getMonth`, `getDate`). Una prueba lo vigila.
 - Prohibido silenciar errores (nada de `catch` vacíos). Si algo falla, se avisa al usuario.
 - Antes de commitear, desde `app/`, según el tipo de cambio (ver modo mantenimiento): `npm test`, `npm run test:rules` y `npm run test:e2e` completas solo en cambios GRANDES o si Actions falla; si no, solo las relacionadas. La variable `SHOTS` tiene que apuntar a una carpeta temporal que exista. No se commitea nada con pruebas en rojo, ni nuevas ni viejas.
 - Notas: cada cambio deja la suya en un archivo nuevo, `docs/notas/AAAA-MM-DD-tema.md` (decisiones, límites conocidos y pruebas cambiadas), y una línea con enlace en el índice de `notas.md`. No agregues entradas al historial viejo.

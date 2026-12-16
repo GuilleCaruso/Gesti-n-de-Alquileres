@@ -3,6 +3,7 @@
 
 import { coincide, palabras, primeroLoMejor } from './busqueda.js';
 import { nextPeriodo, prevPeriodo } from './formato.js';
+import { mesArgentina } from './hoy.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
@@ -290,8 +291,7 @@ export function buscar(q, { personas, propiedades, contratos }) {
 // a mano en el contrato (`deudaDesde`) para registrar una deuda anterior.
 export function deudaDesde(c, hoyIso) {
   if (c.deudaDesde) return c.deudaDesde;
-  const alta = c.creadoEn && typeof c.creadoEn.toDate === 'function' ? c.creadoEn.toDate() : null;
-  const mesAlta = alta ? `${alta.getFullYear()}-${String(alta.getMonth() + 1).padStart(2, '0')}` : hoyIso.slice(0, 7);
+  const mesAlta = (typeof c.creadoEn?.toDate === 'function' ? mesArgentina(c.creadoEn) : null) || hoyIso.slice(0, 7);
   const mesInicio = (c.inicio || hoyIso).slice(0, 7);
   return mesAlta > mesInicio ? mesAlta : mesInicio;
 }

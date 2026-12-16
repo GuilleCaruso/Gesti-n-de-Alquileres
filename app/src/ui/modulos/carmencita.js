@@ -2,6 +2,7 @@
 // Lo que se responde escribiendo va en una ventana: la pantalla se redibuja sola y se perdería lo escrito.
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { mensajeAlGuardar } from '../../domain/errores.js';
+import { fechaHoraArgentina } from '../../domain/hoy.js';
 import {
   agruparHoy, derivar, deshacer, esMia, estaAtrasada, idRenovacion, idReparacion, iniciarCaso, paraHoy, pideFecha, puedeDeshacer, puedeResponder, reprogramar, responder,
   rutaDelEnlace, sumarDias, textoRespuesta, tomar,
@@ -189,10 +190,7 @@ export function casosPanel(d) {
 // ---------- Casos ----------
 const ESTADO = { abierto: ['badge-info', 'Abierto'], cerrado: ['badge-ok', 'Terminado'], cancelado: ['badge-neutral', 'Cancelado'] };
 const estadoDe = (c) => `<span class="badge ${ESTADO[c.estado]?.[0] || 'badge-neutral'}">${ESTADO[c.estado]?.[1] || esc(c.estado)}</span>${c.resultado ? ' ' + esc(c.resultado) : ''}`;
-const fechaHora = (m) => {
-  const x = typeof m?.toDate === 'function' ? m.toDate() : null;
-  return x ? `${x.toLocaleDateString('es-AR')} ${x.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}` : 'recién';
-};
+const fechaHora = (m) => fechaHoraArgentina(m) || 'recién';
 
 function vistaCasos(d, params) {
   const terminados = params.get('e') === 'terminados';

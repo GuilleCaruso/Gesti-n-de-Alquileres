@@ -1,5 +1,6 @@
 // Piezas comunes de pantalla: ventanas emergentes, avisos con "Deshacer", impresión y links de WhatsApp.
 import { esc, fdate } from '../domain/formato.js';
+import { hoyArgentina } from '../domain/hoy.js';
 import { normalizarCelular } from '../domain/recibo-whatsapp.js';
 import { mensajeAlGuardar } from '../domain/errores.js';
 import { icon } from './icons.js';
@@ -8,10 +9,8 @@ import { prepararCampos } from './campos.js';
 export const INMOBILIARIA = { nombre: 'Caruso Propiedades', localidad: 'Paso del Rey, Moreno', telefono: '11 3449-8819', email: 'info@carusopropiedades.com' };
 export const LOGO = '/logo-caruso.png';
 
-export const hoyIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// "Hoy" es el día de Argentina, no el de la hora local de la PC (domain/hoy.js).
+export const hoyIso = () => hoyArgentina();
 export const periodoActual = () => hoyIso().slice(0, 7);
 
 // Usuario que está usando la app (lo fija el shell al entrar).
