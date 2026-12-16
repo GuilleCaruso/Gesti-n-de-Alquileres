@@ -105,10 +105,13 @@ service cloud.firestore {
         return c.fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
           && (c.get('movimientoId', null) == null ? sinMovimiento(c) : (c.movimientoId is string && conMovimiento(c)));
       }
-      // lo que no tiene movimiento (o apunta a uno que no existe) no mueve plata: se puede quitar
+      // sin movimiento: sin caja configurada cualquiera; con ella, solo el administrador (mismo criterio que sinMovimiento).
+      // con movimiento: si no existe o queda anulado, se puede quitar.
       function movimientoSinEfecto(ruta) { return !existsAfter(ruta) || 'anulado' in getAfter(ruta).data; }
       function quitado(c) {
-        return c.get('movimientoId', null) == null || movimientoSinEfecto(/databases/$(database)/documents/movimientos/$(c.movimientoId));
+        return c.get('movimientoId', null) == null
+          ? (!exists(/databases/$(database)/documents/config/caja) || get(perfilPath()).data.rol == 'admin')
+          : movimientoSinEfecto(/databases/$(database)/documents/movimientos/$(c.movimientoId));
       }
       // Las reglas tienen un máximo de expresiones por escritura: las listas se completan con ceros
       // para no preguntar el tamaño en cada posición.

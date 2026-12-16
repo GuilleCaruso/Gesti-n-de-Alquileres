@@ -1,7 +1,7 @@
 // Importación de contratos desde un CSV (ej.: exportación de Arcomercial guardada como CSV desde Excel).
 // Una fila = un contrato, con su propiedad, propietario, inquilino y garante. Funciones puras.
 
-import { addMonths } from './consultas.js';
+import { addMonths, motivoNoCambiarMoneda } from './consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, sinAumento } from './negocio.js';
 
 // Campos que se pueden importar. `claves`: palabras para adivinar la columna por su título.
@@ -326,11 +326,36 @@ function leerHonorarios(tipoTxt, valorTxt, actual, moneda) {
   return { honorarios: { tipo, valor }, aviso: tipo === 'porcentaje' && valor > 0 && valor < 1 ? `honorarios de ${String(valor).replace('.', ',')}%: revisá que sea el porcentaje que querés` : null };
 }
 
+const contratoDeNumero = (contratos, numero) => {
+  const delNumero = contratos.filter((c) => String(c.numero || '') === numero);
+  return delNumero.find((x) => x.estado === 'Activo') || delNumero[0] || null;
+};
+const monedaDeFila = (monTxt) => (/dol|usd|u\$s|us\$/.test(monTxt) ? 'USD' : 'ARS');
+
+// Ids de contratos cuya moneda cambiaría según la planilla (para consultar al servidor solo si hace falta).
+export function contratosConCambioDeMoneda({ filas, mapeo, contratos }) {
+  if (mapeo?.numero == null || mapeo?.moneda == null) return [];
+  const val = (fila, k) => (mapeo[k] != null ? String(fila[mapeo[k]] ?? '').trim() : '');
+  const vistos = new Set();
+  const ids = [];
+  filas.forEach((fila) => {
+    const numero = val(fila, 'numero');
+    if (!numero) return;
+    const c = contratoDeNumero(contratos, numero);
+    if (!c || vistos.has(c.id)) return;
+    vistos.add(c.id);
+    const monTxt = sinAcentos(val(fila, 'moneda'));
+    if (monTxt && monedaDeFila(monTxt) !== (c.moneda || 'ARS')) ids.push(c.id);
+  });
+  return ids.sort();
+}
+
 // Devuelve los cambios a aplicar a contratos existentes, sin tocar la base.
 // `sinFecha`: qué hacer con las filas que no traen "última actualización":
 //   'no' = no tocar la fecha · 'inicio' = próximo aumento contado desde el inicio del contrato (el primero desde hoy)
 //   'inicio-mes-aplicado' = igual, pero los aumentos del mes en curso ya están aplicados (el próximo cae después).
-export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'no' }) {
+// `historia`: { contratos?, pagos, gastos, arreglos, adelantos } leídos del servidor para validar cambios de moneda.
+export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'no', historia = null }) {
   const [anio, mes] = hoy.split('-').map(Number);
   const corte = sinFecha === 'inicio-mes-aplicado' ? (mes === 12 ? `${anio + 1}-01-01` : `${anio}-${String(mes + 1).padStart(2, '0')}-01`) : hoy;
   const val = (fila, k) => (mapeo[k] != null ? String(fila[mapeo[k]] ?? '').trim() : '');
@@ -340,8 +365,7 @@ export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'n
     const n = i + 2;
     const numero = val(fila, 'numero');
     if (!numero) { if (fila.some((x) => String(x || '').trim())) errores.push({ fila: n, msg: 'Falta el N° de carpeta' }); return; }
-    const delNumero = contratos.filter((c) => String(c.numero || '') === numero);
-    const c = delNumero.find((x) => x.estado === 'Activo') || delNumero[0];
+    const c = contratoDeNumero(contratos, numero);
     if (!c) { errores.push({ fila: n, msg: `No hay ningún contrato cargado con el N° ${numero}` }); return; }
     if (vistos.has(c.id)) { avisos.push({ fila: n, msg: `El N° ${numero} está repetido en la planilla: vale la primera fila` }); return; }
     vistos.add(c.id);
@@ -354,8 +378,13 @@ export function armarActualizacion({ filas, mapeo, contratos, hoy, sinFecha = 'n
     }
     const monTxt = sinAcentos(val(fila, 'moneda'));
     if (monTxt) {
-      const mon = /dol|usd|u\$s|us\$/.test(monTxt) ? 'USD' : 'ARS';
-      if (mon !== (c.moneda || 'ARS')) nuevo.moneda = mon;
+      const mon = monedaDeFila(monTxt);
+      if (mon !== (c.moneda || 'ARS')) {
+        const cActual = historia?.contratos?.find((x) => x.id === c.id) || c;
+        const motivo = motivoNoCambiarMoneda(cActual, mon, historia || {});
+        if (motivo) { errores.push({ fila: n, msg: `N° ${numero}: ${motivo}` }); return; }
+        nuevo.moneda = mon;
+      }
     }
     const tipoTxt = val(fila, 'tipoAumento');
     if (tipoTxt) {

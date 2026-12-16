@@ -359,6 +359,24 @@ try {
   const honVuelta = await cuandoSeVea(async () => JSON.stringify((await contrato472()).honorarios), (h) => h === honAntes);
   ok('deshacer devuelve los honorarios anteriores', honVuelta === honAntes);
 
+  // ---------- cambio de moneda desde la planilla: bloquea los que tienen historia, aplica los demás ----------
+  const contratoDe = (num) => pg.evaluate(async (n) => { const m = await import('/src/services/datos.js'); return m.datos().contratos.find((c) => c.numero === n); }, num);
+  await pg.setInputFiles('#actArchivo', { name: 'moneda.csv', mimeType: 'text/csv', buffer: Buffer.from('N° carpeta;Moneda\n0151;Dólares\n472;Dólares\n') });
+  await pg.waitForSelector('text=Contratos que cambian');
+  const prevMon = await pg.locator('#view').innerText();
+  ok('Importar bloquea cambio de moneda con cobros en la vista previa y deja pasar el otro',
+    prevMon.includes('N° 0151') && prevMon.includes('No se puede cambiar la moneda') && prevMon.includes('cobros')
+    && (await pg.locator('.stat-tile').first().innerText()).startsWith('1'));
+  await pg.selectOption('#actSinFecha', 'no');
+  await pg.click('[data-accion="importar-aplicar"]');
+  await pg.click('#confirmarBtn');
+  const c472Usd = await cuandoSeVea(() => contratoDe('472'), (c) => c?.moneda === 'USD');
+  ok('Importar aplica el cambio de moneda solo al contrato sin historia (0151 queda en pesos)',
+    c472Usd.moneda === 'USD' && ((await contratoDe('0151')).moneda || 'ARS') === 'ARS');
+  await pg.click('#toastUndo');
+  const c472Ars = await cuandoSeVea(() => contratoDe('472'), (c) => (c?.moneda || 'ARS') === 'ARS');
+  ok('deshacer devuelve la moneda anterior del contrato sin historia', (c472Ars.moneda || 'ARS') === 'ARS');
+
   // ---------- WhatsApp: web o aplicación, por computadora ----------
   await ir('#/configuracion');
   await pg.selectOption('#cfgWhatsapp', 'app');

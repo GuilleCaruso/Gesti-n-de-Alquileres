@@ -374,6 +374,43 @@ try {
   const prop = await cuandoSeVea(async () => (await base(admin)).propiedades.find((x) => x.id === dos.propertyId), (x) => x.obs === 'llaves en la oficina');
   ok('el empleado edita la propiedad y el propietario queda igual', prop.obs === 'llaves en la oficina' && prop.ownerId === otroDueno);
 
+  // ---------- moneda de un contrato con historia (también para el empleado) ----------
+  const contratoConCobros = (await pagoDe('Calle Doce 900')).contrato;
+  await ir(emp, `#/propiedades/${contratoConCobros.propertyId}?tab=contrato`);
+  await emp.click('[data-accion="editar-contrato"]');
+  await emp.selectOption('#ctMoneda', 'USD');
+  await emp.click('#ctGuardar');
+  await emp.waitForSelector('#toast:has-text("No se puede cambiar la moneda")');
+  const avisoMoneda = await texto(emp, '#toast');
+  ok('empleado no puede cambiar moneda de un contrato con cobros: ' + avisoMoneda,
+    avisoMoneda.includes('cobros') && avisoMoneda.includes('deshacé') && avisoMoneda.includes('finalizalo')
+    && (await pagoDe('Calle Doce 900')).contrato.moneda === 'ARS');
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  // Calle Dos 200 tuvo un cobro que se deshizo: lo deshecho no bloquea corregir la moneda y luego se cobra en la moneda nueva
+  await ir(emp, `#/propiedades/${dos.propertyId}?tab=contrato`);
+  await emp.click('[data-accion="editar-contrato"]');
+  await emp.selectOption('#ctMoneda', 'USD');
+  await emp.fill('#ctAlquiler', '300');
+  await emp.click('#ctGuardar');
+  await emp.waitForSelector('#toast:has-text("Contrato actualizado")');
+  const dosUsd = await cuandoSeVea(async () => (await pagoDe('Calle Dos 200')).contrato, (c) => c.moneda === 'USD' && c.alquilerActual === 300);
+  ok('empleado puede cambiar moneda cuando el cobro fue deshecho', dosUsd.moneda === 'USD' && dosUsd.alquilerActual === 300);
+  await admin.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre: 'Caja dólares', tipo: 'efectivo', moneda: 'USD', soloAdmin: false, activa: true }), orden: 9 });
+  });
+  await cuandoSeVea(() => emp.evaluate(async () => (await import('/src/services/datos.js')).datos().cuentas.some((c) => c.nombre === 'Caja dólares')), Boolean);
+  await ir(emp, '#/cobranzas');
+  const filaDosUsd = await cuandoSeVea(() => fila(emp, 'Calle Dos 200').innerText(), (t) => t.includes('US$ 300'));
+  ok('tras deshacer y pasar a USD, el mismo mes figura en US$ 300 en Cobranzas', filaDosUsd.includes('US$ 300'));
+  await abrirCobro(emp, 'Calle Dos 200');
+  await emp.selectOption('#coMedio', 'Efectivo');
+  await emp.selectOption('#coCuenta', { label: 'Caja dólares' });
+  await confirmarCobro(emp);
+  const cobradoUsd = await cuandoSeVea(() => pagoDe('Calle Dos 200'), (x) => x.pago?.moneda === 'USD' && x.pago?.estado === 'Pagado');
+  ok('ese mismo mes se puede cobrar en dólares tras corregir el contrato', cobradoUsd.pago.moneda === 'USD' && cobradoUsd.pago.pagado === 300 && cobradoUsd.pago.importe === 300);
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {

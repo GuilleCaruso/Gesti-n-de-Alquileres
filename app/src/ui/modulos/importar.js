@@ -1,9 +1,10 @@
 // Importar datos (solo administrador): CSV → asignar columnas → vista previa con errores → importar.
+import { motivoNoCambiarMoneda } from '../../domain/consultas.js';
 import { esc, fdate, money } from '../../domain/formato.js';
 import { nombreMesArgentina } from '../../domain/hoy.js';
-import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS, CAMPOS_ACT, parseCSV, planillaContratos } from '../../domain/importar.js';
+import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS, CAMPOS_ACT, contratosConCambioDeMoneda, parseCSV, planillaContratos } from '../../domain/importar.js';
 import { sinAumento } from '../../domain/negocio.js';
-import { actualizarLote, guardarLote, nuevoId } from '../../services/datos.js';
+import { actualizarLote, guardarLote, historiasContratosDelServidor, nuevoId } from '../../services/datos.js';
 import { aviso, confirmar, hoyIso } from '../base.js';
 import { readSheet } from 'read-excel-file/browser';
 import { icon } from '../icons.js';
@@ -18,6 +19,28 @@ let modo = 'nuevos'; // 'nuevos' (alta desde Arcomercial) o 'actualizar' (correg
 let archivoAct = null;
 let mapeoAct = {};
 let sinFecha = ''; // hay que elegirlo antes de aplicar
+// Revisión en el servidor de los contratos cuya moneda cambia en la planilla de actualización.
+let revMoneda = { clave: '', estado: 'listo', historia: null };
+let revSeq = 0;
+let aplicandoAct = false;
+const limpiarRevMoneda = () => { revSeq += 1; revMoneda = { clave: '', estado: 'listo', historia: null }; };
+const idsConCambioMoneda = (d) => (archivoAct && mapeoAct.numero != null && mapeoAct.moneda != null
+  ? contratosConCambioDeMoneda({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos }) : []);
+
+async function cargarHistoriaMoneda(ids, clave) {
+  const seq = ++revSeq;
+  revMoneda = { clave, estado: 'cargando', historia: null };
+  try {
+    const historia = await historiasContratosDelServidor(ids);
+    if (seq !== revSeq) return;
+    revMoneda = { clave, estado: 'listo', historia };
+  } catch (e) {
+    console.error(e);
+    if (seq !== revSeq) return;
+    revMoneda = { clave, estado: 'error', historia: null };
+  }
+  if (location.hash.startsWith('#/importar')) refrescar();
+}
 
 function resultado(d) {
   if (!archivo) return null;
@@ -64,7 +87,19 @@ function vistaActualizar({ d }) {
         <span class="cell-sub">Ejemplo: contrato que empezó el 1/8/2025 y aumenta cada 3 meses → 1/11/2025, 1/2/2026… Se toma la primera fecha que todavía no pasó. Al calcularla, el contrato deja de figurar en "Revisar aumento".</span></div>
     </div>`;
   if (mapeoAct.numero == null) return paso1 + paso2;
-  const r = armarActualizacion({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos, hoy: hoyIso(), sinFecha: sinFecha || 'no' });
+  const idsMon = idsConCambioMoneda(d);
+  const claveMon = idsMon.join(',');
+  if (idsMon.length) {
+    if (revMoneda.clave !== claveMon || revMoneda.estado === 'cargando') {
+      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title" style="margin-bottom:10px;">3. Vista previa de los cambios</div><div class="empty-state">Revisando el historial de los contratos con cambio de moneda…</div></div>`;
+    }
+    if (revMoneda.estado === 'error') {
+      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title" style="margin-bottom:10px;">3. Vista previa de los cambios</div>
+        <div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div>No se pudo revisar el historial de los contratos para cambiar la moneda. Revisá la conexión e intentá de nuevo.</div></div>
+        <div style="display:flex; gap:10px;"><button class="btn" data-accion="importar-cancelar">Cancelar</button><button class="btn btn-primary" data-accion="importar-reintentar-moneda">Reintentar</button></div></div>`;
+    }
+  }
+  const r = armarActualizacion({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos, hoy: hoyIso(), sinFecha: sinFecha || 'no', historia: idsMon.length ? revMoneda.historia : null });
   const flecha = (a, b, fmt = (x) => esc(x ?? '—')) => (a === b ? `<span class="cell-sub">${fmt(a)}</span>` : `<span class="cell-sub" style="text-decoration:line-through;">${fmt(a)}</span> → <b>${fmt(b)}</b>`);
   const lista = (items, clase) => (items.length ? `<div class="note-banner ${clase}" style="margin-bottom:10px; max-height:220px; overflow-y:auto;">${icon('alert')}<div>${items.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : '');
   const paso3 = `
@@ -83,8 +118,8 @@ function vistaActualizar({ d }) {
           <td class="tnum">${flecha(s.honorarios[0], s.honorarios[1])}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="page-sub" style="margin-bottom:14px;">No hay nada para cambiar: los datos de la planilla ya coinciden con lo cargado.</div>'}
       <div style="display:flex; gap:10px;">
-        <button class="btn" data-accion="importar-cancelar">Cancelar</button>
-        <button class="btn btn-primary" data-accion="importar-aplicar" ${r.cambios.length && sinFecha ? '' : 'disabled'}>${icon('check')}Aplicar ${r.cambios.length} cambios</button>
+        <button class="btn" data-accion="importar-cancelar" ${aplicandoAct ? 'disabled' : ''}>Cancelar</button>
+        <button class="btn btn-primary" data-accion="importar-aplicar" ${r.cambios.length && sinFecha && !aplicandoAct ? '' : 'disabled'}>${icon('check')}Aplicar ${r.cambios.length} cambios</button>
         ${sinFecha ? '' : '<span class="cell-sub" style="align-self:center;">Elegí arriba qué hacer con los que no tienen "última actualización".</span>'}
       </div>
     </div>`;
@@ -179,7 +214,12 @@ async function leerArchivo(f) {
   }
 }
 
-export function montar() {
+export function montar({ d } = {}) {
+  if (modo === 'actualizar' && d && archivoAct && mapeoAct.numero != null) {
+    const idsMon = idsConCambioMoneda(d);
+    const claveMon = idsMon.join(',');
+    if (idsMon.length && revMoneda.clave !== claveMon) cargarHistoriaMoneda(idsMon, claveMon);
+  }
   const act = document.getElementById('actArchivo');
   if (act) act.onchange = async () => {
     const f = act.files[0];
@@ -187,12 +227,13 @@ export function montar() {
     if (!r) return;
     archivoAct = { nombre: f.name, ...r };
     mapeoAct = adivinarMapeo(r.encabezados, CAMPOS_ACT);
+    limpiarRevMoneda();
     refrescar();
   };
   const sf = document.getElementById('actSinFecha');
   if (sf) sf.onchange = () => { sinFecha = sf.value; refrescar(); };
   document.querySelectorAll('[data-mapeo-act]').forEach((sel) => {
-    sel.onchange = () => { mapeoAct[sel.dataset.mapeoAct] = sel.value === '' ? undefined : Number(sel.value); refrescar(); };
+    sel.onchange = () => { mapeoAct[sel.dataset.mapeoAct] = sel.value === '' ? undefined : Number(sel.value); limpiarRevMoneda(); refrescar(); };
   });
   const input = document.getElementById('impArchivo');
   if (input) input.onchange = async () => {
@@ -232,25 +273,79 @@ export const acciones = {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
+  'importar-reintentar-moneda': () => { limpiarRevMoneda(); refrescar(); },
   'importar-aplicar': ({ d }) => {
-    if (!sinFecha) return;
-    const r = armarActualizacion({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos, hoy: hoyIso(), sinFecha });
+    if (!sinFecha || !archivoAct || aplicandoAct) return;
+    const idsMon = idsConCambioMoneda(d);
+    const claveMon = idsMon.join(',');
+    if (idsMon.length && (revMoneda.clave !== claveMon || revMoneda.estado !== 'listo')) {
+      aviso('No se pudo revisar el historial de los contratos para cambiar la moneda. Revisá la conexión e intentá de nuevo.');
+      return;
+    }
+    const r = armarActualizacion({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos, hoy: hoyIso(), sinFecha, historia: idsMon.length ? revMoneda.historia : null });
     if (!r.cambios.length) return;
     confirmar(`Se van a modificar ${r.cambios.length} contratos. ${r.errores.length} filas con error quedan afuera. ¿Aplicar?`, async () => {
+      if (aplicandoAct) return;
+      aplicandoAct = true;
+      refrescar();
       try {
-        await actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.nuevo })));
-        archivoAct = null; mapeoAct = {}; sinFecha = '';
-        aviso(`Listo: ${r.cambios.length} contratos actualizados`, () =>
-          actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.antes })))
-            .then(() => aviso('Cambios deshechos')).catch(() => aviso('No se pudo deshacer. Revisá la conexión.')));
+        const conCambioMoneda = r.cambios.filter((c) => 'moneda' in c.nuevo);
+        if (conCambioMoneda.length) {
+          let fresca;
+          try {
+            fresca = await historiasContratosDelServidor(conCambioMoneda.map((c) => c.id));
+          } catch (e) {
+            console.error(e);
+            aviso('No se pudo revisar si los contratos tienen historia. Revisá la conexión e intentá de nuevo.');
+            return;
+          }
+          const bloqueado = conCambioMoneda.find((c) => {
+            const actual = fresca.contratos.find((x) => x.id === c.id) || d.contratos.find((x) => x.id === c.id);
+            return !!motivoNoCambiarMoneda(actual, c.nuevo.moneda, fresca);
+          });
+          if (bloqueado) {
+            limpiarRevMoneda();
+            const actual = fresca.contratos.find((x) => x.id === bloqueado.id) || d.contratos.find((x) => x.id === bloqueado.id);
+            aviso(`N° ${bloqueado.numero}: ${motivoNoCambiarMoneda(actual, bloqueado.nuevo.moneda, fresca)}`);
+            return;
+          }
+        }
+        try {
+          await actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.nuevo })));
+          archivoAct = null; mapeoAct = {}; sinFecha = ''; limpiarRevMoneda();
+          aviso(`Listo: ${r.cambios.length} contratos actualizados`, async () => {
+            if (conCambioMoneda.length) {
+              try {
+                const fresca = await historiasContratosDelServidor(conCambioMoneda.map((c) => c.id));
+                const trabado = conCambioMoneda.find((c) => {
+                  const actual = fresca.contratos.find((x) => x.id === c.id);
+                  return actual && !!motivoNoCambiarMoneda(actual, c.antes.moneda || 'ARS', fresca);
+                });
+                if (trabado) {
+                  const actual = fresca.contratos.find((x) => x.id === trabado.id);
+                  aviso(`No se pudo deshacer: N° ${trabado.numero}: ${motivoNoCambiarMoneda(actual, trabado.antes.moneda || 'ARS', fresca)}`);
+                  return;
+                }
+              } catch (e) {
+                console.error(e);
+                aviso('No se pudo revisar si los contratos tienen historia. Revisá la conexión.');
+                return;
+              }
+            }
+            actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.antes })))
+              .then(() => aviso('Cambios deshechos')).catch(() => aviso('No se pudo deshacer. Revisá la conexión.'));
+          });
+        } catch (e) {
+          console.error(e);
+          aviso('No se pudieron aplicar los cambios. Revisá la conexión e intentá de nuevo.');
+        }
+      } finally {
+        aplicandoAct = false;
         refrescar();
-      } catch (e) {
-        console.error(e);
-        aviso('No se pudieron aplicar los cambios. Revisá la conexión e intentá de nuevo.');
       }
     });
   },
-  'importar-cancelar': () => { archivo = null; mapeo = {}; archivoAct = null; mapeoAct = {}; sinFecha = ''; refrescar(); },
+  'importar-cancelar': () => { if (aplicandoAct) return; archivo = null; mapeo = {}; archivoAct = null; mapeoAct = {}; sinFecha = ''; limpiarRevMoneda(); refrescar(); },
   'importar-confirmar': ({ d }) => {
     const r = armarImportacion({ filas: archivo.filas, mapeo, formatoNombre, existentes: d, generarId: nuevoId, hoy: hoyIso(), frecuenciaDefecto, incluirVencidos });
     confirmar(`Se van a crear ${r.contratos.length} contratos, ${r.propiedades.length} propiedades y ${r.personas.length} personas. ${r.errores.length} filas con error quedan afuera. ¿Importar?`, async () => {

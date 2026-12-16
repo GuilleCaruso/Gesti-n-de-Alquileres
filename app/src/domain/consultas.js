@@ -70,10 +70,14 @@ export function tramoProporcional(contrato, cobro) {
   return d && cobro.importe === alquilerACobrar(contrato, cobro.periodo) ? d : null;
 }
 
+// Un documento de pagos ya deshecho (sin cobros ni pagado) que quedó en otra moneda tras corregir el contrato
+// no debe pisar la moneda ni el importe nuevos del contrato.
+const sinCobrosDeOtraMoneda = (p, c) => !!p && !!c && !(p.pagado > 0) && !(p.cobros || []).length && !!p.moneda && p.moneda !== (c.moneda || 'ARS');
+
 // Cobro del mes de un contrato: el guardado, o uno "a cobrar" armado desde el contrato si todavía no se registró nada.
 export function cobroDelMes(contrato, periodo, pagos) {
   const existente = pagos.find((p) => p.contractId === contrato.id && p.periodo === periodo);
-  if (existente) return existente;
+  if (existente && !sinCobrosDeOtraMoneda(existente, contrato)) return existente;
   const exp = contrato.expensas && contrato.expensas.aplica ? contrato.expensas.monto || 0 : 0;
   return {
     id: idPago(contrato.id, periodo), contractId: contrato.id, periodo, moneda: contrato.moneda || 'ARS',
@@ -122,7 +126,8 @@ export function cobrosDelMes(contratos, pagos, periodo, hoyIso, fuentes, { deuda
   const sigueSinRenovar = (c) => contratoVencido(c, hoyIso) && c.inicio.slice(0, 7) <= periodo && periodo <= hoyIso.slice(0, 7);
   const activos = contratosActivos(contratos).filter((c) => cubrePeriodo(c, periodo) || sigueSinRenovar(c));
   const lista = activos.map((c) => cobroDelMes(c, periodo, pagos));
-  pagos.filter((p) => p.periodo === periodo && !activos.some((c) => c.id === p.contractId)).forEach((p) => lista.push(p));
+  pagos.filter((p) => p.periodo === periodo && !activos.some((c) => c.id === p.contractId)
+    && !sinCobrosDeOtraMoneda(p, contratos.find((x) => x.id === p.contractId))).forEach((p) => lista.push(p));
   // lo que quedó sin cobrar de un contrato finalizado se cobra desde su mes, como cualquier otro
   if (deudaFinalizados) contratos.forEach((c) => {
     const p = mesesDeFinalizado(c, pagos, hoyIso).find((x) => x.periodo === periodo);
@@ -400,3 +405,30 @@ export const textoMesContrato = (m) => (!m || m.mes < 1 ? '' : m.total ? `mes ${
 // Comparadores para ordenar listas: N° de carpeta con números (2 antes que 10) y textos sin importar tildes.
 export const compararNumero = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { numeric: true });
 export const compararTexto = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base' });
+
+// Motivo por el que no se puede cambiar la moneda de un contrato, o null si se puede.
+// Bloquea cualquier dato vigente ligado al contrato: cobros, gastos o arreglos no anulados, adelantos no anulados,
+// o aumentos/renovaciones en el historial. Lo anulado o deshecho, y la deuda calculada sin nada registrado, no bloquean.
+export function motivoNoCambiarMoneda(contrato, monedaNueva, { pagos = [], gastos = [], arreglos = [], adelantos = [] } = {}) {
+  const actual = contrato?.moneda || 'ARS';
+  const nueva = monedaNueva || 'ARS';
+  if (actual === nueva) return null;
+  const id = contrato?.id;
+  const delContrato = (x) => !id || x.contractId === id;
+  const motivos = [];
+  if ((pagos || []).some((p) => delContrato(p) && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0))) motivos.push('cobros');
+  if ((gastos || []).some((g) => delContrato(g) && !g.anulado)) motivos.push('gastos');
+  if ((arreglos || []).some((a) => delContrato(a) && !a.anulado)) motivos.push('arreglos');
+  if ((adelantos || []).some((m) => delContrato(m) && !m.anulado && (!m.origen || m.origen.tipo === 'adelanto'))) motivos.push('adelantos');
+  const hist = contrato?.historial || [];
+  if (hist.length > 0) {
+    const tieneRenov = hist.some((h) => h.renovacion);
+    const tieneAum = hist.some((h) => !h.renovacion);
+    if (tieneAum && tieneRenov) motivos.push('aumentos', 'renovaciones en el historial');
+    else if (tieneRenov) motivos.push('renovaciones en el historial');
+    else motivos.push('aumentos en el historial');
+  }
+  if (!motivos.length) return null;
+  const lista = motivos.length === 1 ? motivos[0] : `${motivos.slice(0, -1).join(', ')} y ${motivos.at(-1)}`;
+  return `No se puede cambiar la moneda: este contrato tiene ${lista}. Si la moneda se cargó mal, deshacé eso primero; si el contrato cambió de moneda, finalizalo y cargá uno nuevo.`;
+}
