@@ -6,7 +6,7 @@ import { abrirMenuUsuario, cambiarTema, irPorMenu } from './menu.mjs';
 const SHOTS = process.env.SHOTS || tmpdir();
 const GRUPOS = {
   Cobranza: ['/cobranzas', '/deudores', '/aumentos'],
-  'Administración': ['/contratos', '/propiedades', '/personas'],
+  'Administración': ['/entrada', '/contratos', '/propiedades', '/personas'],
   Propietarios: ['/propietarios', '/gastos', '/arreglos', '/caja'],
   Sistema: ['/importar', '/usuarios', '/configuracion'],
 };
@@ -115,7 +115,7 @@ try {
   await admin.keyboard.press('Enter');
   await admin.keyboard.press('Enter');
   await quieta(admin);
-  ok('Enter sobre una sección entra y el foco vuelve al ícono', (await hash(admin)) === '#/contratos' && (await abiertos(admin)) === 0 && (await foco(admin)) === 'Administración');
+  ok('Enter sobre una sección entra y el foco vuelve al ícono', (await hash(admin)) === '#/entrada' && (await abiertos(admin)) === 0 && (await foco(admin)) === 'Administración');
 
   // ---------- captura para revisar ----------
   await irPorMenu(admin, '/propietarios');

@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual, ventanaConDatos } from './base.js';
@@ -15,6 +15,7 @@ import { montarInicio, vistaInicio } from './inicio.js';
 import * as personas from './modulos/personas.js';
 import * as propiedades from './modulos/propiedades.js';
 import * as contratos from './modulos/contratos.js';
+import * as entrada from './modulos/entrada.js';
 import * as aumentos from './modulos/aumentos.js';
 import * as cobranzas from './modulos/cobranzas.js';
 import * as importar from './modulos/importar.js';
@@ -28,7 +29,7 @@ import * as liquidaciones from './modulos/liquidaciones.js';
 import * as carmencita from './modulos/carmencita.js';
 import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
 
-const MODULOS = { carmencita, personas, propiedades, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
+const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
 // "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones].map((m) => m.acciones || {}));
 
@@ -43,6 +44,7 @@ const sinLugar = window.matchMedia('(max-width: 900px)');
 export function montarShell(root, perfil) {
   fijarPerfil(perfil);
   carmencita.olvidarAvisos();
+  entrada.olvidarEntrada();
   if (esPruebas) document.title = 'PRUEBAS · Gestión de alquileres';
   root.innerHTML = `
     <div class="shell">
@@ -103,6 +105,12 @@ export function montarShell(root, perfil) {
     verCaruCasos(conPanel || seccion === 'carmencita');
     // el administrador las conserva desde Inicio (avisa las que faltan pagar), como los movimientos
     if (fuera('propietarios', 'arreglos') && !(esAdmin(perfil) && leyoInicio)) verLiquidaciones(false);
+    // Entradas: todas en su pantalla; en Inicio, solo las pendientes para el administrador.
+    if (seccion === 'entrada') verEntradas('todas');
+    else {
+      entrada.olvidarEntrada();
+      verEntradas(seccion === 'inicio' && esAdmin(perfil) ? 'pendientes' : null);
+    }
     const d = datos();
     const ctx = { d, perfil, id, params, fichasEnPanel };
     // conservar el foco y el cursor si se está escribiendo en un filtro

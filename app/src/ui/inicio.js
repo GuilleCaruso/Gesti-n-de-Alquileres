@@ -5,6 +5,7 @@ import { resumenCobros } from '../domain/cobranzas.js';
 import { cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido, deudas } from '../domain/consultas.js';
 import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
 import { diasSinCopia } from '../domain/copia.js';
+import { contarParaConfirmar } from '../domain/entrada.js';
 import { cuentasEnLista } from '../domain/caja.js';
 import { nombreCompleto } from '../domain/consultas.js';
 import { avisosSinPagar, numeroTexto } from '../domain/liquidaciones.js';
@@ -78,6 +79,14 @@ function tarjetaGrafico(d, hoy) {
     ${g.hayDolares ? '<div class="cell-sub" style="margin-top:8px;">Los cobros en dólares no están en el gráfico.</div>' : ''}</section>`;
 }
 
+// ---------- Entradas para confirmar (solo administrador) ----------
+function avisoEntradas(d) {
+  if (d.errorEntradas) return `<div class="note-banner" id="avisoEntradas">${icon('alert')}<div>No se pudieron leer las entradas para confirmar. Revisá la conexión y volvé a entrar.</div></div>`;
+  const n = d.entradas ? contarParaConfirmar(d.entradas) : 0;
+  if (!n) return '';
+  return `<div class="note-banner" id="avisoEntradas">${icon('alert')}<div><b>${n === 1 ? '1 entrada para confirmar' : `${n} entradas para confirmar`}.</b> <a data-nav="/entrada?filtro=para_confirmar" style="text-decoration:underline; cursor:pointer;">Revisar</a></div></div>`;
+}
+
 // ---------- Liquidaciones sin pagar (solo administrador) ----------
 function avisoSinPagar(d) {
   if (d.errorLiquidaciones) return `<div class="note-banner">${icon('alert')}<div>No se pudieron leer las liquidaciones. Revisá la conexión y volvé a entrar.</div></div>`;
@@ -125,6 +134,7 @@ export function vistaInicio(perfil, d) {
   }
 
   const avisos = `${d.errorCargos ? avisoSinCargos() : ''}
+    ${admin ? avisoEntradas(d) : ''}
     ${admin ? avisoSinPagar(d) : ''}
     ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
     ${admin && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}

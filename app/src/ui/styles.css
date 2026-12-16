@@ -277,9 +277,11 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 .receipt-org b{font-size:14px;}
 
 .form-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:14px;}
+.form-grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
 .field{display:flex; flex-direction:column; gap:5px;}
 .field label{font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; color:var(--ink-400);}
-.field input,.field select,#coOperacion{padding:9px 12px; border:1px solid var(--border-strong); border-radius:9px; background:var(--paper-50); color:var(--ink-900);}
+.field input,.field select,.field textarea,#coOperacion{padding:9px 12px; border:1px solid var(--border-strong); border-radius:9px; background:var(--paper-50); color:var(--ink-900);}
+.field textarea{font:inherit; resize:vertical; min-height:64px;}
 #coOperacion{font:inherit; resize:none; overflow:hidden; word-break:break-all;}
 .field-ancho{grid-column:1/-1;}
 
@@ -301,7 +303,7 @@ td.num, th.num{text-align:right; white-space:nowrap;}
   .content{padding:18px 16px 50px;}
   .stat-grid{grid-template-columns:repeat(2,1fr);}
   .kv-grid{grid-template-columns:1fr;}
-  .form-grid{grid-template-columns:1fr;}
+  .form-grid,.form-grid-3{grid-template-columns:1fr;}
 }
 
 /* ---------- login ---------- */
@@ -506,3 +508,45 @@ button.car-carta-btn{cursor:pointer;}
 .caru-cuerpo{flex:1; overflow-y:auto; overscroll-behavior:contain; padding:14px 20px;}
 .caru-accesos{display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; border-top:1px solid var(--border);}
 @media (max-width:600px){ .drawer.caru-panel{width:100%;} }
+
+/* ---------- Entrada (alquiler nuevo) ---------- */
+.ent-pasos{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;}
+.ent-paso{
+  display:inline-flex; align-items:center; gap:7px; padding:8px 13px; border-radius:10px;
+  border:1px solid var(--border-strong); background:var(--surface); color:var(--ink-600);
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer;
+}
+.ent-paso:hover{border-color:var(--saffron-500); color:var(--ink-900);}
+.ent-paso.active{background:var(--pine-900); border-color:var(--pine-900); color:var(--on-pine);}
+.ent-paso-num{
+  width:20px; height:20px; border-radius:50%; background:var(--paper-50); color:var(--ink-900);
+  display:inline-flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:700;
+}
+.ent-paso.active .ent-paso-num{background:var(--saffron-500); color:var(--on-primary);}
+.ent-dot{width:8px; height:8px; border-radius:50%; flex:none;}
+.ent-dot-app{background:var(--danger-600);}
+.ent-dot-con{background:var(--saffron-500);}
+.ent-dot-ok{background:var(--ok-600);}
+.ent-bloque{margin-bottom:14px;}
+.ent-bloque-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;}
+.ent-nav-pie{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:16px;}
+.ent-rev-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px;}
+.ent-falta-app{border-color:var(--danger-border); background:var(--danger-bg);}
+.ent-falta-con{border-color:var(--warn-600); background:var(--warn-100);}
+.ent-falta-ok{border-color:var(--ok-600); background:var(--ok-100);}
+.ent-lista-falta{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:13.5px;}
+.ent-link-paso{background:none; border:0; padding:0; text-align:left; font:inherit; color:inherit; font-weight:600; cursor:pointer;}
+.ent-link-paso:hover{text-decoration:underline;}
+.ent-diff-bloque{margin-bottom:12px;}
+.ent-diff-bloque:last-child{margin-bottom:0;}
+.ent-resumen-sec{display:flex; flex-direction:column; gap:6px;}
+.ent-resumen-tit{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+.ent-banner-ok{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:var(--ok-100); color:var(--ok-600); border:1px solid var(--ok-600); border-radius:12px; padding:12px 16px; margin-bottom:14px; font-size:13.5px;}
+.ent-dni-aviso{align-items:center; flex-wrap:wrap;}
+@media (max-width:860px){
+  .ent-rev-grid{grid-template-columns:1fr;}
+}
+@media (max-width:600px){
+  .ent-pasos{gap:6px;}
+  .ent-paso{padding:6px 10px; font-size:12.5px;}
+}

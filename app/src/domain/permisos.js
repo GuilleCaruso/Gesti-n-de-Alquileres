@@ -31,6 +31,7 @@ export const SECCIONES = [
   { key: 'cobranzas', label: 'Cobranzas y recibos', icon: 'cobranzas' },
   { key: 'deudores', label: 'Deudores', icon: 'deudores' },
   { key: 'aumentos', label: 'Aumentos', icon: 'bolt' },
+  { key: 'entrada', label: 'Entrada', icon: 'doc' },
   { key: 'contratos', label: 'Contratos', icon: 'contratos' },
   { key: 'propiedades', label: 'Propiedades', icon: 'propiedades' },
   { key: 'personas', label: 'Personas', icon: 'personas' },
@@ -48,7 +49,7 @@ export const seccionesSistema = (usuario) =>
 // La barra de arriba: tres grupos de trabajo con su nombre y Sistema como ícono. Inicio está en el logo y Carmencita en su campana.
 export const GRUPOS = [
   { key: 'cobranza', label: 'Cobranza', secciones: ['cobranzas', 'deudores', 'aumentos'] },
-  { key: 'administracion', label: 'Administración', secciones: ['contratos', 'propiedades', 'personas'] },
+  { key: 'administracion', label: 'Administración', secciones: ['entrada', 'contratos', 'propiedades', 'personas'] },
   { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'arreglos', 'caja'] },
   { key: 'sistema', label: 'Sistema', icon: 'configuracion', secciones: ['importar', 'usuarios', 'configuracion'] },
 ];

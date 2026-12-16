@@ -2,6 +2,7 @@
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
+import { TIPOS_PROPIEDAD } from '../../domain/entrada.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
 import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -12,7 +13,7 @@ import { personaModal } from './personas.js';
 import { alquilerHtml, fichaContratoHtml } from './contratos.js';
 import { cobrosContratoHtml } from './cobranzas.js';
 
-const TIPOS = ['Casa', 'Departamento', 'Duplex', 'PH', 'Local comercial', 'Galpón', 'Terreno', 'Cochera', 'Otro'];
+const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
 
 export function badgeEstado(estado) {
@@ -80,13 +81,14 @@ export function vistaFicha({ d, id, params }) {
     const extras = [pr.cochera && 'Cochera', pr.patio && 'Patio', pr.terraza && 'Terraza', pr.balcon && 'Balcón'].filter(Boolean).join(' · ') || '—';
     body = `<div class="kv-grid">
       ${kv('Dirección', esc(pr.direccion))}${kv('Localidad', esc(pr.localidad))}
+      ${pr.partido ? kv('Partido', esc(pr.partido)) : ''}
       ${kv('Tipo', esc(pr.tipo))}${kv('Superficie', pr.m2 ? pr.m2 + ' m²' : '—')}
       ${kv('Ambientes', `${pr.ambientes || 0} amb · ${pr.dormitorios || 0} dorm · ${pr.banos || 0} baño(s)`)}${kv('Extras', extras)}
       ${kv('Propietario', owner ? `<a data-accion="ver-persona" data-id="${esc(owner.id)}">${esc(nombreCompleto(owner))}</a> · ${esc(owner.telefono || '')}` : '—')}
       ${kv('Inquilino actual', c ? `<a data-accion="ver-persona" data-id="${esc(c.tenantId)}">${esc(nombreCompleto(P(c.tenantId)))}</a>` : '—')}
       ${kv('Cuenta de gas', esc(pr.nroGas || '—'))}${kv('Cuenta de luz', esc(pr.nroLuz || '—'))}
       ${kv('Cuenta de agua', esc(pr.nroAgua || '—'))}${kv('Partida municipal', esc(pr.nroMunicipal || '—'))}
-    </div>${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
+    </div>${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
   } else if (tab === 'contrato') {
     body = c ? fichaContratoHtml(d, c)
       : `<div class="empty-state">${icon('contratos')}<div class="empty-state-title">Sin contrato vigente</div>
@@ -121,6 +123,7 @@ export function propiedadModal(d, id, alGuardar) {
       <div class="field"><label for="prEstado">Estado</label>${alquilada ? '<input value="Alquilada (tiene contrato vigente)" disabled>' : `<select id="prEstado">${ESTADOS_MANUALES.map((t) => `<option ${t === pr.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</div>
       <div class="field"><label for="prDir">Dirección</label><input id="prDir" value="${esc(pr.direccion || '')}" placeholder="Ej: Belgrano 1234, 1°B"></div>
       <div class="field"><label for="prLoc">Localidad</label><input id="prLoc" value="${esc(pr.localidad || '')}"></div>
+      <div class="field"><label for="prPartido">Partido</label><input id="prPartido" value="${esc(pr.partido || '')}" placeholder="Ej: Moreno"></div>
       <div class="field" style="grid-column:1/-1;"><label for="prOwnerBuscar">Propietario</label>
         <div style="display:flex; gap:8px;">${comboPersona('prOwner', d.personas, pr.ownerId)}
         <button class="btn" id="prNuevoOwner" type="button" ${reservado ? 'disabled' : ''}>${icon('plus')}Nuevo</button></div>${reservado ? '<span class="cell-sub">El propietario lo cambia el administrador.</span>' : ''}</div>
@@ -137,7 +140,11 @@ export function propiedadModal(d, id, alGuardar) {
       ${[['prCochera', 'Cochera', pr.cochera], ['prPatio', 'Patio', pr.patio], ['prTerraza', 'Terraza', pr.terraza], ['prBalcon', 'Balcón', pr.balcon]]
         .map(([i, l, v]) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" id="${i}" ${v ? 'checked' : ''}> ${l}</label>`).join('')}
     </div>
-    <div class="field"><label for="prObs">Observaciones</label><input id="prObs" value="${esc(pr.obs || '')}" placeholder="Opcional"></div>
+    <div class="form-grid" style="margin-bottom:12px;">
+      <div class="field field-ancho"><label for="prDescContrato">Descripción para el contrato</label><textarea id="prDescContrato" rows="2" placeholder="Opcional">${esc(pr.descripcionContrato || '')}</textarea></div>
+      <div class="field field-ancho"><label for="prInstalaciones">Instalaciones</label><textarea id="prInstalaciones" rows="2" placeholder="Opcional">${esc(pr.instalaciones || '')}</textarea></div>
+      <div class="field field-ancho"><label for="prObs">Observaciones</label><input id="prObs" value="${esc(pr.obs || '')}" placeholder="Opcional"></div>
+    </div>
     ${botonesModal(id ? 'Guardar cambios' : 'Guardar propiedad', 'prGuardar')}`, true);
   if (reservado) box.querySelector('#prOwnerBuscar').disabled = true;
   // propietario nuevo sin perder lo cargado: se guarda un borrador y se vuelve a abrir
@@ -147,18 +154,20 @@ export function propiedadModal(d, id, alGuardar) {
   };
   function leer() {
     return {
-      tipo: campo('prTipo'), direccion: campo('prDir'), localidad: campo('prLoc'), ownerId: campo('prOwner'),
+      tipo: campo('prTipo'), direccion: campo('prDir'), localidad: campo('prLoc'), partido: campo('prPartido'), ownerId: campo('prOwner'),
       ambientes: numero('prAmb'), dormitorios: numero('prDorm'), banos: numero('prBanos'), m2: numero('prM2'),
       cochera: tildado('prCochera'), patio: tildado('prPatio'), terraza: tildado('prTerraza'), balcon: tildado('prBalcon'),
-      nroGas: campo('prGas'), nroLuz: campo('prLuz'), nroAgua: campo('prAgua'), nroMunicipal: campo('prMuni'), obs: campo('prObs'),
+      nroGas: campo('prGas'), nroLuz: campo('prLuz'), nroAgua: campo('prAgua'), nroMunicipal: campo('prMuni'),
+      descripcionContrato: campo('prDescContrato'), instalaciones: campo('prInstalaciones'), obs: campo('prObs'),
       ...(document.getElementById('prEstado') ? { estado: campo('prEstado') } : {}),
     };
   }
   function rellenar(b) {
     const set = (i, v) => { const el = document.getElementById(i); if (el) el.value = v ?? ''; };
-    set('prTipo', b.tipo); set('prDir', b.direccion); set('prLoc', b.localidad); elegirPersona('prOwner', b.ownerId);
+    set('prTipo', b.tipo); set('prDir', b.direccion); set('prLoc', b.localidad); set('prPartido', b.partido); elegirPersona('prOwner', b.ownerId);
     set('prAmb', b.ambientes); set('prDorm', b.dormitorios); set('prBanos', b.banos); set('prM2', b.m2 || '');
-    set('prGas', b.nroGas); set('prLuz', b.nroLuz); set('prAgua', b.nroAgua); set('prMuni', b.nroMunicipal); set('prObs', b.obs);
+    set('prGas', b.nroGas); set('prLuz', b.nroLuz); set('prAgua', b.nroAgua); set('prMuni', b.nroMunicipal);
+    set('prDescContrato', b.descripcionContrato); set('prInstalaciones', b.instalaciones); set('prObs', b.obs);
     if (b.estado) set('prEstado', b.estado);
     ['Cochera', 'Patio', 'Terraza', 'Balcon'].forEach((k) => { const el = document.getElementById('pr' + k); if (el) el.checked = !!b[k.toLowerCase()]; });
   }

@@ -1,13 +1,13 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, motivoNoCambiarMoneda, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
-import { comboPersona, fecha, inputFecha, ponerFecha } from '../campos.js';
+import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
@@ -89,6 +89,9 @@ export function fichaContratoHtml(d, c) {
   const persona = (id) => (id && P(id) ? `<a data-accion="ver-persona" data-id="${esc(id)}">${esc(nombreCompleto(P(id)))}</a>` : '—');
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
   const hist = [...(c.historial || [])].reverse();
+  const garIds = garantesDe(c);
+  const garantesHtml = garIds.length ? garIds.map(persona).join(' · ') : '—';
+  const pagoDias = c.diaPagoDesde ? `Del ${esc(c.diaPagoDesde)} al ${esc(c.diaVencimiento || 10)} de cada mes` : esc(c.diaVencimiento || 10);
   return `
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
@@ -102,14 +105,18 @@ export function fichaContratoHtml(d, c) {
     <div class="kv-grid">
       ${kv('N° de contrato', esc(c.numero || '—'))}${kv('Estado', badgeEstado(c.estado))}
       ${kv('Inquilino', persona(c.tenantId))}${kv('Inquilino 2', persona(c.tenantId2))}
-      ${kv('Garante', persona(c.guarantorId))}${kv('Propietario', persona(c.ownerId))}
+      ${kv(garIds.length > 1 ? 'Garantes' : 'Garante', garantesHtml)}${kv('Propietario', persona(c.ownerId))}
+      ${c.destino ? kv('Destino', esc(c.destino)) : ''}${c.plazoMeses ? kv('Plazo', `${esc(c.plazoMeses)} meses`) : ''}
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
       ${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))) ? kv('Mes del contrato', esc(textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))).replace(/^mes/, 'Mes')) + ' (este mes)') : ''}
       ${kv('Alquiler actual', alquilerHtml(c, hoyIso()) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
       ${kv('Actualización', sinAumento(c) ? 'Sin aumento' : `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
       ${kv('Próxima actualización', fdate(c.proxAct) + (pendienteActualizacion(c, hoyIso()) ? ` <span class="badge badge-warn">${icon('alert')}Pendiente</span>` : ''))}
       ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
-      ${kv('Vence cada mes el día', esc(c.diaVencimiento || 10))}
+      ${kv(c.diaPagoDesde ? 'Días de pago' : 'Vence cada mes el día', pagoDias)}
+      ${c.multaDiariaPct != null && c.multaDiariaPct !== '' ? kv('Multa diaria', `${esc(c.multaDiariaPct)}%`) : ''}
+      ${c.primerMesFirma ? kv('Primer mes al firmar', esc(c.primerMesFirma)) : ''}
+      ${c.serviciosACargo ? kv('Servicios a cargo del inquilino', esc(c.serviciosACargo)) : ''}
     </div>
     ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(c.obs)}</div>` : ''}
     <div class="divider"></div>
@@ -128,6 +135,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const disponibles = d.propiedades.filter((pr) => pr.estado !== 'Baja' && (!contratoVigente(d.contratos, pr.id) || pr.id === c.propertyId))
     .sort((a, b) => a.direccion.localeCompare(b.direccion));
   const selPersona = (idSel, valor, rol) => `<div style="display:flex; gap:8px;">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
+  const garIniciales = garantesDe(v);
+  let garantesExtras = garIniciales.slice(1);
+  const filaGaranteExtra = (idx, valor) => `<div class="field field-ancho" data-gar-extra="${idx}"><label for="ctGaranteExtra${idx}Buscar">Garante ${idx + 2}</label><div style="display:flex; gap:8px;">${comboPersona(`ctGaranteExtra${idx}`, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="ctGaranteExtra${idx}" data-rol="Garante">${icon('plus')}Nueva</button><button class="btn btn-ghost btn-danger" type="button" data-quitar-gar="${idx}" aria-label="Quitar garante ${idx + 2}">Quitar</button></div></div>`;
   const h = v.honorarios || HONORARIOS_DEFAULT;
   // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
   const reservado = !!id && !esAdmin(perfilEnUso());
@@ -145,8 +155,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctNumero">N° de contrato</label><input id="ctNumero" value="${esc(v.numero || '')}" placeholder="Número interno"></div>
       <div class="field"><label for="ctTenantBuscar">Inquilino</label>${selPersona('ctTenant', v.tenantId, 'Inquilino')}</div>
       <div class="field"><label for="ctTenant2Buscar">Inquilino 2 (opcional)</label>${selPersona('ctTenant2', v.tenantId2, 'Inquilino')}</div>
-      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', v.guarantorId, 'Garante')}</div>
+      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', garIniciales[0] || '', 'Garante')}<button class="btn btn-sm btn-ghost" type="button" id="ctAgregarGarante" style="align-self:flex-start; margin-top:4px;">${icon('plus')}Agregar otro garante</button></div>
       <div class="field"><label for="ctDia">Vence cada mes el día</label><input type="number" id="ctDia" min="1" max="28" value="${v.diaVencimiento || 10}"></div>
+      <div id="ctGarantesExtras" class="field-ancho" style="display:${garantesExtras.length ? 'grid' : 'none'}; grid-template-columns:1fr; gap:10px;">${garantesExtras.map((gid, i) => filaGaranteExtra(i, gid)).join('')}</div>
     </div>
     <div class="divider"></div>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -201,14 +212,44 @@ export function contratoModal(d, id, propiedadId, borrador) {
   box.querySelector('#ctInicio').addEventListener('input', alCambiarInicio);
   box.querySelector('#ctInicio').addEventListener('change', alCambiarInicio);
 
-  const leer = () => ({
-    propertyId: campo('ctProp'), numero: campo('ctNumero'), tenantId: campo('ctTenant'), tenantId2: campo('ctTenant2') || null,
-    guarantorId: campo('ctGarante') || null, diaVencimiento: Math.min(28, Math.max(1, numero('ctDia') || 10)),
-    inicio: fecha('ctInicio'), fin: fecha('ctFin'), alquilerActual: numero('ctAlquiler'), deposito: numero('ctDeposito') || null,
-    tipoAumento: campo('ctTipo'), pctFijo: numero('ctPct') || null, frecuencia: Number(campo('ctFrec')), proxAct: fecha('ctProx'),
-    expensas: { aplica: tildado('ctExpAplica'), monto: numero('ctExpMonto') }, serviciosMes: numero('ctServ'), honorarios: { tipo: campo('ctHonTipo'), valor: numero('ctHonValor') },
-    obs: campo('ctObs'), revisarAumento: false, moneda: campo('ctMoneda') || 'ARS',
-  });
+  const leerGarantes = () => {
+    const extras = [...box.querySelectorAll('#ctGarantesExtras [data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
+    return normalizarGarantes([campo('ctGarante'), ...extras]);
+  };
+
+  const leer = () => {
+    const { guarantorIds, guarantorId } = leerGarantes();
+    return {
+      propertyId: campo('ctProp'), numero: campo('ctNumero'), tenantId: campo('ctTenant'), tenantId2: campo('ctTenant2') || null,
+      guarantorId, guarantorIds, diaVencimiento: Math.min(28, Math.max(1, numero('ctDia') || 10)),
+      inicio: fecha('ctInicio'), fin: fecha('ctFin'), alquilerActual: numero('ctAlquiler'), deposito: numero('ctDeposito') || null,
+      tipoAumento: campo('ctTipo'), pctFijo: numero('ctPct') || null, frecuencia: Number(campo('ctFrec')), proxAct: fecha('ctProx'),
+      expensas: { aplica: tildado('ctExpAplica'), monto: numero('ctExpMonto') }, serviciosMes: numero('ctServ'), honorarios: { tipo: campo('ctHonTipo'), valor: numero('ctHonValor') },
+      obs: campo('ctObs'), revisarAumento: false, moneda: campo('ctMoneda') || 'ARS',
+    };
+  };
+
+  const repintarExtras = () => {
+    const cont = box.querySelector('#ctGarantesExtras');
+    cont.style.display = garantesExtras.length ? 'grid' : 'none';
+    cont.innerHTML = garantesExtras.map((gid, i) => filaGaranteExtra(i, gid)).join('');
+    prepararCampos(cont);
+    conectarBotonesPersona(cont);
+    cont.querySelectorAll('[data-quitar-gar]').forEach((b) => {
+      b.onclick = () => {
+        const actuales = [...cont.querySelectorAll('[data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
+        actuales.splice(Number(b.dataset.quitarGar), 1);
+        garantesExtras = actuales;
+        repintarExtras();
+      };
+    });
+  };
+  box.querySelector('#ctAgregarGarante').onclick = () => {
+    const cont = box.querySelector('#ctGarantesExtras');
+    const actuales = [...cont.querySelectorAll('[data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
+    garantesExtras = [...actuales, ''];
+    repintarExtras();
+  };
 
   // al renovar (o corregir el alquiler de un contrato renovado) se dice desde qué mes rige
   const pintarRige = () => {
@@ -227,17 +268,33 @@ export function contratoModal(d, id, propiedadId, borrador) {
   tipoSel.addEventListener('change', pintarAumento);
   pintarAumento();
 
-  // persona nueva sin perder lo cargado
-  box.querySelectorAll('[data-nueva-persona]').forEach((b) => {
-    b.onclick = () => {
-      const borr = { ...leer(), ...(deudaPreferida ? { deudaDesde: deudaPreferida } : {}) };
-      const destino = b.dataset.nuevaPersona;
-      personaModal(d, null, (nueva) => {
-        const clave = { ctTenant: 'tenantId', ctTenant2: 'tenantId2', ctGarante: 'guarantorId' }[destino];
-        setTimeout(() => contratoModal(d, id, propiedadId, { ...borr, [clave]: nueva }), 300);
-      }, b.dataset.rol);
-    };
-  });
+  // persona nueva sin perder lo cargado (conservando todos los garantes)
+  function conectarBotonesPersona(raiz) {
+    raiz.querySelectorAll('[data-nueva-persona]').forEach((b) => {
+      b.onclick = () => {
+        const borr = { ...leer(), ...(deudaPreferida ? { deudaDesde: deudaPreferida } : {}) };
+        const destino = b.dataset.nuevaPersona;
+        personaModal(d, null, (nueva) => {
+          const sig = { ...borr };
+          if (destino === 'ctTenant') sig.tenantId = nueva;
+          else if (destino === 'ctTenant2') sig.tenantId2 = nueva;
+          else if (destino === 'ctGarante') {
+            const { guarantorIds, guarantorId } = normalizarGarantes([nueva, ...(borr.guarantorIds || []).slice(1)]);
+            sig.guarantorIds = guarantorIds; sig.guarantorId = guarantorId;
+          } else if (destino.startsWith('ctGaranteExtra')) {
+            const idx = Number(destino.slice('ctGaranteExtra'.length));
+            const lista = [borr.guarantorId || '', ...(borr.guarantorIds || []).slice(1)];
+            lista[idx + 1] = nueva;
+            const { guarantorIds, guarantorId } = normalizarGarantes(lista);
+            sig.guarantorIds = guarantorIds; sig.guarantorId = guarantorId;
+          }
+          setTimeout(() => contratoModal(d, id, propiedadId, sig), 300);
+        }, b.dataset.rol);
+      };
+    });
+  }
+  conectarBotonesPersona(box);
+  if (garantesExtras.length) repintarExtras();
 
   const guardarBtn = box.querySelector('#ctGuardar');
   guardarBtn.onclick = async () => {
@@ -300,8 +357,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
     }
     const ok = await intentar(async () => {
       nuevoId = await guardar('contratos', id, datosC);
-      // el inquilino y el garante quedan con su rol en Personas
-      for (const [pid, rol] of [[x.tenantId, 'Inquilino'], [x.tenantId2, 'Inquilino'], [x.guarantorId, 'Garante']]) {
+      // el inquilino y todos los garantes quedan con su rol en Personas
+      const rolesAsignar = [[x.tenantId, 'Inquilino'], [x.tenantId2, 'Inquilino'], ...garantesDe(x).map((gid) => [gid, 'Garante'])];
+      for (const [pid, rol] of rolesAsignar) {
         const p = pid && d.personas.find((y) => y.id === pid);
         if (p && !(p.roles || []).includes(rol)) await guardar('personas', pid, { roles: [...(p.roles || []), rol] });
       }

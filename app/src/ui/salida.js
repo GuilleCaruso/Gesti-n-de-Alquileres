@@ -4,12 +4,13 @@ import { detenerDatos } from '../services/datos.js';
 import { hayCambiosSinEnviar, salir } from '../services/sesion.js';
 import { aviso, modalAbierto, ventanaConDatos } from './base.js';
 import { hayBorradoresSinGuardar } from './modulos/carmencita.js';
+import { hayEntradaSinGuardar } from './modulos/entrada.js';
 
 // campos escritos en la pantalla o en el panel (los filtros y buscadores no cuentan)
 const tocados = (id) => [...(document.getElementById(id)?.querySelectorAll('input:not([data-filtro]), textarea:not([data-filtro])') || [])]
   .some((i) => !['file', 'checkbox', 'radio', 'hidden'].includes(i.type) && i.value !== i.defaultValue);
 
-export const hayDatosSinGuardar = () => ventanaConDatos() || tocados('view') || tocados('caruPanel') || hayBorradoresSinGuardar();
+export const hayDatosSinGuardar = () => ventanaConDatos() || tocados('view') || tocados('caruPanel') || hayBorradoresSinGuardar() || hayEntradaSinGuardar();
 
 async function cerrarSesion() {
   try {

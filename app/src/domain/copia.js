@@ -1,6 +1,8 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
 import { conCargos } from './cargos.js';
+import { garantesDe } from './consultas.js';
+import { ESTADOS_ENTRADA } from './entrada.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -84,6 +86,32 @@ function hojasLiquidaciones({ personas, liquidaciones = [] }) {
   return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', ...columna('Adelantos'), 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Redondeo', 'A pagar', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
 }
 
+// Entradas de alquileres nuevos: solo cuando ya hay alguna cargada.
+function hojasEntradas({ entradas = [] }) {
+  if (!entradas.length) return [];
+  const nom = (s) => (s?.datos ? `${s.datos.apellido || ''}, ${s.datos.nombre || ''}`.replace(/^,\s*|,\s*$/g, '') : '');
+  return [{ sheet: 'Entradas', data: [
+    ['Estado', 'N° contrato', 'Dirección', 'Localidad', 'Propietario', 'Inquilinos', 'Garantes', 'Moneda', 'Alquiler', 'Inicio', 'Fin', 'Creada por', 'Enviada por', 'Confirmada por', 'Descartada (motivo)'],
+    ...entradas.map((e) => [
+      ESTADOS_ENTRADA[e.estado] || e.estado || '',
+      e.condiciones?.numero || '',
+      e.propiedad?.datos?.direccion || '',
+      e.propiedad?.datos?.localidad || '',
+      nom(e.propietario),
+      (e.inquilinos || []).map(nom).filter(Boolean).join(' | '),
+      (e.garantes || []).map(nom).filter(Boolean).join(' | '),
+      pesosODolares(e.condiciones?.moneda),
+      e.condiciones?.alquiler ?? null,
+      fechaTexto(e.condiciones?.inicio),
+      fechaTexto(e.condiciones?.fin),
+      e.creadoNombre || e.creadoPor || '',
+      e.enviadoNombre || e.enviadoPor || '',
+      e.confirmadoNombre || e.confirmadoPor || '',
+      e.descartada?.motivo || '',
+    ]),
+  ] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -99,7 +127,7 @@ export function hojasCopia(datos) {
   return [
     { sheet: 'Contratos', data: [
       ['N°', 'Estado', 'Dirección', 'Localidad', 'Inquilino', 'Inquilino 2', 'Garante', 'Propietario', 'Inicio', 'Fin', 'Moneda', 'Alquiler actual', 'Depósito', 'Tipo de aumento', 'Cada (meses)', 'Próximo aumento', 'Expensas', 'Honorarios', 'Vence el día', 'Observaciones'],
-      ...contratos.slice().sort(porNumero).map((c) => [c.numero || '', c.estado || '', PR(c.propertyId).direccion || '', PR(c.propertyId).localidad || '', nombre(P(c.tenantId)), nombre(P(c.tenantId2)), nombre(P(c.guarantorId)), nombre(P(c.ownerId)),
+      ...contratos.slice().sort(porNumero).map((c) => [c.numero || '', c.estado || '', PR(c.propertyId).direccion || '', PR(c.propertyId).localidad || '', nombre(P(c.tenantId)), nombre(P(c.tenantId2)), garantesDe(c).map((id) => nombre(P(id))).filter(Boolean).join(' | '), nombre(P(c.ownerId)),
         fechaTexto(c.inicio), fechaTexto(c.fin), c.moneda === 'USD' ? 'Dólares' : 'Pesos', c.alquilerActual ?? null, c.deposito ?? null, tipo(c), c.frecuencia ?? null, fechaTexto(c.proxAct),
         c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : null, hon(c.honorarios, c.moneda), c.diaVencimiento ?? null, c.obs || '']),
     ] },
@@ -125,6 +153,7 @@ export function hojasCopia(datos) {
     ...hojasGastos(datos),
     ...hojasArreglos(datos),
     ...hojasLiquidaciones(datos),
+    ...hojasEntradas(datos),
   ];
 }
 
