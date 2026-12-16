@@ -56,6 +56,7 @@ try {
   const usd = await alta('701', 'Dolar 1', { moneda: 'USD', alquilerActual: 500, alquilerInicial: 500, proxAct: '2025-12-01' });
   await ir('#/aumentos');
   await pg.waitForSelector('#view tr:has-text("Dolar 1")');
+  ok('si config/indices no existe todavía, cuenta como leído en cero y se puede cargar', (await pg.inputValue('#idxIcl')) === '0' && (await pg.inputValue('#idxIpc')) === '0' && (await pg.locator('[data-accion="guardar-indices"]').isEnabled()));
   await editar(usd);
   await pg.selectOption('#ctTipo', 'SinAumento');
   ok('"Sin aumento" oculta frecuencia, % y próxima actualización', !(await pg.locator('#ctFrec').isVisible()) && !(await pg.locator('#ctPct').isVisible()) && !(await pg.locator('#ctProx').isVisible()));
@@ -100,6 +101,7 @@ try {
   await pg.click('#coOk');
   const cobrado = await cuandoSeVea(() => dato('pagos', `${dos.id}_${mes(-2)}`), (p) => p?.estado === 'Pagado');
   ok('un mes del finalizado se cobra desde Cobranzas', cobrado?.estado === 'Pagado');
+  await pg.waitForSelector('#modalOverlay.show .receipt-box');
   await pg.click('.modal-box [data-cerrar]'); // el recibo que se abre al cobrar
   await ir('#/deudores');
   const queda = await cuandoSeVea(() => pg.locator('#view tr:has-text("Salida 2")').innerText(), (t) => t.includes(`${n - 1} mes`));
@@ -130,6 +132,125 @@ try {
   const casilla = (direccion) => pg.locator(`#view tr:has-text("${direccion}") input[id^="nuevo_"]`);
   ok('el trimestral sigue con el monto sugerido', await cuandoSeVea(() => casilla('Auto 3').inputValue(), (v) => v === '108000') === '108000');
   ok('a un semestral por ICL no se le sugiere el índice del mes', (await casilla('Seis 6').inputValue()) === '' && (await casilla('Seis 6').getAttribute('placeholder')) === 'A mano');
+
+  // con la lectura de índices demorada: no aparece el trimestral, no se ven ceros ni cantidades, y no se puede guardar
+  const ctxDemora = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
+  await ctxDemora.addInitScript(() => { window.impresiones = 0; window.print = () => { window.impresiones += 1; }; });
+  await ctxDemora.route('**/src/services/datos.js', async (route) => {
+    const res = await route.fetch();
+    const cuerpo = (await res.text()).replace(
+      /\bonSnapshot\b/,
+      'onSnapshot as __onSnapshot',
+    ).replace(
+      /from\s+["'][^"']*firebase_firestore[^"']*["'];/,
+      (m) => `${m}\nconst onSnapshot = (ref, ...rest) => { if (ref?.path === 'config/indices') { let baja = () => {}; const errCb = rest.length >= 2 && typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] : null; window.__soltarIndices = () => { baja = __onSnapshot(ref, ...rest); }; window.__fallarIndices = () => { if (errCb) errCb(new Error('falla simulada')); }; return () => baja(); } return __onSnapshot(ref, ...rest); };`,
+    );
+    await route.fulfill({ response: res, body: cuerpo });
+  });
+  const dem = await ctxDemora.newPage();
+  dem.on('pageerror', (e) => errores.push(e.message));
+  await dem.goto(BASE + '#/aumentos?filtro=manuales');
+  await dem.fill('#loginEmail', 'carmen@test.com'); await dem.fill('#loginClave', 'clave-emp-1'); await dem.click('#loginBtn');
+  await cuandoSeVea(
+    () => dem.evaluate(async () => {
+      const m = await import('/src/services/datos.js');
+      return m.datos().contratos.length >= 4 && typeof window.__soltarIndices === 'function';
+    }),
+    Boolean,
+  );
+  await dem.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const textoDemora = await dem.locator('#view').innerText();
+  ok('con índices demorados muestra Cargando y no muestra el trimestral ni la lista manual ni cantidades',
+    textoDemora.includes('Cargando') && !textoDemora.includes('Auto 3') && !textoDemora.includes('Seis 6') && !textoDemora.includes('Requieren actualización manual') && !textoDemora.includes('actualización vencida'));
+  ok('con índices demorados no se ven casillas en cero', (await dem.locator('#idxIcl, #idxIpc').count()) === 0);
+  const sinGuardarDemora = await dem.evaluate(async (autoId) => {
+    const { acciones } = await import('/src/ui/modulos/aumentos.js');
+    const { datos } = await import('/src/services/datos.js');
+    const boton = document.querySelector('[data-accion="guardar-indices"]');
+    if (!boton) {
+      acciones['guardar-indices']({ d: datos() });
+      acciones['aplicar-aumento']({ d: datos(), ds: { id: autoId } });
+      acciones['actualizar-pendientes']({ d: datos(), ds: {} });
+      acciones['nota-aumento']({ d: datos(), ds: { id: autoId } });
+      acciones['notas-pendientes']({ d: datos(), ds: {} });
+    }
+    return {
+      sinBoton: !boton,
+      sinModal: !document.getElementById('modalOverlay')?.classList.contains('show'),
+      sinImpresion: window.impresiones === 0,
+    };
+  }, auto.id);
+  const indicesEnBase = await pg.evaluate(async () => (await import('/src/services/datos.js')).leerDelServidor('config', 'indices'));
+  ok('con índices demorados no se puede guardar, aplicar ni imprimir notas',
+    sinGuardarDemora.sinBoton && sinGuardarDemora.sinModal && sinGuardarDemora.sinImpresion && indicesEnBase?.ICL === 7.5);
+
+  await dem.evaluate(() => window.__soltarIndices());
+  await dem.waitForSelector('#view tr:has-text("Seis 6")');
+  const listaDespues = await dem.locator('#view tbody').innerText();
+  ok('al llegar los índices se muestran los valores reales y no aparece el trimestral', (await dem.inputValue('#idxIcl')) === '7.5' && !listaDespues.includes('Auto 3'));
+
+  // si ya se leyeron y se corta la conexión, la pantalla sigue funcionando como hoy
+  await ctxDemora.setOffline(true);
+  await dem.evaluate(() => { location.hash = '#/contratos'; });
+  await dem.waitForSelector('#view .page-title:has-text("Contratos")');
+  await dem.evaluate(() => { location.hash = '#/aumentos?filtro=manuales'; });
+  await dem.waitForSelector('#view tr:has-text("Seis 6")');
+  ok('si ya se leyeron y se corta la conexión, la pantalla sigue como hoy', (await dem.inputValue('#idxIcl')) === '7.5' && !(await dem.locator('#view').innerText()).includes('No se pudieron leer'));
+  await ctxDemora.setOffline(false);
+
+  // al salir o detener datos vuelve a "sin leer"
+  const trasDetener = await dem.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    const antes = m.datos().indicesListos;
+    m.detenerDatos();
+    const d = m.datos();
+    return { antes, despues: d.indicesListos, error: d.errorIndices, icl: d.indices.ICL, ipc: d.indices.IPC };
+  });
+  ok('al salir o cambiar de usuario vuelve a "sin leer"', trasDetener.antes === true && trasDetener.despues === false && trasDetener.error === false && trasDetener.icl === 0 && trasDetener.ipc === 0);
+  await ctxDemora.close();
+
+  // si falla la lectura de los índices: avisa y no deja guardar, aplicar ni imprimir notas
+  const ctxError = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
+  await ctxError.addInitScript(() => { window.impresiones = 0; window.print = () => { window.impresiones += 1; }; });
+  await ctxError.route('**/src/services/datos.js', async (route) => {
+    const res = await route.fetch();
+    const cuerpo = (await res.text()).replace(
+      /\bonSnapshot\b/,
+      'onSnapshot as __onSnapshot',
+    ).replace(
+      /from\s+["'][^"']*firebase_firestore[^"']*["'];/,
+      (m) => `${m}\nconst onSnapshot = (ref, ...rest) => { if (ref?.path === 'config/indices') { const errCb = rest.length >= 2 && typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] : null; window.__fallarIndices = () => { if (errCb) errCb(new Error('falla simulada')); }; return () => {}; } return __onSnapshot(ref, ...rest); };`,
+    );
+    await route.fulfill({ response: res, body: cuerpo });
+  });
+  const errPg = await ctxError.newPage();
+  errPg.on('pageerror', (e) => errores.push(e.message));
+  await errPg.goto(BASE + '#/aumentos');
+  await errPg.fill('#loginEmail', 'carmen@test.com'); await errPg.fill('#loginClave', 'clave-emp-1'); await errPg.click('#loginBtn');
+  await cuandoSeVea(() => errPg.evaluate(() => typeof window.__fallarIndices === 'function'), Boolean);
+  await errPg.evaluate(() => window.__fallarIndices());
+  const textoError = await cuandoSeVea(() => errPg.locator('#view').innerText(), (t) => t.includes('No se pudieron leer'));
+  const bloqError = await errPg.evaluate(async (autoId) => {
+    const { acciones } = await import('/src/ui/modulos/aumentos.js');
+    const { datos } = await import('/src/services/datos.js');
+    const hayAcciones = document.querySelectorAll('[data-accion="guardar-indices"], [data-accion="aplicar-aumento"], [data-accion="actualizar-pendientes"], [data-accion="notas-pendientes"]').length;
+    if (!hayAcciones) {
+      acciones['guardar-indices']({ d: datos() });
+      acciones['aplicar-aumento']({ d: datos(), ds: { id: autoId } });
+      acciones['actualizar-pendientes']({ d: datos(), ds: {} });
+      acciones['nota-aumento']({ d: datos(), ds: { id: autoId } });
+      acciones['notas-pendientes']({ d: datos(), ds: {} });
+    }
+    return {
+      sinBotones: hayAcciones === 0,
+      sinModal: !document.getElementById('modalOverlay')?.classList.contains('show'),
+      sinImpresion: window.impresiones === 0,
+      aviso: document.getElementById('toast')?.innerText || '',
+    };
+  }, auto.id);
+  ok('si falla la lectura de los índices, avisa y no deja guardar, aplicar ni imprimir notas',
+    textoError.includes('No se pudieron leer los índices') && bloqError.sinBotones && bloqError.sinModal && bloqError.sinImpresion && bloqError.aviso.includes('No se pudieron leer los índices'));
+  await ctxError.close();
 
   // la empleada entra directo con el enlace
   const ctxEmp = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });

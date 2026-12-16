@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => {
     aviso: vi.fn(),
     confirmar: vi.fn(),
     cerrarModal: vi.fn(),
+    imprimir: vi.fn(),
     intentar: vi.fn(),
+    abrirWhatsApp: vi.fn(),
     perfil: { uid: 'admin', rol: 'admin', activo: true },
   };
 });
@@ -49,7 +51,7 @@ vi.mock('../../src/ui/base.js', () => ({
   docFoot: () => '',
   docHead: () => '',
   hoyIso: () => '2026-12-16',
-  imprimir: vi.fn(),
+  imprimir: mocks.imprimir,
   intentar: mocks.intentar,
   lupa: '',
   numero: (id) => { const v = parseFloat(String(mocks.valores[id] ?? '').replace(',', '.')); return Number.isFinite(v) ? v : 0; },
@@ -57,7 +59,7 @@ vi.mock('../../src/ui/base.js', () => ({
   selectorOrden: () => '',
   perfilEnUso: () => mocks.perfil,
   tildado: (id) => !!mocks.tildes[id],
-  abrirWhatsApp: vi.fn(),
+  abrirWhatsApp: mocks.abrirWhatsApp,
 }));
 
 vi.mock('../../src/ui/campos.js', () => ({
@@ -77,7 +79,7 @@ vi.mock('../../src/ui/modulos/cobranzas.js', () => ({
   cobrosContratoHtml: () => '',
 }));
 
-import { acciones as accionesAumentos } from '../../src/ui/modulos/aumentos.js';
+import { acciones as accionesAumentos, vista as vistaAumentos } from '../../src/ui/modulos/aumentos.js';
 import { contratoModal } from '../../src/ui/modulos/contratos.js';
 import { propiedadModal } from '../../src/ui/modulos/propiedades.js';
 import { personaModal } from '../../src/ui/modulos/personas.js';
@@ -150,7 +152,7 @@ describe('C1 · Aumentos: Actualizar todos y su Deshacer en un solo lote', () =>
       { id: 'c1', numero: '1', estado: 'Activo', moneda: 'ARS', alquilerActual: 100000, tipoAumento: 'ICL', frecuencia: 3, proxAct: '2026-12-01', historial: [] },
       { id: 'c2', numero: '2', estado: 'Activo', moneda: 'ARS', alquilerActual: 200000, tipoAumento: 'ICL', frecuencia: 3, proxAct: '2026-12-01', historial: [] },
     ];
-    const d = { contratos, indices: { ICL: 10, IPC: 5 } };
+    const d = { contratos, indices: { ICL: 10, IPC: 5 }, indicesListos: true };
     let confirmarFn = null;
     let deshacerFn = null;
     let intento = null;
@@ -189,6 +191,44 @@ describe('C1 · Aumentos: Actualizar todos y su Deshacer en un solo lote', () =>
       ['contratos', 'c1', 100000],
       ['contratos', 'c2', 200000],
     ]);
+  });
+
+  test('sin índices leídos o con error, Aumentos muestra carga/aviso y bloquea todas las acciones', () => {
+    const contratos = [
+      { id: 'c1', numero: '1', estado: 'Activo', moneda: 'ARS', alquilerActual: 100000, tipoAumento: 'ICL', frecuencia: 3, proxAct: '2026-12-01', propertyId: 'p1', tenantId: 't1', historial: [] },
+    ];
+    const base = { personas: [{ id: 't1', nombre: 'Juan', apellido: 'P', telefono: '11 5555-0000' }], propiedades: [{ id: 'p1', direccion: 'Auto 3', localidad: 'Moreno' }], contratos, indices: { ICL: 0, IPC: 0 } };
+    const params = new URLSearchParams('filtro=manuales');
+
+    for (const [estado, textoEsperado] of [
+      [{ indicesListos: false, errorIndices: false }, 'Cargando…'],
+      [{ indicesListos: false, errorIndices: true }, 'No se pudieron leer los índices'],
+      [{ indicesListos: true, errorIndices: true }, 'No se pudieron leer los índices'],
+    ]) {
+      vi.clearAllMocks();
+      const d = { ...base, ...estado };
+      const html = vistaAumentos({ d, params });
+      expect(html).toContain(textoEsperado);
+      expect(html).not.toContain('idxIcl');
+      expect(html).not.toContain('Auto 3');
+      expect(html).not.toContain('Requieren actualización manual');
+      expect(html).not.toContain('actualización vencida');
+
+      accionesAumentos['guardar-indices']({ d });
+      accionesAumentos['aplicar-aumento']({ d, ds: { id: 'c1' } });
+      accionesAumentos['actualizar-pendientes']({ d, ds: {} });
+      accionesAumentos['nota-aumento']({ d, ds: { id: 'c1' } });
+      accionesAumentos['notas-pendientes']({ d, ds: {} });
+      accionesAumentos['whatsapp-aumento']({ d, ds: { id: 'c1' } });
+
+      expect(mocks.aviso).toHaveBeenCalledTimes(6);
+      expect(mocks.guardarIndices).not.toHaveBeenCalled();
+      expect(mocks.confirmar).not.toHaveBeenCalled();
+      expect(mocks.actualizar).not.toHaveBeenCalled();
+      expect(mocks.actualizarLote).not.toHaveBeenCalled();
+      expect(mocks.imprimir).not.toHaveBeenCalled();
+      expect(mocks.abrirWhatsApp).not.toHaveBeenCalled();
+    }
   });
 });
 

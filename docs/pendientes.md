@@ -79,7 +79,6 @@ Nada por ahora.
 60. El aviso de liquidaciones sin pagar recorre todas las liquidaciones por cada una: con años de historia conviene agruparlas por propietario. (14/12)
 61. Adelantos: un cobro sin cuenta (fecha anterior al arranque) no los recupera; si se adelanta y cobra el mismo mes a la vez, el propietario puede cobrar dos veces. (14/12)
 62. Adelantos: la base no verifica que un cobro devuelva lo adelantado, ni los honorarios retirables, ni que anular una liquidación anule sus adelantos. (14/12)
-63. Aumentos: si se entra directo a la lista manual antes de que lleguen los índices, un trimestral aparece ahí por un instante. Hace que `flujo-tanda2` falle alguna vez. (14/12)
 64. Adelantos: si no se pueden leer, nadie puede cobrar con cuenta (a propósito: peor sería pagarle dos veces al propietario). Un cobro que devolvió un adelanto no se puede "Restaurar": se carga de nuevo. Si se anula la liquidación, la tarea del adelanto queda hasta marcarla "Visto", y la base no verifica el monto que adelanta un empleado. (14/12)
 
 ## Seguridad: solo usando la base por fuera de la app (baja prioridad)
