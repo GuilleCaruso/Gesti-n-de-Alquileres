@@ -9,9 +9,11 @@ import {
   cambiosEnExistentes,
   contarParaConfirmar,
   entradaVacia,
+  mesesPrimerMesFirma,
   normalizarDni,
   ordenarEntradas,
   revisarEntrada,
+  textoPrimerMesFirma,
   validarAntesDeConfirmar,
 } from '../../src/domain/entrada.js';
 
@@ -59,7 +61,7 @@ function entradaCompleta() {
   e.condiciones.multaDiariaPct = 0.5;
   e.condiciones.serviciosACargo = 'Luz, gas y agua';
   e.condiciones.deposito = 450000;
-  e.condiciones.primerMesFirma = 'Enero 2027';
+  e.condiciones.primerMesFirma = '2027-01';
   return e;
 }
 
@@ -75,7 +77,9 @@ describe('fechas en Entrada', () => {
 
 describe('revisión en dos grupos (app vs contrato)', () => {
   test('una entrada mínima para la app se puede enviar, aunque falten datos para el contrato', () => {
-    const rev = revisarEntrada(entradaMinimaApp());
+    const e = entradaMinimaApp();
+    e.condiciones.primerMesFirma = '';
+    const rev = revisarEntrada(e);
     expect(rev.faltanApp).toEqual([]);
     expect(rev.listaParaEnviar).toBe(true);
     // faltan datos de contrato en propiedad, propietario, inquilino, garantes (0) y condiciones
@@ -92,6 +96,20 @@ describe('revisión en dos grupos (app vs contrato)', () => {
     expect(campos).toContain('primerMesFirma');
     // domicilio NO se pide al inquilino
     expect(campos).not.toContain('Inquilino.domicilio');
+  });
+
+  test('punto 4: primer mes que se paga al firmar propone el mes de inicio, acepta Ninguno y formatea AAAA-MM', () => {
+    const vacia = entradaVacia('2027-01-01');
+    expect(vacia.condiciones.primerMesFirma).toBe('2027-01');
+    expect(mesesPrimerMesFirma('2027-01-01')).toEqual(['2026-12', '2027-01', '2027-02', '2027-03', '2027-04']);
+    expect(mesesPrimerMesFirma('2027-01-01', '2026-10')).toContain('2026-10');
+    expect(textoPrimerMesFirma('2027-01')).toBe('Enero 2027');
+    expect(textoPrimerMesFirma('ninguno')).toBe('Ninguno');
+    expect(textoPrimerMesFirma('')).toBe('—');
+    const e = entradaCompleta();
+    e.condiciones.primerMesFirma = 'ninguno';
+    expect(revisarEntrada(e).faltanApp).toEqual([]);
+    expect(revisarEntrada(e).faltanContrato).toEqual([]);
   });
 
   test('una entrada completa no tiene faltantes en ningún grupo (aunque el inquilino no tenga domicilio)', () => {
@@ -173,12 +191,79 @@ describe('cambios en existentes y validación previa en servidor', () => {
 
   test('muestra antes y después sin pisar campos con vacío, e incluye cambio de dueño', () => {
     const e = entradaCompleta();
-    e.propiedad = { modo: 'existente', id: 'pr1', datos: { ...propiedades[0], partido: 'Moreno', descripcionContrato: 'Lote amplio' } };
-    e.propietario = { modo: 'existente', id: 'pOtro', datos: { nombre: 'Diego', apellido: 'Sosa', dni: '24.000.222', domicilio: 'Nueva 200', telefono: '' } };
+    e.propiedad = {
+      modo: 'existente',
+      id: 'pr1',
+      base: { ...propiedades[0], ownerId: 'pProp' },
+      datos: { ...propiedades[0], partido: 'Moreno', descripcionContrato: 'Lote amplio' },
+    };
+    e.propietario = {
+      modo: 'existente',
+      id: 'pOtro',
+      base: { nombre: 'Diego', apellido: 'Sosa', dni: '24.000.222', domicilio: '', telefono: '' },
+      datos: { nombre: 'Diego', apellido: 'Sosa', dni: '24.000.222', domicilio: 'Nueva 200', telefono: '' },
+    };
     const diffs = cambiosEnExistentes(e, { personas, propiedades });
     expect(diffs).toHaveLength(2);
     expect(diffs[0].cambios.map((c) => c.campo)).toEqual(['partido', 'descripcionContrato', 'ownerId']);
-    expect(diffs[1].cambios).toEqual([{ campo: 'domicilio', etiqueta: 'Domicilio', antes: '—', despues: 'Nueva 200' }]);
+    expect(diffs[1].cambios).toEqual([{ campo: 'domicilio', etiqueta: 'Domicilio', antes: '—', despues: 'Nueva 200', cambioTambienEnFicha: false }]);
+  });
+
+  test('punto 1: no pisa cambios posteriores en la ficha si el campo no se tocó en la entrada, y valida con la ficha actual', () => {
+    // Al elegir a Elena tenía tel '11 1111' y sin domicilio; luego alguien corrigió en Personas tel -> '11 9999' y domicilio -> 'Av. Actual 50'
+    const baseElena = { tratamiento: 'Señora', nombre: 'Elena', apellido: 'Ríos', dni: '22.000.111', cuit: '', nacionalidad: 'Argentina', estadoCivil: 'Soltera', telefono: '11 1111', email: '', domicilio: '' };
+    const fichaActual = [{ id: 'pProp', ...baseElena, telefono: '11 9999', domicilio: 'Av. Actual 50', roles: ['Propietario'] }];
+    const e = entradaCompleta();
+    e.propietario = { modo: 'existente', id: 'pProp', base: { ...baseElena }, datos: { ...baseElena } };
+
+    // Ningún campo tocado en la entrada -> cero diffs y cero cambios en el lote (no pisa el tel '11 9999')
+    expect(cambiosEnExistentes(e, { personas: fichaActual, propiedades: [] })).toEqual([]);
+    const plan = armarLoteConfirmacion(e, {
+      personas: fichaActual,
+      propiedades: [],
+      nuevosIds: { contratoId: 'c1', propiedadId: 'pr1', propietarioId: null, inquilinosIds: ['t1'], garantesIds: ['g1'] },
+    });
+    expect(plan.personasActualizar).toEqual([]);
+
+    // Lo no tocado se valida con el valor actual de la ficha (Elena ya tiene domicilio en Personas -> no falta para el contrato)
+    const rev = revisarEntrada(e, { personas: fichaActual });
+    expect(rev.faltanContrato.some((f) => f.campo === 'Propietario.domicilio')).toBe(false);
+  });
+
+  test('punto 1: si un campo se tocó en la entrada y también cambió en la ficha, lo marca para que decida el administrador', () => {
+    const baseElena = { tratamiento: 'Señora', nombre: 'Elena', apellido: 'Ríos', dni: '22.000.111', cuit: '', nacionalidad: 'Argentina', estadoCivil: 'Soltera', telefono: '11 1111', email: '', domicilio: 'Vieja 10' };
+    const fichaActual = [{ id: 'pProp', ...baseElena, telefono: '11 9999', roles: ['Propietario'] }];
+    const e = entradaCompleta();
+    e.propietario = { modo: 'existente', id: 'pProp', base: { ...baseElena }, datos: { ...baseElena, telefono: '11 7777' } };
+
+    const diffs = cambiosEnExistentes(e, { personas: fichaActual, propiedades: [] });
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0].cambios).toEqual([
+      { campo: 'telefono', etiqueta: 'Teléfono', antes: '11 9999', despues: '11 7777', cambioTambienEnFicha: true },
+    ]);
+  });
+
+  test('punto 1: en propiedad existente respeta textos, números, tildes y avisa si cambió el propietario en la ficha', () => {
+    const basePr = { tipo: 'Casa', direccion: 'Pinos 50', localidad: 'Paso del Rey', partido: '', ambientes: 2, dormitorios: 1, banos: 1, m2: 60, cochera: false, patio: true, terraza: false, balcon: false, nroGas: '', nroLuz: '', nroAgua: '', nroMunicipal: '', descripcionContrato: '', instalaciones: '', obs: '', ownerId: 'pProp' };
+    // Luego alguien cambió en Propiedades: ambientes -> 3, cochera -> true, partido -> 'Moreno', ownerId -> 'pOtro'
+    const prActual = [{ id: 'pr1', ...basePr, ambientes: 3, cochera: true, partido: 'Moreno', ownerId: 'pOtro', estado: 'Disponible' }];
+    const e = entradaCompleta();
+    // En la entrada solo se tocó 'patio' (a false) y 'dormitorios' (a 2); ambientes, cochera y partido NO se tocaron
+    e.propiedad = { modo: 'existente', id: 'pr1', base: { ...basePr }, datos: { ...basePr, patio: false, dormitorios: 2 } };
+    e.propietario = { modo: 'existente', id: 'pProp', base: { nombre: 'Elena', apellido: 'Ríos', dni: '22.000.111' }, datos: { nombre: 'Elena', apellido: 'Ríos', dni: '22.000.111' } };
+
+    const diffs = cambiosEnExistentes(e, { personas, propiedades: prActual });
+    const propDiff = diffs.find((x) => x.tipo === 'propiedad');
+    const campos = propDiff.cambios.map((c) => c.campo);
+    // ambientes, cochera y partido NO se tocaron en la entrada -> NO aparecen ni se pisan
+    expect(campos).not.toContain('ambientes');
+    expect(campos).not.toContain('cochera');
+    expect(campos).not.toContain('partido');
+    // dormitorios y patio sí se tocaron; ownerId cambió en la ficha después de elegirla -> se avisa
+    expect(campos).toContain('dormitorios');
+    expect(campos).toContain('patio');
+    const ownerCambio = propDiff.cambios.find((c) => c.campo === 'ownerId');
+    expect(ownerCambio.cambioTambienEnFicha).toBe(true);
   });
 
   test('validarAntesDeConfirmar rechaza versión vieja, número tomado, propiedad alquilada y DNI duplicado', () => {
@@ -232,7 +317,7 @@ describe('armado del lote de confirmación', () => {
     expect(plan.contrato.data.deposito).toBe(450000);
     expect(plan.contrato.data.multaDiariaPct).toBe(0.5);
     expect(plan.contrato.data.serviciosACargo).toBe('Luz, gas y agua');
-    expect(plan.contrato.data.primerMesFirma).toBe('Enero 2027');
+    expect(plan.contrato.data.primerMesFirma).toBe('2027-01');
     expect(plan.contrato.data.entradaId).toBe('ent1');
   });
 

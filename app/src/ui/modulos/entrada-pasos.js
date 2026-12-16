@@ -1,5 +1,5 @@
 // Renderizado HTML de los 6 pasos del asistente "Entrada" y de sus bloques de revisión / comparación.
-import { esc, fdate, leerFecha, money } from '../../domain/formato.js';
+import { esc, fdate, leerFecha, money, periodoLabel } from '../../domain/formato.js';
 import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
 import { fechaHoraArgentina } from '../../domain/hoy.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, sinAumento } from '../../domain/negocio.js';
@@ -7,10 +7,14 @@ import { esAdmin } from '../../domain/permisos.js';
 import {
   buscarPersonaPorDni,
   cambiosEnExistentes,
+  datosEfectivosPersona,
+  datosEfectivosPropiedad,
   DESTINOS_SUGERIDOS,
   ESTADOS_ENTRADA,
+  mesesPrimerMesFirma,
   PASOS_ENTRADA,
   revisarEntrada,
+  textoPrimerMesFirma,
   TIPOS_PROPIEDAD,
   TRATAMIENTOS,
 } from '../../domain/entrada.js';
@@ -35,7 +39,7 @@ export function avisoDniHtml(personas, slot, prefijo, soloLectura) {
 
 function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomicilio, puedeQuitar = false, indice = 0 }) {
   const dis = soloLectura ? 'disabled' : '';
-  const d = slot.datos || {};
+  const d = datosEfectivosPersona(slot, personas);
   const mostrarCampos = slot.modo === 'nueva' || !!slot.id;
   const existente = slot.modo === 'existente' && slot.id ? personas.find((x) => x.id === slot.id) : null;
   return `
@@ -86,7 +90,7 @@ function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomi
 
 function paso1Propiedad(borrador, d, soloLectura) {
   const pr = borrador.propiedad;
-  const pd = pr.datos || {};
+  const pd = datosEfectivosPropiedad(pr, d.propiedades);
   const dis = soloLectura ? 'disabled' : '';
   const disponibles = d.propiedades.filter((x) => x.estado !== 'Baja');
   const activo = pr.modo === 'existente' && pr.id ? contratoVigente(d.contratos, pr.id) : null;
@@ -134,8 +138,8 @@ function paso1Propiedad(borrador, d, soloLectura) {
             .map(([k, l]) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" id="entP1_${k}" data-ent-campo="propiedad.${k}" ${pd[k] ? 'checked' : ''} ${dis}> ${l}</label>`).join('')}
         </div>
         <div class="form-grid">
-          <div class="field field-ancho"><label for="entP1Desc">Descripción para el contrato</label><textarea id="entP1Desc" data-ent-campo="propiedad.descripcionContrato" rows="3" placeholder="Cómo se describe el inmueble en el contrato…" ${dis}>${esc(pd.descripcionContrato || '')}</textarea></div>
-          <div class="field field-ancho"><label for="entP1Inst">Instalaciones (para el contrato)</label><textarea id="entP1Inst" data-ent-campo="propiedad.instalaciones" rows="3" placeholder="Artefactos, muebles fijos, medidores, estado…" ${dis}>${esc(pd.instalaciones || '')}</textarea></div>
+          <div class="field field-ancho"><label for="entP1Desc">Descripción para el contrato</label><textarea id="entP1Desc" data-ent-campo="propiedad.descripcionContrato" rows="3" placeholder="Ej: un dúplex que consta en planta baja de living-comedor y cocina, y en planta alta de 2 dormitorios y baño" ${dis}>${esc(pd.descripcionContrato || '')}</textarea></div>
+          <div class="field field-ancho"><label for="entP1Inst">Instalaciones (para el contrato)</label><textarea id="entP1Inst" data-ent-campo="propiedad.instalaciones" rows="3" placeholder="Ej: agua de motor, pozo negro, instalación de luz" ${dis}>${esc(pd.instalaciones || '')}</textarea></div>
           <div class="field field-ancho"><label for="entP1Obs">Observaciones</label><input id="entP1Obs" data-ent-campo="propiedad.obs" value="${esc(pd.obs || '')}" placeholder="Opcional" ${dis}></div>
         </div>` : '<div class="cell-sub">Elegí una propiedad de la lista para ver y completar sus datos.</div>'}
     </div>`;
@@ -218,7 +222,7 @@ function paso5Condiciones(borrador, soloLectura) {
         <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="entP5ExpAplica" data-ent-campo="condiciones.expensas.aplica" ${c.expensas?.aplica ? 'checked' : ''} ${dis}> Paga expensas</label><input type="number" id="entP5ExpMonto" data-ent-campo="condiciones.expensas.monto" min="0" step="100" value="${c.expensas?.monto || ''}" placeholder="Monto de expensas" ${dis}></div>
         <div class="field field-ancho"><label for="entP5ServCargo">Servicios a cargo del inquilino</label><input id="entP5ServCargo" data-ent-campo="condiciones.serviciosACargo" value="${esc(c.serviciosACargo || '')}" placeholder="Ej: Luz, gas, agua, municipal" ${dis}></div>
         <div class="field"><label for="entP5Deposito">Depósito</label><input type="number" id="entP5Deposito" data-ent-campo="condiciones.deposito" min="0" step="500" value="${c.deposito ?? ''}" placeholder="Opcional" ${dis}></div>
-        <div class="field"><label for="entP5PrimerMes">Primer mes que se paga al firmar</label><input id="entP5PrimerMes" data-ent-campo="condiciones.primerMesFirma" value="${esc(c.primerMesFirma || '')}" placeholder="Ej: Enero 2027 (o monto / detalle)" ${dis}></div>
+        <div class="field"><label for="entP5PrimerMes">Primer mes que se paga al firmar</label><select id="entP5PrimerMes" data-ent-campo="condiciones.primerMesFirma" ${dis}><option value="" ${!c.primerMesFirma ? 'selected' : ''}>— Sin definir —</option><option value="ninguno" ${c.primerMesFirma === 'ninguno' ? 'selected' : ''}>Ninguno</option>${mesesPrimerMesFirma(c.inicio, c.primerMesFirma).map((m) => `<option value="${m}" ${c.primerMesFirma === m ? 'selected' : ''}>${esc(periodoLabel(m))}</option>`).join('')}</select><span class="cell-sub">Cualquier detalle aparte va en Observaciones.</span></div>
         <div class="field"><label for="entP5HonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="entP5HonTipo" data-ent-campo="condiciones.honorarios.tipo" ${dis}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje (%)</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="entP5HonValor" data-ent-campo="condiciones.honorarios.valor" min="0" step="0.5" value="${h.valor ?? ''}" style="flex:1;" ${dis}></div></div>
         <div class="field field-ancho"><label for="entP5Obs">Observaciones</label><textarea id="entP5Obs" data-ent-campo="condiciones.obs" rows="2" placeholder="Opcional" ${dis}>${esc(c.obs || '')}</textarea></div>
       </div>
@@ -233,14 +237,14 @@ export function tablaDiffHtml(diffs) {
       <div class="table-wrap">
         <table>
           <thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
-          <tbody>${bloque.cambios.map((c) => `<tr><td>${esc(c.etiqueta)}</td><td class="cell-sub">${esc(String(c.antes))}</td><td><b>${esc(String(c.despues))}</b></td></tr>`).join('')}</tbody>
+          <tbody>${bloque.cambios.map((c) => `<tr><td>${esc(c.etiqueta)}${c.cambioTambienEnFicha ? ' <span class="badge badge-warn">Cambió también en la ficha</span>' : ''}</td><td class="cell-sub">${esc(String(c.antes))}</td><td><b>${esc(String(c.despues))}</b></td></tr>`).join('')}</tbody>
         </table>
       </div>
     </div>`).join('');
 }
 
-function resumenPersonaLinea(slot) {
-  const d = slot?.datos || {};
+function resumenPersonaLinea(slot, personas) {
+  const d = datosEfectivosPersona(slot, personas);
   const nom = `${d.tratamiento ? d.tratamiento + ' ' : ''}${nombreCompleto(d)}`;
   const extra = [d.dni && `DNI ${d.dni}`, d.domicilio, slot.modo === 'existente' ? 'existente' : 'nueva'].filter(Boolean).join(' · ');
   return `<div><b>${esc(nom)}</b>${extra ? ` <span class="cell-sub">(${esc(extra)})</span>` : ''}</div>`;
@@ -321,27 +325,27 @@ function paso6Revision(actual, docSrv, d, perfil) {
       <div class="ent-bloque-head"><div class="section-title">Resumen de la entrada</div></div>
       <div class="ent-resumen-sec">
         <div class="ent-resumen-tit"><b>1. Propiedad</b>${editar(1)}</div>
-        <div class="kv-grid">
-          ${kv('Dirección', esc(`${b.propiedad.datos?.direccion || '—'}${b.propiedad.datos?.localidad ? ', ' + b.propiedad.datos.localidad : ''}`))}
-          ${kv('Tipo / Partido', esc(`${b.propiedad.datos?.tipo || '—'}${b.propiedad.datos?.partido ? ' · ' + b.propiedad.datos.partido : ''}`))}
+        ${(() => { const pd = datosEfectivosPropiedad(b.propiedad, d.propiedades); return `<div class="kv-grid">
+          ${kv('Dirección', esc(`${pd.direccion || '—'}${pd.localidad ? ', ' + pd.localidad : ''}`))}
+          ${kv('Tipo / Partido', esc(`${pd.tipo || '—'}${pd.partido ? ' · ' + pd.partido : ''}`))}
           ${kv('Origen', b.propiedad.modo === 'existente' ? 'Propiedad existente' : 'Propiedad nueva')}
-          ${b.propiedad.datos?.descripcionContrato ? kv('Descripción contrato', esc(b.propiedad.datos.descripcionContrato)) : ''}
-        </div>
+          ${pd.descripcionContrato ? kv('Descripción contrato', esc(pd.descripcionContrato)) : ''}
+        </div>`; })()}
       </div>
       <div class="divider"></div>
       <div class="ent-resumen-sec">
         <div class="ent-resumen-tit"><b>2. Propietario</b>${editar(2)}</div>
-        ${resumenPersonaLinea(b.propietario)}
+        ${resumenPersonaLinea(b.propietario, d.personas)}
       </div>
       <div class="divider"></div>
       <div class="ent-resumen-sec">
         <div class="ent-resumen-tit"><b>3. Inquilinos (${(b.inquilinos || []).length})</b>${editar(3)}</div>
-        ${(b.inquilinos || []).length ? b.inquilinos.map(resumenPersonaLinea).join('') : '<div class="cell-sub">Sin inquilinos</div>'}
+        ${(b.inquilinos || []).length ? b.inquilinos.map((x) => resumenPersonaLinea(x, d.personas)).join('') : '<div class="cell-sub">Sin inquilinos</div>'}
       </div>
       <div class="divider"></div>
       <div class="ent-resumen-sec">
         <div class="ent-resumen-tit"><b>4. Garantes (${(b.garantes || []).length})</b>${editar(4)}</div>
-        ${(b.garantes || []).length ? b.garantes.map(resumenPersonaLinea).join('') : '<div class="cell-sub">Sin garantes cargados</div>'}
+        ${(b.garantes || []).length ? b.garantes.map((x) => resumenPersonaLinea(x, d.personas)).join('') : '<div class="cell-sub">Sin garantes cargados</div>'}
       </div>
       <div class="divider"></div>
       <div class="ent-resumen-sec">
@@ -357,7 +361,7 @@ function paso6Revision(actual, docSrv, d, perfil) {
           ${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
           ${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
           ${kv('Multa diaria', c.multaDiariaPct != null && c.multaDiariaPct !== '' ? `${esc(c.multaDiariaPct)}%` : '—')}
-          ${kv('Primer mes al firmar', esc(c.primerMesFirma || '—'))}
+          ${kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma)))}
           ${kv('Servicios a cargo', esc(c.serviciosACargo || '—'))}
         </div>
         ${c.obs ? `<div style="margin-top:8px;"><span class="kv-label">Observaciones:</span> ${esc(c.obs)}</div>` : ''}
@@ -375,8 +379,9 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
   const pasosMalApp = new Set(rev.faltanApp.map((f) => f.paso));
   const pasosMalCon = new Set(rev.faltanContrato.map((f) => f.paso));
 
-  const titulo = b.propiedad?.datos?.direccion
-    ? `${b.propiedad.datos.direccion}${b.condiciones?.numero ? ' · N° ' + b.condiciones.numero : ''}`
+  const prEf = datosEfectivosPropiedad(b.propiedad, d.propiedades);
+  const titulo = prEf?.direccion
+    ? `${prEf.direccion}${b.condiciones?.numero ? ' · N° ' + b.condiciones.numero : ''}`
     : (actual.id === 'nueva' ? 'Nueva entrada' : 'Entrada sin dirección');
 
   const bannerConflicto = actual.conflicto ? `
@@ -430,8 +435,8 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
         <div>
           <h1 class="page-title">${esc(titulo)}</h1>
           <div class="page-sub" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            ${badgeEstadoEntrada(estado)}
-            ${actual.sucio && !soloLectura ? '<span class="badge badge-info">Cambios sin guardar</span>' : ''}
+            <span id="entEstadoBadge">${badgeEstadoEntrada(estado)}</span>
+            <span id="entEstadoGuardado">${actual.guardando ? '<span class="badge badge-neutral">Guardando…</span>' : actual.sucio && !soloLectura ? '<span class="badge badge-info">Cambios sin guardar</span>' : ''}</span>
           </div>
         </div>
       </div>

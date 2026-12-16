@@ -174,7 +174,16 @@ export function montarShell(root, perfil) {
     if (par) { setParam(par.dataset.param, par.dataset.valor); return; }
     const nav = e.target.closest('[data-nav]');
     // un acceso del panel lo cierra aunque ya se esté en esa pantalla
-    if (nav) { e.preventDefault(); if (nav.closest('#caruPanel')) panel.cerrar({ foco: false }); location.hash = '#' + nav.dataset.nav; ocultarResultados(); buscando(false); }
+    if (nav) {
+      e.preventDefault();
+      const destino = '#' + nav.dataset.nav;
+      if (nav.closest('#caruPanel')) panel.cerrar({ foco: false });
+      ocultarResultados();
+      buscando(false);
+      const navegar = () => { location.hash = destino; };
+      if (entrada.debePreguntarSalidaEntrada(destino)) entrada.confirmarSalidaEntrada(navegar);
+      else navegar();
+    }
   };
   document.oninput = (e) => {
     const quien = e.target.closest('[data-car-quien]');
@@ -184,7 +193,7 @@ export function montarShell(root, perfil) {
   };
   // con una ventana abierta sobre el panel, Esc cierra solo la ventana
   document.onkeydown = (e) => {
-    if (teclaEnCapa(e)) return;
+    if (teclaEnCapa(e) || entrada.teclaEnCapaSalidaEntrada(e)) return;
     if (e.key === 'Escape') {
       if (modalAbierto()) cerrarModal(); else if (!menus.teclado(e)) panel.cerrar();
       ocultarResultados();
@@ -213,7 +222,34 @@ export function montarShell(root, perfil) {
   root.querySelector('#cambiarBtn').addEventListener('click', () => pedirSalir('Cambiar de usuario'));
   root.querySelector('#salirBtn').addEventListener('click', () => pedirSalir('Salir'));
 
-  window.onhashchange = () => { cerrarCapa(); menus.cerrar(); panel.cerrar({ foco: false, dibujar: false }); render(true); };
+  let permitiendoSalidaEntrada = false;
+  window.onhashchange = () => {
+    const destino = location.hash || '#/inicio';
+    if (!permitiendoSalidaEntrada && entrada.debePreguntarSalidaEntrada(destino)) {
+      const volver = entrada.rutaEntradaActual();
+      if (volver) history.replaceState(null, '', volver);
+      entrada.confirmarSalidaEntrada(() => {
+        permitiendoSalidaEntrada = true;
+        const igual = location.hash === destino;
+        location.hash = destino;
+        if (igual) {
+          permitiendoSalidaEntrada = false;
+          cerrarCapa();
+          entrada.cerrarCapaSalidaEntrada();
+          menus.cerrar();
+          panel.cerrar({ foco: false, dibujar: false });
+          render(true);
+        }
+      });
+      return;
+    }
+    permitiendoSalidaEntrada = false;
+    cerrarCapa();
+    entrada.cerrarCapaSalidaEntrada();
+    menus.cerrar();
+    panel.cerrar({ foco: false, dibujar: false });
+    render(true);
+  };
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();

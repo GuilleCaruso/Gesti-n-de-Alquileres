@@ -2,7 +2,7 @@
 // Sin Firebase ni DOM: se prueba en tests/domain/entrada.test.js.
 
 import { addMonths, contratoVigente, finPorDefecto, nombreCompleto, normalizarGarantes } from './consultas.js';
-import { leerFecha } from './formato.js';
+import { leerFecha, nextPeriodo, periodoLabel, prevPeriodo } from './formato.js';
 import { HONORARIOS_DEFAULT, sinAumento } from './negocio.js';
 
 export const ESTADOS_ENTRADA = {
@@ -26,6 +26,29 @@ export const DESTINOS_SUGERIDOS = ['Vivienda familiar', 'Vivienda', 'Comercial',
 export const TIPOS_PROPIEDAD = ['Casa', 'Departamento', 'Duplex', 'PH', 'Local comercial', 'Galpón', 'Terreno', 'Cochera', 'Otro'];
 export const FRECUENCIAS_VALIDAS = [3, 4, 6, 12, 24];
 export const TIPOS_AUMENTO_VALIDOS = ['ICL', 'IPC', 'Fijo', 'Personalizado', 'SinAumento'];
+export const ES_PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export function mesesPrimerMesFirma(inicio, actualVal = '') {
+  const iso = leerFecha(inicio);
+  const lista = [];
+  if (iso) {
+    const m0 = iso.slice(0, 7);
+    const m1 = nextPeriodo(m0);
+    const m2 = nextPeriodo(m1);
+    const m3 = nextPeriodo(m2);
+    lista.push(prevPeriodo(m0), m0, m1, m2, m3);
+  }
+  if (ES_PERIODO.test(actualVal) && !lista.includes(actualVal)) lista.push(actualVal);
+  return lista.sort();
+}
+
+export function textoPrimerMesFirma(val) {
+  const v = texto(val);
+  if (!v) return '—';
+  if (v === 'ninguno') return 'Ninguno';
+  if (ES_PERIODO.test(v)) return periodoLabel(v);
+  return v;
+}
 
 const texto = (v) => String(v ?? '').trim();
 const numONull = (v) => {
@@ -97,7 +120,7 @@ export function copiarDatosPropiedad(pr) {
   };
 }
 
-export const personaEntradaVacia = () => ({ modo: 'nueva', id: null, datos: datosPersonaVacios() });
+export const personaEntradaVacia = () => ({ modo: 'nueva', id: null, base: null, datos: datosPersonaVacios() });
 
 export function calcularFinEntrada(inicio, plazoMeses) {
   const iso = leerFecha(inicio);
@@ -112,7 +135,7 @@ export function entradaVacia(hoy = '') {
   return {
     estado: 'borrador',
     version: 1,
-    propiedad: { modo: 'nueva', id: null, datos: datosPropiedadVacios() },
+    propiedad: { modo: 'nueva', id: null, base: null, datos: datosPropiedadVacios() },
     propietario: personaEntradaVacia(),
     inquilinos: [personaEntradaVacia()],
     garantes: [],
@@ -134,11 +157,58 @@ export function entradaVacia(hoy = '') {
       expensas: { aplica: false, monto: 0 },
       serviciosACargo: '',
       deposito: null,
-      primerMesFirma: '',
+      primerMesFirma: inicio ? inicio.slice(0, 7) : '',
+      primerMesManual: false,
       honorarios: { ...HONORARIOS_DEFAULT },
       obs: '',
     },
   };
+}
+
+// ---------- valores efectivos (lo no tocado toma el valor actual de la ficha) ----------
+export function datosEfectivosPersona(slot, personas = []) {
+  const d = slot?.datos || datosPersonaVacios();
+  if (slot?.modo !== 'existente' || !slot.id) return d;
+  const actual = personas.find((x) => x.id === slot.id);
+  if (!actual) return d;
+  const base = slot.base || null;
+  const res = {};
+  for (const [k] of CAMPOS_TEXTO_PERSONA) {
+    const n = texto(d[k]);
+    const a = texto(actual[k]);
+    if (base) {
+      const b = texto(base[k]);
+      res[k] = n !== b ? n : a;
+    } else {
+      res[k] = n || a;
+    }
+  }
+  return res;
+}
+
+export function datosEfectivosPropiedad(pr, propiedades = []) {
+  const d = pr?.datos || datosPropiedadVacios();
+  if (pr?.modo !== 'existente' || !pr.id) return d;
+  const actual = propiedades.find((x) => x.id === pr.id);
+  if (!actual) return d;
+  const base = pr.base || null;
+  const res = {};
+  for (const [k] of CAMPOS_TEXTO_PROPIEDAD) {
+    const n = texto(d[k]);
+    const a = texto(actual[k]);
+    res[k] = base ? (n !== texto(base[k]) ? n : a) : (n || a);
+  }
+  for (const [k] of CAMPOS_NUM_PROPIEDAD) {
+    const n = numONull(d[k]);
+    const a = numONull(actual[k]);
+    res[k] = base ? (n !== numONull(base[k]) ? n : a) : (n ?? a);
+  }
+  for (const [k] of CAMPOS_BOOL_PROPIEDAD) {
+    const n = !!d[k];
+    const a = !!actual[k];
+    res[k] = base ? (n !== !!base[k] ? n : a) : n;
+  }
+  return res;
 }
 
 // ---------- revisión en dos grupos ----------
@@ -150,8 +220,8 @@ export function revisarEntrada(entrada, { personas = [], propiedades = [], contr
   const con = (paso, campo, textoMsg) => faltanContrato.push({ paso, campo, texto: textoMsg });
 
   const pr = entrada?.propiedad || { modo: 'nueva', id: null, datos: {} };
-  const prD = pr.datos || {};
   const prExist = pr.modo === 'existente' && pr.id ? propiedades.find((x) => x.id === pr.id) : null;
+  const prD = datosEfectivosPropiedad(pr, propiedades);
 
   // Paso 1: Propiedad
   if (pr.modo === 'existente') {
@@ -163,32 +233,28 @@ export function revisarEntrada(entrada, { personas = [], propiedades = [], contr
       if (activo) app(1, 'propiedad', `Propiedad: ya tiene un contrato activo (N° ${activo.numero || '—'})`);
     }
   }
-  const dirEfectiva = texto(prD.direccion) || texto(prExist?.direccion);
-  const locEfectiva = texto(prD.localidad) || texto(prExist?.localidad);
-  if (!dirEfectiva) app(1, 'direccion', 'Propiedad: falta la dirección');
-  if (!locEfectiva) app(1, 'localidad', 'Propiedad: falta la localidad');
+  if (!texto(prD.direccion)) app(1, 'direccion', 'Propiedad: falta la dirección');
+  if (!texto(prD.localidad)) app(1, 'localidad', 'Propiedad: falta la localidad');
   if (pr.modo === 'nueva' && !texto(prD.tipo)) app(1, 'tipo', 'Propiedad: falta el tipo');
 
-  if (!(texto(prD.partido) || texto(prExist?.partido))) con(1, 'partido', 'Propiedad: falta el partido');
-  if (!(texto(prD.descripcionContrato) || texto(prExist?.descripcionContrato))) con(1, 'descripcionContrato', 'Propiedad: falta la descripción para el contrato');
-  if (!(texto(prD.instalaciones) || texto(prExist?.instalaciones))) con(1, 'instalaciones', 'Propiedad: faltan las instalaciones');
+  if (!texto(prD.partido)) con(1, 'partido', 'Propiedad: falta el partido');
+  if (!texto(prD.descripcionContrato)) con(1, 'descripcionContrato', 'Propiedad: falta la descripción para el contrato');
+  if (!texto(prD.instalaciones)) con(1, 'instalaciones', 'Propiedad: faltan las instalaciones');
 
   // Helper para validar una persona (paso 2, 3 o 4)
   const dnisEntrada = new Map(); // dniNorm -> etiqueta
   const validarPersona = (slot, paso, etiqueta, { pedirDomicilio }) => {
     const s = slot || { modo: 'nueva', id: null, datos: {} };
-    const d = s.datos || {};
     const exist = s.modo === 'existente' && s.id ? personas.find((x) => x.id === s.id) : null;
+    const d = datosEfectivosPersona(s, personas);
     if (s.modo === 'existente') {
       if (!s.id) app(paso, etiqueta, `${etiqueta}: elegí una persona o cargá una nueva`);
       else if (personas.length && !exist) app(paso, etiqueta, `${etiqueta}: la persona elegida ya no existe`);
     }
-    const nombre = texto(d.nombre) || texto(exist?.nombre);
-    const apellido = texto(d.apellido) || texto(exist?.apellido);
-    if (!nombre) app(paso, `${etiqueta}.nombre`, `${etiqueta}: falta el nombre`);
-    if (!apellido) app(paso, `${etiqueta}.apellido`, `${etiqueta}: falta el apellido`);
+    if (!texto(d.nombre)) app(paso, `${etiqueta}.nombre`, `${etiqueta}: falta el nombre`);
+    if (!texto(d.apellido)) app(paso, `${etiqueta}.apellido`, `${etiqueta}: falta el apellido`);
 
-    const dniRaw = texto(d.dni) || texto(exist?.dni);
+    const dniRaw = texto(d.dni);
     const dniNorm = normalizarDni(dniRaw);
     if (dniNorm) {
       const otroDb = buscarPersonaPorDni(personas, dniNorm, s.modo === 'existente' ? s.id : null);
@@ -197,11 +263,11 @@ export function revisarEntrada(entrada, { personas = [], propiedades = [], contr
       else dnisEntrada.set(dniNorm, etiqueta);
     }
 
-    if (!(texto(d.tratamiento) || texto(exist?.tratamiento))) con(paso, `${etiqueta}.tratamiento`, `${etiqueta}: falta el tratamiento (Señor / Señora)`);
+    if (!texto(d.tratamiento)) con(paso, `${etiqueta}.tratamiento`, `${etiqueta}: falta el tratamiento (Señor / Señora)`);
     if (!dniNorm) con(paso, `${etiqueta}.dni`, `${etiqueta}: falta el DNI`);
-    if (!(texto(d.nacionalidad) || texto(exist?.nacionalidad))) con(paso, `${etiqueta}.nacionalidad`, `${etiqueta}: falta la nacionalidad`);
-    if (!(texto(d.estadoCivil) || texto(exist?.estadoCivil))) con(paso, `${etiqueta}.estadoCivil`, `${etiqueta}: falta el estado civil`);
-    if (pedirDomicilio && !(texto(d.domicilio) || texto(exist?.domicilio))) con(paso, `${etiqueta}.domicilio`, `${etiqueta}: falta el domicilio`);
+    if (!texto(d.nacionalidad)) con(paso, `${etiqueta}.nacionalidad`, `${etiqueta}: falta la nacionalidad`);
+    if (!texto(d.estadoCivil)) con(paso, `${etiqueta}.estadoCivil`, `${etiqueta}: falta el estado civil`);
+    if (pedirDomicilio && !texto(d.domicilio)) con(paso, `${etiqueta}.domicilio`, `${etiqueta}: falta el domicilio`);
     return s.modo === 'existente' ? s.id : null;
   };
 
@@ -311,7 +377,9 @@ export function revisarEntrada(entrada, { personas = [], propiedades = [], contr
 
   if (!texto(c.destino)) con(5, 'destino', 'Condiciones: falta el destino');
   if (!texto(c.serviciosACargo)) con(5, 'serviciosACargo', 'Condiciones: faltan los servicios a cargo del inquilino');
-  if (!texto(c.primerMesFirma)) con(5, 'primerMesFirma', 'Condiciones: falta el primer mes que se paga al firmar');
+  const pm = texto(c.primerMesFirma);
+  if (!pm) con(5, 'primerMesFirma', 'Condiciones: falta el primer mes que se paga al firmar');
+  else if (pm !== 'ninguno' && !ES_PERIODO.test(pm)) app(5, 'primerMesFirma', 'Condiciones: elegí un mes válido o "Ninguno" para el primer mes al firmar');
 
   return { faltanApp, faltanContrato, listaParaEnviar: faltanApp.length === 0 };
 }
@@ -358,45 +426,59 @@ const CAMPOS_BOOL_PROPIEDAD = [
   ['balcon', 'Balcón'],
 ];
 
+// Solo cuenta como cambio lo modificado en la entrada respecto de `base` (cuando existe).
 // Nunca sobrescribe con '' o null un campo que en el servidor ya tenía valor.
-function diffPersona(actual, nuevo) {
+// Si además cambió en la ficha actual respecto de `base`, marca `cambioTambienEnFicha: true`.
+function diffPersona(actual, slot) {
   const cambios = [];
   const patch = {};
+  const nuevo = slot?.datos || {};
+  const base = slot?.base || null;
   for (const [k, etq] of CAMPOS_TEXTO_PERSONA) {
     const a = texto(actual?.[k]);
     const n = texto(nuevo?.[k]);
+    const b = base ? texto(base[k]) : null;
+    if (base && n === b) continue; // no se tocó en la entrada
     if (n && n !== a) {
-      cambios.push({ campo: k, etiqueta: etq, antes: a || '—', despues: n });
+      cambios.push({ campo: k, etiqueta: etq, antes: a || '—', despues: n, cambioTambienEnFicha: !!base && a !== b });
       patch[k] = n;
     }
   }
   return { cambios, patch };
 }
 
-function diffPropiedad(actual, nuevo) {
+function diffPropiedad(actual, pr) {
   const cambios = [];
   const patch = {};
+  const nuevo = pr?.datos || {};
+  const base = pr?.base || null;
   for (const [k, etq] of CAMPOS_TEXTO_PROPIEDAD) {
     const a = texto(actual?.[k]);
     const n = texto(nuevo?.[k]);
+    const b = base ? texto(base[k]) : null;
+    if (base && n === b) continue;
     if (n && n !== a) {
-      cambios.push({ campo: k, etiqueta: etq, antes: a || '—', despues: n });
+      cambios.push({ campo: k, etiqueta: etq, antes: a || '—', despues: n, cambioTambienEnFicha: !!base && a !== b });
       patch[k] = n;
     }
   }
   for (const [k, etq] of CAMPOS_NUM_PROPIEDAD) {
     const a = numONull(actual?.[k]);
     const n = numONull(nuevo?.[k]);
+    const b = base ? numONull(base[k]) : null;
+    if (base && n === b) continue;
     if (n !== null && n !== a) {
-      cambios.push({ campo: k, etiqueta: etq, antes: a ?? '—', despues: n });
+      cambios.push({ campo: k, etiqueta: etq, antes: a ?? '—', despues: n, cambioTambienEnFicha: !!base && a !== b });
       patch[k] = n;
     }
   }
   for (const [k, etq] of CAMPOS_BOOL_PROPIEDAD) {
     const a = !!actual?.[k];
     const n = !!nuevo?.[k];
+    const b = base ? !!base[k] : null;
+    if (base && n === b) continue;
     if (n !== a) {
-      cambios.push({ campo: k, etiqueta: etq, antes: a ? 'Sí' : 'No', despues: n ? 'Sí' : 'No' });
+      cambios.push({ campo: k, etiqueta: etq, antes: a ? 'Sí' : 'No', despues: n ? 'Sí' : 'No', cambioTambienEnFicha: !!base && a !== b });
       patch[k] = n;
     }
   }
@@ -409,15 +491,18 @@ export function cambiosEnExistentes(entrada, { personas = [], propiedades = [] }
   if (pr?.modo === 'existente' && pr.id) {
     const actual = propiedades.find((x) => x.id === pr.id);
     if (actual) {
-      const { cambios } = diffPropiedad(actual, pr.datos || {});
-      // ¿cambia el propietario de la propiedad existente?
+      const { cambios } = diffPropiedad(actual, pr);
+      // ¿cambia el propietario de la propiedad existente? (si cambió en la ficha después de elegirla, se marca)
       const prop = entrada?.propietario;
       const duenoActual = personas.find((x) => x.id === actual.ownerId);
+      const tieneBaseOwner = !!pr.base && Object.prototype.hasOwnProperty.call(pr.base, 'ownerId');
+      const baseOwnerId = tieneBaseOwner ? (pr.base.ownerId || null) : null;
+      const cambioDuenoEnFicha = tieneBaseOwner && (actual.ownerId || null) !== baseOwnerId;
       if (prop?.modo === 'existente' && prop.id && prop.id !== actual.ownerId) {
         const duenoNuevo = personas.find((x) => x.id === prop.id);
-        cambios.push({ campo: 'ownerId', etiqueta: 'Propietario', antes: nombreCompleto(duenoActual), despues: nombreCompleto(duenoNuevo) });
+        cambios.push({ campo: 'ownerId', etiqueta: 'Propietario', antes: nombreCompleto(duenoActual), despues: nombreCompleto(duenoNuevo), cambioTambienEnFicha: cambioDuenoEnFicha });
       } else if (prop?.modo === 'nueva' && (texto(prop.datos?.nombre) || texto(prop.datos?.apellido))) {
-        cambios.push({ campo: 'ownerId', etiqueta: 'Propietario', antes: nombreCompleto(duenoActual), despues: `${nombreCompleto(prop.datos)} (nueva)` });
+        cambios.push({ campo: 'ownerId', etiqueta: 'Propietario', antes: nombreCompleto(duenoActual), despues: `${nombreCompleto(prop.datos)} (nueva)`, cambioTambienEnFicha: cambioDuenoEnFicha });
       }
       if (cambios.length) res.push({ tipo: 'propiedad', id: actual.id, titulo: `Propiedad: ${actual.direccion || '—'}`, cambios });
     }
@@ -427,7 +512,7 @@ export function cambiosEnExistentes(entrada, { personas = [], propiedades = [] }
     if (slot?.modo !== 'existente' || !slot.id) return;
     const actual = personas.find((x) => x.id === slot.id);
     if (!actual) return;
-    const { cambios } = diffPersona(actual, slot.datos || {});
+    const { cambios } = diffPersona(actual, slot);
     if (cambios.length) res.push({ tipo: 'persona', id: actual.id, rol, titulo: `${rol}: ${nombreCompleto(actual)}`, cambios });
   };
   revisar(entrada?.propietario, 'Propietario');
@@ -506,7 +591,7 @@ export function armarLoteConfirmacion(entrada, { personas = [], propiedades = []
     }
     const actual = personas.find((x) => x.id === slot.id);
     if (actual) {
-      const { patch } = diffPersona(actual, slot.datos || {});
+      const { patch } = diffPersona(actual, slot);
       const prev = cambiosPorPersona.get(actual.id) || { patch: {}, roles: new Set(actual.roles || []), rolesCambiaron: false };
       Object.assign(prev.patch, patch);
       if (!prev.roles.has(rol)) { prev.roles.add(rol); prev.rolesCambiaron = true; }
@@ -537,7 +622,7 @@ export function armarLoteConfirmacion(entrada, { personas = [], propiedades = []
     propertyId = entrada.propiedad.id;
     const actual = propiedades.find((x) => x.id === propertyId);
     if (actual) {
-      const { patch } = diffPropiedad(actual, entrada.propiedad.datos || {});
+      const { patch } = diffPropiedad(actual, entrada.propiedad);
       if (actual.ownerId !== ownerId) patch.ownerId = ownerId;
       if (Object.keys(patch).length) propiedadActualizar = { id: propertyId, cambios: patch };
     }

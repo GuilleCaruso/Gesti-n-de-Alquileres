@@ -1,6 +1,6 @@
 // Pantalla "Entrada" en Administración: lista de entradas y asistente de 6 pasos para cargar un alquiler nuevo completo.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, fdate, leerFecha, money } from '../../domain/formato.js';
+import { esc, fdate, leerFecha, money, periodoLabel } from '../../domain/formato.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { fechaHoraArgentina } from '../../domain/hoy.js';
 import { mensajeAlGuardar } from '../../domain/errores.js';
@@ -12,8 +12,11 @@ import {
   contarParaConfirmar,
   copiarDatosPersona,
   copiarDatosPropiedad,
+  datosEfectivosPersona,
+  datosEfectivosPropiedad,
   entradaVacia,
   ESTADOS_ENTRADA,
+  mesesPrimerMesFirma,
   ordenarEntradas,
   personaEntradaVacia,
   revisarEntrada,
@@ -36,9 +39,73 @@ import { icon } from '../icons.js';
 import { avisoDniHtml, badgeEstadoEntrada, tablaDiffHtml, vistaAsistenteHtml } from './entrada-pasos.js';
 
 let actual = null;
+let persistirActivo = null;
 
-export function olvidarEntrada() { actual = null; }
-export const hayEntradaSinGuardar = () => Boolean(actual && actual.sucio && location.hash.startsWith('#/entrada/'));
+export function olvidarEntrada() { actual = null; persistirActivo = null; cerrarCapaSalidaEntrada(); }
+export const hayEntradaSinGuardar = () => Boolean(actual && actual.sucio);
+export const rutaEntradaActual = () => (actual ? `#/entrada/${actual.id}?paso=${actual.paso}` : null);
+export function debePreguntarSalidaEntrada(destinoHash) {
+  if (!hayEntradaSinGuardar()) return false;
+  const h = String(destinoHash || '');
+  const prefijo = `#/entrada/${actual.id}`;
+  return !(h === prefijo || h.startsWith(prefijo + '?'));
+}
+
+export function cerrarCapaSalidaEntrada() {
+  const capa = document.getElementById('capaSalidaEntrada');
+  if (!capa) return false;
+  capa.remove();
+  return true;
+}
+
+export function teclaEnCapaSalidaEntrada(e) {
+  if (!document.getElementById('capaSalidaEntrada')) return false;
+  if (e.key === 'Escape') { e.preventDefault(); cerrarCapaSalidaEntrada(); }
+  return true;
+}
+
+export function confirmarSalidaEntrada(alSalir) {
+  if (!hayEntradaSinGuardar()) { alSalir(); return; }
+  if (document.getElementById('capaSalidaEntrada')) return;
+  const esEnviada = actual.estadoBase === 'para_confirmar';
+  const conConflicto = !!actual.conflicto;
+  const capa = document.createElement('div');
+  capa.className = 'modal-overlay capa-salida show';
+  capa.id = 'capaSalidaEntrada';
+  capa.innerHTML = `<div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="entSalirTitulo">
+    <div class="section-title" id="entSalirTitulo" style="margin-bottom:10px;">Tenés cambios sin guardar</div>
+    <div style="margin-bottom:12px;">${esEnviada
+      ? 'Esta entrada está enviada para confirmar. Si guardás los cambios, vuelve a borrador y habrá que enviarla de nuevo.'
+      : 'Si salís ahora sin guardar, se pierden los cambios que escribiste.'}</div>
+    ${conConflicto ? '<div class="cell-sub" style="margin-bottom:12px; color:var(--danger-600);">Otra persona modificó esta entrada: no se puede guardar sobre sus cambios.</div>' : ''}
+    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:18px;">
+      <button type="button" class="btn" id="entSalirQuedar">Quedarse</button>
+      <button type="button" class="btn btn-ghost btn-danger" id="entSalirDescartar">Salir sin guardar</button>
+      <button type="button" class="btn btn-primary" id="entSalirGuardar" ${conConflicto ? 'disabled' : ''}>Guardar borrador</button>
+    </div></div>`;
+  document.body.appendChild(capa);
+  const btnQuedar = capa.querySelector('#entSalirQuedar');
+  const btnDescartar = capa.querySelector('#entSalirDescartar');
+  const btnGuardar = capa.querySelector('#entSalirGuardar');
+  btnQuedar.onclick = (e) => { e.stopPropagation(); cerrarCapaSalidaEntrada(); };
+  btnDescartar.onclick = (e) => {
+    e.stopPropagation();
+    if (actual) actual.sucio = false;
+    cerrarCapaSalidaEntrada();
+    alSalir();
+  };
+  btnGuardar.onclick = async (e) => {
+    e.stopPropagation();
+    if (btnGuardar.disabled || !persistirActivo) return;
+    btnQuedar.disabled = true;
+    btnDescartar.disabled = true;
+    btnGuardar.disabled = true;
+    const ok = await persistirActivo({ silencioso: false });
+    cerrarCapaSalidaEntrada();
+    if (ok) alSalir();
+  };
+  btnGuardar.disabled ? btnQuedar.focus() : btnGuardar.focus();
+}
 
 const clonarContenido = (doc) => structuredClone({
   propiedad: doc.propiedad,
@@ -91,9 +158,10 @@ function vistaLista(d, params) {
   ].map(([k, l]) => `<button type="button" class="pill ${filtro === k ? 'active' : ''}" data-param="filtro" data-valor="${k}">${esc(l)}</button>`).join('');
 
   const filas = lista.map((e) => {
-    const dir = e.propiedad?.datos?.direccion || 'Sin dirección';
-    const loc = e.propiedad?.datos?.localidad || '';
-    const inq1 = e.inquilinos?.[0]?.datos ? nombreCompleto(e.inquilinos[0].datos) : '—';
+    const prEf = datosEfectivosPropiedad(e.propiedad, d.propiedades);
+    const dir = prEf?.direccion || 'Sin dirección';
+    const loc = prEf?.localidad || '';
+    const inq1 = e.inquilinos?.[0] ? nombreCompleto(datosEfectivosPersona(e.inquilinos[0], d.personas)) : '—';
     const extraInq = (e.inquilinos || []).length > 1 ? ` +${e.inquilinos.length - 1}` : '';
     const quien = e.actualizadoNombre || e.creadoNombre || '—';
     const cuando = fechaHoraArgentina(e.actualizadoEn || e.creadoEn) || 'Recién';
@@ -142,6 +210,7 @@ export function vista({ d, perfil, id, params }) {
         conflicto: null,
         guardando: false,
         versionEnVuelo: null,
+        edicionSeq: 0,
         paso: pasoValido || 1,
       };
     } else if (pasoValido) {
@@ -169,6 +238,7 @@ export function vista({ d, perfil, id, params }) {
       conflicto: null,
       guardando: false,
       versionEnVuelo: null,
+      edicionSeq: 0,
       paso: pasoValido || pasoDefault,
     };
   } else {
@@ -251,6 +321,36 @@ export function montar({ d, perfil, id }) {
     montar({ d: ds, perfil, id: actual.id });
   };
 
+  const marcarSucio = () => {
+    actual.sucio = true;
+    actual.edicionSeq = (actual.edicionSeq || 0) + 1;
+    actualizarBarraGuardado();
+  };
+
+  function actualizarBarraGuardado() {
+    const cont = document.getElementById('entWizard');
+    if (!cont || !actual) return;
+    const estEl = cont.querySelector('#entEstadoBadge');
+    if (estEl) estEl.innerHTML = badgeEstadoEntrada(actual.estadoBase);
+    const gEl = cont.querySelector('#entEstadoGuardado');
+    if (gEl) {
+      gEl.innerHTML = actual.guardando
+        ? '<span class="badge badge-neutral">Guardando…</span>'
+        : actual.sucio && !soloLectura()
+          ? '<span class="badge badge-info">Cambios sin guardar</span>'
+          : '';
+    }
+    const bloq = actual.guardando || !!actual.conflicto;
+    ['#entGuardarPasoBtn', '#entGuardarBtn', '#entDevolverBtn', '#entDescartarBtn'].forEach((s) => {
+      const b = cont.querySelector(s);
+      if (b) b.disabled = bloq;
+    });
+    ['#entAnteriorBtn', '#entSiguienteBtn'].forEach((s) => {
+      const b = cont.querySelector(s);
+      if (b) b.disabled = actual.guardando;
+    });
+  }
+
   prepararCampos(raiz);
 
   // Sincronización inmediata en cada escritura (actualiza defaultValue para que shell.js no pise al re-renderizar).
@@ -259,7 +359,6 @@ export function montar({ d, perfil, id }) {
     const el = e.target;
     if (el.id === 'entP5Inicio' || el.id === 'entP5Fin') {
       const iso = leerFecha(el.value);
-      actual.sucio = true;
       el.defaultValue = el.value;
       if (el.id === 'entP5Inicio') {
         actual.borrador.condiciones.inicio = iso === null ? el.value : iso;
@@ -272,17 +371,29 @@ export function montar({ d, perfil, id }) {
             if (finEl) finEl.defaultValue = finEl.value;
           }
         }
+        if (iso) {
+          if (!actual.borrador.condiciones.primerMesManual) actual.borrador.condiciones.primerMesFirma = iso.slice(0, 7);
+          const pmSel = document.getElementById('entP5PrimerMes');
+          if (pmSel) {
+            const valPm = actual.borrador.condiciones.primerMesFirma || '';
+            const ops = mesesPrimerMesFirma(iso, valPm);
+            pmSel.innerHTML = `<option value="" ${!valPm ? 'selected' : ''}>— Sin definir —</option><option value="ninguno" ${valPm === 'ninguno' ? 'selected' : ''}>Ninguno</option>`
+              + ops.map((m) => `<option value="${m}" ${valPm === m ? 'selected' : ''}>${esc(periodoLabel(m))}</option>`).join('');
+          }
+        }
       } else {
         actual.borrador.condiciones.fin = iso === null ? el.value : iso;
         actual.borrador.condiciones.finManual = !!el.value.trim();
       }
+      marcarSucio();
       return;
     }
 
     const ruta = el.dataset.entCampo;
     if (!ruta) return;
     aplicarCampo(actual.borrador, ruta, el);
-    actual.sucio = true;
+    if (ruta === 'condiciones.primerMesFirma') actual.borrador.condiciones.primerMesManual = true;
+    marcarSucio();
     if (el.tagName === 'INPUT' && !['checkbox', 'radio', 'hidden'].includes(el.type)) el.defaultValue = el.value;
     if (el.tagName === 'TEXTAREA') el.defaultValue = el.value;
 
@@ -333,16 +444,24 @@ export function montar({ d, perfil, id }) {
       if (prId) {
         const pr = ds.propiedades.find((x) => x.id === prId);
         if (pr) {
-          actual.borrador.propiedad.datos = copiarDatosPropiedad(pr);
-          // si la propiedad ya tiene propietario y Paso 2 está vacío, lo precarga
+          const copiaPr = copiarDatosPropiedad(pr);
+          actual.borrador.propiedad.datos = copiaPr;
+          actual.borrador.propiedad.base = { ...copiaPr, ownerId: pr.ownerId || null };
+          // si la propiedad ya tiene propietario y Paso 2 está vacío, lo precarga con su base
           const p2 = actual.borrador.propietario;
           const p2Vacio = p2.modo === 'nueva' && !p2.datos?.nombre && !p2.datos?.apellido;
           if (pr.ownerId && p2Vacio) {
             const dueno = ds.personas.find((x) => x.id === pr.ownerId);
-            if (dueno) actual.borrador.propietario = { modo: 'existente', id: dueno.id, datos: copiarDatosPersona(dueno) };
+            if (dueno) {
+              const copiaDueno = copiarDatosPersona(dueno);
+              actual.borrador.propietario = { modo: 'existente', id: dueno.id, base: { ...copiaDueno }, datos: copiaDueno };
+            }
           }
         }
+      } else {
+        actual.borrador.propiedad.base = null;
       }
+      actual.edicionSeq = (actual.edicionSeq || 0) + 1;
       repintar();
     });
   }
@@ -360,32 +479,43 @@ export function montar({ d, perfil, id }) {
       actual.sucio = true;
       if (pid) {
         const p = datos().personas.find((x) => x.id === pid);
-        if (p) slot.datos = copiarDatosPersona(p);
+        if (p) {
+          const copia = copiarDatosPersona(p);
+          slot.datos = copia;
+          slot.base = { ...copia };
+        }
+      } else {
+        slot.base = null;
       }
+      actual.edicionSeq = (actual.edicionSeq || 0) + 1;
       repintar();
     });
   });
 
-  // Guardar borrador (si estaba enviada, vuelve a borrador)
+  // Guardar borrador (si estaba enviada, vuelve a borrador).
+  // No destruye el DOM ni el cursor mientras guarda; si el usuario escribe en paralelo, conserva "Cambios sin guardar".
   async function persistirBorrador({ silencioso = false } = {}) {
     if (actual.guardando || soloLectura() || actual.conflicto) return false;
+    const seqAlGuardar = actual.edicionSeq || 0;
+    const copiaEnviar = structuredClone(actual.borrador);
     actual.guardando = true;
     const eraEnviada = actual.estadoBase === 'para_confirmar';
     const vSiguiente = actual.id === 'nueva' ? 1 : actual.versionBase + 1;
     actual.versionEnVuelo = vSiguiente;
-    repintar();
+    actualizarBarraGuardado();
     try {
       const u = perfilEnUso();
       let res;
       if (actual.id === 'nueva') {
-        res = await crearEntrada(actual.borrador, u, 'borrador');
+        res = await crearEntrada(copiaEnviar, u, 'borrador');
         actual.id = res.id;
+        sincronizarUrl(actual.id, actual.paso);
       } else {
-        res = await guardarBorradorEntrada(actual.id, actual.borrador, actual.versionBase, u);
+        res = await guardarBorradorEntrada(actual.id, copiaEnviar, actual.versionBase, u);
       }
       actual.versionBase = res.version;
       actual.estadoBase = 'borrador';
-      actual.sucio = false;
+      actual.sucio = (actual.edicionSeq || 0) !== seqAlGuardar;
       actual.conflicto = null;
       sincronizarUrl(actual.id, actual.paso);
       if (!silencioso || eraEnviada) {
@@ -402,9 +532,11 @@ export function montar({ d, perfil, id }) {
     } finally {
       actual.guardando = false;
       actual.versionEnVuelo = null;
-      repintar();
+      if (actual.conflicto || eraEnviada) repintar();
+      else actualizarBarraGuardado();
     }
   }
+  persistirActivo = persistirBorrador;
 
   async function irAPaso(destino) {
     if (actual.guardando || destino === actual.paso) return;
@@ -645,8 +777,9 @@ export function montar({ d, perfil, id }) {
       const m = modoProp.dataset.modoProp;
       if (actual.borrador.propiedad.modo !== m) {
         actual.borrador.propiedad.modo = m;
-        if (m === 'nueva') actual.borrador.propiedad.id = null;
+        if (m === 'nueva') { actual.borrador.propiedad.id = null; actual.borrador.propiedad.base = null; }
         actual.sucio = true;
+        actual.edicionSeq = (actual.edicionSeq || 0) + 1;
         repintar();
       }
       return;
@@ -658,8 +791,9 @@ export function montar({ d, perfil, id }) {
       const m = modoPer.dataset.modo;
       if (slot && slot.modo !== m) {
         slot.modo = m;
-        if (m === 'nueva') slot.id = null;
+        if (m === 'nueva') { slot.id = null; slot.base = null; }
         actual.sucio = true;
+        actual.edicionSeq = (actual.edicionSeq || 0) + 1;
         repintar();
       }
       return;
@@ -671,14 +805,17 @@ export function montar({ d, perfil, id }) {
       const existente = datos().personas.find((x) => x.id === usarPer.dataset.usarPersona);
       if (slot && existente) {
         const base = copiarDatosPersona(existente);
-        // conserva algún dato nuevo que ya se hubiera tipeado si en la ficha existente estaba vacío
+        const mezclados = { ...base };
+        // conserva algún dato nuevo que ya se hubiera tipeado si en la ficha existente estaba vacío (queda registrado como cambio respecto de `base`)
         for (const [k, v] of Object.entries(slot.datos || {})) {
-          if (!base[k] && String(v || '').trim()) base[k] = String(v).trim();
+          if (!mezclados[k] && String(v || '').trim()) mezclados[k] = String(v).trim();
         }
         slot.modo = 'existente';
         slot.id = existente.id;
-        slot.datos = base;
+        slot.base = base;
+        slot.datos = mezclados;
         actual.sucio = true;
+        actual.edicionSeq = (actual.edicionSeq || 0) + 1;
         aviso(`Usando a ${nombreCompleto(existente)}`);
         repintar();
       }
@@ -692,6 +829,7 @@ export function montar({ d, perfil, id }) {
       if (pref.startsWith('p3_') && actual.borrador.inquilinos.length > 1) actual.borrador.inquilinos.splice(idx, 1);
       else if (pref.startsWith('p4_')) actual.borrador.garantes.splice(idx, 1);
       actual.sucio = true;
+      actual.edicionSeq = (actual.edicionSeq || 0) + 1;
       repintar();
       return;
     }
@@ -699,6 +837,7 @@ export function montar({ d, perfil, id }) {
     if (e.target.closest('#entAgregarInquilino') && !soloLectura() && actual.borrador.inquilinos.length < 2) {
       actual.borrador.inquilinos.push(personaEntradaVacia());
       actual.sucio = true;
+      actual.edicionSeq = (actual.edicionSeq || 0) + 1;
       repintar();
       return;
     }
@@ -706,6 +845,7 @@ export function montar({ d, perfil, id }) {
     if (e.target.closest('#entAgregarGarante') && !soloLectura()) {
       actual.borrador.garantes.push(personaEntradaVacia());
       actual.sucio = true;
+      actual.edicionSeq = (actual.edicionSeq || 0) + 1;
       repintar();
       return;
     }

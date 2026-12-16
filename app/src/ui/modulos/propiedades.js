@@ -141,8 +141,8 @@ export function propiedadModal(d, id, alGuardar) {
         .map(([i, l, v]) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" id="${i}" ${v ? 'checked' : ''}> ${l}</label>`).join('')}
     </div>
     <div class="form-grid" style="margin-bottom:12px;">
-      <div class="field field-ancho"><label for="prDescContrato">Descripción para el contrato</label><textarea id="prDescContrato" rows="2" placeholder="Opcional">${esc(pr.descripcionContrato || '')}</textarea></div>
-      <div class="field field-ancho"><label for="prInstalaciones">Instalaciones</label><textarea id="prInstalaciones" rows="2" placeholder="Opcional">${esc(pr.instalaciones || '')}</textarea></div>
+      <div class="field field-ancho"><label for="prDescContrato">Descripción para el contrato</label><textarea id="prDescContrato" rows="2" placeholder="Ej: un dúplex que consta en planta baja de living-comedor y cocina, y en planta alta de 2 dormitorios y baño">${esc(pr.descripcionContrato || '')}</textarea></div>
+      <div class="field field-ancho"><label for="prInstalaciones">Instalaciones</label><textarea id="prInstalaciones" rows="2" placeholder="Ej: agua de motor, pozo negro, instalación de luz">${esc(pr.instalaciones || '')}</textarea></div>
       <div class="field field-ancho"><label for="prObs">Observaciones</label><input id="prObs" value="${esc(pr.obs || '')}" placeholder="Opcional"></div>
     </div>
     ${botonesModal(id ? 'Guardar cambios' : 'Guardar propiedad', 'prGuardar')}`, true);

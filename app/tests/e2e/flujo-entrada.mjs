@@ -79,7 +79,10 @@ try {
   await emp.click('button:has-text("Nueva entrada")');
   await emp.waitForSelector('#entP1Dir');
 
-  // Paso 1: Propiedad nueva
+  // Paso 1: Propiedad nueva (verifica textos de ayuda pedidos)
+  ok('textos de ayuda de descripción e instalaciones coinciden con el contrato',
+    (await emp.getAttribute('#entP1Desc', 'placeholder')).includes('dúplex')
+    && (await emp.getAttribute('#entP1Inst', 'placeholder')).includes('pozo negro'));
   await emp.fill('#entP1Dir', 'Los Ceibos 742');
   await emp.fill('#entP1Loc', 'Villa Ficticia');
   await emp.fill('#entP1Partido', 'Moreno');
@@ -168,21 +171,43 @@ try {
   await emp.fill('#entP5Multa', '0.5');
   await emp.fill('#entP5ServCargo', 'Luz, gas y agua');
   await emp.fill('#entP5Deposito', '480000');
-  await emp.fill('#entP5PrimerMes', 'Primer mes completo');
+  // Punto 4: selector de mes AAAA-MM propone el mes de inicio y ofrece Ninguno
+  ok('primer mes al firmar es selector de mes con el mes de inicio propuesto y opción Ninguno',
+    (await emp.inputValue('#entP5PrimerMes')) === hoyMes
+    && (await emp.locator('#entP5PrimerMes option[value="ninguno"]').count()) === 1);
+  await emp.selectOption('#entP5PrimerMes', hoyMes);
+  // Mientras la entrada sigue en borrador, el admin corrige el teléfono de Elena en Personas (no tocado en la entrada)
+  await admin.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    await m.actualizar('personas', 'propExist1', { telefono: '11 9999-8888' });
+  });
+  await cuandoSeVea(() => emp.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    return m.datos().personas.find((x) => x.id === 'propExist1')?.telefono;
+  }), (t) => t === '11 9999-8888');
+
   await emp.click('#entSiguienteBtn');
   await emp.waitForSelector('#entEnviarBtn');
 
-  ok('en Paso 6 se muestra Antes y Después para el propietario existente', (await texto(emp, '#entCambiosExistentes')).includes('Vieja 10') && (await texto(emp, '#entCambiosExistentes')).includes('Av. Ficticia 900'));
+  const cambiosTxt = await texto(emp, '#entCambiosExistentes');
+  ok('en Paso 6 se muestra Antes y Después para el propietario existente sin incluir el teléfono no tocado',
+    cambiosTxt.includes('Vieja 10') && cambiosTxt.includes('Av. Ficticia 900') && !cambiosTxt.includes('11 4000-1111'));
 
   // Enviar a confirmar
   await emp.click('#entEnviarBtn');
   await cuandoSeVea(() => texto(emp, '#entWizard'), (t) => t.includes('Para confirmar'));
   ok('empleado envía la entrada a confirmar', true);
 
-  // Verificar que editar una entrada enviada la vuelve a borrador
+  // Verificar que editar una entrada enviada y querer salir aclara que guardarla la vuelve a borrador
   await emp.click('[data-ir-paso="5"]');
   await emp.waitForSelector('#entP5Obs');
   await emp.fill('#entP5Obs', 'Nota inicial');
+  await emp.click('.back-link');
+  await emp.waitForSelector('#capaSalidaEntrada');
+  ok('al intentar salir de una entrada enviada con cambios, aclara que guardarla la vuelve a borrador',
+    (await texto(emp, '#capaSalidaEntrada')).includes('vuelve a borrador'));
+  await emp.click('#entSalirQuedar');
+  await emp.waitForSelector('#capaSalidaEntrada', { state: 'detached' });
   await emp.click('#entSiguienteBtn');
   await cuandoSeVea(() => texto(emp, '#entWizard'), (t) => t.includes('Borrador'));
   ok('editar una entrada enviada la vuelve a borrador', true);
@@ -263,10 +288,11 @@ try {
   ok('no se puede borrar al 2° garante porque figura en el contrato', (await texto(admin, '#toast')).includes('No se puede borrar'));
   await admin.keyboard.press('Escape');
 
-  // Verificar que el propietario existente fue actualizado con el nuevo domicilio
+  // Verificar que el propietario existente fue actualizado con el nuevo domicilio y CONSERVÓ el teléfono corregido después
   await admin.click('tr:has-text("Mendoza, Elena")');
   await admin.waitForSelector('#peDom');
-  ok('la persona existente quedó actualizada con el nuevo domicilio', (await admin.inputValue('#peDom')) === 'Av. Ficticia 900');
+  ok('la persona existente quedó actualizada con el nuevo domicilio y no pisó el teléfono más nuevo',
+    (await admin.inputValue('#peDom')) === 'Av. Ficticia 900' && (await admin.inputValue('#peTel')) === '11 9999-8888');
   await admin.keyboard.press('Escape');
 
   // Verificar que el contrato aparece en Cobranzas en su primer mes
@@ -310,6 +336,103 @@ try {
   await admin.click('#entDescOk');
   await cuandoSeVea(() => texto(admin, '#entWizard'), (t) => t.includes('Entrada descartada'));
   ok('se puede descartar una entrada no confirmada con motivo y queda guardada', (await texto(admin, '#entWizard')).includes('El interesado desistió'));
+
+  // ---------- 7b. Punto 2: salir con cambios sin guardar pregunta (Volver, menú, atrás del navegador, y enviada) ----------
+  await ir(emp, '#/entrada/nueva');
+  await emp.waitForSelector('#entP1Dir');
+  await emp.fill('#entP1Dir', 'Calle Sin Guardar 10');
+  await emp.fill('#entP1Loc', 'Villa Ficticia');
+  // Intentar salir por botón Volver -> pregunta 3 opciones
+  await emp.click('.back-link');
+  await emp.waitForSelector('#capaSalidaEntrada');
+  ok('salir por Volver con cambios sin guardar muestra pregunta con 3 opciones',
+    (await emp.locator('#entSalirGuardar').isVisible()) && (await emp.locator('#entSalirDescartar').isVisible()) && (await emp.locator('#entSalirQuedar').isVisible()));
+  await emp.click('#entSalirQuedar');
+  await emp.waitForSelector('#capaSalidaEntrada', { state: 'detached' });
+  ok('elegir Quedarse mantiene los datos escritos', (await emp.inputValue('#entP1Dir')) === 'Calle Sin Guardar 10');
+
+  // Intentar salir por logo -> elegir Guardar borrador guarda y sale
+  await emp.click('.barra-logo');
+  await emp.waitForSelector('#capaSalidaEntrada');
+  await emp.click('#entSalirGuardar');
+  await cuandoSeVea(() => emp.evaluate(() => location.hash), (h) => h === '#/inicio');
+  ok('elegir Guardar borrador al salir por el logo guarda y navega', true);
+
+  // Abrir ese borrador guardado, modificarlo y apretar Atrás del navegador -> pregunta
+  await ir(emp, '#/entrada');
+  await emp.waitForSelector('tr:has-text("Calle Sin Guardar 10")');
+  await emp.click('tr:has-text("Calle Sin Guardar 10")');
+  await emp.waitForSelector('#entP1Obs');
+  await emp.fill('#entP1Obs', 'Texto antes de atras');
+  await emp.goBack();
+  await emp.waitForSelector('#capaSalidaEntrada');
+  ok('atrás del navegador con cambios sin guardar también pregunta sin perder lo escrito', (await emp.inputValue('#entP1Obs')) === 'Texto antes de atras');
+  await emp.click('#entSalirDescartar');
+  await cuandoSeVea(() => emp.evaluate(() => location.hash), (h) => h === '#/entrada');
+  ok('salir sin guardar navega al destino', true);
+
+  // Si el guardado falla al intentar salir (por ejemplo por conflicto de versión), NO se sale de la entrada
+  await emp.click('tr:has-text("Calle Sin Guardar 10")');
+  await emp.waitForSelector('#entP1Obs');
+  const idSinGuardar = (await emp.evaluate(() => location.hash)).match(/#\/entrada\/([^?]+)/)[1];
+  await emp.fill('#entP1Obs', 'Cambio que va a chocar');
+  // Admin sube la versión en Firestore sin que emp guarde primero -> cuando emp toque "Guardar borrador" al salir, falla por conflicto
+  await admin.evaluate(async (id) => {
+    const e = await import('/src/services/entradas.js');
+    const d = await import('/src/services/datos.js');
+    const srv = await d.leerDelServidor('entradas', id);
+    await e.guardarBorradorEntrada(id, srv, srv.version, { uid: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2', nombre: 'guillermo' });
+  }, idSinGuardar);
+  // Intentamos salir por menú antes de recargar (o si ya llegó el conflicto, intentamos desde el buscador global)
+  await emp.fill('#buscadorGlobal', 'ceibos');
+  await emp.waitForSelector('#resultados.show .search-result');
+  await emp.click('#resultados .search-result');
+  await emp.waitForSelector('#capaSalidaEntrada');
+  const hashAntesFallo = await emp.evaluate(() => location.hash);
+  if (await emp.locator('#entSalirGuardar').isEnabled()) {
+    await emp.click('#entSalirGuardar');
+    await emp.waitForSelector('#capaSalidaEntrada', { state: 'detached' });
+  } else {
+    await emp.click('#entSalirQuedar');
+    await emp.waitForSelector('#capaSalidaEntrada', { state: 'detached' });
+  }
+  ok('si guardar falla o hay conflicto al salir por el buscador, no se sale de la entrada',
+    (await emp.evaluate(() => location.hash)) === hashAntesFallo && (await emp.inputValue('#entP1Obs')) === 'Cambio que va a chocar');
+  // Descartamos cambios locales para continuar limpio
+  await emp.click('.back-link');
+  await emp.waitForSelector('#capaSalidaEntrada');
+  await emp.click('#entSalirDescartar');
+  await cuandoSeVea(() => emp.evaluate(() => location.hash), (h) => h === '#/entrada');
+
+  // ---------- 7c. Punto 3: escribir mientras guarda no pierde texto, conserva cursor y deja "Cambios sin guardar" ----------
+  await emp.click('tr:has-text("Calle Sin Guardar 10")');
+  await emp.waitForSelector('#entP1Obs');
+  await emp.fill('#entP1Obs', 'Base');
+  // Disparar guardado y escribir inmediatamente mientras el guardado está en vuelo
+  await emp.evaluate(() => {
+    const btn = document.getElementById('entGuardarPasoBtn');
+    const inp = document.getElementById('entP1Obs');
+    btn.click();
+    inp.focus();
+    inp.value = 'Base + escrito durante guardado';
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await emp.waitForTimeout(900);
+  const estadoPost = await emp.evaluate(() => {
+    const inp = document.getElementById('entP1Obs');
+    return {
+      val: inp?.value,
+      activo: document.activeElement?.id,
+      cursor: inp?.selectionStart,
+      sucio: !!document.querySelector('#entWizard .badge-info')?.textContent?.includes('Cambios sin guardar'),
+    };
+  });
+  ok('escribir mientras guarda no pierde texto, mantiene cursor y queda "Cambios sin guardar": ' + JSON.stringify(estadoPost),
+    estadoPost.val === 'Base + escrito durante guardado' && estadoPost.sucio && estadoPost.activo === 'entP1Obs' && estadoPost.cursor === 'Base + escrito durante guardado'.length);
+  // Guardar definitivamente para limpiar antes del resto
+  await emp.click('#entGuardarPasoBtn');
+  await cuandoSeVea(() => emp.locator('#entWizard .badge:has-text("Cambios sin guardar")').count(), (n) => n === 0);
 
   // ---------- 8. Vista celular (390 px) sin desborde horizontal ----------
   await emp.setViewportSize({ width: 390, height: 800 });

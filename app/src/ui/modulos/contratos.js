@@ -3,6 +3,7 @@ import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
+import { textoPrimerMesFirma } from '../../domain/entrada.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -115,7 +116,7 @@ export function fichaContratoHtml(d, c) {
       ${kv('Expensas', c.expensas && c.expensas.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}${kv('Servicios por mes', c.serviciosMes ? money(c.serviciosMes, c.moneda) : 'No')}${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
       ${kv(c.diaPagoDesde ? 'Días de pago' : 'Vence cada mes el día', pagoDias)}
       ${c.multaDiariaPct != null && c.multaDiariaPct !== '' ? kv('Multa diaria', `${esc(c.multaDiariaPct)}%`) : ''}
-      ${c.primerMesFirma ? kv('Primer mes al firmar', esc(c.primerMesFirma)) : ''}
+      ${c.primerMesFirma ? kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma))) : ''}
       ${c.serviciosACargo ? kv('Servicios a cargo del inquilino', esc(c.serviciosACargo)) : ''}
     </div>
     ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(c.obs)}</div>` : ''}
