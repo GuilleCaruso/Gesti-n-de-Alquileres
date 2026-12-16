@@ -4,8 +4,8 @@
 
 import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
-import { periodoLabel } from './formato.js';
-import { calcHonorarios } from './negocio.js';
+import { exacto, periodoLabel } from './formato.js';
+import { calcHonorarios, montoPagado } from './negocio.js';
 import { cuentasPara, cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
@@ -215,7 +215,29 @@ export function tandasRestaurar(prev, desde) {
 
 // Con la caja configurada (`caja`: config/caja, o null si no existe), un cobro sin cuenta lo carga solo el administrador.
 export const COBRO_DEL_ADMIN = 'Ese cobro lo carga el administrador';
+export const DESHACER_SIN_CUENTA_DEL_ADMIN = 'Este mes tiene cobros sin cuenta de caja: lo tiene que deshacer el administrador.';
+export const CAJA_SIN_LEER = 'Todavía no se pudo leer la configuración de caja. Revisá la conexión e intentá de nuevo.';
 export const cobroSinCuentaSoloAdmin = (caja, usuario) => !!caja && !esAdmin(usuario);
+
+const tieneCobroSinMovimiento = (pago) => ((pago?.cobros || []).length ? pago.cobros.some((x) => !x.movimientoId) : montoPagado(pago) > 0);
+
+// Qué hace falta antes de deshacer un cobro del mes:
+// - si todavía no se leyó la configuración de caja, no se deshace;
+// - con caja configurada y algún cobro sin movimiento (también si mezcla con y sin), solo el administrador y con confirmación;
+// - sin caja configurada, o cuando todos los cobros tienen movimiento, sigue igual.
+export function controlDeshacerCobro({ pago, caja, cajaLista, errorCaja, usuario }) {
+  if (!cajaLista || errorCaja) return { accion: 'bloquear', aviso: CAJA_SIN_LEER };
+  if (!caja || !tieneCobroSinMovimiento(pago)) return { accion: 'seguir' };
+  if (cobroSinCuentaSoloAdmin(caja, usuario)) return { accion: 'bloquear', aviso: DESHACER_SIN_CUENTA_DEL_ADMIN };
+  return { accion: 'confirmar' };
+}
+
+export function mensajeConfirmarDeshacerSinCuenta({ pago, inquilino, moneda }) {
+  const mes = periodoLabel(pago.periodo).toLowerCase();
+  const importe = exacto(montoPagado(pago), moneda || pago.moneda);
+  const conCuenta = (pago?.cobros || []).some((x) => x.movimientoId);
+  return `¿Deshacer el cobro de ${inquilino} de ${mes} (${importe})? ${conCuenta ? 'Incluye cobros sin cuenta de caja y movimientos que se van a anular.' : 'Es un cobro sin cuenta de caja.'}`;
+}
 
 // Lo que la base no deja volver a guardar. Devuelve el motivo, o null si se puede restaurar.
 export function motivoSinRestaurar(cobros, anulados, fechaArranque, sinCuentaSoloAdmin = false) {

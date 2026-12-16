@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { armarAdelantos, avisoParaElAdmin, candidatos, detalleAdelantos, pendienteDeRecuperar, recuperacionIniciada } from '../../src/domain/adelantos.js';
+import { armarAdelantos, avisoParaElAdmin, candidatos, detalleAdelantos, evaluarCandidatos, pendienteDeRecuperar, recuperacionIniciada, textoOmitidosAdelanto } from '../../src/domain/adelantos.js';
 import { armarMovimientoCobro, armarRetiroHonorarios, filasTitulares, honorariosRetirables, motivoSinRestaurar } from '../../src/domain/caja.js';
 import { armarAnulacion, armarLiquidacion, armarPago, detalleLiquidacion, diferenciaPendiente, movimientosSinLiquidar, siguienteNumero } from '../../src/domain/liquidaciones.js';
 import { puedeResponder, responder, rutaDelEnlace } from '../../src/domain/caru.js';
@@ -59,6 +59,24 @@ describe('qué se puede adelantar', () => {
     expect(ofrecidos(d).map((c) => c.periodo)).toEqual(['2026-12']);
     const anulado = { ...d, adelantos: d.adelantos.map((m) => ({ ...m, anulado: { por: 'admin' } })) };
     expect(ofrecidos(anulado).map((c) => c.periodo)).toEqual(['2026-11', '2026-12']);
+  });
+  test('deudaDesde anterior al inicio: no rompe ni ofrece meses previos al contrato', () => {
+    const d = datos({ contratos: [contrato({ inicio: '2026-11-01', deudaDesde: '2026-06' })] });
+    expect(ofrecidos(d).map((c) => c.periodo)).toEqual(['2026-11', '2026-12']);
+  });
+  test('honorarios fijos con pago parcial en cuenta solo del administrador y empleado emitiendo: omite ese contrato sin cortar los demás', () => {
+    const cFijo = contrato({ id: 'c1', numero: '7', honorarios: { tipo: 'fijo', valor: 8000 } });
+    const cOtro = contrato({ id: 'c2', numero: '8', propertyId: 'p2', honorarios: { tipo: 'porcentaje', valor: 5 } });
+    const parcialReservado = pago('2026-11', [{ monto: 40000, fecha: '2026-11-05', cuentaId: 'grande', movimientoId: 'm_solo_admin' }]);
+    const d = datos({ contratos: [cFijo, cOtro], pagos: [parcialReservado], movimientos: [] });
+    expect(ofrecidos(d).map((c) => [c.contrato.id, c.periodo])).toEqual([['c2', '2026-11'], ['c2', '2026-12']]);
+    const res = evaluarCandidatos({ ownerId: 'ana', ...d, hoy: HOY });
+    expect(res.disponibles.map((c) => c.contrato.id)).toEqual(['c2', 'c2']);
+    expect(res.omitidos).toHaveLength(1);
+    expect(res.omitidos[0]).toMatchObject({ contrato: cFijo, motivo: 'Falta un movimiento anterior para calcular los honorarios' });
+    const aviso = textoOmitidosAdelanto(res.omitidos, d.propiedades);
+    expect(aviso).toContain('N° 7');
+    expect(aviso).toContain('Calle 1');
   });
 });
 

@@ -33,25 +33,51 @@ export function pendienteDeRecuperar(contractId, periodo, adelantos, pagos) {
 
 // Los meses adeudados (lo mismo que Deudores) de los contratos de ese propietario, con lo que recibiría por cada uno:
 // lo mismo que si el inquilino pagara ahora todo lo que falta.
-export function candidatos({ ownerId, contratos, pagos, cargos, personas, movimientos, adelantos, hoy }) {
+// Si un contrato no se puede calcular (por ejemplo, honorarios fijos con un cobro previo en una cuenta solo del
+// administrador que el empleado no ve), se omite ese contrato y se informa cuál es, sin cortar los demás.
+export function evaluarCandidatos({ ownerId, contratos, pagos, cargos, personas, movimientos, adelantos, hoy }) {
   const yaAdelantados = new Set(vigentes(adelantos).map((m) => `${m.contractId}_${m.periodo}`));
-  return deudas(contratos.filter((c) => c.ownerId === ownerId), pagos, hoy, cargos)
-    .flatMap(({ contrato, items }) => items.map((item) => ({ contrato, item })))
-    .filter(({ contrato, item }) => !yaAdelantados.has(`${contrato.id}_${item.periodo}`))
-    .map(({ contrato, item }) => {
-      const p = cobrosDelMes([contrato], pagos.filter((x) => x.contractId === contrato.id), item.periodo, hoy, cargos)[0];
-      const aCargos = parteDeCargos({ monto: item.saldo, base: pagoBase(p), cargos: sumaCargos(p), pagadoYa: item.pagado, cobros: p.cobros });
-      const reparto = repartoConCargos(contrato, p.cobros || [], movimientos, item.saldo, aCargos, p.cargos);
-      const recibe = reparto.find((r) => r.titular === 'prop:' + ownerId)?.monto || 0;
-      const conHonorarios = reparto.some((r) => r.titular === 'honorarios');
-      const inquilino = nombreCompleto(personas.find((x) => x.id === contrato.tenantId));
-      return {
-        clave: `${contrato.id}_${item.periodo}`, contrato, periodo: item.periodo, saldo: item.saldo, moneda: moneda(contrato), recibe,
-        detalle: `Adelanto – ${inquilino} – ${periodoLabel(item.periodo)} (no cobrado)${conHonorarios ? ' · honorarios ya descontados' : ''}`,
-      };
-    })
-    .filter((c) => c.recibe > 0)
-    .sort((a, b) => a.periodo.localeCompare(b.periodo) || a.contrato.id.localeCompare(b.contrato.id));
+  const disponibles = [];
+  const omitidos = [];
+  for (const { contrato, items } of deudas(contratos.filter((c) => c.ownerId === ownerId), pagos, hoy, cargos)) {
+    const pendientes = items.filter((item) => !yaAdelantados.has(`${contrato.id}_${item.periodo}`));
+    if (!pendientes.length) continue;
+    const inquilino = nombreCompleto(personas.find((x) => x.id === contrato.tenantId));
+    try {
+      const calculados = pendientes.map((item) => {
+        const p = cobrosDelMes([contrato], pagos.filter((x) => x.contractId === contrato.id), item.periodo, hoy, cargos)[0];
+        if (!p) throw new Error('No se pudo armar el cobro del mes');
+        const aCargos = parteDeCargos({ monto: item.saldo, base: pagoBase(p), cargos: sumaCargos(p), pagadoYa: item.pagado, cobros: p.cobros });
+        const reparto = repartoConCargos(contrato, p.cobros || [], movimientos, item.saldo, aCargos, p.cargos);
+        const recibe = reparto.find((r) => r.titular === 'prop:' + ownerId)?.monto || 0;
+        const conHonorarios = reparto.some((r) => r.titular === 'honorarios');
+        return {
+          clave: `${contrato.id}_${item.periodo}`, contrato, periodo: item.periodo, saldo: item.saldo, moneda: moneda(contrato), recibe,
+          detalle: `Adelanto – ${inquilino} – ${periodoLabel(item.periodo)} (no cobrado)${conHonorarios ? ' · honorarios ya descontados' : ''}`,
+        };
+      }).filter((c) => c.recibe > 0);
+      disponibles.push(...calculados);
+    } catch (e) {
+      omitidos.push({ contrato, inquilino, motivo: e.message || 'No se pudo calcular el adelanto' });
+    }
+  }
+  disponibles.sort((a, b) => a.periodo.localeCompare(b.periodo) || a.contrato.id.localeCompare(b.contrato.id));
+  return { disponibles, omitidos };
+}
+
+export const candidatos = (params) => evaluarCandidatos(params).disponibles;
+
+// Aviso claro con qué contrato(s) quedaron afuera de la lista de adelantos.
+export function textoOmitidosAdelanto(omitidos, propiedades = []) {
+  if (!omitidos?.length) return '';
+  const etiqueta = ({ contrato, inquilino }) => {
+    const dir = propiedades.find((x) => x.id === contrato.propertyId)?.direccion;
+    const num = contrato.numero ? `N° ${contrato.numero}` : '';
+    const ref = dir || (inquilino && inquilino !== '—' ? inquilino : '');
+    return num && ref ? `${num} (${ref})` : num || ref || contrato.id;
+  };
+  if (omitidos.length === 1) return `No se pudo calcular el adelanto del contrato ${etiqueta(omitidos[0])}: no figura en la lista de adelantos.`;
+  return `No se pudo calcular el adelanto de estos contratos: ${omitidos.map(etiqueta).join(', ')}. No figuran en la lista de adelantos.`;
 }
 
 // En qué cuenta queda anotado (no sale plata de ahí): un banco o billetera que todos ven.

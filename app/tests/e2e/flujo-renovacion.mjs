@@ -67,6 +67,26 @@ try {
   ok('octubre (cobrado) no cambia: ' + meses['2026-10'], meses['2026-10'] === '$ 400.000');
   ok('noviembre, primer mes del período renovado, va a $ 520.000: ' + meses['2026-11'], meses['2026-11'] === '$ 520.000');
 
+  // ---------- editar inicio y corregirlo no corre "Controlar deuda desde" ----------
+  await pg.evaluate(async () => {
+    const m = await import('/src/services/datos.js');
+    await m.actualizar('contratos', 'con07', { inicio: '2026-06-01', deudaDesde: '2026-06' });
+  });
+  await cuandoSeVea(() => pg.evaluate(async () => (await import('/src/services/datos.js')).datos().contratos.find((x) => x.id === 'con07')?.deudaDesde), (x) => x === '2026-06');
+  await ir(pg, '#/propiedades/pro07?tab=contrato');
+  await pg.click('[data-accion="editar-contrato"]');
+  await pg.waitForSelector('#ctDeuda');
+  const deudaAntes = await pg.inputValue('#ctDeuda');
+  await pg.fill('#ctInicio', '01/12/2026');
+  const deudaAdelantada = await pg.inputValue('#ctDeuda');
+  await pg.fill('#ctInicio', '01/06/2026');
+  const deudaCorregida = await pg.inputValue('#ctDeuda');
+  await pg.click('#ctGuardar');
+  await pg.waitForSelector('#modalOverlay.show', { state: 'detached' });
+  const guardado = await pg.evaluate(async () => (await import('/src/services/datos.js')).leerDelServidor('contratos', 'con07'));
+  ok(`cambiar inicio y corregirlo conserva deudaDesde (${deudaAntes} → ${deudaAdelantada} → ${deudaCorregida}, guardado ${guardado.deudaDesde})`,
+    deudaAntes === '2026-06' && deudaAdelantada === '2026-12' && deudaCorregida === '2026-06' && guardado.deudaDesde === '2026-06' && guardado.inicio === '2026-06-01');
+
   ok('sin errores en la página: ' + JSON.stringify(app.errores), app.errores.length === 0);
 } finally {
   await app.cerrar();

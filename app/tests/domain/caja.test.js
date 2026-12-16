@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-  armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista, figuraEnMovimientos,
-  COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, filasTitulares, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, motivoSinRestaurar, tandasRestaurar, tandasRevertir, saldoInicialVigente, totalesPorMoneda,
+  armarCuenta, armarMovimientoCobro, armarSaldoInicial, cambioBloqueado, controlDeshacerCobro, copiaDeMovimiento, cuentasDeCobro, cuentasEnLista, DESHACER_SIN_CUENTA_DEL_ADMIN, figuraEnMovimientos,
+  COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, filasTitulares, mensajeConfirmarDeshacerSinCuenta, mismosCobros, movimientosDelMes, movimientosParaHonorarios, pideCuenta, porTitular, restaurarCobros, saldoCuenta, motivoSinRestaurar, tandasRestaurar, tandasRevertir, saldoInicialVigente, totalesPorMoneda,
 } from '../../src/domain/caja.js';
 
 const mov = (id, cuentaId, tipo, monto, reparto, extra = {}) => ({
@@ -305,5 +305,29 @@ describe('cobros de un mes en tandas (las reglas admiten hasta 6 por escritura)'
     expect(motivoSinRestaurar([{ fecha: '2026-12-02' }], [], undefined)).toBe(null);
     expect(motivoSinRestaurar([{ fecha: '2026-12-02' }], [], '2026-12-01')).toMatch(/anterior a la caja/);
     expect(motivoSinRestaurar([{ fecha: '2026-12-02', movimientoId: 'viejo' }], anulados, '2026-12-01')).toMatch(/ya estaba anulado/);
+  });
+  test('controlDeshacerCobro y mensaje de confirmación para cobros sin cuenta', () => {
+    const admin = { rol: 'admin', activo: true };
+    const emp = { rol: 'empleado', activo: true };
+    const caja = { fechaArranque: '2026-12-01' };
+    const sinMov = { periodo: '2026-11', moneda: 'ARS', cobros: [{ monto: 100000 }] };
+    const mixto = { periodo: '2026-12', moneda: 'ARS', cobros: [{ monto: 50000 }, { monto: 50000, movimientoId: 'm1' }] };
+    const conMov = { periodo: '2026-12', moneda: 'ARS', cobros: [{ monto: 100000, movimientoId: 'm1' }] };
+    const viejoSinLista = { periodo: '2026-10', moneda: 'USD', pagado: 500.5 };
+
+    expect(controlDeshacerCobro({ pago: sinMov, caja: null, cajaLista: false, errorCaja: false, usuario: admin }).accion).toBe('bloquear');
+    expect(controlDeshacerCobro({ pago: conMov, caja, cajaLista: true, errorCaja: true, usuario: admin }).accion).toBe('bloquear');
+    expect(controlDeshacerCobro({ pago: sinMov, caja: null, cajaLista: true, errorCaja: false, usuario: emp })).toEqual({ accion: 'seguir' });
+    expect(controlDeshacerCobro({ pago: conMov, caja, cajaLista: true, errorCaja: false, usuario: emp })).toEqual({ accion: 'seguir' });
+    expect(controlDeshacerCobro({ pago: sinMov, caja, cajaLista: true, errorCaja: false, usuario: emp })).toEqual({ accion: 'bloquear', aviso: DESHACER_SIN_CUENTA_DEL_ADMIN });
+    expect(controlDeshacerCobro({ pago: mixto, caja, cajaLista: true, errorCaja: false, usuario: emp })).toEqual({ accion: 'bloquear', aviso: DESHACER_SIN_CUENTA_DEL_ADMIN });
+    expect(controlDeshacerCobro({ pago: sinMov, caja, cajaLista: true, errorCaja: false, usuario: admin })).toEqual({ accion: 'confirmar' });
+    expect(controlDeshacerCobro({ pago: mixto, caja, cajaLista: true, errorCaja: false, usuario: admin })).toEqual({ accion: 'confirmar' });
+    expect(controlDeshacerCobro({ pago: viejoSinLista, caja, cajaLista: true, errorCaja: false, usuario: emp }).accion).toBe('bloquear');
+
+    const msg = mensajeConfirmarDeshacerSinCuenta({ pago: viejoSinLista, inquilino: 'Juan Prueba', moneda: 'USD' });
+    expect(msg).toContain('Juan Prueba');
+    expect(msg).toContain('octubre 2026');
+    expect(msg).toContain('US$ 500,50');
   });
 });

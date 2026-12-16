@@ -290,10 +290,33 @@ export function buscar(q, { personas, propiedades, contratos }) {
 // se cargara: por defecto arranca el mes en que se cargó (o el de inicio, si es posterior). Se puede cambiar
 // a mano en el contrato (`deudaDesde`) para registrar una deuda anterior.
 export function deudaDesde(c, hoyIso) {
-  if (c.deudaDesde) return c.deudaDesde;
+  const mesInicio = c.inicio ? c.inicio.slice(0, 7) : null;
+  if (c.deudaDesde) return mesInicio && c.deudaDesde < mesInicio ? mesInicio : c.deudaDesde;
   const mesAlta = (typeof c.creadoEn?.toDate === 'function' ? mesArgentina(c.creadoEn) : null) || hoyIso.slice(0, 7);
-  const mesInicio = (c.inicio || hoyIso).slice(0, 7);
-  return mesAlta > mesInicio ? mesAlta : mesInicio;
+  const piso = mesInicio || hoyIso.slice(0, 7);
+  return mesAlta > piso ? mesAlta : piso;
+}
+
+// Meses que ofrece "Controlar deuda desde" en el contrato: los últimos 12 (y el actual si es más viejo), nunca antes del inicio.
+export function mesesDeudaPosibles(inicio, deudaActual, hoyIso) {
+  const mesInicio = inicio ? inicio.slice(0, 7) : null;
+  const meses = [];
+  for (let m = hoyIso.slice(0, 7), i = 0; i < 13; m = prevPeriodo(m), i++) {
+    if (mesInicio && m < mesInicio) break;
+    meses.push(m);
+  }
+  const actual = deudaActual && (!mesInicio || deudaActual >= mesInicio) ? deudaActual : mesInicio;
+  if (actual && !meses.includes(actual)) meses.push(actual);
+  return meses;
+}
+
+// Opciones y mes seleccionado para "Controlar deuda desde" según el inicio y la preferencia de la persona.
+// Si la preferencia queda antes del inicio, se muestra el mes de inicio sin pisarla: si el inicio vuelve atrás, se recupera.
+export function selectorDeuda(inicio, preferida, hoyIso) {
+  const mesInicio = inicio ? inicio.slice(0, 7) : null;
+  const opciones = mesesDeudaPosibles(inicio, preferida, hoyIso);
+  const valor = preferida && (!mesInicio || preferida >= mesInicio) ? preferida : (mesInicio || opciones[0] || '');
+  return { opciones, valor: opciones.includes(valor) ? valor : (opciones.at(-1) || '') };
 }
 
 // Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato puede deber desde antes (activo, o

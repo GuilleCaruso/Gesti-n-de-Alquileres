@@ -58,7 +58,9 @@ export function personaModal(d, id, alGuardar, rolInicial) {
     ${relaciones}
     ${id && esAdmin(perfilEnUso()) ? `<div style="margin-top:14px;"><button class="btn btn-ghost btn-danger btn-sm" type="button" data-accion="borrar-persona" data-id="${esc(id)}">Borrar persona</button></div>` : ''}
     ${botonesModal(id ? 'Guardar cambios' : 'Guardar persona', 'peGuardar')}`, true);
-  box.querySelector('#peGuardar').onclick = async () => {
+  const guardarBtn = box.querySelector('#peGuardar');
+  guardarBtn.onclick = async () => {
+    if (guardarBtn.disabled) return;
     const datosP = {
       nombre: campo('peNombre'), apellido: campo('peApellido'), dni: campo('peDni'), cuit: campo('peCuit'),
       telefono: campo('peTel'), email: campo('peEmail'), domicilio: campo('peDom'),
@@ -70,8 +72,10 @@ export function personaModal(d, id, alGuardar, rolInicial) {
       aviso('Ya hay otra persona cargada con ese DNI'); return;
     }
     let nuevoId = id;
+    guardarBtn.disabled = true;
     const ok = await intentar(async () => { nuevoId = await guardar('personas', id, datosP); }, id ? 'Persona actualizada' : 'Persona creada');
     if (ok) { cerrarModal(); if (alGuardar) alGuardar(nuevoId); }
+    else guardarBtn.disabled = false;
   };
 }
 
