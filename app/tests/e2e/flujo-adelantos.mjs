@@ -240,6 +240,51 @@ try {
   await cuandoSeVea(base, (t) => t.caruTareas[0].estado === 'hecha');
   ok('"Visto" la termina', (await base()).caruCasos[0].estado === 'cerrado');
 
+  // ---------- contrato con honorarios fijos y pago parcial en cuenta solo del administrador ----------
+  const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents';
+  const aValor = (v) => (v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(aValor) } }
+    : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, aValor(x)])) } }
+      : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: v });
+  const crearDoc = async (col, docId, campos) => {
+    const r = await fetch(`${DOCS}/${col}?documentId=${encodeURIComponent(docId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: aValor(campos).mapValue.fields }) });
+    if (!r.ok) throw new Error('No se pudo armar el dato de prueba: ' + await r.text());
+  };
+  const extra = await admin.evaluate(async ({ ana, anterior, anio }) => {
+    const m = await import('/src/services/datos.js');
+    const caja = await import('/src/domain/caja.js');
+    const sofia = await m.guardar('personas', null, { nombre: 'Sofia', apellido: 'Fija', roles: ['Inquilino'] });
+    const propFija = await m.guardar('propiedades', null, { direccion: 'Calle Fija 34', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Disponible', ownerId: ana });
+    const contFijo = await m.guardar('contratos', null, {
+      numero: '34', propertyId: propFija, ownerId: ana, tenantId: sofia, estado: 'Activo', moneda: 'ARS', alquilerActual: 100000,
+      inicio: `${anio - 1}-01-01`, fin: `${anio + 2}-12-31`, proxAct: `${anio + 2}-12-01`, frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5,
+      diaVencimiento: 1, deudaDesde: anterior, honorarios: { tipo: 'fijo', valor: 10000 },
+    });
+    const cajaAdmin = await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre: 'Caja reservada', tipo: 'efectivo', moneda: 'ARS', soloAdmin: true, activa: true }), orden: 2 });
+    return { propFija, contFijo, cajaAdmin };
+  }, { ana: ids.ana, anterior: ANTERIOR, anio: hoy.getFullYear() });
+  await crearDoc('movimientos', 'mov_solo_admin_fijo', {
+    cuentaId: extra.cajaAdmin, moneda: 'ARS', soloAdmin: true, tipo: 'ingreso', fecha: ARRANQUE, monto: 30000,
+    reparto: [{ titular: 'prop:' + ids.ana, monto: 20000 }, { titular: 'honorarios', monto: 10000 }],
+    origen: { tipo: 'cobro', id: `${extra.contFijo}_${ANTERIOR}`, detalle: 'Alquiler parcial' },
+    propertyId: extra.propFija, contractId: extra.contFijo, periodo: ANTERIOR, creadoPor: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2',
+  });
+  await crearDoc('pagos', `${extra.contFijo}_${ANTERIOR}`, {
+    contractId: extra.contFijo, periodo: ANTERIOR, moneda: 'ARS', importe: 100000, expensas: 0, servicios: 0,
+    vencimiento: `${ANTERIOR}-01`, estado: 'Parcial', pagado: 30000, fechaPago: ARRANQUE, medio: 'Efectivo',
+    cobros: [{ fecha: ARRANQUE, monto: 30000, medio: 'Efectivo', cuentaId: extra.cajaAdmin, movimientoId: 'mov_solo_admin_fijo' }],
+  });
+  await cuandoSeVea(() => emp.evaluate(async (id) => { const m = await import('/src/services/datos.js'); return m.datos().pagos.some((p) => p.id === id); }, `${extra.contFijo}_${ANTERIOR}`), Boolean);
+  await ir(emp, `#/propietarios/${ids.ana}`);
+  await emp.waitForSelector('#fichaSaldo');
+  await emp.click('[data-accion="emitir-liquidacion"]');
+  await emp.waitForSelector('#lqAdelantosAviso');
+  const avisoOmitido = await texto(emp, '#lqAdelantosAviso');
+  await emp.locator('#lqAdelantos summary').click();
+  const listaAdelantos = await texto(emp, '#lqAdelantos');
+  ok('empleado emitiendo con honorarios fijos en cuenta reservada: la ventana se abre, avisa cuál es y omite ese contrato: ' + avisoOmitido,
+    avisoOmitido.includes('N° 34') && avisoOmitido.includes('Calle Fija 34') && !listaAdelantos.includes('Sofia Fija') && listaAdelantos.includes('Juan Prueba'));
+  await emp.click('#modalOverlay.show [data-cerrar]');
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {

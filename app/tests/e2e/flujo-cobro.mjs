@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { periodoLabel } from '../../src/domain/formato.js';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -299,11 +300,24 @@ try {
   ok('el administrador sí lo carga, sin movimiento', viejo.pago.cobros.length === 1 && !viejo.pago.cobros[0].movimientoId && viejo.movs.length === antesDe.movs.length);
   await ir(emp, '#/cobranzas');
   await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
-  await emp.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
-  await emp.click('#toastUndo');
-  await emp.waitForSelector('#toast:has-text("Ese cobro lo carga el administrador")');
+  await emp.waitForSelector('#toast:has-text("lo tiene que deshacer el administrador")');
+  viejo = await pagoDe('Calle Dos 200');
+  ok('el empleado no deshace un cobro sin movimiento con la caja configurada', viejo.pago.cobros.length === 1);
+  await ir(admin, '#/cobranzas');
+  await fila(admin, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
+  await admin.waitForSelector('#confirmarBtn');
+  const pregSinCuenta = await texto(admin, '#modalOverlay.show');
+  const mesActual = periodoLabel(HOY.slice(0, 7)).toLowerCase();
+  ok('al administrador se le pide confirmación con inquilino, mes e importe: ' + pregSinCuenta.replace(/\s+/g, ' '),
+    pregSinCuenta.includes('Juan Prueba') && pregSinCuenta.toLowerCase().includes(mesActual) && pregSinCuenta.includes('$ 300.000'));
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  ok('si el administrador cancela, el cobro sin cuenta sigue guardado', (await pagoDe('Calle Dos 200')).pago.cobros.length === 1);
+  await fila(admin, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
+  await admin.waitForSelector('#confirmarBtn');
+  await admin.click('#confirmarBtn');
+  await admin.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
   const revertido = await cuandoSeVea(() => pagoDe('Calle Dos 200'), (x) => x.pago.cobros.length === 0);
-  ok('el empleado lo revierte, pero restaurarlo es del administrador', revertido.pago.cobros.length === 0);
+  ok('al confirmar, el administrador revierte el cobro sin cuenta', revertido.pago.cobros.length === 0);
 
   // ---------- un mes con 12 pagos: revertir y restaurar va en tandas ----------
   for (const [pg, rol, direccion] of [[admin, 'el administrador', 'Calle Doce 800'], [emp, 'el empleado', 'Calle Doce 900']]) {

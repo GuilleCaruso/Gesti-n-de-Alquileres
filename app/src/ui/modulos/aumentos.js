@@ -6,7 +6,7 @@ import {
   puedeAplicarProximo, textoMesContrato, ultimoAumento,
 } from '../../domain/consultas.js';
 import { computeNuevo, conPorcentaje, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
-import { actualizar, guardarIndices } from '../../services/datos.js';
+import { actualizar, actualizarLote, guardarIndices } from '../../services/datos.js';
 import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
@@ -206,9 +206,17 @@ export const acciones = {
     const rige = ds.proximo ? `Rigen desde el ${[...new Set(due.map((c) => c.proxAct))].sort().map(fdate).join(' y el ')}. ` : '';
     confirmar(`¿Actualizar ${due.length} contrato(s) ${ds.proximo ? 'del mes que viene' : 'pendiente(s)'} con los índices cargados? ${rige}${aMano}Se puede deshacer desde la ficha de cada contrato.`, () => {
       const lotes = due.map((c) => ({ c, ...aplicar(d, c, computeNuevo(c, d.indices)) }));
-      due.forEach(olvidarEdicion);
-      intentar(() => Promise.all(lotes.map(({ c, cambios }) => actualizar('contratos', c.id, cambios))), `${due.length} contrato(s) actualizado(s)`,
-        () => intentar(() => Promise.all(lotes.map(({ c, prev }) => actualizar('contratos', c.id, prev))), 'Actualización masiva deshecha'));
+      intentar(
+        async () => {
+          await actualizarLote(lotes.map(({ c, cambios }) => ({ coleccion: 'contratos', id: c.id, cambios })));
+          due.forEach(olvidarEdicion);
+        },
+        `${due.length} contrato(s) actualizado(s)`,
+        () => intentar(
+          () => actualizarLote(lotes.map(({ c, prev }) => ({ coleccion: 'contratos', id: c.id, cambios: prev }))),
+          'Actualización masiva deshecha',
+        ),
+      );
     });
   },
   'whatsapp-aumento': ({ d, ds }) => {

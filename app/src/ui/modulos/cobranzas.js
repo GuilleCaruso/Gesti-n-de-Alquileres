@@ -9,13 +9,13 @@ import { COBROS_POR_MES } from '../../domain/caja.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { leerCargos } from '../../services/datos.js';
 import { crearCobros } from '../../services/cobros.js';
-import { aviso, avisoSinCargos, esperaPagos, hoyIso, intentar, lupa, ordenElegido, periodoActual, selectorOrden, perfilEnUso } from '../base.js';
+import { aviso, avisoSinCargos, confirmar, esperaPagos, hoyIso, intentar, lupa, ordenElegido, periodoActual, selectorOrden, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { verRecibo, recibosDelMesModal } from './recibo.js';
 import { cobrarModal, faltanCargos } from './cobro-modal.js';
 
-const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar });
+const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar });
 
 export function vista({ d, params }) {
   const periodo = params.get('p') || periodoActual();

@@ -1,7 +1,7 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, fdate, money, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, mesesDeudaPosibles, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
@@ -132,11 +132,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
   // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
   const reservado = !!id && !esAdmin(perfilEnUso());
   const noEditar = reservado ? 'disabled' : '';
-  // meses posibles para arrancar el control de deuda: los últimos 12 (y el que ya tenga, si es más viejo)
+  // meses posibles para arrancar el control de deuda: los últimos 12 (y el que ya tenga, si es más viejo), nunca antes del inicio
   const deudaActual = id ? deudaDesde(c, hoyIso()) : null;
-  const mesesDeuda = [];
-  for (let m = hoyIso().slice(0, 7), i = 0; i < 13; m = prevPeriodo(m), i++) mesesDeuda.push(m);
-  if (deudaActual && !mesesDeuda.includes(deudaActual)) mesesDeuda.push(deudaActual);
+  const mesesDeuda = id ? mesesDeudaPosibles(v.inicio, deudaActual, hoyIso()) : [];
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:4px;">${id ? 'Editar contrato N° ' + esc(c.numero || '') : 'Nuevo contrato'}</div>
     <div class="page-sub" style="margin-bottom:14px;">${id ? 'El alquiler se puede corregir acá si se cargó mal. Un aumento se aplica desde Aumentos, para que quede en el historial.' : 'Para un contrato que ya viene corriendo, cargá el alquiler actual y la fecha de la próxima actualización.'}</div>
@@ -187,7 +185,20 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const finEl = box.querySelector('#ctFin');
   let finAuto = !id && (!v.fin || v.fin === finPorDefecto(v.inicio || ''));
   finEl.addEventListener('input', () => { finAuto = !finEl.value.trim(); });
-  const alCambiarInicio = () => { const ini = fecha('ctInicio'); if (finAuto && ini) ponerFecha('ctFin', finPorDefecto(ini)); };
+  const pintarDeuda = () => {
+    const sel = box.querySelector('#ctDeuda');
+    if (!sel) return;
+    const ini = fecha('ctInicio') || c.inicio;
+    const elegido = sel.value || deudaActual;
+    const ops = mesesDeudaPosibles(ini, elegido, hoyIso());
+    const valor = ops.includes(elegido) ? elegido : ops.at(-1) || '';
+    sel.innerHTML = ops.map((m) => `<option value="${m}" ${m === valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('');
+  };
+  const alCambiarInicio = () => {
+    const ini = fecha('ctInicio');
+    if (finAuto && ini) ponerFecha('ctFin', finPorDefecto(ini));
+    pintarDeuda();
+  };
   box.querySelector('#ctInicio').addEventListener('input', alCambiarInicio);
   box.querySelector('#ctInicio').addEventListener('change', alCambiarInicio);
 
@@ -229,7 +240,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
     };
   });
 
-  box.querySelector('#ctGuardar').onclick = async () => {
+  const guardarBtn = box.querySelector('#ctGuardar');
+  guardarBtn.onclick = async () => {
+    if (guardarBtn.disabled) return;
     const x = leer();
     if (!id) x.propertyId = campo('ctProp');
     else x.propertyId = c.propertyId;
@@ -257,9 +270,11 @@ export function contratoModal(d, id, propiedadId, borrador) {
     if (historial) x.historial = historial;
     // en una edición el monto solo se corrige (un aumento se carga desde Aumentos, para que quede en el historial)
     if (id && x.alquilerActual === c.alquilerActual) delete x.alquilerActual;
-    if (id && campo('ctDeuda') && campo('ctDeuda') !== deudaActual) x.deudaDesde = campo('ctDeuda');
+    const deudaElegida = id ? campo('ctDeuda') : '';
+    if (id && deudaElegida && deudaElegida >= x.inicio.slice(0, 7) && deudaElegida !== deudaActual) x.deudaDesde = deudaElegida;
     const datosC = id ? x : { ...x, alquilerInicial: x.alquilerActual, historial: [], estado: 'Activo' };
     let nuevoId = id;
+    guardarBtn.disabled = true;
     const ok = await intentar(async () => {
       nuevoId = await guardar('contratos', id, datosC);
       // el inquilino y el garante quedan con su rol en Personas
@@ -269,6 +284,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       }
     }, id ? 'Contrato actualizado' : 'Contrato creado', antes && (() => intentar(() => actualizar('contratos', id, antes), 'Renovación deshecha')));
     if (ok) { cerrarModal(); if (!id) location.hash = `#/propiedades/${x.propertyId}?tab=contrato`; }
+    else guardarBtn.disabled = false;
   };
 }
 

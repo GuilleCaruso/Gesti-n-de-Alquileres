@@ -103,6 +103,8 @@ Nada por ahora.
 82. Renovación de un contrato que terminaba a mitad de mes: ese mes entero toma el alquiler nuevo. (13/12)
 83. Renovación mal cargada: el alquiler se corrige editando el contrato (vale desde la renovación), pero la línea "Renovación" no se puede sacar; los aumentos anteriores a ella tampoco se pueden deshacer desde la app. Correr el fin de un contrato que vence dentro de 60 días cuenta como renovación aunque sea para corregir la fecha (tiene Deshacer en el aviso). (13/12)
 84. Por fuera de la app, un empleado puede cerrar cualquier caso de Carmencita que no sea solo del administrador, también el aviso de un adelanto (la tarea del administrador sigue pendiente). (14/12)
+85. Una liquidación en pesos que redondea a $ 0, con la plata del propietario en varias cuentas, deja un cruce de menos de $ 1.000 entre cuentas hasta el próximo pago, y puede mostrar en una cuenta más honorarios retirables de los que tiene. (16/12)
+86. Un cobro parcial que no supera los honorarios fijos, en un mes ya adelantado, aparece en la liquidación siguiente con neto $ 0. (16/12)
 
 ## Para volver atrás una versión
 

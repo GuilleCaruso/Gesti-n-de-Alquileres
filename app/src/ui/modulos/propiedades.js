@@ -162,18 +162,22 @@ export function propiedadModal(d, id, alGuardar) {
     if (b.estado) set('prEstado', b.estado);
     ['Cochera', 'Patio', 'Terraza', 'Balcon'].forEach((k) => { const el = document.getElementById('pr' + k); if (el) el.checked = !!b[k.toLowerCase()]; });
   }
-  box.querySelector('#prGuardar').onclick = async () => {
+  const guardarBtn = box.querySelector('#prGuardar');
+  guardarBtn.onclick = async () => {
+    if (guardarBtn.disabled) return;
     const datosPr = leer();
     if (!datosPr.direccion || !datosPr.localidad) { aviso('Completá dirección y localidad'); return; }
     if (reservado) delete datosPr.ownerId;
     else if (!datosPr.ownerId) { aviso('Elegí el propietario (o crealo con "Nuevo")'); return; }
     let nuevoId = id;
     const owner = d.personas.find((p) => p.id === datosPr.ownerId);
+    guardarBtn.disabled = true;
     const ok = await intentar(async () => {
       nuevoId = await guardar('propiedades', id, datosPr);
       if (owner && !(owner.roles || []).includes('Propietario')) await guardar('personas', owner.id, { roles: [...(owner.roles || []), 'Propietario'] });
     }, id ? 'Propiedad actualizada' : 'Propiedad creada');
     if (ok) { cerrarModal(); if (alGuardar) alGuardar(nuevoId); else if (!id) location.hash = '#/propiedades/' + nuevoId; }
+    else guardarBtn.disabled = false;
   };
 }
 

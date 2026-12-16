@@ -2,7 +2,7 @@
 // Se usan desde la ficha del propietario.
 import { esc, exacto, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { pideCuenta, saldoCuenta } from '../../domain/caja.js';
-import { armarAdelantos, avisoParaElAdmin, candidatos, cuentaDeAdelanto, recuperacionIniciada } from '../../domain/adelantos.js';
+import { armarAdelantos, avisoParaElAdmin, cuentaDeAdelanto, evaluarCandidatos, recuperacionIniciada, textoOmitidosAdelanto } from '../../domain/adelantos.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
@@ -115,15 +115,16 @@ function verModal(d, perfil, l) {
 // Los alquileres sin cobrar que se le pueden adelantar, con la caja configurada.
 function adelantables(perfil, ownerId) {
   const d = datos();
-  if (!d.movimientos || !d.pagosListos || !d.cargosListos || !d.adelantosListos || !pideCuenta(d.caja?.fechaArranque, hoyIso())) return [];
-  return candidatos({ ...d, ownerId, hoy: hoyIso() }).filter((c) => cuentaDeAdelanto(d.cuentas, c.moneda));
+  if (!d.movimientos || !d.pagosListos || !d.cargosListos || !d.adelantosListos || !pideCuenta(d.caja?.fechaArranque, hoyIso())) return { disponibles: [], omitidos: [] };
+  const { disponibles, omitidos } = evaluarCandidatos({ ...d, ownerId, hoy: hoyIso() });
+  return { disponibles: disponibles.filter((c) => cuentaDeAdelanto(d.cuentas, c.moneda)), omitidos };
 }
 
 // La liquidación como saldría si se emitiera ahora, con los meses adelantados de `claves`.
 function armarAhora(perfil, ownerId, claves = []) {
   const d = datos();
   if (!d.movimientos || !d.liquidaciones || !d.cuentasListas || !d.pagosListos) throw new Error('Todavía se están leyendo los datos. Intentá de nuevo.');
-  const disponibles = claves.length ? adelantables(perfil, ownerId) : [];
+  const { disponibles } = claves.length ? adelantables(perfil, ownerId) : { disponibles: [] };
   const elegidos = disponibles.filter((c) => claves.includes(c.clave));
   if (elegidos.length !== claves.length) throw new Error('Cambió la deuda de un mes elegido. Cerrá y volvé a intentarlo.');
   const usuario = perfil;
@@ -152,12 +153,13 @@ function previsualizar(perfil, ownerId) {
 
 // Resumen y confirmación. Al confirmar se vuelve a armar con los datos de ese momento; si cambiaron, no se guarda.
 function emitir(perfil, ownerId) {
-  const disponibles = adelantables(perfil, ownerId);
+  const { disponibles, omitidos } = adelantables(perfil, ownerId);
+  const avisoOmitidos = textoOmitidosAdelanto(omitidos, datos().propiedades);
   const elegidas = new Set();
   const armar = () => armarAhora(perfil, ownerId, [...elegidas]);
   let armado = null;
   // sin nada para liquidar, igual se abre si hay alquileres para adelantar
-  try { armado = armar(); } catch (e) { if (!disponibles.length) { aviso(e.message); return; } }
+  try { armado = armar(); } catch (e) { if (!disponibles.length) { aviso(avisoOmitidos ? `${e.message}. ${avisoOmitidos}` : e.message); return; } }
   const quien = nombreCompleto(datos().personas.find((x) => x.id === ownerId));
   const numero = siguienteNumero(datos().liquidaciones || []);
   const resumen = () => {
@@ -172,6 +174,7 @@ function emitir(perfil, ownerId) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Emitir liquidación ${esc(numeroTexto(numero))}</div>
     <div id="lqResumen" style="margin-bottom:6px;">${resumen()}</div>
+    ${avisoOmitidos ? `<div class="note-banner" id="lqAdelantosAviso" style="margin:8px 0;"><div>${esc(avisoOmitidos)}</div></div>` : ''}
     ${disponibles.length ? `<details id="lqAdelantos" style="margin:8px 0;"><summary style="cursor:pointer; font-weight:700;">Agregar alquileres sin cobrar (${disponibles.length})</summary>
       <div style="max-height:190px; overflow-y:auto; margin-top:6px;">${casillas}</div>
       <div class="page-sub">La plata la pone la inmobiliaria. Cuando el inquilino pague ese mes, vuelve a la inmobiliaria.</div></details>` : ''}
