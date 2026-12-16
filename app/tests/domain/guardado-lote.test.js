@@ -40,7 +40,10 @@ vi.mock('../../src/ui/base.js', () => ({
   abrirModal: vi.fn(() => mocks.box),
   aviso: mocks.aviso,
   botonesModal: () => '',
-  campo: (id) => String(mocks.valores[id] ?? '').trim(),
+  campo: (id) => {
+    if (id === 'ctDeuda' && mocks.box?.els.has('#ctDeuda')) return String(mocks.box.els.get('#ctDeuda').value ?? '').trim();
+    return String(mocks.valores[id] ?? '').trim();
+  },
   cerrarModal: mocks.cerrarModal,
   confirmar: mocks.confirmar,
   docFoot: () => '',
@@ -80,6 +83,7 @@ import { propiedadModal } from '../../src/ui/modulos/propiedades.js';
 import { personaModal } from '../../src/ui/modulos/personas.js';
 
 function crearElemento(extra = {}) {
+  const listeners = {};
   return {
     value: '',
     disabled: false,
@@ -88,8 +92,29 @@ function crearElemento(extra = {}) {
     innerHTML: '',
     style: {},
     dataset: {},
-    addEventListener: vi.fn(),
+    addEventListener: vi.fn((ev, fn) => { (listeners[ev] ||= []).push(fn); }),
+    disparar: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
     ...extra,
+  };
+}
+
+function crearSelect(valorInicial = '') {
+  const listeners = {};
+  let html = '';
+  let val = valorInicial;
+  return {
+    get innerHTML() { return html; },
+    set innerHTML(s) {
+      html = s;
+      const sel = s.match(/<option value="([^"]+)"[^>]*selected/);
+      const first = s.match(/<option value="([^"]+)"/);
+      val = sel ? sel[1] : first ? first[1] : '';
+    },
+    get value() { return val; },
+    set value(v) { val = v; },
+    disabled: false,
+    addEventListener: vi.fn((ev, fn) => { (listeners[ev] ||= []).push(fn); }),
+    disparar: (ev) => (listeners[ev] || []).forEach((fn) => fn()),
   };
 }
 
@@ -260,5 +285,89 @@ describe('C2 · Botones de guardar se deshabilitan mientras guardan y vuelven a 
     resolver(false);
     await promesa;
     expect(btn.disabled).toBe(false);
+  });
+});
+
+describe('B · pintarDeuda en editar contrato: no pierde la preferencia al cambiar y corregir inicio', () => {
+  const datosContrato = () => ({
+    personas: [
+      { id: 'o1', nombre: 'Ana', apellido: 'Ejemplo', roles: ['Propietario'] },
+      { id: 't1', nombre: 'Juan', apellido: 'Prueba', roles: ['Inquilino'] },
+    ],
+    propiedades: [{ id: 'pr1', direccion: 'Belgrano 100', localidad: 'Paso del Rey', ownerId: 'o1', estado: 'Alquilada' }],
+    contratos: [{
+      id: 'c1', numero: '10', propertyId: 'pr1', ownerId: 'o1', tenantId: 't1', estado: 'Activo', moneda: 'ARS',
+      inicio: '2026-06-01', fin: '2028-05-31', alquilerActual: 300000, tipoAumento: 'ICL', frecuencia: 3, proxAct: '2026-09-01',
+      diaVencimiento: 10, deudaDesde: '2026-06', honorarios: { tipo: 'porcentaje', valor: 5 }, expensas: { aplica: false, monto: 0 }, historial: [],
+    }],
+  });
+
+  const cargarCamposEdicion = () => {
+    mocks.valores.ctProp = 'pr1';
+    mocks.valores.ctNumero = '10';
+    mocks.valores.ctTenant = 't1';
+    mocks.valores.ctAlquiler = '300000';
+    mocks.valores.ctTipo = 'ICL';
+    mocks.valores.ctFrec = '3';
+    mocks.valores.ctHonTipo = 'porcentaje';
+    mocks.valores.ctHonValor = '5';
+    mocks.valores.ctMoneda = 'ARS';
+    mocks.fechas.ctInicio = '2026-06-01';
+    mocks.fechas.ctFin = '2028-05-31';
+    mocks.fechas.ctProx = '2026-09-01';
+  };
+
+  test('ejemplo: inicio y deuda en 2026-06, se cambia a 01/12/2026 y se vuelve a 01/06/2026 -> vuelve a 2026-06 y no guarda deudaDesde', async () => {
+    const selDeuda = crearSelect('2026-06');
+    mocks.box = crearBox(['ctGuardar', 'ctInicio'], { '#ctDeuda': selDeuda });
+    cargarCamposEdicion();
+    mocks.intentar.mockImplementation(async (fn) => { await fn(); return true; });
+
+    contratoModal(datosContrato(), 'c1');
+    const inicioEl = mocks.box.querySelector('#ctInicio');
+
+    mocks.fechas.ctInicio = '2026-12-01';
+    inicioEl.disparar('change');
+    expect(selDeuda.value).toBe('2026-12');
+
+    mocks.fechas.ctInicio = '2026-06-01';
+    inicioEl.disparar('change');
+    expect(selDeuda.value).toBe('2026-06');
+
+    await mocks.box.querySelector('#ctGuardar').onclick();
+    expect(mocks.guardar).toHaveBeenCalledTimes(1);
+    const [, idGuardado, datosGuardados] = mocks.guardar.mock.calls[0];
+    expect(idGuardado).toBe('c1');
+    expect('deudaDesde' in datosGuardados).toBe(false);
+  });
+
+  test('elección manual y borrador al volver de "Nueva" persona: conserva lo elegido a mano', () => {
+    const selDeuda = crearSelect('2026-06');
+    mocks.box = crearBox(['ctGuardar', 'ctInicio'], { '#ctDeuda': selDeuda });
+    cargarCamposEdicion();
+
+    contratoModal(datosContrato(), 'c1');
+    selDeuda.value = '2026-09';
+    selDeuda.disparar('change');
+
+    // cambia inicio a futuro y vuelve
+    const inicioEl = mocks.box.querySelector('#ctInicio');
+    mocks.fechas.ctInicio = '2027-02-01';
+    inicioEl.disparar('change');
+    expect(selDeuda.value).toBe('2027-02');
+    mocks.fechas.ctInicio = '2026-06-01';
+    inicioEl.disparar('change');
+    expect(selDeuda.value).toBe('2026-09');
+
+    // reabrir con borrador (simulando vuelta de "Nueva" persona)
+    const selDeuda2 = crearSelect('');
+    mocks.box = crearBox(['ctGuardar', 'ctInicio'], { '#ctDeuda': selDeuda2 });
+    contratoModal(datosContrato(), 'c1', null, { inicio: '2026-06-01', deudaDesde: '2026-09' });
+    mocks.fechas.ctInicio = '2026-12-01';
+    mocks.box.querySelector('#ctInicio').disparar('change');
+    expect(selDeuda2.value).toBe('2026-12');
+    mocks.fechas.ctInicio = '2026-06-01';
+    mocks.box.querySelector('#ctInicio').disparar('change');
+    expect(selDeuda2.value).toBe('2026-09');
   });
 });

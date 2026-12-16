@@ -13,7 +13,7 @@ Cambio de tipo PLATA/IMPRESIÓN/REGLAS. No toca `firestore.rules`, datos guardad
 
 ### B) «Controlar deuda desde» anterior al inicio del contrato y adelantos (`domain/consultas.js`, `domain/adelantos.js`, `ui/modulos/contratos.js`, `ui/modulos/liquidaciones.js`)
 - `deudaDesde` nunca devuelve un mes anterior al inicio del contrato, aunque el documento guardado tenga un mes anterior (no se modifican datos guardados).
-- El formulario de Contrato (`mesesDeudaPosibles`) no ofrece meses anteriores a la fecha de inicio, actualiza el selector al cambiar el inicio y evita guardar un mes anterior al inicio.
+- El formulario de Contrato (`mesesDeudaPosibles` y `selectorDeuda`) no ofrece meses anteriores a la fecha de inicio, recuerda la preferencia de «Controlar deuda desde» (el mes elegido a mano o el que tenía el contrato al abrir la ventana, también al volver de «Nueva» persona con borrador) y recalcula desde esa preferencia en cada cambio de inicio: si el inicio se adelanta y después se corrige, vuelve al mes preferido y no escribe `deudaDesde` si nadie tocó el selector y el inicio quedó igual.
 - `evaluarCandidatos` en `domain/adelantos.js` aísla el cálculo por contrato: si un contrato no se puede calcular (por ejemplo, honorarios fijos con un cobro parcial en una cuenta solo del administrador mientras emite un empleado), lo omite de la lista de adelantos e informa cuál es, sin cortar los demás.
 - «Emitir liquidación» (`ui/modulos/liquidaciones.js`) se abre igual, sin ese contrato en la lista de adelantos y con un aviso visible indicando el contrato omitido (`#lqAdelantosAviso`). Si no hay nada más para liquidar ni otros adelantos disponibles, el aviso al usuario incluye también qué contrato quedó afuera.
 
@@ -22,7 +22,7 @@ Cambio de tipo PLATA/IMPRESIÓN/REGLAS. No toca `firestore.rules`, datos guardad
 - Los botones de guardar de Contrato (`#ctGuardar`), Propiedad (`#prGuardar`) y Persona (`#peGuardar`) se deshabilitan mientras se guarda (evitando envíos duplicados) y vuelven a habilitarse si falla la escritura; si falta un dato obligatorio, quedan habilitados.
 
 ## Decisiones de textos y ubicación
-- Lógica pura nueva en `domain/` (regla 25): `controlDeshacerCobro` y `mensajeConfirmarDeshacerSinCuenta` en `domain/caja.js`; `mesesDeudaPosibles` en `domain/consultas.js`; `evaluarCandidatos` y `textoOmitidosAdelanto` en `domain/adelantos.js` (`candidatos` se mantiene compatible devolviendo `disponibles`).
+- Lógica pura nueva en `domain/` (regla 25): `controlDeshacerCobro` y `mensajeConfirmarDeshacerSinCuenta` en `domain/caja.js`; `mesesDeudaPosibles` y `selectorDeuda` en `domain/consultas.js`; `evaluarCandidatos` y `textoOmitidosAdelanto` en `domain/adelantos.js` (`candidatos` se mantiene compatible devolviendo `disponibles`).
 - Textos elegidos en el mismo tono de la app:
   - Aviso a empleado en A: `Este mes tiene cobros sin cuenta de caja: lo tiene que deshacer el administrador.`
   - Aviso sin configuración de caja en A (mismo texto que `cobro-modal.js`): `Todavía no se pudo leer la configuración de caja. Revisá la conexión e intentá de nuevo.`
@@ -36,6 +36,7 @@ Cambio de tipo PLATA/IMPRESIÓN/REGLAS. No toca `firestore.rules`, datos guardad
   - En `docs/pendientes.md` se sumaron dos límites de baja prioridad (puntos 85 y 86) relevados en la misma revisión.
 
 ## Pruebas
-- Nuevas pruebas de dominio/servicios: `tests/domain/deshacer-cobro.test.js` (A), `tests/domain/guardado-lote.test.js` (C), y casos nuevos en `tests/domain/caja.test.js`, `tests/domain/consultas.test.js` y `tests/domain/adelantos.test.js`.
+- Nuevas pruebas de dominio/servicios: `tests/domain/deshacer-cobro.test.js` (A), `tests/domain/guardado-lote.test.js` (B y C), y casos nuevos en `tests/domain/caja.test.js`, `tests/domain/consultas.test.js` y `tests/domain/adelantos.test.js`.
+- Nueva prueba de reglas: `tests/rules/lote-aumentos.test.js` (un solo lote de 100 contratos con los campos de «Actualizar todos», como empleado y como administrador).
 - **Prueba existente modificada a propósito:** `app/tests/e2e/flujo-cobro.mjs` (sección «con la caja en marcha, un cobro sin cuenta lo carga el administrador»): antes comprobaba el comportamiento viejo de A (que el empleado revertía un cobro sin movimiento y luego no podía restaurarlo); ahora comprueba que el empleado recibe el aviso sin modificar el pago, que al administrador se le pide confirmación con inquilino, mes e importe, y que solo al confirmar se revierte.
-- En `app/tests/e2e/flujo-adelantos.mjs` se agregó el caso de un empleado abriendo «Emitir liquidación» con un contrato de honorarios fijos con pago parcial en una cuenta solo del administrador.
+- En `app/tests/e2e/flujo-adelantos.mjs` se agregó el caso de un empleado abriendo «Emitir liquidación» con un contrato de honorarios fijos con pago parcial en una cuenta solo del administrador, y en `app/tests/e2e/flujo-renovacion.mjs` el caso de editar la fecha de inicio a un mes posterior y corregirla comprobando qué queda guardado.

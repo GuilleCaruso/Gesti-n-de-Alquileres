@@ -1,7 +1,7 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, mesesDeudaPosibles, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria } from '../../services/datos.js';
@@ -134,7 +134,8 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const noEditar = reservado ? 'disabled' : '';
   // meses posibles para arrancar el control de deuda: los últimos 12 (y el que ya tenga, si es más viejo), nunca antes del inicio
   const deudaActual = id ? deudaDesde(c, hoyIso()) : null;
-  const mesesDeuda = id ? mesesDeudaPosibles(v.inicio, deudaActual, hoyIso()) : [];
+  let deudaPreferida = id ? (borrador?.deudaDesde || deudaActual) : null;
+  const deudaInicial = id ? selectorDeuda(v.inicio, deudaPreferida, hoyIso()) : { opciones: [], valor: '' };
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:4px;">${id ? 'Editar contrato N° ' + esc(c.numero || '') : 'Nuevo contrato'}</div>
     <div class="page-sub" style="margin-bottom:14px;">${id ? 'El alquiler se puede corregir acá si se cargó mal. Un aumento se aplica desde Aumentos, para que quede en el historial.' : 'Para un contrato que ya viene corriendo, cargá el alquiler actual y la fecha de la próxima actualización.'}</div>
@@ -158,7 +159,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field" data-con-aumento><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>
       <div class="field" data-con-aumento><label for="ctFrec">Cada cuántos meses</label><select id="ctFrec">${[3, 4, 6, 12, 24].map((n) => `<option value="${n}" ${n === Number(v.frecuencia) ? 'selected' : ''}>${n === 24 ? 'Cada 24 meses (sin aumento en un contrato de 2 años)' : `Cada ${n} meses`}</option>`).join('')}</select></div>
       <div class="field" data-con-aumento><label for="ctProx">Próxima actualización</label>${inputFecha('ctProx', v.proxAct)}<span class="cell-sub">Vacío = inicio + frecuencia</span></div>
-      ${id ? `<div class="field"><label for="ctDeuda">Controlar deuda desde</label><select id="ctDeuda">${mesesDeuda.map((m) => `<option value="${m}" ${m === deudaActual ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select><span class="cell-sub">Desde ese mes, lo que no figure cobrado aparece en Deudores.</span></div>` : ''}
+      ${id ? `<div class="field"><label for="ctDeuda">Controlar deuda desde</label><select id="ctDeuda">${deudaInicial.opciones.map((m) => `<option value="${m}" ${m === deudaInicial.valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select><span class="cell-sub">Desde ese mes, lo que no figure cobrado aparece en Deudores.</span></div>` : ''}
     </div>
     <div class="divider"></div>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -185,14 +186,12 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const finEl = box.querySelector('#ctFin');
   let finAuto = !id && (!v.fin || v.fin === finPorDefecto(v.inicio || ''));
   finEl.addEventListener('input', () => { finAuto = !finEl.value.trim(); });
+  const deudaSel = box.querySelector('#ctDeuda');
+  if (deudaSel) deudaSel.addEventListener('change', () => { deudaPreferida = deudaSel.value; });
   const pintarDeuda = () => {
-    const sel = box.querySelector('#ctDeuda');
-    if (!sel) return;
-    const ini = fecha('ctInicio') || c.inicio;
-    const elegido = sel.value || deudaActual;
-    const ops = mesesDeudaPosibles(ini, elegido, hoyIso());
-    const valor = ops.includes(elegido) ? elegido : ops.at(-1) || '';
-    sel.innerHTML = ops.map((m) => `<option value="${m}" ${m === valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('');
+    if (!deudaSel) return;
+    const { opciones, valor } = selectorDeuda(fecha('ctInicio') || c.inicio, deudaPreferida, hoyIso());
+    deudaSel.innerHTML = opciones.map((m) => `<option value="${m}" ${m === valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('');
   };
   const alCambiarInicio = () => {
     const ini = fecha('ctInicio');
@@ -231,7 +230,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
   // persona nueva sin perder lo cargado
   box.querySelectorAll('[data-nueva-persona]').forEach((b) => {
     b.onclick = () => {
-      const borr = leer();
+      const borr = { ...leer(), ...(deudaPreferida ? { deudaDesde: deudaPreferida } : {}) };
       const destino = b.dataset.nuevaPersona;
       personaModal(d, null, (nueva) => {
         const clave = { ctTenant: 'tenantId', ctTenant2: 'tenantId2', ctGarante: 'guarantorId' }[destino];

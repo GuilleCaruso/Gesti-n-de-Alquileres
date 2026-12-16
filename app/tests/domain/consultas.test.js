@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { mesDelContrato, textoMesContrato, compararNumero, deudas, deudaDesde, mesesDeudaPosibles, contratosPorVencer, contratoVencido, diasParaVencer, addMonths, alquilerDelPeriodo, deshacerUltimoAumento, finPorDefecto, buscar, cobrosDelMes, contratoVigente, datosAumento, estadoCobro, estadoPropiedad, saldoCobro } from '../../src/domain/consultas.js';
+import { mesDelContrato, textoMesContrato, compararNumero, deudas, deudaDesde, mesesDeudaPosibles, selectorDeuda, contratosPorVencer, contratoVencido, diasParaVencer, addMonths, alquilerDelPeriodo, deshacerUltimoAumento, finPorDefecto, buscar, cobrosDelMes, contratoVigente, datosAumento, estadoCobro, estadoPropiedad, saldoCobro } from '../../src/domain/consultas.js';
 
 const personas = [
   { id: 'p1', nombre: 'Carlos', apellido: 'Pérez', dni: '18.334.221', roles: ['Propietario'] },
@@ -180,6 +180,20 @@ describe('deudores', () => {
     const viejo = mesesDeudaPosibles('2024-01-01', '2025-05', '2026-12-16');
     expect(viejo).toHaveLength(14);
     expect(viejo.at(-1)).toBe('2025-05');
+  });
+  test('selectorDeuda: inicio adelantado y corregido, mes futuro y corregido, y elección manual con cambio de inicio', () => {
+    // inicio adelantado y corregido (ejemplo 2026-06 -> 2026-12 -> 2026-06)
+    const preferida = '2026-06';
+    expect(selectorDeuda('2026-06-01', preferida, '2026-12-16').valor).toBe('2026-06');
+    expect(selectorDeuda('2026-12-01', preferida, '2026-12-16')).toEqual({ opciones: ['2026-12'], valor: '2026-12' });
+    expect(selectorDeuda('2026-06-01', preferida, '2026-12-16').valor).toBe('2026-06');
+    // inicio en un mes futuro y corregido
+    expect(selectorDeuda('2027-03-01', preferida, '2026-12-16')).toEqual({ opciones: ['2027-03'], valor: '2027-03' });
+    expect(selectorDeuda('2026-06-01', preferida, '2026-12-16').valor).toBe('2026-06');
+    // elección manual y después cambio de inicio (se acota al inicio nuevo y vuelve a la elegida si vuelve a ser válida)
+    const manual = '2026-09';
+    expect(selectorDeuda('2026-11-01', manual, '2026-12-16')).toEqual({ opciones: ['2026-12', '2026-11'], valor: '2026-11' });
+    expect(selectorDeuda('2026-08-01', manual, '2026-12-16').valor).toBe('2026-09');
   });
 });
 

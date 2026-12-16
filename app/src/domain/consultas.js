@@ -310,6 +310,15 @@ export function mesesDeudaPosibles(inicio, deudaActual, hoyIso) {
   return meses;
 }
 
+// Opciones y mes seleccionado para "Controlar deuda desde" según el inicio y la preferencia de la persona.
+// Si la preferencia queda antes del inicio, se muestra el mes de inicio sin pisarla: si el inicio vuelve atrás, se recupera.
+export function selectorDeuda(inicio, preferida, hoyIso) {
+  const mesInicio = inicio ? inicio.slice(0, 7) : null;
+  const opciones = mesesDeudaPosibles(inicio, preferida, hoyIso);
+  const valor = preferida && (!mesInicio || preferida >= mesInicio) ? preferida : (mesInicio || opciones[0] || '');
+  return { opciones, valor: opciones.includes(valor) ? valor : (opciones.at(-1) || '') };
+}
+
 // Desde qué mes hay que leer los cobros: un año atrás, o antes si algún contrato puede deber desde antes (activo, o
 // finalizado con meses vencidos). Sin eso, un mes ya cobrado que no se leyó figuraría como deuda.
 export const periodoDesdeNecesario = (contratos, haceUnAnio, hoyIso) =>
