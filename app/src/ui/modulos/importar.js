@@ -1,5 +1,6 @@
 // Importar datos (solo administrador): CSV → asignar columnas → vista previa con errores → importar.
 import { esc, fdate, money } from '../../domain/formato.js';
+import { nombreMesArgentina } from '../../domain/hoy.js';
 import { adivinarMapeo, armarActualizacion, armarImportacion, CAMPOS, CAMPOS_ACT, parseCSV, planillaContratos } from '../../domain/importar.js';
 import { sinAumento } from '../../domain/negocio.js';
 import { actualizarLote, guardarLote, nuevoId } from '../../services/datos.js';
@@ -56,7 +57,7 @@ function vistaActualizar({ d }) {
       <div class="field" style="max-width:640px; margin-top:14px;"><label for="actSinFecha">Para los contratos de la planilla sin "última actualización"</label>
         <select id="actSinFecha">
           <option value="" ${sinFecha === '' ? 'selected' : ''}>Elegí una opción…</option>
-          <option value="inicio-mes-aplicado" ${sinFecha === 'inicio-mes-aplicado' ? 'selected' : ''}>Calcular el próximo aumento desde el inicio del contrato — los de ${esc(new Date().toLocaleDateString('es-AR', { month: 'long' }))} ya están aplicados</option>
+          <option value="inicio-mes-aplicado" ${sinFecha === 'inicio-mes-aplicado' ? 'selected' : ''}>Calcular el próximo aumento desde el inicio del contrato — los de ${esc(nombreMesArgentina())} ya están aplicados</option>
           <option value="inicio" ${sinFecha === 'inicio' ? 'selected' : ''}>Calcular el próximo aumento desde el inicio del contrato — los de este mes que todavía no llegaron quedan pendientes</option>
           <option value="no" ${sinFecha === 'no' ? 'selected' : ''}>No tocar la fecha del próximo aumento</option>
         </select>

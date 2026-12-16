@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 15/12/2026 – [«Hoy» siempre es el día de Argentina, sin depender de la zona de la computadora](docs/notas/2026-12-15-hoy-argentina.md)
 - 15/12/2026 – [Validación más estricta del formato de los cobros nuevos](docs/notas/2026-12-15-formato-cobros.md)
 - 15/12/2026 – [Regla de `pagos` más liviana: de 50 a 123 expresiones libres en el peor lote](docs/notas/2026-12-15-reglas-pagos-margen.md)
 - 15/12/2026 – [Recibo por WhatsApp: el PNG salía en blanco; botones Copiar y Descargar](docs/notas/2026-12-15-recibo-blanco.md)
