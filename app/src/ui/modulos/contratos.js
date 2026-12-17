@@ -5,7 +5,7 @@ import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, co
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { textoPrimerMesFirma } from '../../domain/entrada.js';
 import { proximaDesde } from '../../domain/importar.js';
-import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
+import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
@@ -13,6 +13,7 @@ import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
 import { imprimirNotaAumento } from './aumentos.js';
+import { boletasFichaHtml } from './boletas-finalizados.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -60,7 +61,7 @@ export function vista({ d, params }) {
   lista = primeroLoMejor(q, lista, buscable);
   const mesHoy = hoy.slice(0, 7);
   const filas = lista.map((c) => `
-    <tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato">
+    <tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato${c.estado !== 'Activo' ? `&c=${esc(c.id)}` : ''}">
       <td class="cell-title tnum">${esc(c.numero || '—')}</td>
       <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
       <td>${esc(nombreCompleto(P(c.tenantId)))}</td>
@@ -96,7 +97,7 @@ export function fichaContratoHtml(d, c) {
   return `
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
-      <button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>
+      ${c.estado === 'Activo' ? `<button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>` : ''}
       ${c.estado === 'Activo' && c.fin ? `<button class="btn btn-ghost" data-accion="car-renovacion" data-id="${esc(c.id)}">Iniciar renovación</button>` : ''}
       ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
     </div>
@@ -109,6 +110,7 @@ export function fichaContratoHtml(d, c) {
       ${kv(garIds.length > 1 ? 'Garantes' : 'Garante', garantesHtml)}${kv('Propietario', persona(c.ownerId))}
       ${c.destino ? kv('Destino', esc(c.destino)) : ''}${c.plazoMeses ? kv('Plazo', `${esc(c.plazoMeses)} meses`) : ''}
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
+      ${c.estado !== 'Activo' && c.finalizadoEl ? kv('Finalizado el', fdate(c.finalizadoEl)) : ''}
       ${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))) ? kv('Mes del contrato', esc(textoMesContrato(mesDelContrato(c, hoyIso().slice(0, 7))).replace(/^mes/, 'Mes')) + ' (este mes)') : ''}
       ${kv('Alquiler actual', alquilerHtml(c, hoyIso()) + (c.moneda === 'USD' ? ' <span class="badge badge-info">Dólares</span>' : ''))}${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
       ${kv('Actualización', sinAumento(c) ? 'Sin aumento' : `${esc(metodoLabel(c))} · cada ${c.frecuencia} meses`)}
@@ -125,7 +127,8 @@ export function fichaContratoHtml(d, c) {
     ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Rige desde</th><th class="num">Anterior</th><th class="num">Nuevo</th><th>Índice</th><th></th></tr></thead><tbody>
       ${hist.map((h, i) => `<tr><td class="tnum">${fdate(h.fecha)}</td><td class="num tnum">${money(h.anterior, c.moneda)}</td><td class="num tnum">${money(h.nuevo, c.moneda)}</td><td>${esc(h.indice)}</td>
         <td class="row-actions">${h.renovacion ? '' : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="page-sub">Todavía no hay aumentos registrados en este contrato.</div>'}`;
+    </tbody></table></div>` : '<div class="page-sub">Todavía no hay aumentos registrados en este contrato.</div>'}
+    ${boletasFichaHtml(d, c)}`;
 }
 
 // Alta (sin id) o edición. `propiedadId` precarga la propiedad.
@@ -390,11 +393,19 @@ export const acciones = {
     let conCobros = true;
     if (!(await intentar(async () => { conCobros = await tieneCobros(c.id); }))) return;
     if (conCobros) { aviso('Este contrato tiene cobros registrados: no se puede borrar. Usá "Finalizar contrato".'); return; }
-    let conHistoria, conArreglos;
-    try { conHistoria = await contratoConHistoria(c.id); conArreglos = !conHistoria && await contratoConArreglos(c.id); } catch (e) {
+    let conHistoria, conArreglos, conBoletas;
+    try {
+      conHistoria = await contratoConHistoria(c.id);
+      conArreglos = !conHistoria && await contratoConArreglos(c.id);
+      conBoletas = !conHistoria && !conArreglos && await contratoConBoletas(c.id);
+    } catch (e) {
       console.error(e); aviso('No se pudo revisar si el contrato tiene historia. Intentá de nuevo.'); return;
     }
-    if (conHistoria || conArreglos) { aviso(`Este contrato tiene ${conHistoria ? 'gastos o movimientos' : 'arreglos'} registrados: no se puede borrar. Usá "Finalizar contrato".`); return; }
+    if (conHistoria || conArreglos || conBoletas) {
+      const que = conHistoria ? 'gastos o movimientos registrados' : conArreglos ? 'arreglos registrados' : 'boletas registradas';
+      aviso(`Este contrato tiene ${que}: no se puede borrar.${c.estado === 'Activo' ? ' Usá "Finalizar contrato".' : ''}`);
+      return;
+    }
     const pr = d.propiedades.find((x) => x.id === c.propertyId);
     confirmar(`¿Borrar el contrato N° ${c.numero || ''}${pr ? ' de ' + pr.direccion : ''}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = c;

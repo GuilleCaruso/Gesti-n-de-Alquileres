@@ -85,10 +85,10 @@ try {
   ok('al finalizar con deuda, avisa cuántos meses quedan impagos', n >= 2);
   await pg.click('#confirmarBtn');
   await cuandoSeVea(() => dato('contratos', dos.id), (c) => c?.estado === 'Finalizado');
-  await ir('#/deudores');
+  await ir('#/deudores?tab=finalizados');
   const fila = pg.locator('#view tr:has-text("Salida 2")');
   await pg.waitForSelector('#view tr:has-text("Salida 2")');
-  ok('el finalizado sigue en Deudores', (await fila.innerText()).includes('contrato finalizado'));
+  ok('el finalizado sigue en Deudores', (await fila.innerText()).includes('Finalizó el'));
 
   await ir(`#/cobranzas?p=${mes(-2)}`);
   await pg.waitForSelector('#view tr:has-text("Salida 2")');
@@ -103,7 +103,7 @@ try {
   ok('un mes del finalizado se cobra desde Cobranzas', cobrado?.estado === 'Pagado');
   await pg.waitForSelector('#modalOverlay.show .receipt-box');
   await pg.click('.modal-box [data-cerrar]'); // el recibo que se abre al cobrar
-  await ir('#/deudores');
+  await ir('#/deudores?tab=finalizados');
   const queda = await cuandoSeVea(() => pg.locator('#view tr:has-text("Salida 2")').innerText(), (t) => t.includes(`${n - 1} mes`));
   ok('lo cobrado sale de Deudores', queda.includes(`${n - 1} mes`));
 
