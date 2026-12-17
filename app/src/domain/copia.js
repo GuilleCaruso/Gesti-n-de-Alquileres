@@ -3,6 +3,7 @@ import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
 import { conCargos } from './cargos.js';
 import { garantesDe } from './consultas.js';
 import { ESTADOS_ENTRADA } from './entrada.js';
+import { estadoBoleta, etiquetaPeriodoBoleta } from './boletas-finalizados.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -112,6 +113,25 @@ function hojasEntradas({ entradas = [] }) {
   ] }];
 }
 
+// Boletas impagas de contratos finalizados (constancia): solo cuando ya hay alguna cargada.
+function hojasBoletasFinalizados({ personas, propiedades, contratos, boletasFinalizados = [] }) {
+  if (!boletasFinalizados.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  const ESTADOS = { pendiente: 'Pendiente', pagada: 'Pagada', anulada: 'Anulada' };
+  return [{ sheet: 'Boletas finalizados', data: [
+    ['N° contrato', 'Dirección', 'Inquilino', 'Concepto', 'Detalle', 'Período', 'Moneda', 'Importe', 'Estado', 'Fecha de pago', 'Nota de pago', 'Anulada (motivo)'],
+    ...boletasFinalizados.slice().sort((a, b) => String(b.periodoDesde || '').localeCompare(String(a.periodoDesde || ''))).map((b) => {
+      const c = buscar(contratos, b.contractId) || {};
+      const pr = buscar(propiedades, c.propertyId) || {};
+      return [
+        c.numero || '', pr.direccion || '', nombre(buscar(personas, c.tenantId)), b.concepto || '', b.detalle || '',
+        etiquetaPeriodoBoleta(b), pesosODolares(b.moneda), b.monto ?? null, ESTADOS[estadoBoleta(b)] || '',
+        fechaTexto(b.pagada?.fecha), b.pagada?.nota || '', b.anulada ? `Anulada: ${b.anulada.motivo || ''}` : '',
+      ];
+    }),
+  ] }];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -154,6 +174,7 @@ export function hojasCopia(datos) {
     ...hojasArreglos(datos),
     ...hojasLiquidaciones(datos),
     ...hojasEntradas(datos),
+    ...hojasBoletasFinalizados(datos),
   ];
 }
 

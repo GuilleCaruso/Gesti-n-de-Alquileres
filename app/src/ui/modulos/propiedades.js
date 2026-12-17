@@ -1,6 +1,6 @@
 // Propiedades: lista con filtros, alta/edición y ficha con pestañas (Información, Contrato, Cobros).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, money } from '../../domain/formato.js';
+import { esc, fdate, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { TIPOS_PROPIEDAD } from '../../domain/entrada.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
@@ -73,7 +73,12 @@ export function vistaFicha({ d, id, params }) {
   const tab = params.get('tab') || 'info';
   const P = (pid) => d.personas.find((x) => x.id === pid);
   const owner = P(pr.ownerId);
-  const c = contratoVigente(d.contratos, pr.id);
+  const vigente = contratoVigente(d.contratos, pr.id);
+  const cid = params.get('c') || '';
+  const elegido = cid ? d.contratos.find((x) => x.id === cid && x.propertyId === pr.id) : null;
+  const c = elegido || vigente;
+  const anteriores = d.contratos.filter((x) => x.propertyId === pr.id && x.estado !== 'Activo')
+    .sort((a, b) => String(b.finalizadoEl || b.fin || '').localeCompare(String(a.finalizadoEl || a.fin || '')));
   const estado = estadoPropiedad(pr, d.contratos);
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
   let body = '';
@@ -85,14 +90,34 @@ export function vistaFicha({ d, id, params }) {
       ${kv('Tipo', esc(pr.tipo))}${kv('Superficie', pr.m2 ? pr.m2 + ' m²' : '—')}
       ${kv('Ambientes', `${pr.ambientes || 0} amb · ${pr.dormitorios || 0} dorm · ${pr.banos || 0} baño(s)`)}${kv('Extras', extras)}
       ${kv('Propietario', owner ? `<a data-accion="ver-persona" data-id="${esc(owner.id)}">${esc(nombreCompleto(owner))}</a> · ${esc(owner.telefono || '')}` : '—')}
-      ${kv('Inquilino actual', c ? `<a data-accion="ver-persona" data-id="${esc(c.tenantId)}">${esc(nombreCompleto(P(c.tenantId)))}</a>` : '—')}
+      ${kv('Inquilino actual', vigente ? `<a data-accion="ver-persona" data-id="${esc(vigente.tenantId)}">${esc(nombreCompleto(P(vigente.tenantId)))}</a>` : '—')}
       ${kv('Cuenta de gas', esc(pr.nroGas || '—'))}${kv('Cuenta de luz', esc(pr.nroLuz || '—'))}
       ${kv('Cuenta de agua', esc(pr.nroAgua || '—'))}${kv('Partida municipal', esc(pr.nroMunicipal || '—'))}
     </div>${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
   } else if (tab === 'contrato') {
-    body = c ? fichaContratoHtml(d, c)
-      : `<div class="empty-state">${icon('contratos')}<div class="empty-state-title">Sin contrato vigente</div>
-         <button class="btn btn-primary" style="margin-top:12px;" data-accion="nuevo-contrato" data-propiedad="${esc(pr.id)}">${icon('plus')}Nuevo contrato para esta propiedad</button></div>`;
+    const listaAnteriores = !anteriores.length ? '' : `<details class="boletas-hist" style="margin-top:16px;" ${vigente ? '' : 'open'}>
+      <summary>Contratos finalizados (${anteriores.length})</summary>
+      <div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Período</th><th>Estado</th><th></th></tr></thead><tbody>
+        ${anteriores.map((x) => `<tr>
+          <td class="cell-title tnum">${esc(x.numero || '—')}</td>
+          <td>${esc(nombreCompleto(P(x.tenantId)))}</td>
+          <td class="tnum">${fdate(x.inicio)} – ${fdate(x.finalizadoEl || x.fin)}</td>
+          <td>${badgeEstado(x.estado)}</td>
+          <td class="row-actions">
+            <button class="btn btn-sm" data-nav="/propiedades/${esc(pr.id)}?tab=contrato&c=${esc(x.id)}">Ver ficha</button>
+            <button class="btn btn-sm" data-accion="nueva-boleta" data-contrato="${esc(x.id)}">${icon('plus')}Agregar deuda</button>
+          </td>
+        </tr>`).join('')}
+      </tbody></table></div>
+    </details>`;
+    if (elegido && elegido.estado !== 'Activo') {
+      body = `<div style="margin-bottom:12px;"><button class="btn btn-sm btn-ghost" data-nav="/propiedades/${esc(pr.id)}?tab=contrato">${icon('back')}${vigente ? 'Volver al contrato vigente' : 'Volver'}</button></div>${fichaContratoHtml(d, elegido)}`;
+    } else if (vigente) {
+      body = fichaContratoHtml(d, vigente) + listaAnteriores;
+    } else {
+      body = `<div class="empty-state">${icon('contratos')}<div class="empty-state-title">Sin contrato vigente</div>
+         <button class="btn btn-primary" style="margin-top:12px;" data-accion="nuevo-contrato" data-propiedad="${esc(pr.id)}">${icon('plus')}Nuevo contrato para esta propiedad</button></div>${listaAnteriores}`;
+    }
   } else if (tab === 'cobros') {
     body = c ? cobrosContratoHtml(d, c) : `<div class="empty-state">${icon('cobranzas')}<div class="empty-state-title">Sin contrato vigente</div></div>`;
   }

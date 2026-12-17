@@ -76,7 +76,7 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRUEBAS }}
           projectId: caruso-pruebas
-          expires: 14d
+          expires: 5d
 
       - name: Falta la credencial de pruebas
         if: github.event_name == 'pull_request' && env.HAY_PRUEBAS != 'true'

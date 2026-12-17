@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual, ventanaConDatos } from './base.js';
@@ -20,6 +20,7 @@ import * as aumentos from './modulos/aumentos.js';
 import * as cobranzas from './modulos/cobranzas.js';
 import * as importar from './modulos/importar.js';
 import * as deudores from './modulos/deudores.js';
+import * as boletasFinalizados from './modulos/boletas-finalizados.js';
 import * as caja from './modulos/caja.js';
 import * as cuentas from './modulos/cuentas.js';
 import * as gastos from './modulos/gastos.js';
@@ -30,8 +31,8 @@ import * as carmencita from './modulos/carmencita.js';
 import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
 
 const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
-// "cuentas" no es una sección del menú: es una tarjeta de Configuración, pero tiene sus propios botones
-const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones].map((m) => m.acciones || {}));
+// "cuentas", "liquidaciones" y "boletasFinalizados" no son secciones del menú, pero tienen sus propios botones
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;
@@ -100,8 +101,9 @@ export function montarShell(root, perfil) {
     verCaruFlujos(conPanel || seccion === 'carmencita');
     const fichasEnPanel = panel.pideFichas();
     if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(fichasEnPanel); verCaruFicha(null); }
-    if (conPanel) verCaruEquipo(true);
+    if (conPanel || seccion === 'deudores' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
+    verBoletasFinalizados(seccion === 'deudores' || (seccion === 'propiedades' && !!id));
     verCaruCasos(conPanel || seccion === 'carmencita');
     // el administrador las conserva desde Inicio (avisa las que faltan pagar), como los movimientos
     if (fuera('propietarios', 'arreglos') && !(esAdmin(perfil) && leyoInicio)) verLiquidaciones(false);
