@@ -1,6 +1,6 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
@@ -593,6 +593,43 @@ export const deshacerPagoBoletaFinalizado = (id) =>
 export const anularBoletaFinalizado = (id, motivo) =>
   updateDoc(doc(db, 'boletasFinalizados', id), { anulada: { motivo, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
 export const contratoConBoletas = (contratoId) => hayAlguno('boletasFinalizados', 'contractId', contratoId);
+
+// Cierre de deuda de un contrato finalizado: todo en un solo lote (contrato + boletas anuladas o nuevas).
+export async function corregirDeudaFinalizado({ contractId, deudaCerrada, anularBoletas = [], motivoAnulacion = '', nuevasBoletas = [] }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'contratos', contractId), {
+    deudaCerrada: { ...deudaCerrada, por: usuario?.uid || null, en: serverTimestamp() },
+    ...firma(),
+  });
+  anularBoletas.forEach((id) => {
+    lote.update(doc(db, 'boletasFinalizados', id), {
+      anulada: { motivo: motivoAnulacion, por: usuario?.uid || null, en: serverTimestamp() },
+      ...firma(),
+    });
+  });
+  nuevasBoletas.forEach((data) => {
+    lote.set(doc(collection(db, 'boletasFinalizados')), { ...data, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+  });
+  await lote.commit();
+}
+
+export const deshacerCierreDeuda = (contractId) =>
+  updateDoc(doc(db, 'contratos', contractId), { deudaCerrada: deleteField(), ...firma() });
+
+// Recuperar un contrato borrado: si tenía `deudaCerrada`, re-firma `por` y `en` para cumplir las reglas sin perder el campo.
+export async function restaurarContrato(id, copia) {
+  const data = { ...copia };
+  if (data.deudaCerrada) {
+    data.deudaCerrada = {
+      hasta: data.deudaCerrada.hasta,
+      motivo: data.deudaCerrada.motivo,
+      detalle: data.deudaCerrada.detalle || '',
+      por: usuario?.uid || null,
+      en: serverTimestamp(),
+    };
+  }
+  await guardar('contratos', id, data);
+}
 
 // ¿Hay algún movimiento cargado? Para avisar antes de cambiar la fecha de arranque.
 export const hayMovimientos = async () => !(await getDocsFromServer(query(collection(db, 'movimientos'), limit(1)))).empty;

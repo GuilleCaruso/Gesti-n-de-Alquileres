@@ -249,6 +249,7 @@ try {
   const tilesEmp = (await emp.locator('#view .stat-tile').allInnerTexts()).join(' | ');
   ok('el empleado no ve totales monetarios agregados en "Ya se fueron" (regla 14)',
     !tilesEmp.includes('Deuda de alquiler') && !tilesEmp.includes('Total boletas') && tilesEmp.includes('Boletas pendientes'));
+  ok('el empleado no ve el botón "Corregir deuda"', (await emp.locator('[data-accion="corregir-deuda"]').count()) === 0);
   await emp.locator('#view > .table-wrap tr:has-text("Calle Salida 200") [data-accion="nueva-boleta"]').click();
   await emp.waitForSelector('#boConcepto');
   await emp.selectOption('#boConcepto', 'Agua');
@@ -292,11 +293,70 @@ try {
   await pg.waitForSelector('#inicioCaja');
   const inicioDespues = await pg.locator('#view .ini-tile').allInnerTexts();
   const movsDespues = await pg.evaluate(async () => (await (await import('/src/services/datos.js')).leerTodo()).movimientos.length);
+  const pagosAntesCierre = await pg.evaluate(async () => (await (await import('/src/services/datos.js')).leerTodo()).pagos.length);
   await ir(`#/cobranzas?p=${mes(0)}`);
   await pg.waitForSelector('#view .stat-tile');
   const cobranzasDespues = await pg.locator('#view .stat-tile').allInnerTexts();
   ok('Caja, Cobranzas e Inicio no cambiaron al cargar/pagar/anular boletas',
     movsDespues === movsAntes && JSON.stringify(cobranzasDespues) === JSON.stringify(cobranzasAntes) && JSON.stringify(inicioDespues) === JSON.stringify(inicioAntes));
+
+  // ---------- 9. Corregir deuda: Opción A, Deshacer y Opción B (con Alquiler) ----------
+  await ir('#/deudores?tab=finalizados');
+  const filaMixta = '#view > .table-wrap tr:has-text("Calle Mixta 300")';
+  await pg.waitForSelector(filaMixta);
+  await pg.locator(`${filaMixta} [data-accion="corregir-deuda"]`).click();
+  await pg.waitForSelector('#cdOptNada');
+  const resumenA = await texto('#cdResumenNada');
+  ok('Opción A muestra meses, boletas e importes a cerrar y avisa que las anuladas no se reactivan',
+    resumenA.includes('Daños') && resumenA.includes('US$ 50') && resumenA.includes('no se reactivan'));
+  await pg.selectOption('#cdMotivo', 'Pagó antes de usar la app');
+  await pg.click('#cdGuardar');
+  await cuandoSeVea(() => pg.locator(filaMixta).count(), (n) => n === 0);
+  await pg.waitForSelector('#historialDeudasCerradas');
+  await pg.click('#historialDeudasCerradas > summary');
+  const histCerr = await texto('#historialDeudasCerradas');
+  ok('Opción A cierra deuda calculada, anula boleta pendiente y aparece en "Deudas cerradas"',
+    histCerr.includes('Calle Mixta 300') && histCerr.includes('Pagó antes de usar la app') && histCerr.includes('guillermo'));
+
+  // Deshacer cierre de deuda: vuelve deuda calculada, NO revive boleta anulada
+  await pg.locator('#historialDeudasCerradas [data-accion="deshacer-cierre-deuda"]').click();
+  await pg.waitForSelector('#confirmarBtn');
+  const txtConf = await texto('#modalOverlay');
+  ok('confirmación de Deshacer aclara que no revive boletas anuladas ni borra deudas manuales',
+    txtConf.includes('No revive boletas anuladas') && txtConf.includes('deudas cargadas a mano'));
+  await pg.click('#confirmarBtn');
+  await pg.waitForSelector(filaMixta);
+  const filaMixtaDeshecha = await texto(filaMixta);
+  ok('Deshacer devuelve los meses calculados sin revivir la boleta anulada',
+    filaMixtaDeshecha.includes('Alquileres') && !filaMixtaDeshecha.includes('Daños'));
+
+  // Opción B: "Debe otra cosa" cargando una deuda con concepto "Alquiler"
+  await pg.locator(`${filaMixta} [data-accion="corregir-deuda"]`).click();
+  await pg.waitForSelector('#cdOptOtra');
+  await pg.click('#cdOptOtra');
+  await pg.selectOption('#cdMotivo', 'Se arregló con el inquilino');
+  await pg.fill('#cdDetalle', 'Acuerdo final');
+  await pg.selectOption('#cdConcepto0', 'Alquiler');
+  await pg.fill('#cdDesde0', mes(-2));
+  await pg.fill('#cdMonto0', '65000');
+  await pg.fill('#cdDetItem0', 'Saldo acordado');
+  await pg.click('#cdGuardar');
+  await cuandoSeVea(() => texto(filaMixta), (t) => t.includes('Saldo acordado') && !t.includes('Alquileres'));
+  const filaMixtaB = await texto(filaMixta);
+  ok('Opción B cierra meses calculados y carga "Alquiler" como "Otras deudas" (sin llamarlo boleta)',
+    filaMixtaB.includes('Otras deudas') && filaMixtaB.includes('$ 65.000') && !filaMixtaB.includes('boleta'));
+  await pg.locator(`${filaMixta} [data-accion="whatsapp-deuda"]`).click();
+  const waAlqManual = decodeURIComponent(await pg.evaluate(() => window.__wa.at(-1) || ''));
+  ok('WhatsApp con concepto Alquiler usa "otras deudas" y nunca "boleta"',
+    waAlqManual.includes('otras deudas') && waAlqManual.includes('$ 65.000') && !/boleta/i.test(waAlqManual));
+
+  // Caja, pagos y movimientos no cambiaron tras Opción A, Deshacer y Opción B
+  const todoFinal = await pg.evaluate(async () => {
+    const t = await (await import('/src/services/datos.js')).leerTodo();
+    return { movs: t.movimientos.length, pagos: t.pagos.length };
+  });
+  ok('Corregir deuda (A, Deshacer y B) no creó pagos ni movimientos de caja',
+    todoFinal.movs === movsAntes && todoFinal.pagos === pagosAntesCierre);
 
   ok('sin errores de JavaScript: ' + JSON.stringify(errores), errores.length === 0);
 } finally {

@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
-  armarBoleta, boletasDeContrato, boletasDuplicadas, CONCEPTOS_BOLETA,
+  alquilerSuperpuesto, armarBoleta, armarCierreDeuda, avisosCierreDeuda,
+  boletasDeContrato, boletasDuplicadas, CONCEPTOS_BOLETA,
   esFinalizado, estadoBoleta, etiquetaPeriodoBoleta, mensajeReclamoFinalizado,
   resumenFinalizados, separarDeudores, totalesBoletas,
   validarAnulacionBoleta, validarPagoBoleta,
 } from '../../src/domain/boletas-finalizados.js';
+import { cobrosDelMes, deudas, periodoCerrado } from '../../src/domain/consultas.js';
+import { resumenCobros } from '../../src/domain/cobranzas.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 
 const FIN = { id: 'cf1', numero: '101', estado: 'Finalizado', moneda: 'ARS', finalizadoEl: '2026-10-15' };
@@ -19,9 +22,11 @@ const boleta = (extra = {}) => ({
 
 describe('validación y armado de boletas', () => {
   test('acepta conceptos válidos y normaliza periodoHasta igual a periodoDesde', () => {
-    expect(CONCEPTOS_BOLETA).toEqual(['Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro']);
+    expect(CONCEPTOS_BOLETA).toEqual(['Alquiler', 'Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro']);
     const b = armarBoleta({ contrato: FIN, concepto: 'Luz', periodoDesde: '2026-10', periodoHasta: '2026-10', monto: 12345.5, moneda: 'ARS', detalle: ' medidor 4 ' });
     expect(b).toEqual({ contractId: 'cf1', concepto: 'Luz', periodoDesde: '2026-10', periodoHasta: null, monto: 12345.5, moneda: 'ARS', detalle: 'medidor 4' });
+    const alq = armarBoleta({ contrato: FIN, concepto: 'Alquiler', periodoDesde: '2026-08', monto: 90000, moneda: 'ARS', detalle: 'saldo viejo' });
+    expect(alq.concepto).toBe('Alquiler');
   });
 
   test('acepta rango de períodos y etiqueta correctamente', () => {
@@ -169,6 +174,112 @@ describe('mensaje de WhatsApp para contratos finalizados', () => {
     expect(m).toContain('Luz · Octubre 2026: $ 18.000');
     expect(m).toContain('Total de boletas: $ 18.000');
     expect(m).toMatch(/abonala y envianos el comprobante/i);
+  });
+
+  test('con concepto Alquiler nunca llama "boleta" y usa "otras deudas"', () => {
+    const bAlq = boleta({ id: 'ba1', concepto: 'Alquiler', periodoDesde: '2026-07', monto: 80000, moneda: 'ARS' });
+    const soloManual = mensajeReclamoFinalizado({ nombre: 'Juan', direccion: 'Calle Uno 100', alquiler: null, boletas: [bAlq, bLuz] });
+    expect(soloManual).not.toMatch(/boleta/i);
+    expect(soloManual).toContain('otras deudas pendientes');
+    expect(soloManual).toContain('Total de otras deudas: $ 98.000');
+    expect(soloManual).toContain('Alquiler · Julio 2026: $ 80.000');
+
+    const mixto = mensajeReclamoFinalizado({ nombre: 'Juan', direccion: 'Calle Uno 100', alquiler, boletas: [bAlq] });
+    expect(mixto).not.toMatch(/boleta/i);
+    expect(mixto).toContain('- Alquileres:');
+    expect(mixto).toContain('- Otras deudas:');
+    expect(mixto).toContain('Total de otras deudas: $ 80.000');
+  });
+});
+
+describe('cierre de deuda en contratos finalizados (deudaCerrada)', () => {
+  const hoy = '2026-12-17';
+  const baseFin = {
+    id: 'cf10', numero: '301', estado: 'Finalizado', moneda: 'ARS',
+    inicio: '2025-01-01', fin: '2027-12-31', finalizadoEl: '2026-12-15',
+    alquilerActual: 100000, diaVencimiento: 10, deudaDesde: '2026-09', historial: [],
+  };
+  const cierre = { hasta: '2026-10', motivo: 'Pagó antes de usar la app', detalle: '', por: 'admin1', en: 1000 };
+  const pagoParcialOct = {
+    id: 'cf10_2026-10', contractId: 'cf10', periodo: '2026-10', moneda: 'ARS',
+    importe: 100000, expensas: 0, servicios: 0, estado: 'Parcial', pagado: 40000,
+    cobros: [{ monto: 40000, fecha: '2026-10-05', medio: 'Efectivo' }],
+    vencimiento: '2026-10-10',
+  };
+  const cargos = {
+    gastos: [
+      { id: 'g1', contractId: 'cf10', aCargo: 'inquilino', periodoCargo: '2026-09', tipo: 'Agua', detalle: '', monto: 12000 },
+      { id: 'g2', contractId: 'cf10', aCargo: 'inquilino', periodoCargo: '2026-11', tipo: 'Luz', detalle: '', monto: 15000 },
+    ],
+    arreglos: [],
+  };
+
+  test('ignora meses, saldos parciales y cargos <= hasta, y deja visible un período posterior', () => {
+    const cerrado = { ...baseFin, deudaCerrada: cierre };
+    expect(periodoCerrado(cerrado, '2026-09')).toBe(true);
+    expect(periodoCerrado(cerrado, '2026-10')).toBe(true);
+    expect(periodoCerrado(cerrado, '2026-11')).toBe(false);
+
+    const d = deudas([cerrado], [pagoParcialOct], hoy, cargos);
+    expect(d).toHaveLength(1);
+    expect(d[0].items.map((x) => x.periodo)).toEqual(['2026-11', '2026-12']);
+    // 2026-11 incluye el cargo de 15000 (100000 + 15000), 2026-12 solo alquiler (100000)
+    expect(d[0].items[0].saldo).toBe(115000);
+    expect(d[0].items[1].saldo).toBe(100000);
+  });
+
+  test('en un contrato Activo deudaCerrada no tiene efecto', () => {
+    const activoConCampo = { ...baseFin, estado: 'Activo', finalizadoEl: null, deudaCerrada: { ...cierre, hasta: '2026-12' } };
+    expect(periodoCerrado(activoConCampo, '2026-09')).toBe(false);
+    const d = deudas([activoConCampo], [pagoParcialOct], hoy, cargos);
+    expect(d[0].items.map((x) => x.periodo)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12']);
+  });
+
+  test('deshacer (quitar deudaCerrada) devuelve la deuda calculada original', () => {
+    const cerrado = { ...baseFin, deudaCerrada: { ...cierre, hasta: '2026-12' } };
+    expect(deudas([cerrado], [pagoParcialOct], hoy, cargos)).toEqual([]);
+    const sinCierre = { ...baseFin };
+    const d = deudas([sinCierre], [pagoParcialOct], hoy, cargos);
+    expect(d[0].items.map((x) => x.periodo)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12']);
+  });
+
+  test('Deudores y Cobranzas coinciden: meses cerrados sin cobro no aparecen, parcial cerrado queda con recibo y falta = 0', () => {
+    const cerrado = { ...baseFin, deudaCerrada: cierre };
+    // 2026-09 cerrado y sin cobros (tenía alquiler y cargo): no aparece en Cobranzas
+    expect(cobrosDelMes([cerrado], [pagoParcialOct], '2026-09', hoy, cargos)).toEqual([]);
+    // 2026-10 cerrado pero con cobro parcial registrado: sigue visible con deudaCerrada=true, y resumenCobros no cuenta falta
+    const oct = cobrosDelMes([cerrado], [pagoParcialOct], '2026-10', hoy, cargos);
+    expect(oct).toHaveLength(1);
+    expect(oct[0].deudaCerrada).toBe(true);
+    expect(oct[0].pagado).toBe(40000);
+    const resOct = resumenCobros(oct, hoy);
+    expect(resOct.cobrado).toBe('$ 40.000');
+    expect(resOct.falta).toBe('$ 0');
+    expect(resOct.vencidos).toBe(0);
+    // 2026-11 posterior al cierre: aparece normalmente en Cobranzas y en Deudores
+    const nov = cobrosDelMes([cerrado], [pagoParcialOct], '2026-11', hoy, cargos);
+    expect(nov).toHaveLength(1);
+    expect(nov[0].deudaCerrada).toBeUndefined();
+    expect(resumenCobros(nov, hoy).falta).toBe('$ 115.000');
+  });
+
+  test('armarCierreDeuda, alquilerSuperpuesto y avisosCierreDeuda', () => {
+    expect(armarCierreDeuda({ contrato: baseFin, hasta: '2026-12', motivo: 'Incobrable', detalle: ' ' }))
+      .toEqual({ hasta: '2026-12', motivo: 'Incobrable', detalle: '' });
+    expect(() => armarCierreDeuda({ contrato: ACTIVO, hasta: '2026-12', motivo: 'Incobrable', detalle: '' })).toThrow(/finalizado/i);
+    expect(() => armarCierreDeuda({ contrato: baseFin, hasta: '2026-12', motivo: 'Otro', detalle: '  ' })).toThrow(/detalle/i);
+
+    const deudaCalc = deudas([baseFin], [pagoParcialOct], hoy, cargos)[0];
+    expect(alquilerSuperpuesto(deudaCalc, { concepto: 'Alquiler', periodoDesde: '2026-09', periodoHasta: '2026-10' }).map((x) => x.periodo)).toEqual(['2026-09', '2026-10']);
+    expect(alquilerSuperpuesto(deudaCalc, { concepto: 'Luz', periodoDesde: '2026-09', periodoHasta: null })).toEqual([]);
+
+    const adelantos = [{
+      id: 'adel-1-cf10_2026-09', contractId: 'cf10', periodo: '2026-09', moneda: 'ARS',
+      reparto: [{ titular: 'prop:o1', monto: 95000 }, { titular: 'adelantos', monto: -95000 }],
+    }];
+    const avisos = avisosCierreDeuda({ contrato: baseFin, alquiler: deudaCalc, hasta: '2026-12', pagos: [pagoParcialOct], cargos, adelantos });
+    expect(avisos.adelantos).toEqual([{ periodo: '2026-09', monto: 95000, moneda: 'ARS' }]);
+    expect(avisos.cargos.map((x) => x.periodo)).toEqual(['2026-09', '2026-11']);
   });
 });
 

@@ -561,9 +561,18 @@ button.car-carta-btn{cursor:pointer;}
 .boletas-hist{margin-top:16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:10px 14px;}
 .boletas-hist > summary{cursor:pointer; font-weight:600; font-size:13.5px; color:var(--ink-600);}
 .boletas-hist[open] > summary{color:var(--ink-900);}
+.cd-opciones{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.cd-opt{display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--paper-50); cursor:pointer;}
+.cd-opt:has(input:checked){border-color:var(--pine-900); background:var(--surface);}
+.cd-opt input{margin-top:3px; flex:none;}
+.cd-opt > span{display:flex; flex-direction:column; gap:3px;}
+.cd-resumen{padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--paper-50); font-size:13px;}
+.cd-resumen ul{margin:4px 0 6px 18px; padding:0;}
+.cd-item{padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--paper-50); margin-bottom:10px;}
 @media (max-width:600px){
   .boleta-item{flex-direction:column; align-items:flex-start;}
   .deudores-fin-acc{align-items:stretch;}
+  .cd-opciones{grid-template-columns:1fr;}
 }
 
 /* ---------- Resumen de liquidación (Inicio y modal) ---------- */

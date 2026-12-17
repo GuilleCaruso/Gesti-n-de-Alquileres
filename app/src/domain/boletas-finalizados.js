@@ -1,14 +1,26 @@
-// Constancia de boletas impagas de contratos finalizados (luz, gas, agua, municipal, expensas, daños, otro).
-// No toca cuentas, movimientos, cobros ni liquidaciones, ni suma a la deuda de alquiler.
+// Constancia de boletas y otras deudas impagas de contratos finalizados (alquiler viejo, luz, gas, agua, municipal, expensas, daños, otro).
+// No toca cuentas, movimientos, cobros ni liquidaciones, ni suma a la deuda de alquiler calculada.
+import { pendienteDeRecuperar } from './adelantos.js';
+import { cargosDelMes, conCargos } from './cargos.js';
+import { cobroDelMes } from './consultas.js';
 import { exacto, money, periodoLabel } from './formato.js';
+import { sumaCargos } from './negocio.js';
 import { fechaPosteriorAHoy } from './permisos.js';
 
-export const CONCEPTOS_BOLETA = ['Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro'];
+export const CONCEPTOS_BOLETA = ['Alquiler', 'Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro'];
 export const MONEDAS_BOLETA = ['ARS', 'USD'];
+export const MOTIVOS_CIERRE_DEUDA = [
+  'Pagó antes de usar la app',
+  'Se arregló con el inquilino',
+  'Incobrable',
+  'Error de carga',
+  'Otro',
+];
 
 export const esFinalizado = (c) => !!c && c.estado !== 'Activo';
 export const estadoBoleta = (b) => (b?.anulada ? 'anulada' : b?.pagada ? 'pagada' : 'pendiente');
 export const boletaPendiente = (b) => estadoBoleta(b) === 'pendiente';
+export const tieneAlquilerEnBoletas = (boletas) => (boletas || []).some((b) => b?.concepto === 'Alquiler');
 
 export const periodoValido = (p) => typeof p === 'string' && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(p);
 
@@ -72,6 +84,58 @@ export function validarAnulacionBoleta(motivo) {
   const m = String(motivo || '').trim();
   if (!m) throw new Error('Escribí el motivo de la anulación');
   return m;
+}
+
+// Períodos en los que una deuda de concepto "Alquiler" coincide con deuda de alquiler ya calculada por la app.
+export function alquilerSuperpuesto(deudaAlquiler, nueva) {
+  if (!deudaAlquiler?.items?.length || nueva?.concepto !== 'Alquiler') return [];
+  const desde = nueva.periodoDesde;
+  const hasta = nueva.periodoHasta || desde;
+  return deudaAlquiler.items.filter((i) => i.periodo >= desde && i.periodo <= hasta);
+}
+
+// Valida y arma el cierre de deuda calculada de un contrato finalizado.
+export function armarCierreDeuda({ contrato, hasta, motivo, detalle }) {
+  if (!esFinalizado(contrato)) throw new Error('Solo se puede corregir la deuda de un contrato finalizado');
+  const per = String(hasta || '').trim();
+  if (!periodoValido(per)) throw new Error('Período inválido para el cierre de deuda');
+  if (!MOTIVOS_CIERRE_DEUDA.includes(motivo)) throw new Error('Elegí el motivo');
+  const det = String(detalle || '').trim();
+  if (motivo === 'Otro' && !det) throw new Error('Con "Otro" tenés que escribir el detalle');
+  return { hasta: per, motivo, detalle: det };
+}
+
+export const textoMotivoCierre = ({ motivo, detalle }) => (detalle ? `${motivo}: ${detalle}` : motivo);
+
+// Avisos no bloqueantes al cerrar deuda calculada: adelantos sin recuperar y cargos al inquilino sin cobrar.
+export function avisosCierreDeuda({ contrato, alquiler, hasta, pagos = [], cargos = null, adelantos = [] }) {
+  if (!esFinalizado(contrato)) return { adelantos: [], cargos: [] };
+  const periodos = new Set((alquiler?.items || []).map((i) => i.periodo));
+  (adelantos || []).filter((m) => !m.anulado && m.contractId === contrato.id && (!hasta || m.periodo <= hasta))
+    .forEach((m) => periodos.add(m.periodo));
+  const ordenados = [...periodos].sort();
+  const adelantosPend = [];
+  const cargosPend = [];
+  ordenados.forEach((periodo) => {
+    const faltaAdel = pendienteDeRecuperar(contrato.id, periodo, adelantos, pagos);
+    if (faltaAdel > 0) adelantosPend.push({ periodo, monto: faltaAdel, moneda: contrato.moneda || 'ARS' });
+    const listaCargos = cargosDelMes(contrato.id, periodo, cargos?.gastos, cargos?.arreglos);
+    if (listaCargos.length) {
+      const p = conCargos(cobroDelMes(contrato, periodo, pagos), cargos);
+      const totalC = sumaCargos(p);
+      const pagadoC = (p.cobros || []).reduce((s, x) => s + (Number(x.cargos) || 0), 0);
+      const faltaC = Math.round((totalC - pagadoC) * 100) / 100;
+      if (faltaC > 0) {
+        cargosPend.push({
+          periodo,
+          monto: faltaC,
+          moneda: p.moneda || contrato.moneda || 'ARS',
+          conceptos: listaCargos.map((x) => x.concepto),
+        });
+      }
+    }
+  });
+  return { adelantos: adelantosPend, cargos: cargosPend };
 }
 
 // Total de boletas pendientes por moneda, sin mezclar pesos y dólares.
@@ -148,8 +212,9 @@ export function resumenFinalizados(finalizados) {
 
 // Mensaje de WhatsApp para un contrato finalizado:
 // - solo alquiler: mismo tono que hoy
-// - solo boletas: no habla de alquileres, pide pagarlas y mandar comprobante
+// - solo boletas / otras deudas: no habla de alquileres (salvo si el concepto cargado es "Alquiler"), pide pagar y mandar comprobante
 // - los dos: un solo mensaje con cada grupo, su detalle y su total
+// Ningún texto llama "boleta" a un concepto "Alquiler": cuando hay uno, se usa "otras deudas". Sin ese concepto, queda idéntico.
 export function mensajeReclamoFinalizado({ nombre = '', direccion = '', alquiler = null, boletas = [] }) {
   const pendBoletas = (boletas || []).filter(boletaPendiente);
   const hayAlquiler = !!(alquiler && alquiler.items?.length);
@@ -162,13 +227,20 @@ export function mensajeReclamoFinalizado({ nombre = '', direccion = '', alquiler
     ? pendBoletas.map((b) => `${etiquetaBoleta(b)}: ${exacto(b.monto, b.moneda)}`).join(', ')
     : '';
   const totBoletas = hayBoletas ? totalesBoletas(pendBoletas).texto : '';
+  const conAlqManual = tieneAlquilerEnBoletas(pendBoletas);
   if (hayAlquiler && !hayBoletas) {
     return `Hola ${nombre}! Te escribimos de Caruso Propiedades. Según nuestros registros, del alquiler de ${direccion} está pendiente de pago: ${detalleAlquiler}.${alquiler.items.length > 1 ? ` Total: ${money(alquiler.saldo, alquiler.moneda)}.` : ''} Si ya lo abonaste, por favor envianos el comprobante. Cualquier consulta, quedamos a disposición.`;
   }
   if (!hayAlquiler && hayBoletas) {
     const varias = pendBoletas.length > 1;
+    if (conAlqManual) {
+      return `Hola ${nombre}! Te escribimos de Caruso Propiedades. Según nuestros registros, de ${direccion} quedan otras deudas pendientes de pago: ${detalleBoletas}. Total de otras deudas: ${totBoletas}. Por favor, ${varias ? 'abonalas' : 'abonala'} y envianos el comprobante de pago. Cualquier consulta, quedamos a disposición.`;
+    }
     return `Hola ${nombre}! Te escribimos de Caruso Propiedades. Según nuestros registros, de ${direccion} ${varias ? 'quedan boletas pendientes' : 'queda una boleta pendiente'} de pago: ${detalleBoletas}. Total de boletas: ${totBoletas}. Por favor, ${varias ? 'abonalas' : 'abonala'} y envianos el comprobante de pago. Cualquier consulta, quedamos a disposición.`;
   }
   const varias = pendBoletas.length > 1;
+  if (conAlqManual) {
+    return `Hola ${nombre}! Te escribimos de Caruso Propiedades. Según nuestros registros, de ${direccion} queda pendiente de pago:\n- Alquileres: ${detalleAlquiler}. Total de alquileres: ${money(alquiler.saldo, alquiler.moneda)}.\n- Otras deudas: ${detalleBoletas}. Total de otras deudas: ${totBoletas}.\nPara estas otras deudas, por favor ${varias ? 'abonalas' : 'abonala'} y envianos el comprobante de pago; si ya abonaste el alquiler, envianos también el comprobante. Cualquier consulta, quedamos a disposición.`;
+  }
   return `Hola ${nombre}! Te escribimos de Caruso Propiedades. Según nuestros registros, de ${direccion} queda pendiente de pago:\n- Alquileres: ${detalleAlquiler}. Total de alquileres: ${money(alquiler.saldo, alquiler.moneda)}.\n- Boletas: ${detalleBoletas}. Total de boletas: ${totBoletas}.\nPara ${varias ? 'las boletas, por favor abonalas' : 'la boleta, por favor abonala'} y envianos el comprobante de pago; si ya abonaste el alquiler, envianos también el comprobante. Cualquier consulta, quedamos a disposición.`;
 }

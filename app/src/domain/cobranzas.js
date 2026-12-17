@@ -7,12 +7,13 @@ import { pagoBase, pagoTotal } from './negocio.js';
 export const cobradoDe = (p) => (p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0);
 
 // Los totales de un mes (textos con las dos monedas) y cuántos cobros están pagados o vencidos.
+// Si un cobro tiene deuda cerrada (contrato finalizado), su saldo impago no se cuenta como "falta cobrar".
 export const resumenCobros = (cobros, hoy) => ({
-  total: totalMonedas(cobros.map((p) => [pagoTotal(p), p.moneda])),
+  total: totalMonedas(cobros.map((p) => [p.deudaCerrada ? cobradoDe(p) : pagoTotal(p), p.moneda])),
   cobrado: totalMonedas(cobros.map((p) => [cobradoDe(p), p.moneda])),
-  falta: totalMonedas(cobros.map((p) => [pagoTotal(p) - cobradoDe(p), p.moneda])),
+  falta: totalMonedas(cobros.map((p) => [p.deudaCerrada ? 0 : pagoTotal(p) - cobradoDe(p), p.moneda])),
   pagados: cobros.filter((p) => p.estado === 'Pagado').length,
-  vencidos: cobros.filter((p) => estadoCobro(p, hoy) === 'Vencido').length,
+  vencidos: cobros.filter((p) => !p.deudaCerrada && estadoCobro(p, hoy) === 'Vencido').length,
 });
 
 export const totalesDeuda = (deudas) => ({
