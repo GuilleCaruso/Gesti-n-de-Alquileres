@@ -50,7 +50,7 @@ export function montarShell(root, perfil) {
   root.innerHTML = `
     <div class="shell">
       <header class="topbar">
-        <div class="barra-marca"><button type="button" class="barra-logo" data-nav="/inicio" title="Inicio" aria-label="Inicio"><img src="/logo-caruso.png" alt="Caruso Propiedades"></button>${esPruebas ? '<span class="aviso-pruebas" id="avisoPruebas">PRUEBAS<span class="aviso-largo"> · datos de mentira</span></span>' : ''}</div>
+        <div class="barra-marca"><button type="button" class="barra-btn barra-volver" id="volverBtn" title="Volver" aria-label="Volver">${icon('back')}</button><button type="button" class="barra-logo" data-nav="/inicio" title="Inicio" aria-label="Inicio"><img src="/logo-caruso.png" alt="Caruso Propiedades"></button>${esPruebas ? '<span class="aviso-pruebas" id="avisoPruebas">PRUEBAS<span class="aviso-largo"> · datos de mentira</span></span>' : ''}</div>
         <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
         <div class="topbar-right"><button type="button" class="barra-btn" id="lupaBtn" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="buscadorGlobal">${icon('search')}</button>${barraGrupos(perfil, sinLugar.matches)}${botonCarmencita()}${menuUsuario(perfil)}</div>
       </header>
@@ -59,6 +59,20 @@ export function montarShell(root, perfil) {
     </div>`;
   const panel = crearPanel({ perfil, redibujar: () => render() });
   const menus = crearMenus();
+  const volverBtn = root.querySelector('#volverBtn');
+  const actualizarVolver = () => {
+    if (!volverBtn || !volverBtn.isConnected) return;
+    const nav = window.navigation;
+    volverBtn.disabled = Boolean(nav && typeof nav.canGoBack === 'boolean' && !nav.canGoBack);
+  };
+  actualizarVolver();
+  if (window.navigation?.addEventListener) {
+    const alCambiarHistorial = () => {
+      if (!volverBtn.isConnected) { window.navigation.removeEventListener('currententrychange', alCambiarHistorial); return; }
+      actualizarVolver();
+    };
+    window.navigation.addEventListener('currententrychange', alCambiarHistorial);
+  }
   let activa = '';
   // al cruzar ese ancho se vuelven a dibujar los grupos (un desplegable abierto se cierra)
   sinLugar.onchange = () => {
@@ -130,6 +144,7 @@ export function montarShell(root, perfil) {
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);
     activa = seccion;
     marcarSeccion(activa);
+    actualizarVolver();
     panel.pintar(datos());
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
     if (activoId) {
@@ -150,6 +165,21 @@ export function montarShell(root, perfil) {
 
   // ---------- clics ----------
   document.onclick = (e) => {
+    if (e.target.closest('#volverBtn')) {
+      if (volverBtn.disabled) return;
+      menus.cerrar();
+      ocultarResultados();
+      buscando(false);
+      if (entrada.hayEntradaSinGuardar()) {
+        entrada.confirmarSalidaEntrada(() => {
+          permitiendoSalidaEntrada = true;
+          history.back();
+        });
+      } else {
+        history.back();
+      }
+      return;
+    }
     if (e.target.closest('#lupaBtn')) { menus.cerrar(); buscando(true); buscador.focus(); return; }
     if (!e.target.closest('.search-wrap')) { ocultarResultados(); buscando(false); }
     if (menus.clic(e)) return;

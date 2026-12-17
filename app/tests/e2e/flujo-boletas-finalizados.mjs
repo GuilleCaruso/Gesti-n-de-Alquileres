@@ -358,6 +358,56 @@ try {
   ok('Corregir deuda (A, Deshacer y B) no creó pagos ni movimientos de caja',
     todoFinal.movs === movsAntes && todoFinal.pagos === pagosAntesCierre);
 
+  // ---------- 10. Botón Volver en la barra de escritorio ----------
+  // En una pestaña nueva sin historial previo, Volver aparece deshabilitado sin mover la barra
+  const pgNueva = await ctx.newPage();
+  pgNueva.on('pageerror', (e) => errores.push(e.message));
+  await pgNueva.goto(BASE + '#/deudores?tab=finalizados');
+  await pgNueva.waitForSelector('#volverBtn');
+  const estadoInicialVolver = await pgNueva.evaluate(() => {
+    const b = document.getElementById('volverBtn');
+    const tieneNav = Boolean(window.navigation && typeof window.navigation.canGoBack === 'boolean');
+    return {
+      visible: getComputedStyle(b).display !== 'none',
+      aria: b.getAttribute('aria-label'),
+      title: b.title,
+      disabled: b.disabled,
+      tieneNav,
+    };
+  });
+  ok('Volver está visible en escritorio con aria-label/title y deshabilitado al inicio',
+    estadoInicialVolver.visible && estadoInicialVolver.aria === 'Volver' && estadoInicialVolver.title === 'Volver'
+    && (!estadoInicialVolver.tieneNav || estadoInicialVolver.disabled));
+
+  // Filtrar en Deudores (replaceState: no suma pasos), entrar a una ficha y volver conservando filtro y pestaña
+  await pgNueva.fill('#filtroDeudores', 'Mixta');
+  await pgNueva.waitForSelector('#view > .table-wrap tr:has-text("Calle Mixta 300")');
+  await pgNueva.locator('#view > .table-wrap tr:has-text("Calle Mixta 300") a[data-nav]').click();
+  await pgNueva.waitForSelector('#fichaDeudaCerrada');
+  ok('al navegar a otra pantalla Volver se habilita', !(await pgNueva.locator('#volverBtn').isDisabled()));
+  await pgNueva.click('#volverBtn');
+  await pgNueva.waitForSelector('#filtroDeudores');
+  const hashVuelto = await pgNueva.evaluate(() => location.hash);
+  const valorFiltro = await pgNueva.inputValue('#filtroDeudores');
+  ok('Volver regresa a la pantalla anterior conservando pestaña y filtro',
+    hashVuelto.includes('/deudores') && hashVuelto.includes('tab=finalizados') && valorFiltro === 'Mixta');
+
+  // Con una Entrada sin guardar, Volver pregunta igual que hoy
+  await pgNueva.evaluate(() => { location.hash = '#/entrada'; });
+  await pgNueva.waitForSelector('button:has-text("Nueva entrada")');
+  await pgNueva.click('button:has-text("Nueva entrada")');
+  await pgNueva.waitForSelector('#entP1Dir');
+  await pgNueva.fill('#entP1Dir', 'Calle Sin Guardar 999');
+  await pgNueva.click('#volverBtn');
+  await pgNueva.waitForSelector('#capaSalidaEntrada');
+  ok('con una Entrada sin guardar, Volver pregunta antes de salir',
+    (await pgNueva.locator('#capaSalidaEntrada').innerText()).includes('cambios sin guardar'));
+  await pgNueva.click('#entSalirDescartar');
+  await pgNueva.waitForSelector('button:has-text("Nueva entrada")');
+  ok('al confirmar salir sin guardar, Volver completa la navegación atrás',
+    (await pgNueva.evaluate(() => location.hash)) === '#/entrada');
+  await pgNueva.close();
+
   ok('sin errores de JavaScript: ' + JSON.stringify(errores), errores.length === 0);
 } finally {
   await b?.close();

@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 17/12/2026 – [Corregir deuda de contratos finalizados y botón "Volver" en la barra de escritorio](docs/notas/2026-12-17-corregir-deuda-finalizados-y-volver.md)
 - 17/12/2026 – [Resumen de liquidaciones emitidas antes de pagar](docs/notas/2026-12-17-resumen-liquidacion.md)
 - 16/12/2026 – [Deudores: pestañas "Con contrato vigente" / "Ya se fueron" y constancia de boletas impagas](docs/notas/2026-12-16-deudores-finalizados-boletas.md)
 - 16/12/2026 – [Índices sin leer en Aumentos y pruebas intermitentes](docs/notas/2026-12-16-indices-aumentos-y-pruebas.md)
