@@ -9,6 +9,7 @@ import { contarParaConfirmar } from '../domain/entrada.js';
 import { cuentasEnLista } from '../domain/caja.js';
 import { nombreCompleto } from '../domain/consultas.js';
 import { avisosSinPagar, numeroTexto } from '../domain/liquidaciones.js';
+import { resumenLiquidacion } from '../domain/resumen-liquidacion.js';
 import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
 import { pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
@@ -88,19 +89,27 @@ function avisoEntradas(d) {
 }
 
 // ---------- Liquidaciones sin pagar (solo administrador) ----------
-function avisoSinPagar(d) {
+function avisoSinPagar(d, listaDeudas, hoy) {
   if (d.errorLiquidaciones) return `<div class="note-banner">${icon('alert')}<div>No se pudieron leer las liquidaciones. Revisá la conexión y volvé a entrar.</div></div>`;
   const lista = d.liquidaciones ? avisosSinPagar(d.liquidaciones) : [];
   if (!lista.length) return '';
   const filas = lista.map(({ liquidacion: l, parcial, falta }) => {
     const quien = nombreCompleto(d.personas.find((p) => p.id === l.ownerId));
     const debe = Object.entries(falta).filter(([, v]) => v > 0).map(([m, v]) => exacto(v, m)).join(' · ');
-    return `<div data-liquidacion="${esc(l.id)}" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:3px 0;">
-      <span>Liquidación emitida a <b>${esc(quien)}</b> el ${l.fecha.slice(8, 10)}/${l.fecha.slice(5, 7)}${parcial ? `: falta pagarle ${debe}` : ''}. ¿Se le pagó?</span>
-      <button class="btn btn-sm btn-primary" data-accion="pagar-liquidacion" data-id="${esc(l.id)}" aria-label="Sí, registrar pago de la ${numeroTexto(l.numero)}">Sí, registrar pago</button>
-      <button class="btn btn-sm" data-accion="todavia-no">Todavía no</button></div>`;
+    const res = resumenLiquidacion(l, d, { hoy, listaDeudas });
+    const botonResumen = res.estado === 'listo'
+      ? ` <button class="btn btn-sm" data-accion="resumen-liquidacion" data-id="${esc(l.id)}">Ver resumen</button>`
+      : '';
+    return `<div class="aviso-liq-fila" data-liquidacion="${esc(l.id)}">
+      <div class="aviso-liq-linea">
+        <span>Liquidación emitida a <b>${esc(quien)}</b> el ${l.fecha.slice(8, 10)}/${l.fecha.slice(5, 7)}${parcial ? `: falta pagarle ${debe}` : ''}. ¿Se le pagó?</span>
+        <button class="btn btn-sm btn-primary" data-accion="pagar-liquidacion" data-id="${esc(l.id)}" aria-label="Sí, registrar pago de la ${numeroTexto(l.numero)}">Sí, registrar pago</button>
+        <button class="btn btn-sm" data-accion="todavia-no">Todavía no</button>
+      </div>
+      <div class="aviso-liq-resumen"><span>${esc(res.textoCorto)}</span>${botonResumen}</div>
+    </div>`;
   });
-  return `<div class="note-banner" id="avisoSinPagar">${icon('alert')}<div style="flex:1; max-height:190px; overflow-y:auto;">${filas.join('')}</div></div>`;
+  return `<div class="note-banner" id="avisoSinPagar">${icon('alert')}<div class="aviso-liq-lista">${filas.join('')}</div></div>`;
 }
 
 const rapidos = (lista) => `<section class="ini-card"><h2>Accesos rápidos</h2><div class="ini-rapidos">${lista.map(([etq, nav]) => `<button class="ini-rapido" data-nav="${nav}">${etq}</button>`).join('')}</div></section>`;
@@ -135,7 +144,7 @@ export function vistaInicio(perfil, d) {
 
   const avisos = `${d.errorCargos ? avisoSinCargos() : ''}
     ${admin ? avisoEntradas(d) : ''}
-    ${admin ? avisoSinPagar(d) : ''}
+    ${admin ? avisoSinPagar(d, listaDeudas, hoy) : ''}
     ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
     ${admin && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}
     ${d.contratos.length ? '' : `<div class="note-banner info">${icon('alert')}<div>Todavía no hay contratos cargados. ${admin ? 'Podés importarlos desde <b>Importar datos</b> o cargarlos a mano en <b>Contratos</b>.' : 'Pedile al administrador que importe los datos.'}</div></div>`}

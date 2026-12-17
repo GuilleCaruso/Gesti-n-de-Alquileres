@@ -9,11 +9,13 @@ import {
   aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
   montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, resumenTotal, siguienteNumero, textoEstado,
 } from '../../domain/liquidaciones.js';
+import { resumenLiquidacion } from '../../domain/resumen-liquidacion.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoId, registrarPago } from '../../services/datos.js';
 import { listarUsuarios } from '../../services/usuarios.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
+import { icon } from '../icons.js';
 import { nombreCuenta } from './gastos.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
@@ -257,9 +259,11 @@ function pagar(perfil, id) {
   const { d, l } = inicio;
   const cuentas = cuentasParaPagar(l, d.movimientos, d.cuentas);
   const falta = MONEDAS.filter(([m]) => pendiente(l)[m] > 0).map(([m]) => exacto(pendiente(l)[m], m)).join(' · ');
+  const res = esAdmin(perfil) ? resumenLiquidacion(l, d, { hoy: hoyIso() }) : null;
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:6px;">Pagar liquidación ${esc(numeroTexto(l.numero))}</div>
-    <div class="page-sub" id="pgPendiente" style="margin-bottom:12px;">${esc(nombreDe(d, l.ownerId))} · pendiente ${falta}. Poné cuánto sale de cada cuenta.</div>
+    <div class="page-sub" id="pgPendiente" style="margin-bottom:${res ? '4px' : '12px'};">${esc(nombreDe(d, l.ownerId))} · pendiente ${falta}. Poné cuánto sale de cada cuenta.</div>
+    ${res ? `<div class="page-sub" id="pgResumenAlq" style="margin-bottom:10px;">${esc(res.textoCorto)}</div>` : ''}
     ${controlHtml(d, l)}
     <div class="field"><label for="pgFecha">Fecha del pago</label>${inputFecha('pgFecha', hoyIso())}</div>
     <table id="pgCuentas" style="margin-top:10px;"><thead><tr><th>Cuenta</th><th class="num">Tiene de este propietario</th><th class="num">Pagar (sin puntos de miles)</th></tr></thead><tbody>
@@ -366,8 +370,58 @@ export function abrirDesdeEnlace({ d, perfil, params }) {
   verModal(d, perfil, l);
 }
 
+// Resumen rápido de una liquidación emitida (solo administrador), antes de registrar el pago.
+function verResumen(d, perfil, id) {
+  if (!esAdmin(perfil)) return;
+  const l = buscar(d, id);
+  if (!l) { aviso('No se encontró esa liquidación'); return; }
+  const res = resumenLiquidacion(l, d, { hoy: hoyIso() });
+  if (res.estado !== 'listo') { aviso(res.textoCorto); return; }
+  const quien = nombreDe(d, l.ownerId);
+  const parcial = (l.pagos || []).length > 0;
+  const falta = MONEDAS.filter(([m]) => pendiente(l)[m] > 0).map(([m]) => exacto(pendiente(l)[m], m)).join(' · ');
+  const importeCab = parcial && falta ? `Falta pagar ${falta}` : `A pagar ${importes(l)}`;
+  const marca = (a) => {
+    if (a.tono === 'ok') return `<span class="badge badge-ok">${icon('check')} Cobrado</span>`;
+    if (a.tono === 'danger') return `<span class="badge badge-danger">${icon('alert')} Revisar</span>`;
+    if (!a.enLiquidacion) return `<span class="badge badge-warn">${icon('alert')} Quedó afuera</span>`;
+    return `<span class="badge badge-warn">${icon('alert')} Atención</span>`;
+  };
+  const filasAlq = res.alquileres.length
+    ? `<div class="resliq-lista">${res.alquileres.map((a) => {
+      const monto = a.importes.length ? a.importes.map((x) => exacto(x.monto, x.moneda)).join(' · ') : '—';
+      const meta = [a.inquilino, a.mesesTexto].filter(Boolean).join(' · ');
+      return `<div class="resliq-item">
+        <div class="resliq-top">
+          <div class="resliq-izq">${marca(a)} <b>${esc(a.direccion)}</b></div>
+          <div class="resliq-monto tnum">${esc(monto)}</div>
+        </div>
+        ${meta ? `<div class="cell-sub">${esc(meta)}</div>` : ''}
+        <div class="resliq-motivo">${esc(a.motivo)}</div>
+      </div>`;
+    }).join('')}</div>`
+    : '<div class="cell-sub" style="margin:8px 0;">Sin alquileres en esta liquidación.</div>';
+  const pieConceptos = res.conceptos.length
+    ? `<div class="resliq-conceptos">${res.conceptos.map((c) => `<div class="resliq-concepto"><span>${esc(c.etiqueta)}</span><b class="tnum">${esc(exacto(c.monto, c.moneda))}</b></div>`).join('')}</div>`
+    : '';
+  abrirModal(`
+    <div id="lqResumenModal">
+      <div class="section-title" style="margin-bottom:4px;">Resumen de liquidación ${esc(numeroTexto(l.numero))}</div>
+      <div class="page-sub" style="margin-bottom:12px;"><b>${esc(quien)}</b> · ${fdate(l.fecha)} · <span class="tnum">${esc(importeCab)}</span></div>
+      ${filasAlq}
+      ${pieConceptos}
+      ${res.hayAfuera ? '<div class="cell-sub" style="margin-top:10px;">Lo que quedó afuera se calcula con los datos de hoy.</div>' : ''}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+        <button class="btn" data-cerrar>Cerrar</button>
+        <button class="btn" data-accion="ver-liquidacion" data-id="${esc(l.id)}">Ver liquidación completa</button>
+        ${puedePagar(l, d.liquidaciones, perfil) ? `<button class="btn btn-primary" data-accion="pagar-liquidacion" data-id="${esc(l.id)}">Registrar pago</button>` : ''}
+      </div>
+    </div>`, true);
+}
+
 export const acciones = {
   'pagar-liquidacion': ({ perfil, ds }) => pagar(perfil, ds.id),
+  'resumen-liquidacion': ({ d, perfil, ds }) => verResumen(d, perfil, ds.id),
   'deshacer-pago': ({ perfil, ds }) => deshacer(perfil, ds.id),
   'anular-liquidacion': ({ perfil, ds }) => anular(perfil, ds.id),
   'emitir-liquidacion': ({ perfil, ds }) => emitir(perfil, ds.id),
