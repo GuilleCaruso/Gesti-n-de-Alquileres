@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 16/12/2026 – [Índices sin leer en Aumentos y pruebas intermitentes](docs/notas/2026-12-16-indices-aumentos-y-pruebas.md)
 - 16/12/2026 – [Pantalla "Entrada" en Administración y soporte para varios garantes (Etapa 1 de 2)](docs/notas/2026-12-16-entrada-administracion.md)
 - 16/12/2026 – [La moneda de un contrato con historia no se cambia y las reglas de cobros coinciden con la app](docs/notas/2026-12-16-moneda-contrato-reglas-cobros.md)
 - 16/12/2026 – [Deshacer cobros sin cuenta, control de deuda desde el inicio y guardado en lote](docs/notas/2026-12-16-cobros-deuda-lote.md)

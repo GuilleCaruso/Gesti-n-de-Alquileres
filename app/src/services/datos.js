@@ -6,10 +6,12 @@ import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { esAdmin } from '../domain/permisos.js';
 
-const estado = { personas: [], propiedades: [], contratos: [], pagos: [], indices: { ICL: 0, IPC: 0 }, listo: false };
+const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
 // Sin los cobros del servidor no se puede saber quién debe: las pantallas esperan `pagosListos`.
 const pagosSinLeer = () => ({ pagosListos: false, errorPagos: false });
-Object.assign(estado, pagosSinLeer());
+// Sin leer los índices del servidor no se sabe si están en 0 o todavía no llegaron.
+const indicesVacios = () => ({ indices: { ICL: 0, IPC: 0 }, indicesListos: false, errorIndices: false });
+Object.assign(estado, pagosSinLeer(), indicesVacios());
 // Caja y bancos va aparte: no condiciona `listo`, así el resto de la app no depende de estas lecturas.
 const cajaVacia = () => ({ cuentas: [], cuentasListas: false, errorCuentas: false, caja: null, cajaLista: false, errorCaja: false });
 const movimientosVacios = () => ({ movimientos: null, movimientosDe: null, errorMovimientos: false });
@@ -115,7 +117,12 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     suscribir('personas', collection(db, 'personas')),
     suscribir('propiedades', collection(db, 'propiedades')),
     suscribir('contratos', collection(db, 'contratos'), leerPagos),
-    onSnapshot(doc(db, 'config', 'indices'), (s) => { estado.indices = s.exists() ? s.data() : { ICL: 0, IPC: 0 }; avisar(); }),
+    // lo que venga de la memoria antes que del servidor puede estar vacío: no confundir "sin leer" con 0
+    onSnapshot(doc(db, 'config', 'indices'), { includeMetadataChanges: true }, (s) => {
+      if (s.metadata.fromCache && !estado.indicesListos) return;
+      Object.assign(estado, { indices: s.exists() ? s.data() : { ICL: 0, IPC: 0 }, indicesListos: true, errorIndices: false });
+      avisar();
+    }, (err) => { console.error('Error al leer los índices', err); estado.errorIndices = true; avisar(); }),
     // el empleado tiene que filtrar por soloAdmin: sin ese filtro las reglas rechazan la consulta
     onSnapshot(visibles('cuentas'), (snap) => {
       Object.assign(estado, { cuentas: docs(snap), cuentasListas: true, errorCuentas: false });
@@ -382,7 +389,7 @@ export function detenerDatos() {
   verCaruLeads(false);
   verCaruFicha(null);
   anteriores = null;
-  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), cajaVacia(), cargosVacios(), caruVacio(), configCaruVacia());
+  Object.assign(estado, { personas: [], propiedades: [], contratos: [], pagos: [], listo: false }, pagosSinLeer(), indicesVacios(), cajaVacia(), cargosVacios(), caruVacio(), configCaruVacia());
 }
 
 const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serverTimestamp() });
