@@ -6,6 +6,9 @@ import { pagoBase, pagoTotal } from './negocio.js';
 
 export const cobradoDe = (p) => (p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0);
 
+// Cantidad de cobros del mes que todavía faltan cobrar (excluye pagados y saldos cerrados de finalizados).
+export const cantidadPorCobrar = (cobros) => (cobros || []).filter((p) => p.estado !== 'Pagado' && !p.deudaCerrada).length;
+
 // Los totales de un mes (textos con las dos monedas) y cuántos cobros están pagados o vencidos.
 // Si un cobro tiene deuda cerrada (contrato finalizado), su saldo impago no se cuenta como "falta cobrar".
 export const resumenCobros = (cobros, hoy) => ({

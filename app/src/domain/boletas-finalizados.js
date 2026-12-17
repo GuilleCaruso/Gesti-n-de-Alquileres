@@ -107,6 +107,20 @@ export function armarCierreDeuda({ contrato, hasta, motivo, detalle }) {
 
 export const textoMotivoCierre = ({ motivo, detalle }) => (detalle ? `${motivo}: ${detalle}` : motivo);
 
+// Huella de lo mostrado al abrir "Corregir deuda": meses calculados con su saldo y boletas pendientes con id e importe.
+export function huellaCierreDeuda(alquiler, boletas) {
+  const meses = (alquiler?.items || [])
+    .map((i) => `${i.periodo}:${Math.round((Number(i.saldo) || 0) * 100)}`)
+    .sort()
+    .join(',');
+  const pend = (boletas || [])
+    .filter(boletaPendiente)
+    .map((b) => `${b.id}:${Math.round((Number(b.monto) || 0) * 100)}`)
+    .sort()
+    .join(',');
+  return `${meses}|${pend}`;
+}
+
 // Avisos no bloqueantes al cerrar deuda calculada: adelantos sin recuperar y cargos al inquilino sin cobrar.
 export function avisosCierreDeuda({ contrato, alquiler, hasta, pagos = [], cargos = null, adelantos = [] }) {
   if (!esFinalizado(contrato)) return { adelantos: [], cargos: [] };

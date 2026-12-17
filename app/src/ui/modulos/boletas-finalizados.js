@@ -3,8 +3,8 @@
 import {
   alquilerSuperpuesto, armarBoleta, armarCierreDeuda, avisosCierreDeuda,
   boletasDeContrato, boletasDuplicadas, CONCEPTOS_BOLETA, esFinalizado,
-  estadoBoleta, etiquetaBoleta, etiquetaPeriodoBoleta, MOTIVOS_CIERRE_DEUDA,
-  textoMotivoCierre, tieneAlquilerEnBoletas, totalesBoletas,
+  estadoBoleta, etiquetaBoleta, etiquetaPeriodoBoleta, huellaCierreDeuda,
+  MOTIVOS_CIERRE_DEUDA, textoMotivoCierre, tieneAlquilerEnBoletas, totalesBoletas,
   validarAnulacionBoleta, validarPagoBoleta,
 } from '../../domain/boletas-finalizados.js';
 import { compararNumero, deudas, nombreCompleto } from '../../domain/consultas.js';
@@ -320,6 +320,7 @@ export function corregirDeudaModal(d, contractId) {
   const hasta = periodoActual();
   const alquiler = deudas(d.contratos, d.pagos, hoy, d.cargos).find((x) => x.contrato.id === c.id) || null;
   const pendientes = boletasDeContrato(d.boletasFinalizados, c.id).pendientes;
+  const huellaInicial = huellaCierreDeuda(alquiler, pendientes);
   const avisos = avisosCierreDeuda({ contrato: c, alquiler, hasta, pagos: d.pagos, cargos: d.cargos, adelantos: d.adelantos });
   const conAlqPend = tieneAlquilerEnBoletas(pendientes);
   const labelPend = conAlqPend ? 'otras deudas pendientes' : 'boletas pendientes';
@@ -433,6 +434,12 @@ export function corregirDeudaModal(d, contractId) {
     const ahora = datos();
     const faltaAhora = faltanDatosParaCorregir(ahora);
     if (faltaAhora) { aviso(faltaAhora); return; }
+    const alquilerAhora = deudas(ahora.contratos, ahora.pagos, hoyIso(), ahora.cargos).find((x) => x.contrato.id === c.id) || null;
+    const pendientesAhora = boletasDeContrato(ahora.boletasFinalizados, c.id).pendientes;
+    if (huellaCierreDeuda(alquilerAhora, pendientesAhora) !== huellaInicial) {
+      aviso('Los datos cambiaron mientras confirmabas. Cerrá y volvé a intentarlo.');
+      return;
+    }
     const contratoActual = ahora.contratos.find((x) => x.id === c.id);
     let cierre;
     try {
@@ -465,7 +472,7 @@ export function corregirDeudaModal(d, contractId) {
         });
       } catch (e) { aviso(e.message); return; }
     } else {
-      anularBoletas = boletasDeContrato(ahora.boletasFinalizados, c.id).pendientes.map((b) => b.id);
+      anularBoletas = pendientesAhora.map((b) => b.id);
     }
 
     boton.disabled = true;

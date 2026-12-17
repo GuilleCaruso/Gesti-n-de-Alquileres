@@ -4,7 +4,7 @@ import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../..
 import { compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudas, cobrosDeFicha, cobrosDelMes, tramoProporcional, estadoCobro, nombreCompleto } from '../../domain/consultas.js';
 import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { conCargos } from '../../domain/cargos.js';
-import { resumenCobros } from '../../domain/cobranzas.js';
+import { cantidadPorCobrar, resumenCobros } from '../../domain/cobranzas.js';
 import { COBROS_POR_MES } from '../../domain/caja.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { leerCargos } from '../../services/datos.js';
@@ -29,7 +29,7 @@ export function vista({ d, params }) {
   let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   // los totales son del mes entero, antes de filtrar por el buscador
   const { total, cobrado, falta, pagados: nPagados, vencidos: nVencidos } = resumenCobros(cobros, hoy);
-  const porCobrar = cobros.filter((p) => p.estado !== 'Pagado' && !p.deudaCerrada).length;
+  const porCobrar = cantidadPorCobrar(cobros);
   const buscable = (p) => { const c = C(p.contractId); return [c?.numero, PR(c?.propertyId).direccion, PR(c?.propertyId).localidad, nombreCompleto(P(c?.tenantId)), P(c?.tenantId)?.dni, nombreCompleto(P(c?.ownerId)), P(c?.ownerId)?.dni]; };
   if (q) cobros = cobros.filter((p) => coincide(q, ...buscable(p)));
   const ORDENES = [['direccion', 'Dirección'], ['numero', 'N° de carpeta'], ['inquilino', 'Inquilino'], ['propietario', 'Propietario'], ['estado', 'Estado (pendientes primero)']];

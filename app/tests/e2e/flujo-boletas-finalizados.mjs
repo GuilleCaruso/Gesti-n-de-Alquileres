@@ -300,7 +300,7 @@ try {
   ok('Caja, Cobranzas e Inicio no cambiaron al cargar/pagar/anular boletas',
     movsDespues === movsAntes && JSON.stringify(cobranzasDespues) === JSON.stringify(cobranzasAntes) && JSON.stringify(inicioDespues) === JSON.stringify(inicioAntes));
 
-  // ---------- 9. Corregir deuda: Opción A, Deshacer y Opción B (con Alquiler) ----------
+  // ---------- 9. Corregir deuda: concurrencia, Opción A, Deshacer y Opción B (con Alquiler) ----------
   await ir('#/deudores?tab=finalizados');
   const filaMixta = '#view > .table-wrap tr:has-text("Calle Mixta 300")';
   await pg.waitForSelector(filaMixta);
@@ -309,6 +309,41 @@ try {
   const resumenA = await texto('#cdResumenNada');
   ok('Opción A muestra meses, boletas e importes a cerrar y avisa que las anuladas no se reactivan',
     resumenA.includes('Daños') && resumenA.includes('US$ 50') && resumenA.includes('no se reactivan'));
+
+  // Mientras la ventana está abierta, el empleado agrega una boleta al mismo contrato: al confirmar avisa y no guarda
+  const ctxEmp2 = await b.newContext({ timezoneId: ZONA, viewport: { width: 1366, height: 768 } });
+  const emp2 = await ctxEmp2.newPage();
+  emp2.on('pageerror', (e) => errores.push(e.message));
+  await emp2.goto(BASE + '#/deudores?tab=finalizados');
+  await emp2.fill('#loginEmail', 'laura@test.com'); await emp2.fill('#loginClave', 'clave-emp-1'); await emp2.click('#loginBtn');
+  await emp2.waitForSelector(filaMixta);
+  await emp2.locator(`${filaMixta} [data-accion="nueva-boleta"]`).click();
+  await emp2.waitForSelector('#boConcepto');
+  await emp2.selectOption('#boConcepto', 'Gas');
+  await emp2.fill('#boDesde', mes(-1));
+  await emp2.fill('#boMonto', '9500');
+  await emp2.fill('#boDetalle', 'Cargada mientras admin confirmaba');
+  await emp2.click('#boGuardar');
+  await cuandoSeVea(
+    () => pg.evaluate(async (cid) => (await import('/src/services/datos.js')).datos().boletasFinalizados?.some((x) => x.contractId === cid && x.concepto === 'Gas' && !x.anulada && !x.pagada), ids.finConAlq.id),
+    (hay) => hay === true,
+  );
+  await pg.selectOption('#cdMotivo', 'Pagó antes de usar la app');
+  await pg.click('#cdGuardar');
+  await pg.waitForSelector('#toast.show:has-text("Los datos cambiaron mientras confirmabas")');
+  const estadoTrasBloqueo = await pg.evaluate(async (cid) => {
+    const d = (await import('/src/services/datos.js')).datos();
+    const c = d.contratos.find((x) => x.id === cid);
+    const gas = (d.boletasFinalizados || []).find((x) => x.contractId === cid && x.concepto === 'Gas');
+    return { cerrada: !!c?.deudaCerrada, gasPendiente: !!gas && !gas.anulada && !gas.pagada };
+  }, ids.finConAlq.id);
+  ok('si el empleado agrega una boleta con la ventana abierta, avisa, no cierra la deuda y la boleta nueva sigue pendiente',
+    !estadoTrasBloqueo.cerrada && estadoTrasBloqueo.gasPendiente);
+  await ctxEmp2.close();
+  // Cerrar y reabrir la ventana para continuar con Opción A ahora viendo también la boleta nueva
+  await pg.click('#modalOverlay [data-cerrar]');
+  await pg.locator(`${filaMixta} [data-accion="corregir-deuda"]`).click();
+  await pg.waitForSelector('#cdOptNada');
   await pg.selectOption('#cdMotivo', 'Pagó antes de usar la app');
   await pg.click('#cdGuardar');
   await cuandoSeVea(() => pg.locator(filaMixta).count(), (n) => n === 0);

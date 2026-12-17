@@ -1,7 +1,7 @@
 // Pantalla Inicio (diseño aprobado por Guillermo). Los números salen de domain/inicio.js; acá solo se dibuja.
 // El empleado nunca ve montos totales (regla 14): no recibe caja, gráfico ni importes de deuda.
 import { esc, exacto, money, periodoLabel, totalMonedas } from '../domain/formato.js';
-import { resumenCobros } from '../domain/cobranzas.js';
+import { cantidadPorCobrar, resumenCobros } from '../domain/cobranzas.js';
 import { cobrosDelMes, contratosActivos, contratosPorVencer, contratoVencido, deudas } from '../domain/consultas.js';
 import { resumenAbiertos, textoHace } from '../domain/arreglos.js';
 import { diasSinCopia } from '../domain/copia.js';
@@ -131,7 +131,7 @@ export function vistaInicio(perfil, d) {
   const aumentos = contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy)).length;
   const abiertos = d.arreglosAbiertos ? resumenAbiertos(d.arreglosAbiertos, hoy) : null;
 
-  const t1 = tarjeta(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', `${cobros.length - pagados} por cobrar`, '/cobranzas', 'accent');
+  const t1 = tarjeta(`${pagados} / ${cobros.length}`, 'Alquileres cobrados este mes', `${cantidadPorCobrar(cobros)} por cobrar`, '/cobranzas', 'accent');
   const t2 = tarjeta(listaDeudas.length, 'Inquilinos con deuda', 'Alquileres vencidos sin pagar', '/deudores', listaDeudas.length ? 'danger-600' : 'accent');
   const t4 = tarjeta(aumentos, 'Aumentos pendientes', '', '/aumentos', aumentos ? 'warn-600' : 'accent');
   let t3;

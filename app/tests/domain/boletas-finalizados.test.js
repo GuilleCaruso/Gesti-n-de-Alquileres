@@ -2,12 +2,12 @@ import { describe, expect, test } from 'vitest';
 import {
   alquilerSuperpuesto, armarBoleta, armarCierreDeuda, avisosCierreDeuda,
   boletasDeContrato, boletasDuplicadas, CONCEPTOS_BOLETA,
-  esFinalizado, estadoBoleta, etiquetaPeriodoBoleta, mensajeReclamoFinalizado,
-  resumenFinalizados, separarDeudores, totalesBoletas,
+  esFinalizado, estadoBoleta, etiquetaPeriodoBoleta, huellaCierreDeuda,
+  mensajeReclamoFinalizado, resumenFinalizados, separarDeudores, totalesBoletas,
   validarAnulacionBoleta, validarPagoBoleta,
 } from '../../src/domain/boletas-finalizados.js';
 import { cobrosDelMes, deudas, periodoCerrado } from '../../src/domain/consultas.js';
-import { resumenCobros } from '../../src/domain/cobranzas.js';
+import { cantidadPorCobrar, resumenCobros } from '../../src/domain/cobranzas.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 
 const FIN = { id: 'cf1', numero: '101', estado: 'Finalizado', moneda: 'ARS', finalizadoEl: '2026-10-15' };
@@ -256,11 +256,30 @@ describe('cierre de deuda en contratos finalizados (deudaCerrada)', () => {
     expect(resOct.cobrado).toBe('$ 40.000');
     expect(resOct.falta).toBe('$ 0');
     expect(resOct.vencidos).toBe(0);
+    expect(cantidadPorCobrar(oct)).toBe(0);
+    // Un parcial cerrado del mes actual (2026-12) tampoco cuenta como "por cobrar" (Inicio y Cobranzas)
+    const cerradoDic = { ...baseFin, deudaCerrada: { ...cierre, hasta: '2026-12' } };
+    const pagoParcialDic = { ...pagoParcialOct, id: 'cf10_2026-12', periodo: '2026-12', vencimiento: '2026-12-10' };
+    const dic = cobrosDelMes([cerradoDic], [pagoParcialDic], '2026-12', hoy, cargos);
+    expect(dic).toHaveLength(1);
+    expect(dic[0].deudaCerrada).toBe(true);
+    expect(cantidadPorCobrar(dic)).toBe(0);
     // 2026-11 posterior al cierre: aparece normalmente en Cobranzas y en Deudores
     const nov = cobrosDelMes([cerrado], [pagoParcialOct], '2026-11', hoy, cargos);
     expect(nov).toHaveLength(1);
     expect(nov[0].deudaCerrada).toBeUndefined();
+    expect(cantidadPorCobrar(nov)).toBe(1);
     expect(resumenCobros(nov, hoy).falta).toBe('$ 115.000');
+  });
+
+  test('huellaCierreDeuda cambia si cambian meses/saldos o boletas pendientes', () => {
+    const alq1 = { items: [{ periodo: '2026-10', saldo: 100000 }] };
+    const alq2 = { items: [{ periodo: '2026-10', saldo: 60000 }] };
+    const b1 = [boleta({ id: 'b1', monto: 10000 })];
+    const b2 = [boleta({ id: 'b1', monto: 10000 }), boleta({ id: 'b2', monto: 5000 })];
+    expect(huellaCierreDeuda(alq1, b1)).toBe(huellaCierreDeuda(alq1, [...b1, boleta({ id: 'b3', anulada: { motivo: 'x' } })]));
+    expect(huellaCierreDeuda(alq1, b1)).not.toBe(huellaCierreDeuda(alq2, b1));
+    expect(huellaCierreDeuda(alq1, b1)).not.toBe(huellaCierreDeuda(alq1, b2));
   });
 
   test('armarCierreDeuda, alquilerSuperpuesto y avisosCierreDeuda', () => {
