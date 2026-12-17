@@ -131,7 +131,9 @@ export function resumenLiquidacion(l, d, { hoy, listaDeudas } = {}) {
   });
   const sinLiquidar = movimientosSinLiquidar(l.ownerId, movimientos, contratos, liquidaciones);
   const periodosLiq = movsAlquiler.map((m) => m.periodo).filter(Boolean).sort();
-  const mesRef = periodosLiq.at(-1) || String(l.fecha || '').slice(0, 7);
+  const ultimoLiq = periodosLiq.at(-1) || '';
+  const mesFecha = String(l.fecha || '').slice(0, 7);
+  const mesRef = ultimoLiq && mesFecha ? (ultimoLiq < mesFecha ? ultimoLiq : mesFecha) : (ultimoLiq || mesFecha);
   const mesHoy = String(hoy || '').slice(0, 7);
   const anioHoy = String(hoy || '').slice(0, 4);
 
@@ -241,13 +243,21 @@ export function resumenLiquidacion(l, d, { hoy, listaDeudas } = {}) {
       if (noAdelantados.length) {
         motivo = `el inquilino debe ${listarMeses(noAdelantados, hoy)}`;
       } else {
-        // 3. Debe un mes ya adelantado en otra liquidación vigente
-        const adelOtra = itemsDeuda.map((i) => {
-          const a = detalleAdel.find((x) => x.contractId === c.id && x.periodo === i.periodo);
-          return a ? liqPorMovimiento.get(a.id) : null;
-        }).find(Boolean);
-        if (adelOtra) {
-          motivo = `ya se le adelantó en la ${numeroTexto(adelOtra.numero)}`;
+        // 3. Debe un mes ya adelantado en otra liquidación vigente, o tiene un adelanto de mesRef o posterior ya recuperado (total o parcial)
+        const periodosDeuda = new Set(itemsDeuda.map((i) => i.periodo));
+        const adelMatch = detalleAdel
+          .filter((a) => a.contractId === c.id && (periodosDeuda.has(a.periodo) || !mesRef || a.periodo >= mesRef))
+          .map((a) => ({ a, otra: liqPorMovimiento.get(a.id) }))
+          .filter((x) => x.otra)
+          .sort((x, y) => String(y.a.periodo).localeCompare(String(x.a.periodo)))[0] || null;
+        if (adelMatch) {
+          const { a, otra } = adelMatch;
+          const sufijo = a.estado === 'Recuperado'
+            ? '; después el inquilino lo pagó'
+            : a.estado === 'Recuperado en parte'
+              ? '; después pagó una parte'
+              : '';
+          motivo = `ya se le adelantó en la ${numeroTexto(otra.numero)}${sufijo}`;
         } else {
           // 4. Su último mes cobrado está en otra liquidación vigente / 5. Pagado sin movimiento de caja
           const pagosContrato = pagos.filter((p) => p.contractId === c.id && ((p.cobros || []).length > 0 || (p.pagado || 0) > 0));
@@ -277,8 +287,18 @@ export function resumenLiquidacion(l, d, { hoy, listaDeudas } = {}) {
             if (sinCaja) {
               motivo = `${prefijoMes}se cobró sin registrar la cuenta: no entra en liquidaciones`;
             } else {
-              // 6. Si no
-              motivo = 'todavía no hay un cobro registrado';
+              // 6. Sin cobro de mesRef, o cobrado ese mes sin entrar en ningún motivo anterior
+              const mesNombre = mesRef ? nombreMes(mesRef, anioHoy) : '';
+              const hayCobroMesRef = !!mesRef && (pagosContrato.some((p) => p.periodo === mesRef) || movsCobroContrato.some((m) => m.periodo === mesRef));
+              if (hayCobroMesRef) {
+                motivo = mesNombre
+                  ? `se cobró ${mesNombre}, pero no figura en ninguna liquidación: revisar`
+                  : 'se cobró, pero no figura en ninguna liquidación: revisar';
+              } else {
+                motivo = mesNombre
+                  ? `todavía no hay un cobro de ${mesNombre} registrado`
+                  : 'todavía no hay un cobro registrado';
+              }
             }
           }
         }

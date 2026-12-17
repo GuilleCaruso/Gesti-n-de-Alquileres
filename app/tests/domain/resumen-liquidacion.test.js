@@ -233,7 +233,7 @@ describe('resumenLiquidacion', () => {
     expect(r.alquileres.find((a) => a.contractId === 'c3').motivo).toBe('ya se le adelantó en la N° 0010');
     expect(r.alquileres.find((a) => a.contractId === 'c4').motivo).toBe('ya está en la N° 0010');
     expect(r.alquileres.find((a) => a.contractId === 'c5').motivo).toBe('se cobró sin registrar la cuenta: no entra en liquidaciones');
-    expect(r.alquileres.find((a) => a.contractId === 'c6').motivo).toBe('todavía no hay un cobro registrado');
+    expect(r.alquileres.find((a) => a.contractId === 'c6').motivo).toBe('todavía no hay un cobro de diciembre registrado');
   });
 
   it('reintegro de un alquiler ajeno no cuenta como alquiler del propietario', () => {
@@ -379,7 +379,71 @@ describe('resumenLiquidacion', () => {
     const l = emitir(d, '2026-12-10');
 
     const r = resumenLiquidacion(l, d, { hoy: HOY });
-    expect(r.alquileres.find((a) => a.contractId === 'c2').motivo).toBe('todavía no hay un cobro registrado');
-    expect(r.alquileres.find((a) => a.contractId === 'c3').motivo).toBe('todavía no hay un cobro registrado');
+    expect(r.alquileres.find((a) => a.contractId === 'c2').motivo).toBe('todavía no hay un cobro de diciembre registrado');
+    expect(r.alquileres.find((a) => a.contractId === 'c3').motivo).toBe('todavía no hay un cobro de diciembre registrado');
+  });
+
+  it('caso A: mes adelantado en otra liquidación vigente y ya pagado (o pagado en parte) por el inquilino', () => {
+    const d = baseDatos({
+      contratos: [
+        contrato('c1', 'pr1', 't1', { deudaDesde: '2026-12' }),
+        contrato('c2', 'pr2', 't2', { deudaDesde: '2026-12' }), // adelantado en N° 0001 y luego pagado entero
+        contrato('c3', 'pr3', 't3', { deudaDesde: '2026-12' }), // adelantado en N° 0001 y luego pagado en parte
+      ],
+    });
+    const a2 = movAdelanto({ id: 'adel-1-c2_2026-12', contractId: 'c2', propertyId: 'pr2', periodo: '2026-12', recibe: 190000, liquidacionId: '1' });
+    const a3 = movAdelanto({ id: 'adel-1-c3_2026-12', contractId: 'c3', propertyId: 'pr3', periodo: '2026-12', recibe: 190000, liquidacionId: '1' });
+    d.movimientos.push(a2, a3);
+    d.adelantos.push(a2, a3);
+    d.liquidaciones.push({
+      id: '1', ownerId: OWNER, numero: 1, fecha: '2026-12-05', estado: 'Pagada',
+      movimientos: [a2.id, a3.id], pagos: [], totales: { ARS: { neto: 380000 }, USD: { neto: 0 } },
+    });
+    // El inquilino de c2 pagó después todo (el cobro devolvió el adelanto, ya no hay deuda ni cobro sin liquidar para el dueño)
+    d.movimientos.push({
+      id: 'm2-dev', cuentaId: 'cta-ars', moneda: 'ARS', tipo: 'ingreso', monto: 200000, fecha: '2026-12-08',
+      reparto: [{ titular: 'adelantos', monto: 190000 }, { titular: 'honorarios', monto: 10000 }],
+      origen: { tipo: 'cobro', id: 'c2_2026-12', detalle: 'Cobro' },
+      propertyId: 'pr2', contractId: 'c2', periodo: '2026-12', soloAdmin: false, creadoPor: ADMIN.uid,
+    });
+    d.pagos.push(
+      pagoCompleto('c2', '2026-12', 'm2-dev', 200000, 'ARS', { adelanto: 190000 }),
+      {
+        id: 'c3_2026-12', contractId: 'c3', periodo: '2026-12', moneda: 'ARS', importe: 200000, expensas: 0, servicios: 0,
+        pagado: 100000, estado: 'Parcial', vencimiento: '2026-12-10',
+        cobros: [{ monto: 100000, fecha: '2026-12-09', medio: 'Efectivo', cuentaId: 'cta-ars', movimientoId: 'm3-dev', adelanto: 95000 }],
+      },
+    );
+    // Liquidación N° 0002 solo con c1
+    d.movimientos.push(movCobro({ id: 'm1', contractId: 'c1', propertyId: 'pr1', periodo: '2026-12' }));
+    d.pagos.push(pagoCompleto('c1', '2026-12', 'm1'));
+    const l2 = emitir(d, '2026-12-10');
+
+    const r = resumenLiquidacion(l2, d, { hoy: HOY });
+    expect(r.alquileres.find((a) => a.contractId === 'c2').motivo).toBe('ya se le adelantó en la N° 0001; después el inquilino lo pagó');
+    expect(r.alquileres.find((a) => a.contractId === 'c3').motivo).toBe('ya se le adelantó en la N° 0001; después pagó una parte');
+  });
+
+  it('caso B: liquidación con pago anticipado de enero no deja a otro contrato de diciembre como sin cobro', () => {
+    const d = baseDatos({
+      contratos: [
+        contrato('c1', 'pr1', 't1', { deudaDesde: '2026-12' }), // pagó enero por anticipado en esta liquidación
+        contrato('c2', 'pr2', 't2', { deudaDesde: '2026-12' }), // diciembre ya liquidado en N° 0001
+      ],
+    });
+    const m2Dic = movCobro({ id: 'm2-dic', contractId: 'c2', propertyId: 'pr2', periodo: '2026-12', fecha: '2026-12-04' });
+    d.movimientos.push(m2Dic);
+    d.pagos.push(pagoCompleto('c2', '2026-12', 'm2-dic'));
+    d.liquidaciones.push({
+      id: '1', ownerId: OWNER, numero: 1, fecha: '2026-12-05', estado: 'Pagada',
+      movimientos: [m2Dic.id], pagos: [], totales: { ARS: { neto: 190000 }, USD: { neto: 0 } },
+    });
+    // Liquidación N° 0002 emitida en diciembre, con cobro anticipado de enero de c1
+    d.movimientos.push(movCobro({ id: 'm1-ene', contractId: 'c1', propertyId: 'pr1', periodo: '2027-01', fecha: '2026-12-10' }));
+    d.pagos.push(pagoCompleto('c1', '2027-01', 'm1-ene'));
+    const l2 = emitir(d, '2026-12-10');
+
+    const r = resumenLiquidacion(l2, d, { hoy: HOY });
+    expect(r.alquileres.find((a) => a.contractId === 'c2').motivo).toBe('ya está en la N° 0001');
   });
 });
