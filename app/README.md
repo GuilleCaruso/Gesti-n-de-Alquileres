@@ -104,7 +104,7 @@ Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio 
 
 **Pago del mes.** La tabla "Propiedades" de la ficha dice si el mes elegido está cobrado (`pagoDelMes`, en `src/domain/consultas.js`, con el criterio de Cobranzas y Deudores).
 
-**Pendiente de pago.** "Ver sin emitir" arma la liquidación sin guardarla. Una emitida que todavía se debe se muestra "Emitida, pendiente de pago" y el administrador la ve como aviso en Inicio. Las pestañas de Propietarios por mes (Liquidados, A liquidar, Falta pagar) se calculan en `src/domain/propietarios-pestanas.js`.
+**Pendiente de pago.** "Ver sin emitir" arma la liquidación sin guardarla. Una emitida que todavía se debe se muestra "Emitida, pendiente de pago" y el administrador la ve como aviso en Inicio. Las pestañas de Propietarios por mes (A liquidar, Liquidados, Emitida sin pagar, Pagados con faltantes, Pagado) se calculan en `src/domain/propietarios-pestanas.js`.
 
 **Instalable.** La app se puede instalar desde Chrome y Edge (`public/manifest.webmanifest`, íconos en `public/iconos/`, generados con `node scripts/iconos.mjs`). No hay service worker y el hosting responde `Cache-Control: no-cache`. En pruebas se llama "Caruso PRUEBAS".
 

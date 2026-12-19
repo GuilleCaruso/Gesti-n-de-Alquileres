@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { armarRetiroHonorarios, armarTransferencia, porTitular } from '../../src/domain/caja.js';
 import { inconsistencias, ordenarPropietarios, propietarios, saldoPorCuentas, saldoPropietario } from '../../src/domain/propietarios.js';
+import { clasificarLiquidados, liquidadosDelMes } from '../../src/domain/propietarios-pestanas.js';
 
 const admin = { uid: 'a', rol: 'admin', activo: true };
 const empleado = { uid: 'e', rol: 'empleado', activo: true };
@@ -111,5 +112,70 @@ describe('contrato y propiedad con distinto propietario', () => {
   });
   test('un contrato sin propietario en una propiedad con dueño también', () => {
     expect(inconsistencias('ana', [contrato('c4', 'p1', null)], propiedades)).toHaveLength(1);
+  });
+});
+
+describe('pestañas de liquidados: emitida sin pagar, pagados con faltantes y pagado', () => {
+  const contrato = (i) => ({ id: 'c' + i, ownerId: 'ana', tenantId: 't', propertyId: 'p' + i, estado: 'Activo', moneda: 'ARS', alquilerActual: 1000, inicio: '2026-01-01', fin: '2027-12-31', diaVencimiento: 10, deudaDesde: '2027-01' });
+  const movimiento = (i, tipo = 'cobro') => ({ id: 'mv' + i, contractId: 'c' + i, propertyId: 'p' + i, periodo: '2026-12', fecha: '2026-12-02', moneda: 'ARS', reparto: [{ titular: 'prop:ana', monto: 1000 }], origen: { tipo } });
+  const liq = (extra = {}) => ({ id: '1', numero: 1, ownerId: 'ana', fecha: '2026-12-05', estado: 'Pagada', movimientos: ['mv1'], pagos: [{ moneda: 'ARS', monto: 1000 }], totales: { ARS: { neto: 1000 }, USD: { neto: 0 } }, ...extra });
+  const sinPagos = { estado: 'Emitida', pagos: [] };
+  const datos = (l, { contratos = 1, movimientos = [movimiento(1)], ...extra } = {}) => ({
+    movimientos, liquidaciones: [l], pagos: [], cargos: { gastos: [], arreglos: [] }, adelantos: [], personas: [], propiedades: [],
+    contratos: Array.from({ length: contratos }, (_, i) => contrato(i + 1)),
+    listo: true, pagosListos: true, cargosListos: true, adelantosListos: true, movimientosDe: 'caja', ...extra,
+  });
+  const clasificar = (l, opciones, liquidaciones) => {
+    const d = datos(l, opciones);
+    if (liquidaciones) d.liquidaciones = liquidaciones;
+    return clasificarLiquidados(liquidadosDelMes('2026-12', d.liquidaciones), d, { hoy: '2026-12-15', listaDeudas: [] })[0];
+  };
+  const cinco = { contratos: 5, movimientos: [1, 2, 3].map((i) => movimiento(i)) };
+  const tresMovimientos = { movimientos: ['mv1', 'mv2', 'mv3'] };
+
+  test('sin pagos: Emitida sin pagar', () => {
+    expect(clasificar(liq(sinPagos)).grupo).toBe('emitidas');
+  });
+  test('pagada parcial: Emitida sin pagar, aunque le falten alquileres', () => {
+    expect(clasificar(liq({ ...tresMovimientos, estado: 'Pagada parcial', pagos: [{ moneda: 'ARS', monto: 400 }] }), cinco).grupo).toBe('emitidas');
+  });
+  test('3 de 5 y pagada: Pagados con faltantes', () => {
+    const f = clasificar(liq(tresMovimientos), cinco);
+    expect([f.grupo, f.resumen.pagados, f.resumen.total]).toEqual(['faltantes', 3, 5]);
+  });
+  test('pagada con todos sus alquileres: Pagado', () => {
+    expect(clasificar(liq()).grupo).toBe('pagados');
+  });
+  test('sin importe a pagar: Pagado', () => {
+    const l = liq({ ...sinPagos, totales: { ARS: { neto: 400, aPagar: 0, redondeo: -400 }, USD: { neto: 0 } } });
+    expect(clasificar(l, { contratos: 2 }).grupo).toBe('pagados');
+  });
+  test('un alquiler adelantado cuenta como incluido', () => {
+    const f = clasificar(liq({ movimientos: ['mv1', 'mv2'] }), { contratos: 2, movimientos: [movimiento(1), movimiento(2, 'adelanto')] });
+    expect([f.grupo, f.resumen.pagados]).toEqual(['pagados', 2]);
+  });
+  test('resumen cargando o con error: no se clasifica; lo que falta pagar sí', () => {
+    for (const extra of [{ adelantosListos: false }, { errorCargos: true }, { movimientos: [] }]) {
+      expect(clasificar(liq(), extra).grupo).toBeNull();
+      expect(clasificar(liq(sinPagos), extra).grupo).toBe('emitidas');
+    }
+  });
+  test('incluida en una posterior: se mira si esa todavía se debe', () => {
+    const vieja = liq(sinPagos);
+    const despues = (extra) => liq({ id: '2', numero: 2, fecha: '2027-01-05', movimientos: [], ...extra });
+    expect(clasificar(vieja, {}, [vieja, despues(sinPagos)]).grupo).toBe('emitidas');
+    expect(clasificar(vieja, {}, [vieja, despues()]).grupo).toBe('pagados');
+  });
+  test('cada liquidado cae en una sola: las tres suman Liquidados', () => {
+    const liquidaciones = [
+      liq(), liq({ id: '2', numero: 2, ownerId: 'beto', ...sinPagos }), liq({ id: '3', numero: 3, ownerId: 'caro', movimientos: [] }),
+    ];
+    const d = datos(liquidaciones[0]);
+    d.liquidaciones = liquidaciones;
+    d.contratos.push({ ...contrato(9), ownerId: 'caro' });
+    const filas = clasificarLiquidados(liquidadosDelMes('2026-12', liquidaciones), d, { hoy: '2026-12-15', listaDeudas: [] });
+    const del = (g) => filas.filter((f) => f.grupo === g).map((f) => f.ownerId);
+    expect([del('emitidas'), del('faltantes'), del('pagados')]).toEqual([['beto'], ['caro'], ['ana']]);
+    expect(del('emitidas').length + del('faltantes').length + del('pagados').length).toBe(filas.length);
   });
 });
