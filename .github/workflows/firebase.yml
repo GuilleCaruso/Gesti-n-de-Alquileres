@@ -1,12 +1,15 @@
 # Pruebas y publicación automática en Firebase.
-# - Propuesta de cambio (pull request): corre las pruebas y publica la vista previa y las reglas en el proyecto
-#   de PRUEBAS (caruso-pruebas, datos de mentira). No toca la base real.
+# - Propuesta de cambio (pull request): corre las pruebas y compila. No toca la base real.
+# - Vista previa a pedido: solo si el pull request tiene la etiqueta `vista-previa`, publica las reglas y el link
+#   de prueba en el proyecto de PRUEBAS (caruso-pruebas, datos de mentira). Poner la etiqueta lanza una corrida.
+#   Si falla la vista previa, avisa pero no traba el merge.
 # - Cambio aprobado en main: corre las pruebas y publica la app y las reglas en el proyecto real (caruso-propiedades).
 # Secretos: FIREBASE_SERVICE_ACCOUNT (real) y FIREBASE_SERVICE_ACCOUNT_PRUEBAS (pruebas).
 name: Pruebas y publicación
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
 
@@ -61,7 +64,7 @@ jobs:
 
       # ---------- pull request → proyecto de pruebas ----------
       - name: Reglas de seguridad (pruebas)
-        if: github.event_name == 'pull_request' && env.HAY_PRUEBAS == 'true'
+        if: github.event_name == 'pull_request' && env.HAY_PRUEBAS == 'true' && contains(github.event.pull_request.labels.*.name, 'vista-previa')
         env:
           CREDENCIAL: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRUEBAS }}
         run: |
@@ -70,7 +73,8 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx firebase deploy --only firestore --project caruso-pruebas --non-interactive
 
       - name: Vista previa (pruebas)
-        if: github.event_name == 'pull_request' && env.HAY_PRUEBAS == 'true'
+        if: github.event_name == 'pull_request' && env.HAY_PRUEBAS == 'true' && contains(github.event.pull_request.labels.*.name, 'vista-previa')
+        continue-on-error: true
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

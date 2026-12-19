@@ -48,7 +48,7 @@ const delAdelanto = (m) => suma((m.reparto || []).filter((r) => r.titular === 'a
 
 // El dueño del alquiler cobrado: a él le corresponden el cobro entero y sus honorarios.
 // Los demás propietarios de un cobro solo reciben reintegros de lo que habían adelantado.
-function duenoDelAlquiler(m, contratos) {
+export function duenoDelAlquiler(m, contratos) {
   const delContrato = contratos.find((c) => c.id === m.contractId)?.ownerId || null;
   if (delAdelanto(m)) return delContrato;
   const enReparto = (m.reparto || []).filter((r) => r.titular.startsWith('prop:')).map((r) => r.titular.slice(5));
@@ -57,7 +57,7 @@ function duenoDelAlquiler(m, contratos) {
 }
 
 // Lo que un movimiento aporta a cada columna de la liquidación de un propietario, en centavos.
-function columnas(ownerId, m, contratos) {
+export function columnas(ownerId, m, contratos) {
   const suyo = suma((m.reparto || []).filter((r) => r.titular === 'prop:' + ownerId));
   const nada = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0 };
   if (m.origen.tipo === 'adelanto') return { ...nada, adelantos: suyo };

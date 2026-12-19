@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 
 let env;
 
@@ -22,8 +22,17 @@ beforeEach(async () => {
     await setDoc(doc(db, 'usuarios/admin1'), { nombre: 'Guillermo', rol: 'admin', activo: true });
     await setDoc(doc(db, 'usuarios/emp1'), { nombre: 'Laura', rol: 'empleado', activo: true });
     await setDoc(doc(db, 'usuarios/baja1'), { nombre: 'Ex', rol: 'empleado', activo: false });
-    await setDoc(doc(db, 'contratos/cFin'), { numero: '101', estado: 'Finalizado', moneda: 'ARS' });
-    await setDoc(doc(db, 'contratos/cAct'), { numero: '102', estado: 'Activo', moneda: 'ARS' });
+    await setDoc(doc(db, 'propiedades/p1'), { direccion: 'Calle 1', localidad: 'Moreno', ownerId: 'owner1' });
+    await setDoc(doc(db, 'contratos/cFin'), {
+      numero: '101', estado: 'Finalizado', moneda: 'ARS',
+      propertyId: 'p1', tenantId: 't1', ownerId: 'owner1',
+      inicio: '2025-01-01', fin: '2026-12-31', alquilerActual: 100000,
+    });
+    await setDoc(doc(db, 'contratos/cAct'), {
+      numero: '102', estado: 'Activo', moneda: 'ARS',
+      propertyId: 'p1', tenantId: 't2', ownerId: 'owner1',
+      inicio: '2026-01-01', fin: '2027-12-31', alquilerActual: 100000,
+    });
   });
 });
 
@@ -52,6 +61,9 @@ describe('boletasFinalizados: lectura y creación', () => {
     await assertSucceeds(getDoc(doc(como('admin1'), 'boletasFinalizados/b1')));
     await assertSucceeds(setDoc(doc(como('admin1'), 'boletasFinalizados/b2'), boletaValida('admin1', {
       concepto: 'Otro', detalle: 'Pintura', periodoDesde: '2026-09', periodoHasta: '2026-10', monto: 50, moneda: 'USD',
+    })));
+    await assertSucceeds(setDoc(doc(como('emp1'), 'boletasFinalizados/b3'), boletaValida('emp1', {
+      concepto: 'Alquiler', detalle: 'Alquiler viejo', periodoDesde: '2026-07', monto: 90000,
     })));
   });
 
@@ -153,5 +165,108 @@ describe('boletasFinalizados: pago, deshacer, anular, inmutabilidad y borrado', 
   test('nadie puede borrar boletas, ni el administrador', async () => {
     await assertFails(deleteDoc(doc(como('emp1'), 'boletasFinalizados/b1')));
     await assertFails(deleteDoc(doc(como('admin1'), 'boletasFinalizados/b1')));
+  });
+});
+
+describe('contratos: deudaCerrada', () => {
+  const cierreValido = (uid = 'admin1', extra = {}) => ({
+    hasta: '2026-12',
+    motivo: 'Pagó antes de usar la app',
+    detalle: '',
+    por: uid,
+    en: serverTimestamp(),
+    ...extra,
+  });
+
+  test('administrador crea, cambia y quita deudaCerrada en contrato finalizado', async () => {
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1'),
+      ...firma('admin1'),
+    }));
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { motivo: 'Otro', detalle: 'Acuerdo firmado' }),
+      ...firma('admin1'),
+    }));
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: deleteField(),
+      ...firma('admin1'),
+    }));
+  });
+
+  test('empleado no puede crear, cambiar ni quitar deudaCerrada (tampoco al crear contrato)', async () => {
+    await assertFails(updateDoc(doc(como('emp1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('emp1'),
+      ...firma('emp1'),
+    }));
+    await assertFails(setDoc(doc(como('emp1'), 'contratos/cNuevoEmp'), {
+      numero: '103', estado: 'Finalizado', moneda: 'ARS',
+      propertyId: 'p1', tenantId: 't3', ownerId: 'owner1',
+      inicio: '2025-01-01', fin: '2026-12-31', alquilerActual: 100000,
+      deudaCerrada: cierreValido('emp1'),
+    }));
+    // admin la pone y empleado intenta quitarla o cambiarla
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1'),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('emp1'), 'contratos/cFin'), {
+      deudaCerrada: deleteField(),
+      ...firma('emp1'),
+    }));
+    await assertFails(updateDoc(doc(como('emp1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('emp1', { motivo: 'Incobrable' }),
+      ...firma('emp1'),
+    }));
+  });
+
+  test('rechaza deudaCerrada en contrato activo, firma falsa, claves extra o formato inválido', async () => {
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cAct'), {
+      deudaCerrada: cierreValido('admin1'),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('emp1'),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { en: new Date('2026-12-01T12:00:00Z') }),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { hasta: '2026-13' }),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { motivo: 'Inventado' }),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { motivo: 'Otro', detalle: '   ' }),
+      ...firma('admin1'),
+    }));
+    await assertFails(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1', { extra: 1 }),
+      ...firma('admin1'),
+    }));
+  });
+
+  test('el empleado puede editar un contrato que ya tiene deudaCerrada sin tocar ese campo', async () => {
+    await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/cFin'), {
+      deudaCerrada: cierreValido('admin1'),
+      ...firma('admin1'),
+    }));
+    await assertSucceeds(updateDoc(doc(como('emp1'), 'contratos/cFin'), {
+      obs: 'Nota editada por empleado',
+      ...firma('emp1'),
+    }));
+  });
+
+  test('administrador puede recuperar un contrato finalizado borrado conservando deudaCerrada firmada', async () => {
+    await assertSucceeds(setDoc(doc(como('admin1'), 'contratos/cRec'), {
+      numero: '104', estado: 'Finalizado', moneda: 'ARS',
+      propertyId: 'p1', tenantId: 't4', ownerId: 'owner1',
+      inicio: '2025-01-01', fin: '2026-12-31', alquilerActual: 100000,
+      deudaCerrada: cierreValido('admin1'),
+    }));
   });
 });

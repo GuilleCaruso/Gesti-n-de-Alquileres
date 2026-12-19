@@ -2,7 +2,7 @@
 // (contratos finalizados, que además pueden tener constancia de boletas impagas aparte de los alquileres).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import {
-  boletaPendiente, boletasDeContrato, esFinalizado, mensajeReclamoFinalizado, resumenFinalizados, separarDeudores,
+  boletaPendiente, boletasDeContrato, esFinalizado, mensajeReclamoFinalizado, resumenFinalizados, separarDeudores, tieneAlquilerEnBoletas,
 } from '../../domain/boletas-finalizados.js';
 import { totalesDeuda } from '../../domain/cobranzas.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
@@ -11,7 +11,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
-import { avisoSinBoletas, historialBoletasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
+import { avisoSinBoletas, historialBoletasHtml, historialDeudasCerradasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
 
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
 const msDe = (t) => (typeof t?.toDate === 'function' ? t.toDate().getTime() : typeof t === 'number' ? t : 0);
@@ -122,19 +122,22 @@ export function vista({ d, params }) {
   lista = primeroLoMejor(q, lista, (x) => buscableContrato(x.contrato));
   const res = resumenFinalizados(finalizadosTodos);
   const sinReclamar = !d.boletasListas || d.errorBoletas;
+  const admin = esAdmin(perfilEnUso());
+  const conAlqGlobal = tieneAlquilerEnBoletas(finalizadosTodos.flatMap((x) => x.boletas));
   const filas = lista.map(({ contrato: c, alquiler, boletas, totalBoletas }) => {
     const t = P(c.tenantId);
     const finTexto = c.finalizadoEl ? `Finalizó el ${fdate(c.finalizadoEl)}` : 'Contrato finalizado';
+    const conAlqFila = tieneAlquilerEnBoletas(boletas);
     const bloqueAlquiler = alquiler ? `<div class="deuda-grupo">
       <div class="cell-sub" style="margin-bottom:4px;">Alquileres</div>
       <div class="chiprow">${chipsMeses(c, alquiler.items, alquiler.moneda)}</div>
     </div>` : '';
     const bloqueBoletas = boletas.length ? `<div class="deuda-grupo">
-      <div class="cell-sub" style="margin-bottom:4px;">Boletas</div>
+      <div class="cell-sub" style="margin-bottom:4px;">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div>
       <div class="boletas-lista">${listaBoletasPendientesHtml(boletas)}</div>
     </div>` : '';
     const totAlquiler = alquiler ? `<div><div class="cell-sub">Alquiler</div><div class="cell-title tnum">${money(alquiler.saldo, alquiler.moneda)}</div><div class="cell-sub">${alquiler.items.length} ${alquiler.items.length === 1 ? 'mes' : 'meses'}</div></div>` : '';
-    const totBol = boletas.length ? `<div${alquiler ? ' style="margin-top:8px;"' : ''}><div class="cell-sub">Boletas</div><div class="cell-title tnum">${totalBoletas.texto}</div><div class="cell-sub">${boletas.length} ${boletas.length === 1 ? 'boleta' : 'boletas'}</div></div>` : '';
+    const totBol = boletas.length ? `<div${alquiler ? ' style="margin-top:8px;"' : ''}><div class="cell-sub">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div><div class="cell-title tnum">${totalBoletas.texto}</div><div class="cell-sub">${boletas.length} ${conAlqFila ? (boletas.length === 1 ? 'deuda' : 'deudas') : (boletas.length === 1 ? 'boleta' : 'boletas')}</div></div>` : '';
     const adelantos = alquiler ? lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && alquiler.items.some((x) => x.periodo === a.periodo))) : '';
     return `<tr>
       <td class="cell-title tnum">${esc(c.numero || '—')}</td>
@@ -143,6 +146,7 @@ export function vista({ d, params }) {
       <td>${bloqueAlquiler}${bloqueBoletas}</td>
       <td class="num">${totAlquiler}${totBol}</td>
       <td class="row-actions"><div class="deudores-fin-acc">
+        ${admin ? `<button class="btn btn-sm" data-accion="corregir-deuda" data-id="${esc(c.id)}">Corregir deuda</button>` : ''}
         <button class="btn btn-sm" data-accion="nueva-boleta" data-contrato="${esc(c.id)}">${icon('plus')}Agregar deuda</button>
         <button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}"${sinReclamar ? ' disabled title="No se pueden reclamar sin leer las boletas"' : ''}>${icon('phone')}Reclamar</button>
       </div></td>
@@ -156,6 +160,7 @@ export function vista({ d, params }) {
       return c && coincideContrato(c);
     })
     .sort((a, b) => msDe(b.anulada?.en || b.pagada?.en) - msDe(a.anulada?.en || a.pagada?.en));
+  const cerradasLista = d.contratos.filter((c) => esFinalizado(c) && c.deudaCerrada && coincideContrato(c));
 
   const vacioFin = d.errorBoletas
     ? '<div class="empty-state">No se pudieron leer las boletas de contratos finalizados. Revisá la conexión y volvé a intentar.</div>'
@@ -170,16 +175,17 @@ export function vista({ d, params }) {
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-value tnum"${d.errorBoletas ? '' : ` style="color:var(--${res.cantidad ? 'danger' : 'ok'}-600);"`}>${d.errorBoletas ? '—' : res.cantidad}</div><div class="stat-label">Ex inquilinos con deuda</div></div>
       <div class="stat-tile"><div class="stat-value tnum">${res.mesesAlquiler}</div><div class="stat-label">Meses adeudados</div></div>
-      <div class="stat-tile"><div class="stat-value tnum">${d.errorBoletas ? '—' : res.cantidadBoletas}</div><div class="stat-label">Boletas pendientes</div></div>
-      ${esAdmin(perfilEnUso()) ? `<div class="stat-tile"><div class="stat-value tnum">${res.totalAlquiler}</div><div class="stat-label">Deuda de alquiler</div></div>` : ''}
-      ${esAdmin(perfilEnUso()) ? `<div class="stat-tile"><div class="stat-value tnum">${d.errorBoletas ? '—' : res.totalBoletas}</div><div class="stat-label">Total boletas</div></div>` : ''}
+      <div class="stat-tile"><div class="stat-value tnum">${d.errorBoletas ? '—' : res.cantidadBoletas}</div><div class="stat-label">${conAlqGlobal ? 'Otras deudas pendientes' : 'Boletas pendientes'}</div></div>
+      ${admin ? `<div class="stat-tile"><div class="stat-value tnum">${res.totalAlquiler}</div><div class="stat-label">Deuda de alquiler</div></div>` : ''}
+      ${admin ? `<div class="stat-tile"><div class="stat-value tnum">${d.errorBoletas ? '—' : res.totalBoletas}</div><div class="stat-label">${conAlqGlobal ? 'Total otras deudas' : 'Total boletas'}</div></div>` : ''}
     </div>
     ${barraFiltros}
     ${avisoOtra}
     <div class="table-wrap">${lista.length
       ? `<table><thead><tr><th>N°</th><th>Propiedad</th><th>Inquilino</th><th>Debe</th><th class="num">Total</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
       : vacioFin}</div>
-    ${historialBoletasHtml(d, historial, { conContrato: true })}`;
+    ${historialBoletasHtml(d, historial, { conContrato: true })}
+    ${historialDeudasCerradasHtml(d, cerradasLista)}`;
 }
 
 export const acciones = {

@@ -34,6 +34,11 @@ a{color:inherit;}
 .barra-btn.active{background:var(--pine-900); border-color:var(--pine-900); color:var(--on-pine);}
 .barra-nombre{width:auto; gap:4px; padding:0 8px 0 11px; font:inherit; font-size:14px; font-weight:600; white-space:nowrap;}
 .barra-btn.barra-nombre > svg{width:14px; height:14px; transform:rotate(90deg);}
+.barra-volver{display:none;}
+@media (hover: hover) and (pointer: fine){
+  .barra-volver{display:flex; width:34px; height:36px;}
+}
+.barra-volver:disabled{opacity:.35; cursor:default; pointer-events:none;}
 .menu-titulo{padding:8px 12px 2px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:1.2px; color:var(--ink-400);}
 #lupaBtn{display:none;}
 .nav{display:flex; align-items:center; gap:6px;}
@@ -294,7 +299,10 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 
 /* con los nombres a la vista y poco ancho, menos relleno para que el buscador no quede chico */
 @media (max-width:1024px){
-  .topbar{padding-left:16px; padding-right:16px; gap:10px;}
+  .topbar{padding-left:12px; padding-right:12px; gap:8px;}
+  .barra-marca{gap:4px;}
+  .barra-volver{width:30px; height:34px;}
+  .barra-nombre{padding:0 6px 0 9px;}
 }
 
 @media (max-width:860px){
@@ -561,7 +569,37 @@ button.car-carta-btn{cursor:pointer;}
 .boletas-hist{margin-top:16px; border:1px solid var(--border); border-radius:12px; background:var(--surface); padding:10px 14px;}
 .boletas-hist > summary{cursor:pointer; font-weight:600; font-size:13.5px; color:var(--ink-600);}
 .boletas-hist[open] > summary{color:var(--ink-900);}
+.cd-opciones{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.cd-opt{display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid var(--border-strong); border-radius:10px; background:var(--paper-50); cursor:pointer;}
+.cd-opt:has(input:checked){border-color:var(--pine-900); background:var(--surface);}
+.cd-opt input{margin-top:3px; flex:none;}
+.cd-opt > span{display:flex; flex-direction:column; gap:3px;}
+.cd-resumen{padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--paper-50); font-size:13px;}
+.cd-resumen ul{margin:4px 0 6px 18px; padding:0;}
+.cd-item{padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--paper-50); margin-bottom:10px;}
 @media (max-width:600px){
   .boleta-item{flex-direction:column; align-items:flex-start;}
   .deudores-fin-acc{align-items:stretch;}
+  .cd-opciones{grid-template-columns:1fr;}
+}
+
+/* ---------- Resumen de liquidación (Inicio y modal) ---------- */
+.aviso-liq-lista{flex:1; min-width:0; max-height:440px; overflow-y:auto;}
+.aviso-liq-fila{padding:6px 0; border-bottom:1px solid var(--border);}
+.aviso-liq-fila:first-child{padding-top:0;}
+.aviso-liq-fila:last-child{padding-bottom:0; border-bottom:none;}
+.aviso-liq-linea{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+.aviso-liq-resumen{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px; font-size:12.5px; font-weight:500; color:var(--warn-600);}
+.resliq-lista{display:flex; flex-direction:column; gap:8px; margin-bottom:12px;}
+.resliq-item{padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--paper-50);}
+.resliq-top{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:2px;}
+.resliq-izq{display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;}
+.resliq-monto{font-weight:700; white-space:nowrap;}
+.resliq-motivo{font-size:13px; margin-top:4px; color:var(--ink-900);}
+.resliq-conceptos{border-top:1px solid var(--border); padding-top:10px; display:flex; flex-direction:column; gap:4px; font-size:13.5px;}
+.resliq-concepto{display:flex; justify-content:space-between; gap:12px;}
+.resliq-concepto span{color:var(--ink-600);}
+@media (max-width:600px){
+  .aviso-liq-lista{max-height:580px;}
+  .resliq-top{flex-direction:column; align-items:flex-start;}
 }

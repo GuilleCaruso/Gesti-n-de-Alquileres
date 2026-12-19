@@ -5,7 +5,7 @@ import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, co
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { textoPrimerMesFirma } from '../../domain/entrada.js';
 import { proximaDesde } from '../../domain/importar.js';
-import { actualizar, borrar, guardar, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
+import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
@@ -13,7 +13,7 @@ import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
 import { imprimirNotaAumento } from './aumentos.js';
-import { boletasFichaHtml } from './boletas-finalizados.js';
+import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -98,9 +98,11 @@ export function fichaContratoHtml(d, c) {
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
       ${c.estado === 'Activo' ? `<button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>` : ''}
+      ${c.estado !== 'Activo' && esAdmin(perfilEnUso()) ? `<button class="btn" data-accion="corregir-deuda" data-id="${esc(c.id)}">Corregir deuda</button>` : ''}
       ${c.estado === 'Activo' && c.fin ? `<button class="btn btn-ghost" data-accion="car-renovacion" data-id="${esc(c.id)}">Iniciar renovación</button>` : ''}
       ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
     </div>
+    ${deudaCerradaBannerHtml(d, c)}
     ${contratoVencido(c, hoyIso()) ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div><b>Contrato vencido el ${fdate(c.fin)}.</b> Se sigue cobrando hasta que lo resuelvas. Si se renovó, cargá la nueva fecha de fin con <b>Editar contrato</b>; si el inquilino se fue, tocá <b>Finalizar contrato</b>.</div></div>`
       : c.estado === 'Activo' && c.fin && diasParaVencer(c, hoyIso()) <= 60 ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div><b>Vence en ${diasParaVencer(c, hoyIso())} días</b> (${fdate(c.fin)}). Si se renueva, cargá la nueva fecha de fin con <b>Editar contrato</b>.</div></div>` : ''}
     ${c.revisarAumento && c.estado === 'Activo' ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div><b>Revisar aumento:</b> este contrato vino de Arcomercial sin "cada cuántos meses" o sin la fecha del próximo aumento. Confirmá la frecuencia y la próxima actualización con <b>Editar contrato</b> y guardá.</div></div>` : ''}
@@ -409,7 +411,7 @@ export const acciones = {
     const pr = d.propiedades.find((x) => x.id === c.propertyId);
     confirmar(`¿Borrar el contrato N° ${c.numero || ''}${pr ? ' de ' + pr.direccion : ''}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = c;
-      const ok = await intentar(() => borrar('contratos', c.id), 'Contrato borrado', () => intentar(() => guardar('contratos', c.id, copia), 'Contrato recuperado'));
+      const ok = await intentar(() => borrar('contratos', c.id), 'Contrato borrado', () => intentar(() => restaurarContrato(c.id, copia), 'Contrato recuperado'));
       if (ok && pr) location.hash = `#/propiedades/${pr.id}`;
     });
   },

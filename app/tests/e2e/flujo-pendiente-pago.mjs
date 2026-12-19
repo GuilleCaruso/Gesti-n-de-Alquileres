@@ -130,23 +130,41 @@ try {
   const emp = await nueva('laura@test.com', 'clave-emp-1');
   await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
   await emp.waitForSelector('#inicioArreglos:has-text("Sin arreglos")');
-  ok('el empleado no ve el aviso', (await emp.locator('#avisoSinPagar').count()) === 0);
+  ok('el empleado no ve el aviso', (await emp.locator('#avisoSinPagar').count()) === 0 && (await emp.locator('[data-accion="resumen-liquidacion"]').count()) === 0);
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#avisoSinPagar');
   const hoyCorto = `${dos(hoy.getDate())}/${dos(hoy.getMonth() + 1)}`;
   const aviso = await texto(admin, '#avisoSinPagar');
   ok('avisa la emitida sin pagar y no la anulada: ' + aviso, aviso.includes(`Liquidación emitida a Beto Ficticio el ${hoyCorto}. ¿Se le pagó?`) && !aviso.includes('Ana'));
+  ok('el aviso muestra la línea corta del resumen', aviso.includes('Se le paga el alquiler, ya cobrado'));
   await admin.screenshot({ path: SHOTS + '/pp-inicio.png' });
   await admin.click('#avisoSinPagar [data-accion="todavia-no"]');
   ok('"Todavía no" deja el aviso', (await admin.locator('#avisoSinPagar').count()) === 1);
+  // Clic directo en "Sí, registrar pago" sigue abriendo la ventana de pago con la línea corta
   await admin.click('#avisoSinPagar [data-accion="pagar-liquidacion"]');
   await admin.waitForSelector('#pgCuentas');
+  ok('"Sí, registrar pago" directo abre el pago con la línea corta', (await texto(admin, '#pgResumenAlq')).includes('Se le paga el alquiler, ya cobrado'));
+  await cerrar();
+  // Ver resumen → Ver liquidación completa → volver al resumen → pasar a Registrar pago
+  await admin.click('#avisoSinPagar [data-accion="resumen-liquidacion"]');
+  await admin.waitForSelector('#lqResumenModal');
+  const resModal = await texto(admin, '#lqResumenModal');
+  ok('Ver resumen muestra propietario, importe y motivo', resModal.includes('Beto Ficticio') && resModal.includes('A pagar $ 100.000') && resModal.includes('pagado por el inquilino'));
+  await admin.click('#lqResumenModal [data-accion="ver-liquidacion"]');
+  await admin.waitForSelector('#lqVista');
+  await cerrar();
+  await admin.click('#avisoSinPagar [data-accion="resumen-liquidacion"]');
+  await admin.waitForSelector('#lqResumenModal');
+  await admin.click('#lqResumenModal [data-accion="pagar-liquidacion"]');
+  await admin.waitForSelector('#pgCuentas');
+  const pgResumen = await texto(admin, '#pgResumenAlq');
+  ok('Pagar liquidación muestra la línea corta sin botón', pgResumen.includes('Se le paga el alquiler, ya cobrado') && (await admin.locator('#pgResumenAlq button').count()) === 0);
   await admin.locator('#pgCuentas tr:has-text("Banco Uno") [data-usar]').click();
   await admin.click('#pgOk');
   await admin.click('#pgConfirmar');
   await admin.waitForSelector('#avisoSinPagar', { state: 'detached' });
   const pagada = await cuandoSeVea(base, (t) => t.liquidaciones.some((x) => x.numero === 1 && x.estado === 'Pagada'));
-  ok('"Sí, registrar pago" paga con la ventana de siempre y el aviso se va', pagada.liquidaciones.find((x) => x.numero === 1).pagos[0].monto === 100000);
+  ok('desde Ver resumen se puede registrar el pago y el aviso se va', pagada.liquidaciones.find((x) => x.numero === 1).pagos[0].monto === 100000);
 
   // deshacer el pago, desde la vista
   await ficha(admin, ids.beto);
@@ -194,6 +212,28 @@ try {
   ok('la emitida figura "falta pagar al propietario" y Ana sale de "A liquidar"', despues.includes('Emitida, falta pagar al propietario') && !(await pestana('aliquidar')).includes('Ejemplo'));
   await pestana('liquidados');
   await admin.screenshot({ path: SHOTS + '/pp-liquidados.png' });
+
+  // ---------- resumen con adelanto en Inicio ----------
+  await ficha(admin, ids.caro);
+  await admin.click('[data-accion="emitir-liquidacion"]');
+  await admin.waitForSelector('#lqAdelantos');
+  await admin.click('#lqAdelantos summary');
+  await admin.locator('.lqAdelanto').first().check();
+  await admin.click('#lqEmitir');
+  await admin.waitForSelector('#lqPagar');
+  await cerrar();
+  await ir(admin, '#/inicio');
+  await admin.waitForSelector('#avisoSinPagar [data-liquidacion]:has-text("Caro Inventada")');
+  const filaCaro = await texto(admin, '#avisoSinPagar [data-liquidacion]:has-text("Caro Inventada")');
+  ok('el aviso con adelanto lo aclara en la línea corta: ' + filaCaro, filaCaro.includes('1 no lo pagó el inquilino (adelantado)'));
+  await admin.locator('#avisoSinPagar [data-liquidacion]:has-text("Caro Inventada") [data-accion="resumen-liquidacion"]').click();
+  await admin.waitForSelector('#lqResumenModal');
+  const resCaro = await texto(admin, '#lqResumenModal');
+  ok('el modal de resumen explica el adelanto: ' + resCaro, resCaro.includes('Calle Caro 1') && resCaro.includes('Juan Prueba') && resCaro.includes('no lo pagó el inquilino: lo adelantó la inmobiliaria'));
+  await cerrar();
+  await ir(emp, '#/inicio');
+  await emp.waitForSelector('#inicioArreglos');
+  ok('el empleado sigue sin ver el aviso ni resúmenes', (await emp.locator('#avisoSinPagar, [data-accion="resumen-liquidacion"]').count()) === 0);
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

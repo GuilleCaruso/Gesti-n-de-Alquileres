@@ -71,9 +71,30 @@ service cloud.firestore {
         return request.resource.data.get('ownerId', null)
           == getAfter(/databases/$(database)/documents/propiedades/$(request.resource.data.propertyId)).data.get('ownerId', null);
       }
+      function deudaCerradaValida(dc) {
+        return dc is map
+          && dc.keys().hasOnly(['hasta', 'motivo', 'detalle', 'por', 'en'])
+          && dc.keys().hasAll(['hasta', 'motivo', 'detalle', 'por', 'en'])
+          && dc.hasta is string && dc.hasta.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && dc.motivo in ['Pagó antes de usar la app', 'Se arregló con el inquilino', 'Incobrable', 'Error de carga', 'Otro']
+          && dc.detalle is string
+          && (dc.motivo != 'Otro' || dc.detalle.matches('.*\\S.*'))
+          && firmada(dc);
+      }
+      function sinTocarDeudaCerrada() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deudaCerrada']);
+      }
+      function cambioDeudaCerradaValido() {
+        return sinTocarDeudaCerrada()
+          || (esAdmin() && request.resource.data.get('estado', '') != 'Activo'
+            && (!('deudaCerrada' in request.resource.data) || deudaCerradaValida(request.resource.data.deudaCerrada)));
+      }
       allow read: if activo();
-      allow create: if activo() && (esAdmin() || duenoDeLaPropiedad());
-      allow update: if activo() && sinTocarDueno() && conserva('propertyId') && conserva('tenantId') && conserva('inicio') && conserva('fin')
+      allow create: if activo() && (esAdmin() || duenoDeLaPropiedad())
+        && (!('deudaCerrada' in request.resource.data)
+          || (esAdmin() && request.resource.data.get('estado', '') != 'Activo' && deudaCerradaValida(request.resource.data.deudaCerrada)));
+      allow update: if activo() && sinTocarDueno() && cambioDeudaCerradaValido()
+        && conserva('propertyId') && conserva('tenantId') && conserva('inicio') && conserva('fin')
         && conserva('estado') && conserva('alquilerActual') && conserva('ownerId');
       allow delete: if esAdmin();
     }
@@ -724,7 +745,7 @@ service cloud.firestore {
       function datosBaseValidos() {
         return nuevo().keys().hasOnly(['contractId', 'concepto', 'periodoDesde', 'periodoHasta', 'monto', 'moneda', 'detalle', 'creadoPor', 'creadoEn', 'actualizadoPor', 'actualizadoEn'])
           && contratoFinalizado(nuevo().get('contractId', ''))
-          && nuevo().get('concepto', '') in ['Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro']
+          && nuevo().get('concepto', '') in ['Alquiler', 'Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro']
           && periodo(nuevo().get('periodoDesde', ''))
           && (nuevo().get('periodoHasta', null) == null || (periodo(nuevo().periodoHasta) && nuevo().periodoHasta >= nuevo().periodoDesde))
           && nuevo().get('monto', 0) is number && nuevo().monto > 0 && nuevo().monto < 1000000000000
