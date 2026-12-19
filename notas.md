@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 19/12/2026 – [Prueba de Carmencita en fin de semana](docs/notas/2026-12-19-prueba-carmencita-fin-de-semana.md)
 - 16/12/2026 – [Deudores: pestañas "Con contrato vigente" / "Ya se fueron" y constancia de boletas impagas](docs/notas/2026-12-16-deudores-finalizados-boletas.md)
 - 16/12/2026 – [Índices sin leer en Aumentos y pruebas intermitentes](docs/notas/2026-12-16-indices-aumentos-y-pruebas.md)
 - 16/12/2026 – [Pantalla "Entrada" en Administración y soporte para varios garantes (Etapa 1 de 2)](docs/notas/2026-12-16-entrada-administracion.md)
