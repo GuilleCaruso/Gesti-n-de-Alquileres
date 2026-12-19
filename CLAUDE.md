@@ -30,6 +30,7 @@ Leé siempre, antes de tocar nada:
 ## Git
 - Trabajá en una rama creada desde `main` actualizado. Nunca en `main` ni en `claude/continue-previous-page-2vgz2p`.
 - Commit y push a la rama; un pull request en borrador por etapa (`gh pr create --draft --base main`). Nunca hagas push directo a `main`.
+- El link de prueba se crea solo con la etiqueta vista-previa en el PR.
 - Al terminar, decí qué revisar en el link de prueba (caruso-pruebas), aunque el cambio se haya mergeado solo.
 
 ## Merge y publicación (PROJECT_RULES 29)
