@@ -498,6 +498,9 @@ try {
   await admin.waitForSelector('#view .car-carta:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")');
   ok('el selector muestra las de otra persona sin cambiar el número del menú', (await numero(admin)) === menu && (await admin.locator('#view .car-carta:has-text("Pasaje Ficha 10")').count()) === 0);
   await admin.selectOption('#carVer', 'todas');
+  // La visita quedó para mañana: en fin de semana cae el lunes, que ya es la semana siguiente.
+  const visita = tarea(await base(), 'hecha', primero).vence;
+  if (!(await admin.locator(`#view .car-dia[data-dia="${visita}"]`).count())) await admin.click('#view [aria-label="Semana siguiente"]');
   await admin.waitForSelector('#view .car-carta:has-text("Pasaje Ficha 10")');
   ok('con "Todas" aparecen las de todos', true);
   await admin.screenshot({ path: SHOTS + '/carmencita-alertas.png', fullPage: true });
