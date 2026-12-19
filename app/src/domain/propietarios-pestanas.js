@@ -1,8 +1,8 @@
 // Las pestañas de Propietarios que miran un mes. Todo se calcula; no se guarda nada.
-import { deudas } from './consultas.js';
 import { exacto } from './formato.js';
 import { estadoLiquidacion, movimientosSinLiquidar, numeroTexto, pendiente, sePuedePagar } from './liquidaciones.js';
 import { liquidacionVigente } from './propietarios.js';
+import { resumenLiquidacion } from './resumen-liquidacion.js';
 
 const delMes = (fecha, periodo) => String(fecha || '').startsWith(periodo);
 
@@ -32,13 +32,26 @@ export function aLiquidar(periodo, ownerIds, movimientos, contratos, liquidacion
     .filter(([, cuantos]) => cuantos > 0));
 }
 
-// Los alquileres de ese mes sin pagar, con el mismo criterio que Deudores, por propietario del contrato.
-export function faltaPagar(periodo, contratos, pagos, hoy, cargos) {
-  const porDueno = new Map();
-  deudas(contratos, pagos, hoy, cargos).forEach(({ contrato, moneda, items }) => {
-    const item = items.find((x) => x.periodo === periodo);
-    if (!item || !contrato.ownerId) return;
-    porDueno.set(contrato.ownerId, [...(porDueno.get(contrato.ownerId) || []), { contrato, moneda, saldo: item.saldo }]);
+// ¿Queda plata por pagarle por esta? Si ya pasó a una posterior, se mira si esa todavía se debe.
+function seLeDebe(l, liquidaciones) {
+  if (sePuedePagar(l, liquidaciones)) return true;
+  if (l.estado === 'Pagada' || !Object.values(pendiente(l)).some((v) => v > 0)) return false;
+  return liquidaciones.some((x) => x.ownerId === l.ownerId && x.numero > l.numero && sePuedePagar(x, liquidaciones));
+}
+
+// Reparte las filas de liquidadosDelMes: cada una suma su `resumen` y su `grupo` ('emitidas', 'faltantes' o 'pagados').
+// `grupo` null: está pagada, pero sin el resumen completo no se sabe si le faltaron alquileres.
+// `datos` es lo que pide resumenLiquidacion; `listaDeudas` se calcula una sola vez para todas las filas.
+export function clasificarLiquidados(filas, datos, { hoy, listaDeudas } = {}) {
+  return filas.map((f) => {
+    const l = f.liquidacion;
+    const resumen = resumenLiquidacion(l, datos, { hoy, listaDeudas });
+    let grupo = null;
+    if (seLeDebe(l, datos.liquidaciones)) grupo = 'emitidas';
+    else if (resumen.estado === 'listo') {
+      const sinImporte = l.estado !== 'Pagada' && !(l.pagos || []).length && !Object.values(pendiente(l)).some((v) => v > 0);
+      grupo = !sinImporte && resumen.pagados < resumen.total ? 'faltantes' : 'pagados';
+    }
+    return { ...f, resumen, grupo };
   });
-  return porDueno;
 }

@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 19/12/2026 – [Propietarios: pestañas nuevas](docs/notas/2026-12-19-pestanas-propietarios.md)
 - 17/12/2026 – [Corregir deuda de contratos finalizados y botón "Volver" en la barra de escritorio](docs/notas/2026-12-17-corregir-deuda-finalizados-y-volver.md)
 - 17/12/2026 – [Resumen de liquidaciones emitidas antes de pagar](docs/notas/2026-12-17-resumen-liquidacion.md)
 - 19/12/2026 – [Prueba de Carmencita en fin de semana](docs/notas/2026-12-19-prueba-carmencita-fin-de-semana.md)

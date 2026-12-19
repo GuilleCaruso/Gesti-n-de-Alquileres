@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { avisosSinPagar, textoEstado } from '../../src/domain/liquidaciones.js';
-import { aLiquidar, faltaPagar, liquidadosDelMes } from '../../src/domain/propietarios-pestanas.js';
+import { aLiquidar, liquidadosDelMes } from '../../src/domain/propietarios-pestanas.js';
 
 const liq = (numero, ownerId, extra = {}) => ({
   id: String(numero), numero, ownerId, fecha: '2026-12-05', estado: 'Emitida', movimientos: [], pagos: [],
@@ -79,22 +79,5 @@ describe('pestaña A liquidar', () => {
     const liquidaciones = [liq(1, 'beto', { movimientos: ['m2'], estado: 'Pagada', pagos: [{ moneda: 'ARS', monto: 600 }] })];
     const ids = ['ana', 'beto', 'caro', 'dani', 'eva', 'fede'];
     expect([...aLiquidar('2026-12', ids, movimientos, [], liquidaciones)]).toEqual([['ana', 1], ['eva', 1]]);
-  });
-});
-
-describe('pestaña Falta pagar', () => {
-  const contrato = (id, ownerId, extra = {}) => ({ id, ownerId, tenantId: 't', propertyId: 'p', estado: 'Activo', moneda: 'ARS', alquilerActual: 1000, inicio: '2026-01-01', fin: '2027-12-31', diaVencimiento: 10, deudaDesde: '2026-11', ...extra });
-  const pago = (contractId, periodo, pagado) => ({ contractId, periodo, moneda: 'ARS', importe: 1000, pagado, vencimiento: periodo + '-10', estado: pagado >= 1000 ? 'Pagado' : 'Parcial', cobros: pagado ? [{ monto: pagado, fecha: periodo + '-05' }] : [] });
-  const contratos = [contrato('c1', 'ana'), contrato('c2', 'beto'), contrato('c3', 'ana', { diaVencimiento: 28 })];
-  const pagos = [pago('c1', '2026-12', 400), pago('c2', '2026-12', 1000), pago('c1', '2026-11', 1000)];
-  test('mismo criterio que Deudores: el alquiler de ese mes sin pagar, por propietario', () => {
-    const r = faltaPagar('2026-12', contratos, pagos, '2026-12-15', undefined);
-    // c3 vence el 28: todavía no es deuda. c2 pagó todo.
-    expect([...r.keys()]).toEqual(['ana']);
-    expect(r.get('ana').map((x) => [x.contrato.id, x.saldo, x.moneda])).toEqual([['c1', 600, 'ARS']]);
-  });
-  test('otro mes mira ese mes', () => {
-    const r = faltaPagar('2026-11', contratos, pagos, '2026-12-15', undefined);
-    expect([...r.keys()].sort()).toEqual(['ana', 'beto']);
   });
 });

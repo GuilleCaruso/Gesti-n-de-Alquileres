@@ -188,19 +188,25 @@ try {
   ok('Liquidados: entra Beto (Pagada); la anulada de Ana no: ' + liquidados, liquidados.includes('Ficticio') && liquidados.includes('Pagada') && !liquidados.includes('Ejemplo'));
   const aLiquidar = await pestana('aliquidar');
   ok('A liquidar: entra Ana; Beto, que ya cobró todo, no: ' + aLiquidar, aLiquidar.includes('Ejemplo') && !aLiquidar.includes('Ficticio'));
-  ok('cada pestaña dice cuántos son', (await texto(admin, '#propietariosPestanas')).includes('A liquidar (1)') && (await texto(admin, '#propietariosPestanas')).includes('Liquidados este mes (1)'));
+  ok('cada pestaña dice cuántos son', (await texto(admin, '#propietariosPestanas')).includes('A liquidar (1)') && (await texto(admin, '#propietariosPestanas')).includes('Liquidados (1)'));
+  ok('las pestañas, en orden y con su nombre', (await admin.locator('#propietariosPestanas .tab-btn').allTextContents()).map((t) => t.replace(/ \(.*\)$/, '')).join(' · ') === 'Todos · A liquidar · Liquidados · Emitida sin pagar · Pagados con faltantes · Pagado');
 
   await ir(admin, '#/propietarios?t=impagos');
-  await admin.click('[data-param="p"][aria-label="Mes anterior"]');
-  await admin.waitForSelector('#propietariosLista tr:has-text("Calle Caro 1")');
-  const impagos = await texto(admin, '#propietariosLista');
-  ok('Falta pagar: entra Caro con inquilino, propiedad y monto; Dani no: ' + impagos, impagos.includes('Juan Prueba') && impagos.includes('$ 250.000') && !impagos.includes('Calle Dani 2'));
-  await admin.screenshot({ path: SHOTS + '/pp-impagos.png' });
-  await admin.locator('#propietariosLista tr:has-text("Calle Caro 1")').click();
+  await admin.waitForSelector('#propietariosPestanas .tab-btn.active:has-text("Todos")');
+  ok('un link viejo a "Falta pagar" abre Todos', (await admin.locator('#propietariosLista tbody tr').count()) === 4);
+
+  const pagado = await pestana('pagados');
+  ok('Pagado: Beto, con número, importe, estado y alquileres: ' + pagado, pagado.includes('Ficticio') && pagado.includes('N° 0001') && pagado.includes('$ 100.000') && pagado.includes('Se le paga el alquiler, ya cobrado'));
+  ok('Beto no está en "Emitida sin pagar" ni en "Pagados con faltantes"', !(await pestana('emitidas')).includes('Ficticio') && !(await pestana('faltantes')).includes('Ficticio'));
+  await pestana('pagados');
+  await admin.locator('#propietariosLista tr:has-text("Ficticio")').click();
   await admin.waitForSelector('#fichaSaldo');
   await admin.locator('#view button:has-text("Propietarios")').click();
-  await admin.waitForSelector('#propietariosPestanas .tab-btn.active:has-text("Falta pagar")');
-  ok('un clic lleva a la ficha y al volver sigue en la misma pestaña y mes', (await admin.evaluate(() => location.hash)).includes('t=impagos') && (await admin.evaluate(() => location.hash)).includes('p=' + ANTERIOR));
+  await admin.waitForSelector('#propietariosPestanas .tab-btn.active:has-text("Pagado (1)")');
+  ok('un clic lleva a la ficha y al volver sigue en la misma pestaña', (await admin.evaluate(() => location.hash)).includes('t=pagados'));
+  await admin.click('[data-param="p"][aria-label="Mes anterior"]');
+  await admin.waitForSelector('#propietariosLista:has-text("No hay liquidaciones pagadas completas en")');
+  ok('al cambiar de mes, sigue en la pestaña', (await admin.evaluate(() => location.hash)).includes('p=' + ANTERIOR));
 
   // una emitida sin pagar en Liquidados
   await ficha(admin, ids.ana);
@@ -210,6 +216,8 @@ try {
   await cerrar();
   const despues = await pestana('liquidados');
   ok('la emitida figura "falta pagar al propietario" y Ana sale de "A liquidar"', despues.includes('Emitida, falta pagar al propietario') && !(await pestana('aliquidar')).includes('Ejemplo'));
+  const emitidas = await pestana('emitidas');
+  ok('Emitida sin pagar: Ana', emitidas.includes('Ejemplo') && !emitidas.includes('Ficticio'));
   await pestana('liquidados');
   await admin.screenshot({ path: SHOTS + '/pp-liquidados.png' });
 

@@ -1,9 +1,9 @@
 // Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, exacto, fdate, money, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { aLiquidar, faltaPagar, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
+import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { aLiquidar, clasificarLiquidados, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
 import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
-import { compararTexto, contratosActivos, estadoPropiedad, nombreCompleto, pagoDelMes } from '../../domain/consultas.js';
+import { compararTexto, contratosActivos, deudas, estadoPropiedad, nombreCompleto, pagoDelMes } from '../../domain/consultas.js';
 import { gastosDelMes } from '../../domain/gastos.js';
 import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedadesDe, propietarios, saldoPorCuentas, saldoPropietario } from '../../domain/propietarios.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -32,7 +32,7 @@ function falta(d, id) {
   return '';
 }
 
-const PESTANAS = [['todos', 'Todos'], ['liquidados', 'Liquidados este mes'], ['aliquidar', 'A liquidar'], ['impagos', 'Falta pagar']];
+const PESTANAS = [['todos', 'Todos'], ['aliquidar', 'A liquidar'], ['liquidados', 'Liquidados'], ['emitidas', 'Emitida sin pagar'], ['faltantes', 'Pagados con faltantes'], ['pagados', 'Pagado']];
 const buscable = ({ persona: p }) => [nombreCompleto(p), p.dni, p.telefono];
 const celdaNombre = (p) => `<td><div class="cell-title">${esc(p.apellido)}, ${esc(p.nombre)}</div><div class="cell-sub">${esc(p.telefono || '')}</div></td>`;
 const filaDe = (p, celdas) => `<tr class="clickable" data-nav="/propietarios/${esc(p.id)}">${celdaNombre(p)}${celdas}</tr>`;
@@ -48,31 +48,45 @@ function conPersona(d, q, filas) {
 
 // Lo de cada pestaña del mes. `null` en una: todavía no se puede saber quién está.
 function pestanasDelMes(d, q, periodo, ids) {
-  const sinCobros = !d.pagosListos || d.errorPagos || (!d.cargosListos && !d.errorCargos);
+  const filas = conPersona(d, q, liquidadosDelMes(periodo, d.liquidaciones));
+  const hoy = hoyIso();
+  const liquidados = clasificarLiquidados(filas, d, { hoy, listaDeudas: filas.length ? deudas(d.contratos, d.pagos, hoy, d.cargos) : [] });
+  const incompletos = liquidados.filter((f) => !f.grupo);
+  const del = (grupo) => liquidados.filter((f) => f.grupo === grupo);
   return {
-    liquidados: conPersona(d, q, liquidadosDelMes(periodo, d.liquidaciones)),
     aliquidar: conPersona(d, q, [...aLiquidar(periodo, ids, d.movimientos, d.contratos, d.liquidaciones)].map(([ownerId, cuantos]) => ({ ownerId, cuantos }))),
-    impagos: sinCobros ? null : conPersona(d, q, [...faltaPagar(periodo, d.contratos, d.pagos, hoyIso(), d.cargos)].map(([ownerId, deben]) => ({ ownerId, deben }))),
+    liquidados,
+    emitidas: del('emitidas'),
+    faltantes: incompletos.length ? null : del('faltantes'),
+    pagados: incompletos.length ? null : del('pagados'),
+    conError: incompletos.some((f) => f.resumen.estado === 'error'),
   };
 }
 
+const VACIAS = {
+  liquidados: 'No hay liquidaciones emitidas en ',
+  emitidas: 'No queda nada por pagar de las liquidaciones de ',
+  faltantes: 'No hay pagadas con alquileres faltantes en ',
+  pagados: 'No hay liquidaciones pagadas completas en ',
+};
+
 function tablaDelMes(d, tab, lista, periodo) {
   const mes = periodoLabel(periodo);
-  if (tab === 'liquidados') {
-    return lista.length ? tabla([['Propietario'], ['Liquidación'], ['A pagar', true], ['Estado']], lista.map((f) => filaDe(f.persona,
-      `<td>${esc(f.numero)}<div class="cell-sub">${fdate(f.liquidacion.fecha)}</div></td><td class="num tnum">${importes(f.liquidacion)}</td><td>${esc(f.estado)}</td>`)))
-      : nada('No hay liquidaciones emitidas en ' + mes);
-  }
   if (tab === 'aliquidar') {
     return lista.length ? tabla([['Propietario'], ['Sin liquidar'], ['Saldo $', true], ['Saldo US$', true]], lista.map((f) => {
       const saldo = saldoPropietario(f.ownerId, d.movimientos, d.liquidaciones);
       return filaDe(f.persona, `<td>${f.cuantos} ${f.cuantos === 1 ? 'movimiento' : 'movimientos'} de ${mes}</td><td class="num tnum">${exacto(saldo.ARS, 'ARS')}</td><td class="num tnum">${exacto(saldo.USD, 'USD')}</td>`);
     })) : nada('No queda nada de ' + mes + ' sin liquidar');
   }
-  return lista.length ? tabla([['Propietario'], ['Inquilino y propiedad'], ['Falta', true]], lista.map((f) => filaDe(f.persona,
-    `<td>${f.deben.map(({ contrato: c }) => `<div>${esc(nombre(d, c.tenantId))} · ${esc(direccion(d, c.propertyId))}</div>`).join('')}</td>
-      <td class="num tnum">${f.deben.map((x) => `<div>${money(x.saldo, x.moneda)}</div>`).join('')}</td>`)))
-    : nada('Nadie tiene sin pagar el alquiler de ' + mes);
+  return lista.length ? tabla([['Propietario'], ['Liquidación'], ['A pagar', true], ['Estado'], ['Alquileres']], lista.map((f) => filaDe(f.persona,
+    `<td>${esc(f.numero)}<div class="cell-sub">${fdate(f.liquidacion.fecha)}</div></td><td class="num tnum">${importes(f.liquidacion)}</td><td>${esc(f.estado)}</td><td>${esc(f.resumen.textoCorto)}</td>`)))
+    : nada(VACIAS[tab] + mes);
+}
+
+// Por qué "Pagados con faltantes" o "Pagado" todavía no se pueden armar.
+function sinClasificar(d, conError) {
+  if (d.errorCargos) return avisoSinCargos();
+  return esperaPagos(d) || nada(conError ? 'No se pudo armar el resumen de las liquidaciones. Revisá la conexión y volvé a entrar.' : 'Cargando…');
 }
 
 function vistaLista(d, params) {
@@ -94,7 +108,7 @@ function vistaLista(d, params) {
       <td class="num tnum">${exacto(saldo.USD, 'USD')}</td>`));
     cuerpo = lista.length ? tabla([['Propietario'], ['Propiedades'], ['A pagar $', true], ['A pagar US$', true]], filas)
       : vacio(todos.length ? 'No encontramos propietarios' : 'Todavía no hay propietarios');
-  } else if (!delMes[tab]) cuerpo = esperaPagos(d) || nada('Cargando…');
+  } else if (!delMes[tab]) cuerpo = sinClasificar(d, delMes.conError);
   else cuerpo = tablaDelMes(d, tab, delMes[tab], periodo);
   const selectorMes = `<div style="display:flex; align-items:center; gap:8px;">
       <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
@@ -106,7 +120,6 @@ function vistaLista(d, params) {
       <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroPropietarios" placeholder="Buscar por nombre, DNI o teléfono..." value="${esc(q)}"></div>
       ${tab === 'todos' ? selectorOrden(ORDENES_PROPIETARIOS, orden) : selectorMes}
     </div>
-    ${tab === 'impagos' && d.errorCargos ? avisoSinCargos() : ''}
     <div class="table-wrap" id="propietariosLista">${cuerpo}</div>`;
 }
 
