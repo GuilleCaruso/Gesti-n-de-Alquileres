@@ -709,6 +709,74 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- boletas impagas de contratos finalizados (constancia) ----------
+    // Sin relación con cuentas, movimientos, cobros ni liquidaciones.
+    // Activos leen y crean (contrato existente y finalizado), marcan pagada, deshacen ese pago y anulan con motivo y firma.
+    // Importe, concepto, período, moneda, detalle y contrato no cambian después de creados. Una anulada no cambia más. Nadie borra.
+    match /boletasFinalizados/{id} {
+      function nuevo() { return request.resource.data; }
+      function firmaActualizacion() { return nuevo().actualizadoPor == request.auth.uid && nuevo().actualizadoEn == request.time; }
+      function periodo(p) { return p is string && p.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
+      function contratoFinalizado(cid) {
+        let ruta = /databases/$(database)/documents/contratos/$(cid);
+        return cid is string && cid.size() > 0 && exists(ruta) && get(ruta).data.get('estado', '') in ['Finalizado', 'Rescindido'];
+      }
+      function datosBaseValidos() {
+        return nuevo().keys().hasOnly(['contractId', 'concepto', 'periodoDesde', 'periodoHasta', 'monto', 'moneda', 'detalle', 'creadoPor', 'creadoEn', 'actualizadoPor', 'actualizadoEn'])
+          && contratoFinalizado(nuevo().get('contractId', ''))
+          && nuevo().get('concepto', '') in ['Luz', 'Gas', 'Agua', 'Municipal', 'Expensas', 'Daños', 'Otro']
+          && periodo(nuevo().get('periodoDesde', ''))
+          && (nuevo().get('periodoHasta', null) == null || (periodo(nuevo().periodoHasta) && nuevo().periodoHasta >= nuevo().periodoDesde))
+          && nuevo().get('monto', 0) is number && nuevo().monto > 0 && nuevo().monto < 1000000000000
+          && nuevo().get('moneda', '') in ['ARS', 'USD']
+          && nuevo().get('detalle', '') is string
+          && (nuevo().concepto != 'Otro' || nuevo().get('detalle', '').matches('.*\\S.*'));
+      }
+      function mismosDatosBase() {
+        return nuevo().keys().hasOnly(['contractId', 'concepto', 'periodoDesde', 'periodoHasta', 'monto', 'moneda', 'detalle', 'creadoPor', 'creadoEn', 'actualizadoPor', 'actualizadoEn', 'pagada', 'anulada'])
+          && nuevo().contractId == resource.data.contractId
+          && nuevo().concepto == resource.data.concepto
+          && nuevo().periodoDesde == resource.data.periodoDesde
+          && nuevo().get('periodoHasta', null) == resource.data.get('periodoHasta', null)
+          && nuevo().monto == resource.data.monto
+          && nuevo().moneda == resource.data.moneda
+          && nuevo().get('detalle', '') == resource.data.get('detalle', '')
+          && nuevo().creadoPor == resource.data.creadoPor
+          && nuevo().creadoEn == resource.data.creadoEn;
+      }
+      function marcarPagada() {
+        return resource.data.get('pagada', null) == null
+          && nuevo().get('anulada', null) == null
+          && firmada(nuevo().pagada)
+          && nuevo().pagada.keys().hasOnly(['fecha', 'nota', 'por', 'en'])
+          && nuevo().pagada.get('fecha', null) is string
+          && nuevo().pagada.fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+          && nuevo().pagada.get('nota', '') is string;
+      }
+      function deshacerPago() {
+        return resource.data.get('pagada', null) != null
+          && nuevo().get('pagada', null) == null
+          && nuevo().get('anulada', null) == null;
+      }
+      function anularBoleta() {
+        return resource.data.get('pagada', null) == null
+          && nuevo().get('pagada', null) == null
+          && firmada(nuevo().anulada)
+          && nuevo().anulada.keys().hasOnly(['motivo', 'por', 'en'])
+          && nuevo().anulada.get('motivo', null) is string
+          && nuevo().anulada.motivo.matches('.*\\S.*');
+      }
+      allow read: if activo();
+      allow create: if activo() && firmaActualizacion()
+        && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+        && datosBaseValidos();
+      allow update: if activo() && firmaActualizacion()
+        && resource.data.get('anulada', null) == null
+        && mismosDatosBase()
+        && (marcarPagada() || deshacerPago() || anularBoleta());
+      allow delete: if false;
+    }
+
     // para la copia de seguridad y el resumen: todos los eventos y notas juntos, solo el administrador
     match /{ruta=**}/eventos/{evento} { allow read: if esAdmin(); }
     match /{ruta=**}/notas/{nota} { allow read: if esAdmin(); }

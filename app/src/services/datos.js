@@ -34,6 +34,10 @@ let bajaLiquidaciones = null;
 const entradasVacias = () => ({ entradas: null, entradasModo: null, errorEntradas: false });
 Object.assign(estado, entradasVacias());
 let bajaEntradas = null;
+// Boletas impagas de contratos finalizados (constancia): solo mientras se está en Deudores o en una ficha.
+const boletasVacias = () => ({ boletasFinalizados: null, boletasListas: false, errorBoletas: false });
+Object.assign(estado, boletasVacias());
+let bajaBoletas = null;
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
@@ -352,6 +356,27 @@ export function verEntradas(modo) {
   }, (err) => { console.error('Error al leer entradas', err); estado.errorEntradas = true; avisar(); });
 }
 
+// Boletas impagas de contratos finalizados: solo mientras se está en Deudores o en la ficha de una propiedad.
+export function verBoletasFinalizados(si) {
+  if (si === !!bajaBoletas) return;
+  if (bajaBoletas) bajaBoletas();
+  bajaBoletas = null;
+  Object.assign(estado, boletasVacias());
+  if (!si) return;
+  // lo que venga de la memoria antes que del servidor puede estar vacío: "sin leer" no es "no debe nada"
+  bajaBoletas = onSnapshot(collection(db, 'boletasFinalizados'), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado.boletasListas) return;
+    Object.assign(estado, { boletasFinalizados: docs(snap), boletasListas: true, errorBoletas: false });
+    avisar();
+  }, (err) => { console.error('Error al leer las boletas de contratos finalizados', err); estado.errorBoletas = true; avisar(); });
+}
+
+export function reintentarBoletasFinalizados() {
+  verBoletasFinalizados(false);
+  verBoletasFinalizados(true);
+  avisar();
+}
+
 const soltarCargos = () => { bajasCargos.forEach((baja) => baja()); bajasCargos = []; };
 
 export function leerCargos() {
@@ -378,6 +403,7 @@ export function detenerDatos() {
   verArreglosAbiertos(false);
   verLiquidaciones(false);
   verEntradas(null);
+  verBoletasFinalizados(false);
   Object.assign(estado, adelantosVacios());
   soltarCargos();
   soltarTareas();
@@ -427,7 +453,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'entradas', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'boletasFinalizados', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);
@@ -557,6 +583,16 @@ export const restaurarArreglo = (id, data) => setDoc(doc(db, 'arreglos', id), da
 
 export const propiedadConArreglos = (propertyId) => hayAlguno('arreglos', 'propertyId', propertyId);
 export const contratoConArreglos = (contratoId) => hayAlguno('arreglos', 'contractId', contratoId);
+
+// ---------- boletas impagas de contratos finalizados (constancia) ----------
+export const crearBoletaFinalizado = (data) => guardar('boletasFinalizados', null, data);
+export const pagarBoletaFinalizado = (id, { fecha, nota = '' }) =>
+  updateDoc(doc(db, 'boletasFinalizados', id), { pagada: { fecha, nota, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
+export const deshacerPagoBoletaFinalizado = (id) =>
+  updateDoc(doc(db, 'boletasFinalizados', id), { pagada: null, ...firma() });
+export const anularBoletaFinalizado = (id, motivo) =>
+  updateDoc(doc(db, 'boletasFinalizados', id), { anulada: { motivo, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
+export const contratoConBoletas = (contratoId) => hayAlguno('boletasFinalizados', 'contractId', contratoId);
 
 // ¿Hay algún movimiento cargado? Para avisar antes de cambiar la fecha de arranque.
 export const hayMovimientos = async () => !(await getDocsFromServer(query(collection(db, 'movimientos'), limit(1)))).empty;
