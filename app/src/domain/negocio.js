@@ -2,6 +2,7 @@
 // Funciones puras: no leen ni escriben la base. Se prueban en tests/domain.
 
 import { money, nextPeriodo } from './formato.js';
+import { diaArgentina } from './hoy.js';
 
 // El mismo rango que exige firestore.rules para ICL e IPC (en %).
 export const indiceValido = (v) => Number.isFinite(v) && v >= -100 && v <= 1000;
@@ -95,4 +96,11 @@ export function etiquetaAumento(contrato, indices, nuevo, pct = null) {
   const otroPlazo = tipo !== 'Fijo' && Number(contrato.frecuencia || 3) !== 3;
   if (otroPlazo || nuevo !== computeNuevo(contrato, indices)) return 'Ajuste manual';
   return `${nombre} ${tipo === 'Fijo' ? contrato.pctFijo : indices[tipo]}%`;
+}
+
+// De cuándo son los índices cargados (config/indices). `actualizadoEn` null = recién guardado, con la hora del servidor en camino.
+export function estadoIndices(indices, hoy) {
+  const fecha = diaArgentina(indices?.actualizadoEn);
+  const sinFecha = !fecha && indices?.actualizadoEn !== null;
+  return { fecha, viejos: sinFecha || (!!fecha && fecha.slice(0, 7) < hoy.slice(0, 7)), sinFecha };
 }

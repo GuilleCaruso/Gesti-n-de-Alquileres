@@ -5,9 +5,10 @@ import {
   aumentosDelMesQueViene, compararNumero, compararTexto, contratosActivos, datosAumento, DIA_APLICAR_PROXIMO, deshacerUltimoAumento, mesDelContrato, nombreCompleto,
   puedeAplicarProximo, textoMesContrato, ultimoAumento,
 } from '../../domain/consultas.js';
-import { computeNuevo, conPorcentaje, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
+import { computeNuevo, conPorcentaje, estadoIndices, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
+import { nombreMesArgentina } from '../../domain/hoy.js';
 import { actualizar, actualizarLote, guardarIndices } from '../../services/datos.js';
-import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, selectorOrden } from '../base.js';
+import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
 
@@ -15,6 +16,31 @@ const diasHasta = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(ho
 
 // El índice que se carga es trimestral: a un contrato por ICL/IPC de otro plazo no se le sugiere monto. Fijo sí: su % es del contrato.
 const sinSugerencia = (c) => c.tipoAumento === 'Personalizado' || (c.tipoAumento !== 'Fijo' && Number(c.frecuencia || 3) !== 3);
+
+const diaMes = (iso) => fdate(iso).replace(/\/\d{4}$/, '');
+
+// Debajo de "Índices del mes": cuándo se cargaron y, si son de un mes anterior, el aviso.
+function cuandoSeCargaron(d, hoy) {
+  const { fecha, viejos, sinFecha } = estadoIndices(d.indices, hoy);
+  const banner = (texto) => `<div class="note-banner" id="avisoIndices" style="margin-bottom:12px;">${icon('alert')}<div>${texto}</div></div>`;
+  if (sinFecha) return banner('No se sabe cuándo se cargaron estos índices. Revisá que sean los de este mes antes de actualizar.');
+  if (!fecha) return '';
+  if (viejos) {
+    const mes = nombreMesArgentina(d.indices.actualizadoEn);
+    return banner(`Estos índices se cargaron el ${diaMes(fecha)}. Si son de ${mes}, cargá los de ${nombreMesArgentina(new Date(`${hoy}T12:00:00Z`))} antes de actualizar.`);
+  }
+  // sin lecturas nuevas: el equipo (si ya se leyó) o quien está usando la app
+  const uid = d.indices.actualizadoPor;
+  const nombre = (d.equipo || []).find((u) => u.uid === uid)?.nombre || (perfilEnUso()?.uid === uid ? perfilEnUso()?.nombre : '');
+  return `<div class="cell-sub" id="indicesCargados" style="margin-bottom:8px;">Cargados el ${fdate(fecha)}${nombre ? ` por ${esc(nombre)}` : ''}</div>`;
+}
+
+// Texto extra de las confirmaciones: solo si algún contrato se calcula con los índices y estos no son de este mes.
+function ojoIndices(d, contratos) {
+  const { fecha, viejos, sinFecha } = estadoIndices(d.indices, hoyIso());
+  if (!viejos || !contratos.some((c) => ['ICL', 'IPC'].includes(c.tipoAumento) && !sinSugerencia(c))) return '';
+  return sinFecha ? ' Ojo: no se sabe cuándo se cargaron los índices, ¿son los de este mes?' : ` Ojo: los índices son del ${diaMes(fecha)}, ¿son los de este mes?`;
+}
 
 // el % escrito en la fila de la lista manual; null si no está o no sirve
 function porcentajeDe(c) {
@@ -113,6 +139,7 @@ export function vista({ d, params }) {
     ${encabezado(`${pendientes.length} contrato(s) con la actualización vencida`)}
     <div class="card card-pad" style="margin-bottom:16px;">
       <div class="section-title" style="margin-bottom:6px;">Índices del mes</div>
+      ${cuandoSeCargaron(d, hoy)}
       <div class="page-sub" style="margin-bottom:12px;">Cargá el % del ICL y del IPC del período que corresponde. El "alquiler nuevo" se calcula solo (redondeado a $1.000; en dólares, a US$ 10) y siempre se puede corregir a mano antes de actualizar. Solo se calculan solos los contratos que aumentan cada 3 meses; los demás están en "Requieren actualización manual".</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;">
         <div class="field"><label for="idxIcl">ICL (%)</label><input type="number" step="0.01" id="idxIcl" value="${d.indices.ICL ?? 0}"></div>
@@ -198,7 +225,7 @@ export const acciones = {
     const pct = porcentajeDe(c); // se lee antes de abrir la confirmación: la pantalla puede redibujarse
     const igual = nuevo <= c.alquilerActual
       ? ` Ojo: el alquiler nuevo no es mayor al actual.` : '';
-    confirmar(`¿Actualizar el contrato N° ${c.numero || ''} de ${money(c.alquilerActual, c.moneda)} a ${money(nuevo, c.moneda)} desde el ${fdate(c.proxAct)}?${igual}`, () => {
+    confirmar(`¿Actualizar el contrato N° ${c.numero || ''} de ${money(c.alquilerActual, c.moneda)} a ${money(nuevo, c.moneda)} desde el ${fdate(c.proxAct)}?${igual}${ojoIndices(d, [c])}`, () => {
       if (sinIndices(d)) return;
       const { prev, cambios } = aplicar(d, c, nuevo, pct);
       olvidarEdicion(c);
@@ -219,7 +246,7 @@ export const acciones = {
       return;
     }
     const rige = ds.proximo ? `Rigen desde el ${[...new Set(due.map((c) => c.proxAct))].sort().map(fdate).join(' y el ')}. ` : '';
-    confirmar(`¿Actualizar ${due.length} contrato(s) ${ds.proximo ? 'del mes que viene' : 'pendiente(s)'} con los índices cargados? ${rige}${aMano}Se puede deshacer desde la ficha de cada contrato.`, () => {
+    confirmar(`¿Actualizar ${due.length} contrato(s) ${ds.proximo ? 'del mes que viene' : 'pendiente(s)'} con los índices cargados? ${rige}${aMano}Se puede deshacer desde la ficha de cada contrato.${ojoIndices(d, due)}`, () => {
       if (sinIndices(d)) return;
       const lotes = due.map((c) => ({ c, ...aplicar(d, c, computeNuevo(c, d.indices)) }));
       intentar(

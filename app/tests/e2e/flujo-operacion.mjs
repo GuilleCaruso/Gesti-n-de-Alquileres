@@ -110,6 +110,9 @@ try {
   await pg.fill('#idxIcl', '7.5'); await pg.click('[data-accion="guardar-indices"]');
   await pg.waitForTimeout(500);
   const filaBelgrano = pg.locator('tr:has-text("Belgrano 1234")');
+  const hoyTexto = new Date().toLocaleDateString('es-AR');
+  const cargados = await cuandoSeVea(() => pg.locator('#indicesCargados').innerText(), (t) => t.includes(hoyTexto));
+  ok('dice cuándo se cargaron los índices: ' + cargados, cargados.startsWith(`Cargados el ${hoyTexto} por `) && !(await pg.locator('#avisoIndices').count()));
   ok('sugiere 610.000 + 7,5% = 655.750 → 656.000 (redondeado a $1.000)', (await filaBelgrano.locator('input').inputValue()) === '656000');
   await filaBelgrano.locator('[data-accion="whatsapp-aumento"]').click();
   const wa = await pg.evaluate(() => window.__abiertos.at(-1));
@@ -119,7 +122,8 @@ try {
   await pg.screenshot({ path: SHOTS + '/aumentos.png', fullPage: true });
   await filaBelgrano.locator('input').fill('660000');
   await filaBelgrano.locator('[data-accion="aplicar-aumento"]').click();
-  ok('pide confirmar el aumento con los montos', (await pg.locator('.modal-box').innerText()).includes('$ 660.000'));
+  const confirmacion = await pg.locator('.modal-box').innerText();
+  ok('pide confirmar el aumento con los montos', confirmacion.includes('$ 660.000') && !confirmacion.includes('Ojo: los índices'));
   await pg.click('#confirmarBtn');
   await pg.waitForTimeout(600);
   const c154 = async () => (await pg.locator('tr:has-text("Belgrano 1234") td.num').first().innerText()).trim();
@@ -127,6 +131,24 @@ try {
   await pg.click('#toastUndo');
   await pg.waitForTimeout(600);
   ok('deshacer aumento vuelve a 610.000', (await c154()) === '$ 610.000');
+  // índices de un mes anterior: aviso arriba y pregunta extra en las confirmaciones (no bloquea)
+  const viejo = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15, 12);
+  const [dd, mm] = viejo.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }).split('/').map((x) => x.padStart(2, '0'));
+  const fechar = await fetch('http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/config/indices?updateMask.fieldPaths=actualizadoEn', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: { actualizadoEn: { timestampValue: viejo.toISOString() } } }) });
+  ok('fecha vieja de los índices escrita en el emulador', fechar.ok);
+  await pg.waitForSelector('#avisoIndices');
+  const banner = await pg.locator('#avisoIndices').innerText();
+  ok('aviso de índices de un mes anterior: ' + banner, banner.includes('Estos índices se cargaron el') && banner.includes(viejo.toLocaleDateString('es-AR', { month: 'long' })) && banner.includes(new Date().toLocaleDateString('es-AR', { month: 'long' })) && !(await pg.locator('#indicesCargados').count()));
+  const ojo = new RegExp(`Ojo: los índices son del 0?${Number(dd)}/0?${Number(mm)}, ¿son los de este mes\\?`);
+  for (const [nombre, boton] of [['de a uno', filaBelgrano.locator('[data-accion="aplicar-aumento"]')], ['todos los pendientes', pg.locator('[data-accion="actualizar-pendientes"]')]]) {
+    await boton.click();
+    const t = await pg.locator('.modal-box').innerText();
+    ok(`la confirmación (${nombre}) pregunta por los índices viejos: ${t.replace(/\n/g, ' ')}`, ojo.test(t));
+    await pg.locator('.modal-box button:has-text("Cancelar")').click();
+    await pg.waitForSelector('#modalOverlay.show', { state: 'hidden' });
+  }
+  await pg.click('[data-accion="guardar-indices"]');
+  await pg.waitForSelector('#indicesCargados');
   // sin IPC cargado no deja actualizar un contrato por IPC
   await ir('#/aumentos?ver=todos');
   const filaIpc = pg.locator('tr:has-text("Sarmiento 342")');
