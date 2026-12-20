@@ -129,10 +129,10 @@ export function montarShell(root, perfil) {
     }
     const d = datos();
     const ctx = { d, perfil, id, params, fichasEnPanel };
-    // conservar el foco y el cursor si se está escribiendo en un filtro
+    // conservar el foco, el cursor y lo seleccionado si se está escribiendo en un filtro
     const activo = document.activeElement;
     const activoId = activo && activo.id && document.getElementById('view').contains(activo) ? activo.id : null;
-    const cursor = activoId && typeof activo.selectionStart === 'number' ? activo.selectionStart : null;
+    const cursor = activoId && typeof activo.selectionStart === 'number' ? [activo.selectionStart, activo.selectionEnd] : null;
     const view = document.getElementById('view');
     // conservar lo que el usuario escribió en campos editables (ej.: montos en Aumentos) si la pantalla se redibuja
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
@@ -149,7 +149,7 @@ export function montarShell(root, perfil) {
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
     if (activoId) {
       const el = document.getElementById(activoId);
-      if (el) { el.focus({ preventScroll: true }); if (cursor != null && el.setSelectionRange) try { el.setSelectionRange(cursor, cursor); } catch { /* inputs sin cursor */ } }
+      if (el) { el.focus({ preventScroll: true }); if (cursor != null && el.setSelectionRange) try { el.setSelectionRange(...cursor); } catch { /* inputs sin cursor */ } }
     }
     if (volverArriba) window.scrollTo(0, 0);
   }
