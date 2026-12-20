@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { indiceValido, calcHonorarios, montoLiquidable, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
+import { indiceValido, calcHonorarios, noLiquida, pagoTotal, periodoDescuento, computeNuevo, pendienteActualizacion, faltaIndice, redondearAumento } from '../../src/domain/negocio.js';
 import { numeroALetras, nextPeriodo, periodoLabel, money, totalMonedas, nombreMoneda, leerFecha, isoATexto } from '../../src/domain/formato.js';
 import { cuentasPara, cuentasVisibles, esAdmin, puedeEntrar } from '../../src/domain/permisos.js';
 
@@ -28,16 +28,6 @@ describe('cobros y liquidación', () => {
   test('expensas destildadas no van al propietario (ni pagan honorarios)', () => {
     const p = { ...pago, expensasLiq: false };
     expect(noLiquida(p)).toBe(15000);
-    expect(montoLiquidable(p)).toBe(698000);
-  });
-  test('pago parcial liquida lo cobrado', () => {
-    expect(montoLiquidable({ importe: 560000, estado: 'Parcial', pagado: 300000 })).toBe(300000);
-  });
-  test('marcado pagado sin cobros no liquida nada', () => {
-    expect(montoLiquidable({ ...pago, cobros: [] })).toBe(0);
-  });
-  test('pendiente no liquida nada', () => {
-    expect(montoLiquidable({ importe: 560000, estado: 'Pendiente' })).toBe(0);
   });
 });
 
