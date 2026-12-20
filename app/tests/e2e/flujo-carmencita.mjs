@@ -113,6 +113,13 @@ try {
 
   const dia = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const escrito = (iso) => iso.split('-').reverse().join('/');
+  // Hoy muestra una semana (lunes a domingo): en fin de semana, lo que se corre al lunes queda en la siguiente.
+  const verSemanaDe = async (pg, iso) => {
+    await pg.waitForSelector('#view .car-dia');
+    const dias = await pg.locator('#view .car-dia').evaluateAll((es) => es.map((e) => e.dataset.dia));
+    if (iso > dias.at(-1)) await pg.click('#view [aria-label="Semana siguiente"]');
+    else if (iso < dias[0]) await pg.click('#view [aria-label="Semana anterior"]');
+  };
   const habil = (iso) => (new Date(iso + 'T12:00:00').getDay() === 0 ? dia(Math.round((new Date(iso + 'T12:00:00') - new Date(dia() + 'T12:00:00')) / 86400000) + 1) : iso);
   const base = () => enApp(admin, async () => JSON.parse(JSON.stringify(await (await import('/src/services/datos.js')).leerTodo())));
   const hasta = (listo) => cuandoSeVea(base, listo);
@@ -326,6 +333,9 @@ try {
   await admin.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/carmencita');
   // Hoy es un calendario: la renovación es una tarjeta (puede caer en los días o en las atrasadas)
+  const renov = await base();
+  const esRenov = new Set(renov.caruCasos.filter((c) => c.flujoId === 'renovacion').map((c) => c.id));
+  await verSemanaDe(emp, renov.caruTareas.filter((t) => t.estado === 'pendiente' && esRenov.has(t.casoId)).map((t) => t.vence).sort()[0]);
   await emp.waitForSelector('#view .car-carta[data-flujo="renovacion"]');
   ok('la renovación aparece en Hoy', true);
 
@@ -380,6 +390,8 @@ try {
   await emp.waitForSelector('#carHistoria');
   ok('si el arreglo ya tiene caso, va directo', (await emp.evaluate(() => location.hash)) === '#/carmencita/rep_ar1');
   await ir(emp, '#/carmencita');
+  await emp.waitForSelector('#view .car-dia');
+  if (!(await emp.locator('#view .car-carta').count())) await emp.click('#view [aria-label="Semana siguiente"]');
   await emp.waitForSelector('#view .car-carta');
   await emp.screenshot({ path: SHOTS + '/carmencita-hoy-empleada.png', fullPage: true });
 
@@ -495,12 +507,13 @@ try {
   ok('el administrador tiene la lista de Alertas en Hoy', (await texto(admin, '#carAlertas')).includes('3 reprogramaciones'));
   const menu = await numero(admin);
   await admin.selectOption('#carVer', 'empleadaCaru1');
+  await admin.waitForSelector('#view .car-dia');
+  if (!(await admin.locator('#view .car-carta:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")').count())) await admin.click('#view [aria-label="Semana siguiente"]');
   await admin.waitForSelector('#view .car-carta:has-text("Calle"), #view .empty-state-title:has-text("No hay tareas")');
   ok('el selector muestra las de otra persona sin cambiar el número del menú', (await numero(admin)) === menu && (await admin.locator('#view .car-carta:has-text("Pasaje Ficha 10")').count()) === 0);
   await admin.selectOption('#carVer', 'todas');
   // La visita quedó para mañana: en fin de semana cae el lunes, que ya es la semana siguiente.
-  const visita = tarea(await base(), 'hecha', primero).vence;
-  if (!(await admin.locator(`#view .car-dia[data-dia="${visita}"]`).count())) await admin.click('#view [aria-label="Semana siguiente"]');
+  await verSemanaDe(admin, tarea(await base(), 'hecha', primero).vence);
   await admin.waitForSelector('#view .car-carta:has-text("Pasaje Ficha 10")');
   ok('con "Todas" aparecen las de todos', true);
   await admin.screenshot({ path: SHOTS + '/carmencita-alertas.png', fullPage: true });

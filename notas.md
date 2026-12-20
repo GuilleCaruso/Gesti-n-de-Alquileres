@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 20/12/2026 – [Pruebas de Carmencita en cualquier día de la semana](docs/notas/2026-12-20-pruebas-fin-de-semana.md)
 - 19/12/2026 – [Reglas de Graphify y Ponytail; se quitó `montoLiquidable`](docs/notas/2026-12-19-graphify-ponytail.md)
 - 19/12/2026 – [B8 intermitente: el redibujo perdía lo seleccionado en un filtro](docs/notas/2026-12-19-filtro-seleccion-redibujo.md)
 - 19/12/2026 – [Propietarios: pestañas nuevas](docs/notas/2026-12-19-pestanas-propietarios.md)
