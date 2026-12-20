@@ -29,13 +29,6 @@ export function conEstado(p) {
 export const noLiquida = (p) =>
   (p.expensas && p.expensasLiq === false ? p.expensas : 0) + (p.servicios && p.serviciosLiq === false ? p.servicios : 0);
 
-// Lo que entra en la liquidación del propietario por ese pago.
-export function montoLiquidable(pago) {
-  const p = conEstado(pago);
-  const bruto = p.estado === 'Pagado' ? pagoTotal(p) : p.estado === 'Parcial' ? p.pagado || 0 : 0;
-  return Math.max(0, bruto - (bruto > 0 ? noLiquida(p) : 0));
-}
-
 // Honorarios de un mes sobre lo que se liquida: porcentaje, o monto fijo si hubo cobro (nunca más que lo cobrado).
 export function calcHonorarios(honorarios, monto) {
   if (monto <= 0) return 0;

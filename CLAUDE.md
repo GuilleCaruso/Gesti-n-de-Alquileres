@@ -57,3 +57,12 @@ Pasos:
 
 ## Entorno de Mariano
 Windows. El repo está en `C:\Users\Mariano\proyectos\caruso-alquileres`. Node 22 o más, Java 21 (emuladores), GitHub CLI.
+
+## Graphify y Ponytail
+- Antes de un cambio que toque más de un módulo: `graphify affected` sobre lo que vas a tocar, y anotá en el plan qué se puede romper. Primero el impacto, después el código.
+- Para preguntas sobre el código ("¿dónde se calcula X?"), primero el grafo (`graphify query`, `path`, `explain`) y después los archivos.
+- Commits seguidos y en partes chicas. Después de cambiar código, `graphify update .`.
+- Si `graphify` no está en el PATH, es lo mismo con `python -m graphify`.
+- Ponytail no posterga nada que el prompt pida. En liquidaciones, caja, cuentas, cobros, deudores y reglas: completo antes que corto, sin comentarios `ponytail:` para después.
+- Antes de pedir el merge de un PR, corré `/ponytail-debt` y poné el resultado en la nota del PR. Lo pendiente se resuelve o queda en docs/pendientes.md; nunca solo como comentario en el código.
+- Una sola sesión de Claude Code por carpeta. Para trabajar en paralelo, un worktree aparte.

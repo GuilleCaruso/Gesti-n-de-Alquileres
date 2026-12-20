@@ -12,3 +12,5 @@ sa.json
 app/undefined/
 # dependencias instaladas en la raíz
 node_modules/
+# grafo local de Graphify, no se sube
+graphify-out/
