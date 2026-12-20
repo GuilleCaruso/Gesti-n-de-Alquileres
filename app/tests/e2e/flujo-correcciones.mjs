@@ -47,7 +47,12 @@ try {
     await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  // vuelve recién cuando la app ya dibujó la pantalla nueva (su onhashchange corre antes que este aviso)
+  const ir = (pg, ruta) => pg.evaluate((r) => new Promise((listo) => {
+    if (location.hash === r) return listo();
+    addEventListener('hashchange', () => listo(), { once: true });
+    location.hash = r;
+  }), ruta);
   const texto = (pg, sel) => pg.locator(sel).innerText();
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
@@ -100,8 +105,8 @@ try {
   await abrirCobro(admin, 'Calle Dos 200');
   await admin.fill('#coFecha', aTexto(manana));
   await admin.click('#coOk');
-  await admin.waitForTimeout(800);
-  ok('A2: avisa que la fecha no puede ser posterior a hoy', (await texto(admin, '#toast')).includes('no puede ser posterior a hoy'));
+  const avisoFecha = await cuandoSeVea(() => texto(admin, '#toast'), (x) => x.includes('no puede ser posterior a hoy'));
+  ok('A2: avisa que la fecha no puede ser posterior a hoy', avisoFecha.includes('no puede ser posterior a hoy'));
   ok('A2: y no guarda', (await pagoDe(ids.dos)) === null);
   await admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
 
@@ -192,8 +197,7 @@ try {
   await admin.click('[data-accion="fecha-arranque"]');
   await admin.fill('#faFecha', aTexto(OTRA));
   await admin.click('#faOk');
-  await admin.waitForTimeout(1500);
-  const pregunta = await texto(admin, '#modalOverlay .modal-box');
+  const pregunta = await cuandoSeVea(() => texto(admin, '#modalOverlay .modal-box'), (x) => x.includes('Ya hay movimientos'));
   ok('M9: explica el efecto y pide confirmar', pregunta.includes('Ya hay movimientos') && pregunta.includes('saldos iniciales') && (await admin.locator('#confirmarBtn').count()) === 1);
   ok('M9: sin confirmar no cambia', (await arranqueGuardado()) === ARRANQUE);
   if (await admin.locator('#confirmarBtn').count()) await admin.click('#confirmarBtn');
@@ -208,9 +212,8 @@ try {
   const borrado = await fetch('http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/usuarios/fantasmaCorr1', { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
   if (!borrado.ok) throw new Error('No se pudo borrar el usuario de prueba');
   await admin.click('[data-activo="fantasmaCorr1"]');
-  await admin.waitForTimeout(1500);
-  ok('M10: avisa que no se pudo', /No se pudo|no permite/.test(await texto(admin, '#toast')));
-  ok('M10: y la lista queda como está en la base', (await admin.locator('td:has-text("Fantasma")').count()) === 0);
+  ok('M10: avisa que no se pudo', /No se pudo|no permite/.test(await cuandoSeVea(() => texto(admin, '#toast'), (x) => /No se pudo|no permite/.test(x))));
+  ok('M10: y la lista queda como está en la base', (await cuandoSeVea(async () => (await admin.locator('#view table').count()) === 1 && (await admin.locator('td:has-text("Fantasma")').count()) === 0, (x) => x)));
 
   // ---------- B6: Inicio también cuenta el mes actual vencido ----------
   const textosDeuda = await admin.evaluate(async () => {
@@ -241,10 +244,13 @@ try {
   await admin.locator('#inicioAtencion [data-nav^="/deudores?q=1&"], #inicioAtencion [data-nav="/deudores?q=1"]').first().click();
   await admin.waitForSelector('#view table');
   ok('B8: muestra solo ese contrato, con el número en el buscador', (await admin.locator('#view tbody tr').count()) === 1 && (await admin.inputValue('#filtroDeudores')) === '1');
-  await admin.fill('#filtroDeudores', 'calle');
-  await admin.press('#filtroDeudores', 'Tab');
-  await admin.waitForTimeout(500);
-  ok('B8: escribiendo otra cosa vuelve la búsqueda normal', (await admin.locator('#view tbody tr').count()) >= 2);
+  // con el "1" seleccionado llega un cambio de la base y la pantalla se redibuja: lo escrito tiene que reemplazarlo igual
+  // seleccionar en un solo paso dentro de la página: un redibujo no se puede meter en el medio
+  await admin.evaluate(() => { const el = document.getElementById('filtroDeudores'); el.focus(); el.select(); window.__buscadorViejo = el; });
+  await admin.evaluate(async (id) => { const m = await import('/src/services/datos.js'); await m.actualizar('contratos', id, { nota: 'redibujo' }); }, ids.uno);
+  await admin.waitForFunction(() => !window.__buscadorViejo.isConnected);
+  await admin.keyboard.insertText('calle');
+  ok('B8: escribiendo otra cosa vuelve la búsqueda normal', (await admin.inputValue('#filtroDeudores')) === 'calle' && (await admin.locator('#view tbody tr').count()) >= 2);
 
   // ---------- B9: en el celular, las tarjetas de Cobranzas y Deudores van de a dos ----------
   await admin.setViewportSize({ width: 390, height: 844 });
@@ -265,7 +271,6 @@ try {
   });
   await ir(admin, '#/');
   await admin.waitForSelector('#inicioCajaSel optgroup option:has-text("Banco A")', { state: 'attached' });
-  await admin.waitForTimeout(800);
   ok('B10: la cuenta inactiva sin saldo no se ofrece', (await admin.locator('#inicioCajaSel option:has-text("Cuenta vieja")').count()) === 0);
 
   // ---------- fin ----------
