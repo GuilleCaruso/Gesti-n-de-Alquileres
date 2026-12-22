@@ -222,7 +222,13 @@ try {
   await ir(admin, '#/carmencita');
   const card = admin.locator('#view [data-tarea="adel_3"]');
   // en el calendario del día; al tocarla se abre la tarjeta de la tarea
-  await admin.locator('#view [data-car-grupo="adel_3"]').click();
+  // En fin de semana la tarea vence el lunes, que ya es la semana siguiente.
+  const abrirTarea = async () => {
+    await admin.waitForSelector('#view .car-dia');
+    if (!(await admin.locator('#view [data-car-grupo="adel_3"]').count())) await admin.click('#view [aria-label="Semana siguiente"]');
+    await admin.locator('#view [data-car-grupo="adel_3"]').click();
+  };
+  await abrirTarea();
   await card.waitFor();
   ok('dice quién, cuánto, a quién y qué mes', (await card.innerText()).includes(`Laura adelantó $ 95.000 a Ana Ejemplo (Marta Prueba, ${MES_ANTERIOR})`));
   const botones = await card.locator('button').allInnerTexts();
@@ -235,7 +241,7 @@ try {
   await admin.waitForTimeout(600);
   ok('y no se vuelve a abrir sola', (await admin.locator('#modalOverlay.show').count()) === 0);
   await ir(admin, '#/carmencita');
-  if (!(await card.isVisible())) await admin.locator('#view [data-car-grupo="adel_3"]').click();
+  if (!(await card.isVisible())) await abrirTarea();
   await card.locator('button:has-text("Visto")').click();
   await cuandoSeVea(base, (t) => t.caruTareas[0].estado === 'hecha');
   ok('"Visto" la termina', (await base()).caruCasos[0].estado === 'cerrado');
