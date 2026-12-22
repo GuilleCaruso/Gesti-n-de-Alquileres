@@ -7,7 +7,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 1. Verificación en dos pasos (2FA) en las cuentas de GitHub de Guillermo y Mariano: ahora `main` se publica solo, así que quien entre a una de esas cuentas puede cambiar la app y las reglas de la base real. (11/11, prioridad subida el 13/12)
 2. 25/12: primer uso real de Aumentos → Próximo mes. Cargar índices primero, aplicar un contrato, revisar Cobranzas, después Actualizar todos. (13/12)
 3. Antes de que los empleados confíen en su saldo: revisar que no haya cobros ni gastos viejos en cuentas solo del administrador. (05/12)
-4. El ICL y el IPC cargados son uno solo para todos los meses: el 25 puede seguir cargado el del mes anterior y la app no lo sabe (la pantalla lo recuerda). (13/12)
+4. El ICL y el IPC cargados son uno solo para todos los meses. Aumentos avisa si se cargaron en un mes anterior, pero no detecta que este mes se haya cargado el índice viejo. El nombre de quien los cargó solo se ve si es quien está mirando. (19/12)
 5. Corregir los contratos a los que se les puso $1 para importarlos, si queda alguno. (09/11)
 6. Verificación en dos pasos en Google. (11/11)
 7. GitHub no tiene activado "Allow auto-merge": hasta que el dueño del repositorio lo active, el merge automático se hace recién con los chequeos ya en verde. (13/12)
