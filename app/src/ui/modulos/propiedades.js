@@ -13,6 +13,7 @@ import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { alquilerHtml, fichaContratoHtml } from './contratos.js';
 import { cobrosContratoHtml } from './cobranzas.js';
+import { botonHistorial } from './historial-alquiler.js';
 
 const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
@@ -106,6 +107,7 @@ export function vistaFicha({ d, id, params }) {
           <td>${badgeEstado(x.estado)}</td>
           <td class="row-actions">
             <button class="btn btn-sm" data-nav="/propiedades/${esc(pr.id)}?tab=contrato&c=${esc(x.id)}">Ver ficha</button>
+            ${botonHistorial(x)}
             <button class="btn btn-sm" data-accion="nueva-boleta" data-contrato="${esc(x.id)}">${icon('plus')}Agregar deuda</button>
           </td>
         </tr>`).join('')}
