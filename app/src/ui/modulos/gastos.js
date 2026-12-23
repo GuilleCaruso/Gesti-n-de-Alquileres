@@ -266,7 +266,7 @@ async function frenadoPorLiquidacion(gastos) {
     console.error(e); aviso('No se pudieron revisar las liquidaciones. Revisá la conexión e intentá de nuevo.'); return true;
   }
   if (!liquidaciones.length) return false;
-  aviso(`No se anuló nada: ya está en la liquidación N° ${liquidaciones.map((l) => String(l.numero).padStart(4, '0')).join(', ')}. Anulala primero.`);
+  aviso(`No se anuló nada: ya está en la liquidación N° ${liquidaciones.map((l) => String(l.numero).padStart(4, '0')).join(', ')}. Antes hay que anular la liquidación.`);
   return true;
 }
 

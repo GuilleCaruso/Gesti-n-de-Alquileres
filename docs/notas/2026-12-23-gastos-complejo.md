@@ -24,7 +24,7 @@ Cambio de tipo PLATA. Un pago que se reparte entre varias propiedades de un mism
 
 ## Límites conocidos
 
-- El tope de 17 se midió en el emulador, no en un proyecto real de Firebase. Si allá el límite fuera menor, el lote se rechaza entero, sin guardar ni anular nada a medias.
+- El tope de 17 se midió en el emulador, no en un proyecto real de Firebase. Si el real contara también las lecturas de documentos del mismo lote, un pago grande desde un banco se podría guardar pero no anular (anular pide el doble de lecturas), y no hay botón para anular una parte suelta. **Antes de publicar**: guardar y anular un pago de 17 propiedades en caruso-pruebas, desde un banco y desde la caja chica con un empleado. Si alguno falla, bajar `MAX_COMPLEJO`. Nunca queda nada a medias: el lote se rechaza entero.
 - Entre la última pregunta y la anulación, otra persona podría emitir la liquidación: la base no lo impide (igual que hoy con un gasto suelto).
 
 ## Pruebas
@@ -32,6 +32,10 @@ Cambio de tipo PLATA. Un pago que se reparte entre varias propiedades de un mism
 - Dominio: partes iguales con centavos, partes que no suman, una sola propiedad, dólares, "(n de m)", tope y agrupado.
 - Reglas (`gastos-complejo.test.js`, nueva): 17 propiedades se guardan y se anulan en un lote (administrador y empleado, banco y caja chica); todo o nada; el empleado puede preguntar por las liquidaciones.
 - E2E: `flujo-gastos` (pagar, doble clic, historial, filtro y anular) y `flujo-liquidacion` (descuenta $ 80.000 y, ya liquidado, no se anula). No se cambió ninguna prueba que existiera.
+
+## Arquitecto
+
+APROBADO (plan y diff), con la condición de la prueba en caruso-pruebas antes de publicar.
 
 ## /ponytail-debt
 
