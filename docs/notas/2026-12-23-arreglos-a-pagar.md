@@ -22,12 +22,12 @@
 - `domain/cargos.js` (`cargosDelMes`): Cobranzas, la ventana de cobro, Deudores, adelantos, caja, copia, Inicio, liquidaciones y resumen. Es lo más delicado: un arreglo del inquilino sin pagar le habría sumado deuda.
 - `firestore.rules` no tiene nodo en el grafo: se revisó a mano.
 
-Lugares que tomaban "Arreglado" como pagado y ahora miran `movimientoId`: cargos del inquilino, movimientos del mes en la ficha del propietario, copia, el estado que se muestra y el permiso para anular. Las liquidaciones, el saldo y el resumen del mes ya miraban los movimientos y no se tocaron. La tarjeta de Inicio y Carmencita siguen con Pendiente y En curso.
+Lugares que tomaban "Arreglado" como pagado y ahora miran `movimientoId`: cargos del inquilino, movimientos del mes en la ficha del propietario, copia, el estado que se muestra y el permiso para anular. Las liquidaciones, el saldo y el resumen del mes ya miraban los movimientos y no se tocaron. La tarjeta de Inicio y Carmencita siguen con Pendiente y En curso; Carmencita ya no ofrece los anulados para empezar una reparación (antes uno abierto nunca estaba anulado).
 
 ## Reglas
 
 - `arreglos`: sin `movimientoId` se admiten las tres etapas (Arreglado exige `fechaArreglado`) y ninguna admite los campos del pago. El pago parte de Arreglado sin pagar y exige lo de antes más `fechaPago`, con su egreso en el mismo lote. Al anular solo se van `movimientoId`, `cuentaId`, `fechaPago` y `periodoCargo`, y el historial crece en un renglón firmado por quien anula; el egreso tiene que quedar anulado en el mismo lote y ese mes del inquilino no puede tener cobros. Pagado no se edita ni se borra.
-- La anulación del pago deja la marca `tuvoPago` y ninguna otra escritura la puede agregar, cambiar ni sacar. Con esa marca no se borra: el administrador solo puede agregarle `anulado`, con motivo y firma.
+- La anulación del pago deja la marca `tuvoPago` y ninguna otra escritura la puede poner en `true`, cambiar ni sacar. Con esa marca no se borra: el administrador solo puede agregarle `anulado`, con motivo y firma.
 - Un arreglo con `anulado` no admite ningún cambio ni se borra, tampoco los viejos.
 - `seAnulaConSuDocumento` acepta además que el arreglo que tenía ese movimiento lo suelte en el mismo lote. Solo para arreglos: un gasto no puede soltar el suyo (hay prueba).
 - **Margen** (de 1000 expresiones), en el peor caso (empleado, caja chica, a cargo del inquilino), medido igual con las reglas de antes y con estas:
@@ -67,9 +67,13 @@ Cambiadas, porque esperaban pagar al marcar "Arreglado" (ahora hacen los dos pas
 
 - Dominio: `arreglos` y `pagos-liquidacion` (además, "Pagado" pasa a "Liquidado" o "Cobrado al inquilino"), `anular` (el permiso mira quién pagó, no quién lo marcó arreglado) y `copia` (columna nueva).
 - Reglas: `reglas.test.js`, bloque de arreglos y anulaciones: en vez de agregar `anulado` al arreglo, se sueltan los campos del pago junto con la anulación del egreso. `margen.js` acepta otra colección además de `pagos`.
-- E2E: `flujo-arreglos`, `flujo-mes`, `flujo-pagos` y `flujo-resumen` (dos pasos y textos nuevos), `flujo-propietarios` (los a pagar en la ficha), `flujo-cortes` (pestañas y ventanas nuevas) y `semilla.mjs` (dos arreglos a pagar).
+- E2E: `flujo-arreglos`, `flujo-mes`, `flujo-pagos` y `flujo-resumen` (dos pasos y textos nuevos), `flujo-propietarios` (los a pagar en la ficha), `flujo-cortes` (pestañas y ventanas nuevas), `flujo-carmencita` (un anulado no se ofrece) y `semilla.mjs` (dos arreglos a pagar).
 
 En Windows, `flujo-impresion` coincide en todo el HTML; las capturas de referencia son de Linux y las compara Actions.
+
+## Arquitecto
+
+Primera vuelta: CAMBIOS (se podía borrar uno con un pago anulado). Segunda, con la marca y "Anular arreglo": APROBADO, con el filtro de los anulados en Carmencita, que ya está incluido.
 
 ## /ponytail-debt
 
