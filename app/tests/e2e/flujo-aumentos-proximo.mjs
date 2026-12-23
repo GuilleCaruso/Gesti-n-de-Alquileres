@@ -96,6 +96,8 @@ try {
   await pg.click(`[data-accion="whatsapp-aumento"][data-id="${ids.a}"]`);
   const mensaje = await pg.evaluate(() => decodeURIComponent(window.abiertos.at(-1) || ''));
   ok('el WhatsApp de uno ya aplicado dice el monto y desde cuándo: ' + mensaje, mensaje.includes(texto2(`${SIGUIENTE}-01`)) && mensaje.includes('110.000'));
+  const filaAvisada = await cuandoSeVea(() => pg.locator(`#view tr:has-text("Calle Uno 1")`).innerText(), (t) => t.includes('Avisado el'));
+  ok('la fila aplicada queda marcada como avisada', filaAvisada.includes('Avisado el'));
   await pg.click(`[data-accion="nota-aumento"][data-id="${ids.a}"]`);
   const nota = await cuandoSeVea(() => pg.evaluate(() => document.querySelector('#printArea')?.textContent || ''), (t) => t.includes('110.000'));
   ok('la nota impresa dice desde cuándo rige', nota.includes(texto2(`${SIGUIENTE}-01`)) && nota.includes('110.000') && nota.includes('100.000'));

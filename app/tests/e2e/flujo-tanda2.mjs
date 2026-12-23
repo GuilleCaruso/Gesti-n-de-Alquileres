@@ -279,6 +279,75 @@ try {
   await emp.setViewportSize({ width: 1200, height: 900 });
   ok('en la lista manual los botones entran en la pantalla', await emp.locator('#view .table-wrap').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   await emp.screenshot({ path: SHOTS + '/aumentos-manuales.png', fullPage: true });
+
+  // ---------- avisar los aumentos a todos por WhatsApp (la empleada) ----------
+  for (const [numero, direccion, telefono] of [['731', 'Aviso 1', '11 5555-0731'], ['732', 'Aviso 2', '11 5555-0732']]) {
+    const inquilino = await guardar('personas', { nombre: 'Vecina', apellido: numero, telefono, roles: ['Inquilino'] });
+    await alta(numero, direccion, { tenantId: inquilino, proxAct: `${mes(0)}-01` });
+  }
+  // sin abrir WhatsApp de verdad: se anota el enlace
+  await emp.evaluate(() => { window.abiertos = []; window.open = (u) => { window.abiertos.push(u); }; location.hash = '#/aumentos'; });
+  await emp.waitForSelector('#view tr:has-text("Aviso 2")');
+  await emp.click('[data-accion="actualizar-pendientes"]');
+  await emp.click('#confirmarBtn');
+  await emp.click('[data-accion="avisar-todos"]:has-text("(2)")');
+  const faltan = () => emp.locator('#avisosFaltan').innerText();
+  ok('el panel arranca con los dos pendientes', (await faltan()) === 'Faltan 2 de 2');
+  const siguiente = emp.locator('[data-accion="avisar-siguiente"]');
+  await siguiente.dblclick();
+  ok('un doble clic abre un solo WhatsApp', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'))) === 'Faltan 1 de 2' && (await emp.evaluate(() => window.abiertos.length)) === 1);
+  await siguiente.click();
+  const listo = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('quedan todos avisados: ' + listo, listo.includes('Faltan 0 de 2') && listo.includes('Listo: se avisó a todos'));
+  const enlaces = await emp.evaluate(() => window.abiertos.map(decodeURIComponent));
+  ok('cada enlace va a su teléfono, con el encabezado y el monto nuevo', enlaces.length === 2
+    && enlaces.every((u, i) => u.includes(`phone=549115555073${i + 1}`) && u.includes('text=Notificación automática de aumento de alquiler:\nHola Vecina!') && u.includes(`Aviso ${i + 1} pasa a ser de $ 108.000`)));
+  const fila731 = emp.locator('.aviso-fila:has-text("Aviso 1")');
+  ok('queda quién avisó', /Avisado el \d+\/\d+ por Carmen/.test(await fila731.innerText()));
+  for (const [nombre, tema, ancho] of [['claro', 'light', 1200], ['oscuro', 'dark', 1200], ['celular', 'light', 375]]) {
+    await emp.setViewportSize({ width: ancho, height: 800 });
+    await emp.evaluate((t) => { document.documentElement.dataset.theme = t; }, tema);
+    await emp.screenshot({ path: `${SHOTS}/avisos-${nombre}.png` });
+  }
+  await emp.setViewportSize({ width: 1200, height: 900 });
+  await fila731.locator('[data-accion="pedir-desmarcar"]').click();
+  await fila731.locator('[data-accion="desmarcar-aviso"]').click();
+  ok('desmarcar lo vuelve a dejar pendiente', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'))) === 'Faltan 1 de 2' && (await fila731.innerText()).includes('Pendiente'));
+
+  // el aumento del otro se rehízo en la misma fecha con otro monto: vuelve a faltar y se avisa de nuevo
+  const c732 = await pg.evaluate(async () => (await import('/src/services/datos.js')).datos().contratos.find((c) => c.numero === '732'));
+  await pg.evaluate(async (c) => { const m = await import('/src/services/datos.js'); await m.actualizar('contratos', c.id, { alquilerActual: 120000, historial: [{ ...c.historial.at(-1), nuevo: 120000 }] }); }, c732);
+  ok('otro monto en la misma fecha vuelve a faltar', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 2'))) === 'Faltan 2 de 2' && (await emp.locator('.aviso-fila:has-text("Aviso 2")').innerText()).includes('Se le dijo $ 108.000'));
+  await siguiente.click();
+  await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'));
+  await siguiente.click();
+  const rehecho = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('al avisar de nuevo reemplaza el aviso viejo', rehecho.includes('Faltan 0 de 2') && (await emp.evaluate(() => decodeURIComponent(window.abiertos.at(-1)))).includes('$ 120.000'));
+
+  // "Ya se avisó": lo anota sin abrir WhatsApp
+  await fila731.locator('[data-accion="pedir-desmarcar"]').click();
+  await fila731.locator('[data-accion="desmarcar-aviso"]').click();
+  await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'));
+  const enlacesAntes = await emp.evaluate(() => window.abiertos.length);
+  await fila731.locator('[data-accion="ya-se-aviso"]').click();
+  const marcado = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('"Ya se avisó" marca la fila, baja "Faltan" y no arma ningún enlace', marcado.includes('Faltan 0 de 2') && (await fila731.innerText()).includes('Avisado el')
+    && (await emp.evaluate(() => window.abiertos.length)) === enlacesAntes);
+  const enBase = await emp.evaluate(async (id) => (await import('/src/services/datos.js')).leerDelServidor('avisosAumento', id), `${await fila731.getAttribute('data-contrato')}_${mes(0)}-01`);
+  ok('"Ya se avisó" queda guardado en la base', enBase?.nuevo === 108000 && enBase?.por === 'empleadaTanda2');
+
+  await emp.waitForTimeout(1100); // pasa el freno del último WhatsApp
+  // si no se puede anotar, WhatsApp se abre igual y avisa
+  const abiertos = await emp.evaluate(async () => {
+    const { acciones } = await import('/src/ui/modulos/aumentos.js');
+    const d = (await import('/src/services/datos.js')).datos();
+    const c = d.contratos.find((x) => x.numero === '731');
+    const antes = window.abiertos.length;
+    acciones['whatsapp-aumento']({ d: { ...d, contratos: [{ ...c, id: 'no-existe' }] }, ds: { id: 'no-existe', aplicado: '1' } });
+    return window.abiertos.length - antes;
+  });
+  const toast = await cuandoSeVea(() => emp.locator('#toast').innerText(), (t) => t.includes('No se pudo marcar'));
+  ok('si falla el registro abre WhatsApp y avisa', abiertos === 1 && toast.includes('No se pudo marcar como avisado'));
   await ctxEmp.close();
 
   // ---------- punto 5: mes proporcional ----------

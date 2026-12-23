@@ -1,14 +1,16 @@
 // Aumentos: índices del mes, contratos por vencimiento, actualizar (con historial y deshacer),
-// aviso por WhatsApp y nota impresa para el inquilino.
+// aviso por WhatsApp (uno o a todos, con registro) y nota impresa para el inquilino.
 import { esc, fdate, money } from '../../domain/formato.js';
 import {
   aumentosDelMesQueViene, compararNumero, compararTexto, contratosActivos, datosAumento, DIA_APLICAR_PROXIMO, deshacerUltimoAumento, mesDelContrato, nombreCompleto,
   puedeAplicarProximo, textoMesContrato, ultimoAumento,
 } from '../../domain/consultas.js';
 import { computeNuevo, conPorcentaje, estadoIndices, etiquetaAumento, faltaIndice, indiceValido, motivoManual, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
-import { nombreMesArgentina } from '../../domain/hoy.js';
-import { actualizar, actualizarLote, guardarIndices } from '../../services/datos.js';
-import { aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
+import { diaArgentina, nombreMesArgentina } from '../../domain/hoy.js';
+import { aumentosParaAvisar, idAviso, mensajeAumento } from '../../domain/avisos-aumento.js';
+import { esAdmin } from '../../domain/permisos.js';
+import { actualizar, actualizarLote, borrar, guardarIndices, registrarAvisoAumento } from '../../services/datos.js';
+import { abrirModal, aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
 
@@ -18,6 +20,8 @@ const diasHasta = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(ho
 const sinSugerencia = (c) => c.tipoAumento === 'Personalizado' || (c.tipoAumento !== 'Fijo' && Number(c.frecuencia || 3) !== 3);
 
 const diaMes = (iso) => fdate(iso).replace(/\/\d{4}$/, '');
+
+const nombreDe = (d, uid) => (d.equipo || []).find((u) => u.uid === uid)?.nombre || (perfilEnUso()?.uid === uid ? perfilEnUso()?.nombre : '');
 
 // Debajo de "Índices del mes": cuándo se cargaron y, si son de un mes anterior, el aviso.
 function cuandoSeCargaron(d, hoy) {
@@ -30,8 +34,7 @@ function cuandoSeCargaron(d, hoy) {
     return banner(`Estos índices se cargaron el ${diaMes(fecha)}. Si son de ${mes}, cargá los de ${nombreMesArgentina(new Date(`${hoy}T12:00:00Z`))} antes de actualizar.`);
   }
   // sin lecturas nuevas: el equipo (si ya se leyó) o quien está usando la app
-  const uid = d.indices.actualizadoPor;
-  const nombre = (d.equipo || []).find((u) => u.uid === uid)?.nombre || (perfilEnUso()?.uid === uid ? perfilEnUso()?.nombre : '');
+  const nombre = nombreDe(d, d.indices.actualizadoPor);
   return `<div class="cell-sub" id="indicesCargados" style="margin-bottom:8px;">Cargados el ${fdate(fecha)}${nombre ? ` por ${esc(nombre)}` : ''}</div>`;
 }
 
@@ -63,6 +66,97 @@ function sinIndices(d) {
   if (d.errorIndices) { aviso('No se pudieron leer los índices. Revisá la conexión y volvé a entrar.'); return true; }
   if (!d.indicesListos) { aviso('Todavía se están leyendo los índices. Intentá de nuevo.'); return true; }
   return false;
+}
+
+// ---------- avisar a todos ----------
+let porDesmarcar = null; // id del aviso que está pidiendo confirmación
+let frenado = false;
+
+// Un clic abre un solo WhatsApp: por un segundo no se atiende otro (el segundo clic de un doble clic caería en el siguiente).
+function frenar(d) {
+  if (frenado) return true;
+  frenado = true;
+  setTimeout(() => { frenado = false; pintarAvisos(d); }, 1000);
+  return false;
+}
+
+// false (y lo dice) si todavía no se sabe a quién se avisó.
+function avisosLeidos(d) {
+  if (d.avisosAumento) return true;
+  aviso(d.errorAvisos ? 'No se pudieron leer los avisos. Revisá la conexión y volvé a entrar.' : 'Cargando…');
+  return false;
+}
+
+const textoAvisado = (d, a) => {
+  const nombre = nombreDe(d, a.por);
+  return `Avisado el ${diaMes(diaArgentina(a.en))}${nombre ? ` por ${esc(nombre)}` : ''}`;
+};
+// la misma cuenta que las reglas: el mismo día cualquiera, después el administrador
+const puedeDesmarcar = (a) => esAdmin(perfilEnUso()) || diaArgentina(a.en) === hoyIso();
+// un aviso viejo (otro monto) hay que reemplazarlo; si no se puede borrar, "al siguiente" lo saltea
+const sePuedeAvisar = (d, x) => !x.aviso && (!x.viejo || puedeDesmarcar(x.viejo)) && !!d.personas.find((p) => p.id === x.contrato.tenantId)?.telefono;
+
+// Abre WhatsApp y, si el aumento ya está aplicado, lo anota. WhatsApp va primero y en el mismo clic (si no, se bloquea).
+function mandar(d, c, linea, anotar) {
+  const t = d.personas.find((x) => x.id === c.tenantId) || {};
+  const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
+  const moneda = c.moneda || 'ARS';
+  abrirWhatsApp(t.telefono, mensajeAumento({ nombre: t.nombre, direccion: pr.direccion, nuevo: linea.nuevo, moneda, fecha: linea.fecha }));
+  if (anotar) anotarAviso(d, c, linea);
+}
+
+function anotarAviso(d, c, linea) {
+  const previo = d.avisosAumento.find((a) => a.id === idAviso(c.id, linea.fecha));
+  if (previo?.nuevo === linea.nuevo) return;
+  // no se edita: el viejo se borra y se crea otro, en dos escrituras (en un lote las reglas lo ven como edición)
+  Promise.all([previo && borrar('avisosAumento', previo.id), registrarAvisoAumento({ contractId: c.id, fecha: linea.fecha, nuevo: linea.nuevo, moneda: c.moneda || 'ARS' })])
+    .catch((e) => { console.error(e); aviso('No se pudo marcar como avisado'); });
+}
+
+function panelAvisos(d) {
+  const lista = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso());
+  const faltan = lista.filter((x) => !x.aviso);
+  const P = (id) => d.personas.find((x) => x.id === id);
+  const filas = lista.map(({ contrato: c, linea, aviso: a, viejo }) => {
+    const t = P(c.tenantId);
+    const pr = d.propiedades.find((x) => x.id === c.propertyId) || { direccion: '—' };
+    const estado = a ? `<span class="badge badge-ok">${textoAvisado(d, a)}</span>`
+      : t?.telefono ? '<span class="badge badge-warn">Pendiente</span>'
+        : `<span class="badge badge-warn">Sin teléfono</span>${t ? ` <a data-accion="ver-persona" data-id="${esc(t.id)}">Ver ficha</a>` : ''}`;
+    const desmarcar = !a || !puedeDesmarcar(a) ? ''
+      : porDesmarcar === a.id
+        ? `<span class="cell-sub">¿Desmarcar?</span> <button class="btn btn-sm btn-danger" data-accion="desmarcar-aviso" data-id="${esc(a.id)}">Sí, desmarcar</button> <button class="btn btn-sm" data-accion="pedir-desmarcar" data-id="">No</button>`
+        : `<button class="btn btn-sm btn-ghost" data-accion="pedir-desmarcar" data-id="${esc(a.id)}">Desmarcar</button>`;
+    const yaSeAviso = a || (viejo && !puedeDesmarcar(viejo)) ? ''
+      : `<button class="btn btn-sm" data-accion="ya-se-aviso" data-id="${esc(c.id)}" ${frenado ? 'disabled' : ''}>Ya se avisó</button>`;
+    const antes = viejo ? `<span class="cell-sub">Se le dijo ${money(viejo.nuevo, c.moneda)}${puedeDesmarcar(viejo) ? '' : ' · lo desmarca el administrador'}</span>` : '';
+    return `<div class="aviso-fila" data-contrato="${esc(c.id)}" style="border-top:1px solid var(--border); padding:10px 0;">
+      <div class="cell-title">${esc(nombreCompleto(t))}</div>
+      <div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(pr.direccion)}</div>
+      <div class="tnum">${money(linea.nuevo, c.moneda)} · rige desde ${fdate(linea.fecha)}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;">${estado}${antes}${yaSeAviso}${desmarcar}</div>
+    </div>`;
+  }).join('');
+  const haySiguiente = faltan.some((x) => sePuedeAvisar(d, x));
+  return `<div class="section-title" style="margin-bottom:6px;">Avisar aumentos por WhatsApp</div>
+    <div id="avisosFaltan" style="margin-bottom:10px;">Faltan ${faltan.length} de ${lista.length}${faltan.length || !lista.length ? '' : ' · <b>Listo: se avisó a todos</b>'}</div>
+    ${filas}
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap;">
+      <button class="btn" data-cerrar>Cerrar</button>
+      ${faltan.length ? `<button class="btn btn-primary" data-accion="avisar-siguiente" ${haySiguiente && !frenado ? '' : 'disabled'}>${icon('phone')}Avisar al siguiente</button>` : ''}
+    </div>`;
+}
+
+function pintarAvisos(d) {
+  const el = document.getElementById('avisosPanel');
+  if (el && d.avisosAumento) el.innerHTML = panelAvisos(d);
+}
+
+function botonAvisarATodos(d) {
+  const lista = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso());
+  const faltan = d.avisosAumento ? lista.filter((x) => !x.aviso).length : null;
+  if (!lista.length || faltan === 0) return '';
+  return `<button class="btn" data-accion="avisar-todos">${icon('phone')}Avisar a todos por WhatsApp${faltan ? ` (${faltan})` : ''}</button>`;
 }
 
 export function vista({ d, params }) {
@@ -121,9 +215,11 @@ export function vista({ d, params }) {
   }).join('');
   // los que ya se cargaron: siguen a la vista para avisar al inquilino o deshacer
   const aplicadas = !proximo ? '' : delProximo.aplicados.slice().sort((a, b) => claves[orden](a.contrato, b.contrato) || compararNumero(a.contrato.numero, b.contrato.numero))
-    .map(({ contrato: c, linea }) => `<tr>
+    .map(({ contrato: c, linea }) => {
+      const a = (d.avisosAumento || []).find((x) => x.id === idAviso(c.id, linea.fecha) && x.nuevo === linea.nuevo);
+      return `<tr>
       ${contrato(c, P(c.tenantId))}
-      <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div></td>
+      <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div>${a ? `<div class="cell-sub">${textoAvisado(d, a)}</div>` : ''}</td>
       <td class="num tnum">${money(linea.anterior, c.moneda)}</td><td></td>
       <td class="num tnum"><b>${money(linea.nuevo, c.moneda)}</b></td>
       <td class="tnum">${fdate(linea.fecha)}</td>
@@ -132,7 +228,8 @@ export function vista({ d, params }) {
         <button class="btn btn-sm" data-accion="nota-aumento" data-id="${esc(c.id)}" data-aplicado="1">${icon('printer')}Nota</button>
         <button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-proximo" data-id="${esc(c.id)}">Deshacer</button>
       </td>
-    </tr>`).join('');
+    </tr>`;
+    }).join('');
   const pills = [['proximos', 'ver=proximos', 'Pendientes y próximos 45 días'], ['proximo', 'filtro=proximo', `Próximo mes (${delProximo.porAplicar.length})`], ['todos', 'ver=todos', 'Todos los contratos'], ['manuales', 'filtro=manuales', `Requieren actualización manual (${aMano.length})`]]
     .map(([k, qs, l]) => `<button class="pill ${ver === k ? 'active' : ''}" data-nav="/aumentos?${qs}">${l}</button>`).join('');
   return `
@@ -147,6 +244,7 @@ export function vista({ d, params }) {
         <button class="btn btn-primary" data-accion="guardar-indices">Guardar índices</button>
         <button class="btn" data-accion="actualizar-pendientes"${conProximo} ${enVista.length && !bloqueado ? '' : 'disabled'}>${icon('bolt')}${proximo ? 'Actualizar todos los del mes que viene' : 'Actualizar todos los pendientes'}</button>
         <button class="btn" data-accion="notas-pendientes"${conProximo} ${enVista.length ? '' : 'disabled'}>${icon('printer')}${proximo ? 'Notas del mes que viene' : 'Notas de los pendientes'}</button>
+        ${botonAvisarATodos(d)}
       </div>
       ${proximo ? `<div class="note-banner" style="margin-top:12px;">${icon('alert')}<div>${bloqueado ? `Se pueden aplicar desde el ${desdeElDia(hoy)}. ` : ''}Antes de aplicar, revisá que el ICL y el IPC cargados sean los que corresponden. Lo que se cobra este mes no cambia.</div></div>` : ''}
     </div>
@@ -158,6 +256,7 @@ export function vista({ d, params }) {
 
 // En la lista manual, el alquiler nuevo sale del % que se escribe.
 export function montar({ d }) {
+  pintarAvisos(d);
   document.querySelectorAll('#view [data-pct]').forEach((el) => {
     el.oninput = () => {
       const c = d.contratos.find((x) => x.id === el.dataset.pct);
@@ -174,12 +273,6 @@ const valorNuevo = (c) => {
 };
 // después de actualizar, el monto escrito a mano no tiene que quedar pegado en la fila
 const olvidarEdicion = (c) => ['nuevo_', 'pct_'].forEach((campo) => { const el = document.getElementById(campo + c.id); if (el) el.defaultValue = el.value; });
-
-function mensajeWhatsApp(d, c, nuevo, fecha) {
-  const t = d.personas.find((x) => x.id === c.tenantId) || {};
-  const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
-  return `Hola ${t.nombre || ''}! Te escribimos de Caruso Propiedades para avisarte que, según tu contrato, a partir del ${fdate(fecha)} el alquiler de ${pr.direccion} pasa a ser de ${money(nuevo, c.moneda)}. Cualquier consulta, quedamos a disposición.`;
-}
 
 // Nota impresa: `h` = {fecha, anterior, nuevo, indice}
 export function notaAumentoHtml(d, c, h) {
@@ -270,7 +363,40 @@ export const acciones = {
     if (linea.nuevo <= 0) { aviso('Primero cargá el índice o escribí el alquiler nuevo'); return; }
     const t = d.personas.find((x) => x.id === c.tenantId);
     if (!t || !t.telefono) { aviso('El inquilino no tiene teléfono cargado'); return; }
-    abrirWhatsApp(t.telefono, mensajeWhatsApp(d, c, linea.nuevo, linea.fecha));
+    if ((ds.aplicado && !avisosLeidos(d)) || frenar(d)) return;
+    mandar(d, c, linea, !!ds.aplicado);
+  },
+  'avisar-todos': ({ d }) => {
+    if (!avisosLeidos(d)) return;
+    porDesmarcar = null;
+    abrirModal(`<div id="avisosPanel">${panelAvisos(d)}</div>`, true);
+  },
+  'avisar-siguiente': ({ d }) => {
+    if (!avisosLeidos(d)) return;
+    const sigue = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso())
+      .find((x) => sePuedeAvisar(d, x));
+    if (!sigue || frenar(d)) return;
+    porDesmarcar = null;
+    mandar(d, sigue.contrato, sigue.linea, true);
+    pintarAvisos(d);
+  },
+  // avisado a mano: lo anota sin abrir WhatsApp
+  'ya-se-aviso': ({ d, ds }) => {
+    if (!avisosLeidos(d)) return;
+    const x = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso()).find((y) => y.contrato.id === ds.id);
+    if (!x || x.aviso || frenar(d)) return;
+    porDesmarcar = null;
+    anotarAviso(d, x.contrato, x.linea);
+    pintarAvisos(d);
+  },
+  'pedir-desmarcar': ({ d, ds }) => {
+    porDesmarcar = ds.id || null;
+    pintarAvisos(d);
+  },
+  'desmarcar-aviso': ({ d, ds }) => {
+    porDesmarcar = null;
+    intentar(() => borrar('avisosAumento', ds.id), 'Aviso desmarcado');
+    pintarAvisos(d);
   },
   'deshacer-proximo': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);

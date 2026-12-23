@@ -99,6 +99,24 @@ service cloud.firestore {
       allow delete: if esAdmin();
     }
 
+    // ---------- avisos de aumento por WhatsApp ----------
+    // A quién ya se le avisó: el id es contrato + "rige desde". No se edita; se desmarca borrándolo, el mismo día
+    // cualquiera y después solo el administrador.
+    match /avisosAumento/{id} {
+      function nuevo() { return request.resource.data; }
+      function campos() { return ['contractId', 'fecha', 'nuevo', 'moneda', 'por', 'en']; }
+      allow read: if activo();
+      allow create: if activo()
+        && nuevo().keys().hasOnly(campos()) && nuevo().keys().hasAll(campos())
+        && nuevo().contractId is string && nuevo().fecha is string
+        && nuevo().fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && id == nuevo().contractId + '_' + nuevo().fecha
+        && nuevo().nuevo is number && nuevo().nuevo > 0 && nuevo().moneda in ['ARS', 'USD']
+        && nuevo().por == request.auth.uid && nuevo().en == request.time
+        && exists(/databases/$(database)/documents/contratos/$(nuevo().contractId));
+      allow delete: if activo() && (deHoy(resource.data.en) || esAdmin());
+    }
+
     // la app ya no la usa: queda solo para leer lo que haya
     match /deudasServicios/{id}  { allow read: if activo(); allow write: if false; }
 

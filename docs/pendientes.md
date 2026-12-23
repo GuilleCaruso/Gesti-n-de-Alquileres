@@ -7,7 +7,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 1. Verificación en dos pasos (2FA) en las cuentas de GitHub de Guillermo y Mariano: ahora `main` se publica solo, así que quien entre a una de esas cuentas puede cambiar la app y las reglas de la base real. (11/11, prioridad subida el 13/12)
 2. 25/12: primer uso real de Aumentos → Próximo mes. Cargar índices primero, aplicar un contrato, revisar Cobranzas, después Actualizar todos. (13/12)
 3. Antes de que los empleados confíen en su saldo: revisar que no haya cobros ni gastos viejos en cuentas solo del administrador. (05/12)
-4. El ICL y el IPC cargados son uno solo para todos los meses. Aumentos avisa si se cargaron en un mes anterior, pero no detecta que este mes se haya cargado el índice viejo. El nombre de quien los cargó solo se ve si es quien está mirando. (19/12)
+4. El ICL y el IPC cargados son uno solo para todos los meses. Aumentos avisa si se cargaron en un mes anterior, pero no detecta que este mes se haya cargado el índice viejo. (19/12)
 5. Corregir los contratos a los que se les puso $1 para importarlos, si queda alguno. (09/11)
 6. Verificación en dos pasos en Google. (11/11)
 7. GitHub no tiene activado "Allow auto-merge": hasta que el dueño del repositorio lo active, el merge automático se hace recién con los chequeos ya en verde. (13/12)
@@ -52,6 +52,7 @@ Nada por ahora.
 37. Carmencita: el "desde el dd/mm" de una atrasada no se guarda, se calcula. Si cambió el día de la recurrencia sale corrido, y si un recordatorio ya movió la fecha puede mostrar la del recordatorio. (14/12)
 38. Carmencita: las tarjetas anticipadas llegan solo hasta 7 días, también en la vista de mes. El domingo, lo del lunes está en la semana siguiente del calendario. (14/12)
 39. Un pago de liquidación admite hasta 4 cuentas por vez (se puede pagar en varias veces). (05/12)
+88. Avisos de aumento: la copia de seguridad no incluye `avisosAumento`; y con todos avisados no queda por dónde desmarcar (el panel se abre solo si falta alguno). (23/12)
 40. En pantallas de 320 px, el campo "Fecha de pago" de "Registrar cobro" ensancha el formulario 8 px (ya pasaba antes). (13/12)
 41. En Cobranzas, para el empleado, con texto en el buscador las tarjetas mezclan cantidades: "Alquileres cobrados" y "Falta cobrar" comparan lo pagado del mes entero con lo filtrado, y "Falta cobrar" puede salir negativo. (13/12)
 
@@ -61,8 +62,8 @@ Nada por ahora.
 45. El aviso de Inicio también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
 46. El administrador ahora lee además las liquidaciones al entrar en Inicio: suma al cupo diario de Firestore. (14/12)
 
-88. Servicios de complejo: hasta 17 propiedades por pago (límite de lecturas de las reglas, medido en el emulador). **Antes de publicar**: guardar y anular uno de 17 en caruso-pruebas, desde un banco y desde la caja chica con un empleado; si alguno falla, bajar `MAX_COMPLEJO`. (23/12)
-89. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
+89. Servicios de complejo: hasta 17 propiedades por pago (límite de lecturas de las reglas, medido en el emulador). **Antes de publicar**: guardar y anular uno de 17 en caruso-pruebas, desde un banco y desde la caja chica con un empleado; si alguno falla, bajar `MAX_COMPLEJO`. (23/12)
+90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
 
 ## Casos raros, datos viejos y crecimiento
 

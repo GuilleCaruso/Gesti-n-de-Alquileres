@@ -3,8 +3,9 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
 import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
+import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
 import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual, ventanaConDatos } from './base.js';
 import { icon } from './icons.js';
@@ -115,10 +116,12 @@ export function montarShell(root, perfil) {
     verCaruFlujos(conPanel || seccion === 'carmencita');
     const fichasEnPanel = panel.pideFichas();
     if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(fichasEnPanel); verCaruFicha(null); }
-    if (conPanel || seccion === 'deudores' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
+    // en Aumentos, para decir quién avisó
+    if (conPanel || seccion === 'deudores' || seccion === 'aumentos' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
     verBoletasFinalizados(seccion === 'deudores' || (seccion === 'propiedades' && !!id));
     verCaruCasos(conPanel || seccion === 'carmencita');
+    verAvisosAumento(seccion === 'aumentos' ? corteAvisos(hoyIso()) : null);
     // el administrador las conserva desde Inicio (avisa las que faltan pagar), como los movimientos
     if (fuera('propietarios', 'arreglos') && !(esAdmin(perfil) && leyoInicio)) verLiquidaciones(false);
     // Entradas: todas en su pantalla; en Inicio, solo las pendientes para el administrador.

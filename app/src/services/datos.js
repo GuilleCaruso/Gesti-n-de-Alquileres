@@ -4,6 +4,7 @@ import { collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDo
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
+import { idAviso } from '../domain/avisos-aumento.js';
 import { esAdmin } from '../domain/permisos.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
@@ -38,6 +39,10 @@ let bajaEntradas = null;
 const boletasVacias = () => ({ boletasFinalizados: null, boletasListas: false, errorBoletas: false });
 Object.assign(estado, boletasVacias());
 let bajaBoletas = null;
+// Avisos de aumento ya mandados: solo mientras se está en Aumentos. null = todavía no se leyeron.
+const avisosVacios = () => ({ avisosAumento: null, errorAvisos: false });
+Object.assign(estado, avisosVacios());
+let bajaAvisos = null;
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
@@ -356,6 +361,24 @@ export function verEntradas(modo) {
   }, (err) => { console.error('Error al leer entradas', err); estado.errorEntradas = true; avisar(); });
 }
 
+// Los avisos de aumento que rigen desde `desdeFecha`; sin fecha, se sueltan.
+export function verAvisosAumento(desdeFecha) {
+  if (!!desdeFecha === !!bajaAvisos) return;
+  if (bajaAvisos) bajaAvisos();
+  bajaAvisos = null;
+  Object.assign(estado, avisosVacios());
+  if (!desdeFecha) return;
+  bajaAvisos = onSnapshot(query(collection(db, 'avisosAumento'), where('fecha', '>=', desdeFecha)), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado.avisosAumento) return;
+    // `estimate`: el recién marcado todavía no volvió con la hora del servidor
+    estado.avisosAumento = snap.docs.map((x) => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) }));
+    avisar();
+  }, (err) => { console.error('Error al leer los avisos de aumento', err); estado.errorAvisos = true; avisar(); });
+}
+
+export const registrarAvisoAumento = ({ contractId, fecha, nuevo, moneda }) =>
+  setDoc(doc(db, 'avisosAumento', idAviso(contractId, fecha)), { contractId, fecha, nuevo, moneda, por: usuario.uid, en: serverTimestamp() });
+
 // Boletas impagas de contratos finalizados: solo mientras se está en Deudores o en la ficha de una propiedad.
 export function verBoletasFinalizados(si) {
   if (si === !!bajaBoletas) return;
@@ -404,6 +427,7 @@ export function detenerDatos() {
   verLiquidaciones(false);
   verEntradas(null);
   verBoletasFinalizados(false);
+  verAvisosAumento(null);
   Object.assign(estado, adelantosVacios());
   soltarCargos();
   soltarTareas();
