@@ -3,7 +3,7 @@
 
 import { montoValido, ordenarCuentas } from './caja.js';
 import { contratoVigente, deudaDesde } from './consultas.js';
-import { isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
+import { exacto, isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
 import { cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro'];
@@ -91,3 +91,57 @@ export function totalGastos(gastos) {
 // Los mismos permisos de firestore.rules. Una cuenta que el empleado no ve no está entre las suyas.
 export const puedeAnularGasto = (gasto, cuentas, usuario, ahora) => !gasto.anulado
   && (esAdmin(usuario) || (puedeAnularLoCargado(usuario, gasto, ahora) && cuentasVisibles(cuentas, usuario).some((c) => c.id === gasto.cuentaId)));
+
+// ---------- servicios de complejo ----------
+// Un pago repartido entre propiedades de un mismo propietario: un gasto por propiedad, unidos por `grupoComplejo`.
+export const DETALLE_COMPLEJO = 'Servicios de complejo';
+// Se guardan y se anulan en un solo lote, y las reglas leen documentos por cada parte: con 18 desde la caja chica
+// Firestore rechaza el lote (medido en tests/rules/gastos-complejo.test.js).
+export const MAX_COMPLEJO = 17;
+
+const centavos = (n) => Math.round((Number(n) || 0) * 100);
+
+// Partes iguales en centavos; la última absorbe la diferencia.
+export function partesIguales(total, cantidad) {
+  if (!cantidad) return [];
+  const parte = Math.floor(centavos(total) / cantidad);
+  return Array.from({ length: cantidad }, (_, i) => (i < cantidad - 1 ? parte : centavos(total) - parte * (cantidad - 1)) / 100);
+}
+
+// Lo que falta (positivo) o sobra (negativo) para que las partes den el total.
+export const faltaRepartir = (total, montos) => (centavos(total) - montos.reduce((s, m) => s + centavos(m), 0)) / 100;
+
+export function textoFalta(falta, moneda) {
+  if (!falta) return '';
+  return `${falta > 0 ? 'Faltan' : 'Sobran'} ${exacto(Math.abs(falta), moneda)} para llegar al monto total`;
+}
+
+// `partes`: [{ propiedad, monto, gastoId, movimientoId }]. Lo demás, como en armarGasto. Siempre lo paga el propietario.
+export function armarGastosComplejo({ grupoComplejo, ownerId, partes, total, detalle, ...comun }) {
+  if (!ownerId) throw new Error('Elegí el propietario');
+  if (!partes.length) throw new Error('Marcá al menos una propiedad');
+  if (partes.length > MAX_COMPLEJO) throw new Error(`Se pueden pagar hasta ${MAX_COMPLEJO} propiedades por vez: cargá el resto en otro pago`);
+  if (partes.some((p) => p.propiedad?.ownerId !== ownerId)) throw new Error('Una de las propiedades ya no es de ese propietario: cerrá la ventana y empezá de nuevo');
+  montoValido(total);
+  const falta = faltaRepartir(total, partes.map((p) => p.monto));
+  if (falta) throw new Error(textoFalta(falta, comun.cuenta?.moneda));
+  const nombre = String(detalle || '').trim() || DETALLE_COMPLEJO;
+  return partes.map(({ propiedad, monto, gastoId, movimientoId }, i) => {
+    if (!(centavos(monto) > 0)) throw new Error(`Escribí un monto mayor que cero para ${propiedad.direccion || 'cada propiedad'}, o destildala`);
+    const { gasto, movimiento } = armarGasto({ ...comun, gastoId, movimientoId, propiedad, monto, detalle: `${nombre} (${i + 1} de ${partes.length})`, aCargo: 'propietario' });
+    return { gastoId, movimientoId, gasto: { ...gasto, grupoComplejo }, movimiento };
+  });
+}
+
+// El historial con los de un mismo pago juntos: una lista por renglón, en el lugar del primero.
+export function agruparGastos(gastos) {
+  const grupos = new Map();
+  gastos.forEach((g) => {
+    const clave = g.grupoComplejo ? 'grupo:' + g.grupoComplejo : g.id;
+    grupos.set(clave, [...(grupos.get(clave) || []), g]);
+  });
+  return [...grupos.values()].map((l) => l.sort((a, b) => String(a.detalle).localeCompare(String(b.detalle), 'es', { numeric: true })));
+}
+
+// "Complejo Mitre 1200 (1 de 4)" → "Complejo Mitre 1200"
+export const detalleDelGrupo = (gasto) => String(gasto.detalle || '').replace(/ \(\d+ de \d+\)$/, '');
