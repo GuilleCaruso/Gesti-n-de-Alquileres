@@ -1,13 +1,14 @@
 // Arreglos: Pendiente → En curso → Arreglado (el trabajo está hecho, no mueve plata). El pago al técnico se registra
 // aparte, desde "A pagar": el pago y su movimiento de caja se guardan y se anulan juntos.
 import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
-import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, estadoArreglo, ETAPAS_ABIERTAS, faltaPagar, fechaDePago, marcarArreglado, motivoDeAnulacion, pagadoAlTecnico, sePuedeAnular, sePuedeBorrar } from '../../domain/arreglos.js';
+import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, estadoArreglo, ETAPAS_ABIERTAS, faltaPagar, fechaDePago, liquidacionDelPago, marcarArreglado, motivoDeAnulacion, pagadoAlTecnico, sePuedeAnular, sePuedeBorrar } from '../../domain/arreglos.js';
 import { contratoVigente } from '../../domain/consultas.js';
 import { cuentasDeGasto, mesesParaCargo, QUIEN_PAGA, SIN_PROPIETARIO } from '../../domain/gastos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { actualizar, anularArreglo, anularPagoArreglo, borrar, cambiarArreglo, datos, guardar, guardarPagoArreglo, nuevoId, restaurarArreglo, verArreglos, verLiquidaciones } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual, perfilEnUso, tildado } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
+import { linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { direccion, filtro, frenadoPorCobros, frenadoPorLiquidacion, nombreCuenta, propiedadDe, propietario } from './gastos.js';
 
@@ -17,12 +18,12 @@ const encabezado = (boton = '') => `<div class="page-head"><div><h1 class="page-
 const quienPaga = (a) => (a.pagaQuien === 'inquilino' ? 'Paga el inquilino' : 'Paga el propietario');
 const boton = (accion, a, texto) => `<button class="btn btn-sm btn-ghost" data-accion="${accion}" data-id="${esc(a.id)}">${texto}</button>`;
 
-// `tab`: en "A pagar" van los botones de lo que falta pagar; en "Arreglados", anular el pago.
+// `tab`: en "A pagar" van los botones de lo que falta pagar; en "Arreglados", anular el pago si no está en una liquidación.
 function botonesDe(d, perfil, a, tab) {
   // el que alguna vez tuvo un pago no se borra: se anula
   const borrar = !esAdmin(perfil) ? '' : sePuedeAnular(a) ? boton('anular-arreglo', a, 'Anular arreglo') : boton('borrar-arreglo', a, 'Borrar');
   if (tab === 'apagar') return boton('pagar-arreglo', a, 'Registrar pago') + boton('editar-arreglo', a, 'Editar') + boton('volver-en-curso', a, 'Volver a En curso') + borrar;
-  if (tab === 'arreglados') return anularPagoPermitido(a, d.cuentas, perfil) ? boton('anular-pago-arreglo', a, 'Anular pago') : '';
+  if (tab === 'arreglados') return anularPagoPermitido(a, d.cuentas, perfil) && !liquidacionDelPago(a, d.liquidaciones) ? boton('anular-pago-arreglo', a, 'Anular pago') : '';
   return (a.etapa === 'Pendiente' ? boton('arreglo-en-curso', a, 'En curso') : '') + boton('arreglo-listo', a, 'Arreglado') + boton('editar-arreglo', a, 'Editar') + borrar;
 }
 
@@ -32,7 +33,7 @@ function fila(d, perfil, a, tab) {
   const estado = arreglado && !a.anulado ? `<div class="cell-sub">${esc(estadoArreglo(a, { liquidaciones: d.liquidaciones, pagos: d.pagos, cargos: d.cargos }))}</div>` : '';
   return `<tr>
     <td class="tnum">${arreglado || !a.anulado ? fdate(arreglado ? a.fechaArreglado : a.fechaAviso) : '—'}</td>
-    <td><div class="cell-title">${esc(direccion(d, a.propertyId))}</div><div class="cell-sub">${esc(propietario(d, a.ownerId))}</div></td>
+    <td><div class="cell-title">${linkPropiedad(d, a.propertyId, direccion(d, a.propertyId))}</div><div class="cell-sub">${linkPropietario(d, a.ownerId, propietario(d, a.ownerId))}</div></td>
     <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${esc(sub)}</div>${estado}${!arreglado && !a.anulado ? boton('car-seguir', a, 'Seguir con Carmencita') : ''}</td>
     <td class="num tnum" ${a.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${a.costo ? exacto(a.costo, a.moneda) : '—'}</td>
     <td style="text-align:right;">${botonesDe(d, perfil, a, tab)}</td>

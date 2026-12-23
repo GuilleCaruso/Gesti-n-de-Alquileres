@@ -12,6 +12,9 @@ h1,h2,h3{font-family:"Fraunces","Georgia",serif; text-wrap:balance;}
 button,input{font-family:inherit; font-size:inherit;}
 ::selection{background:var(--saffron-100); color:var(--on-primary);}
 a{color:inherit;}
+/* nombres y direcciones que llevan a su ficha: se ven como el texto de siempre */
+.enlace-ficha{text-decoration:none; cursor:pointer;}
+.enlace-ficha:hover, .enlace-ficha:focus-visible{text-decoration:underline;}
 .tnum{font-variant-numeric:tabular-nums;}
 
 /* ---------- shell ---------- */

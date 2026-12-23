@@ -9,6 +9,7 @@ import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoCo
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
@@ -62,9 +63,9 @@ export function vista({ d, params }) {
   const mesHoy = hoy.slice(0, 7);
   const filas = lista.map((c) => `
     <tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato${c.estado !== 'Activo' ? `&c=${esc(c.id)}` : ''}">
-      <td class="cell-title tnum">${esc(c.numero || '—')}</td>
-      <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
-      <td>${esc(nombreCompleto(P(c.tenantId)))}</td>
+      <td class="cell-title tnum">${linkContrato(d, c)}</td>
+      <td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
+      <td>${linkPersona(d, c.tenantId)}</td>
       <td class="num tnum">${alquilerHtml(c, hoy)}</td>
       <td class="tnum">${fdate(c.fin)}${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, mesHoy)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, mesHoy))}</div>` : ''}${c.estado === 'Activo' && c.fin && diasParaVencer(c, hoy) <= 60 ? `<div>${contratoVencido(c, hoy) ? '<span class="badge badge-danger">Vencido</span>' : `<span class="badge badge-warn">Vence en ${diasParaVencer(c, hoy)} días</span>`}</div>` : ''}</td>
       <td>${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? badgeEstado(c.estado) : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">${sinAumento(c) ? 'Sin aumento' : 'Próx. ' + fdate(c.proxAct)}</span>`}</td>
@@ -87,8 +88,7 @@ export function vista({ d, params }) {
 }
 
 export function fichaContratoHtml(d, c) {
-  const P = (id) => d.personas.find((x) => x.id === id);
-  const persona = (id) => (id && P(id) ? `<a data-accion="ver-persona" data-id="${esc(id)}">${esc(nombreCompleto(P(id)))}</a>` : '—');
+  const persona = (id) => linkPersona(d, id);
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
   const hist = [...(c.historial || [])].reverse();
   const garIds = garantesDe(c);
@@ -109,7 +109,7 @@ export function fichaContratoHtml(d, c) {
     <div class="kv-grid">
       ${kv('N° de contrato', esc(c.numero || '—'))}${kv('Estado', badgeEstado(c.estado))}
       ${kv('Inquilino', persona(c.tenantId))}${kv('Inquilino 2', persona(c.tenantId2))}
-      ${kv(garIds.length > 1 ? 'Garantes' : 'Garante', garantesHtml)}${kv('Propietario', persona(c.ownerId))}
+      ${kv(garIds.length > 1 ? 'Garantes' : 'Garante', garantesHtml)}${kv('Propietario', linkPropietario(d, c.ownerId))}
       ${c.destino ? kv('Destino', esc(c.destino)) : ''}${c.plazoMeses ? kv('Plazo', `${esc(c.plazoMeses)} meses`) : ''}
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
       ${c.estado !== 'Activo' && c.finalizadoEl ? kv('Finalizado el', fdate(c.finalizadoEl)) : ''}

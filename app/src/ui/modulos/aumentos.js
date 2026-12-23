@@ -11,6 +11,7 @@ import { aumentosParaAvisar, idAviso, mensajeAumento } from '../../domain/avisos
 import { esAdmin } from '../../domain/permisos.js';
 import { actualizar, actualizarLote, borrar, guardarIndices, registrarAvisoAumento } from '../../services/datos.js';
 import { abrirModal, aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
+import { linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
 
@@ -188,9 +189,8 @@ export function vista({ d, params }) {
   if (manuales) lista = lista.filter((c) => aMano.includes(c));
   if (proximo) lista = lista.filter((c) => delProximo.porAplicar.includes(c));
   const enVista = proximo ? delProximo.porAplicar : pendientes;
-  const contrato = (c, t) => `<td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(nombreCompleto(t))}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>`;
+  const contrato = (c) => `<td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${linkPersona(d, c.tenantId)}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>`;
   const filas = lista.map((c) => {
-    const t = P(c.tenantId);
     const dias = diasHasta(c.proxAct);
     const sinIndice = faltaIndice(c, d.indices);
     const vacio = sinIndice || sinSugerencia(c);
@@ -200,7 +200,7 @@ export function vista({ d, params }) {
     const aPct = manuales || !!motivo;
     const estado = dias <= 0 ? `<span class="badge badge-warn">${icon('alert')}Pendiente</span>` : dias <= 14 ? `<span class="badge badge-info">En ${dias} día${dias > 1 ? 's' : ''}</span>` : '';
     return `<tr>
-      ${contrato(c, t)}
+      ${contrato(c)}
       <td>${esc(metodoLabel(c))}<div class="cell-sub">${motivo ? esc(motivo) : `cada ${c.frecuencia} meses`}${c.revisarAumento ? ' · <span class="badge badge-info">Revisar</span>' : ''}</div>${manuales ? `<div class="cell-sub">Rige desde ${fdate(c.proxAct)}</div>` : ''}</td>
       <td class="num tnum">${alquilerHtml(c, hoy)}</td>
       ${conPct ? `<td class="num">${aPct ? `<input type="number" step="0.01" id="pct_${esc(c.id)}" data-pct="${esc(c.id)}" value="${c.tipoAumento === 'Fijo' ? esc(c.pctFijo ?? '') : ''}" aria-label="Porcentaje de aumento" style="width:58px; ${casilla}"> %` : ''}</td>` : ''}
@@ -218,7 +218,7 @@ export function vista({ d, params }) {
     .map(({ contrato: c, linea }) => {
       const a = (d.avisosAumento || []).find((x) => x.id === idAviso(c.id, linea.fecha) && x.nuevo === linea.nuevo);
       return `<tr>
-      ${contrato(c, P(c.tenantId))}
+      ${contrato(c)}
       <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div>${a ? `<div class="cell-sub">${textoAvisado(d, a)}</div>` : ''}</td>
       <td class="num tnum">${money(linea.anterior, c.moneda)}</td><td></td>
       <td class="num tnum"><b>${money(linea.nuevo, c.moneda)}</b></td>

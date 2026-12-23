@@ -7,10 +7,11 @@ import { montoValido } from './caja.js';
 import { conCargos } from './cargos.js';
 import { contratoVigente } from './consultas.js';
 import { periodoLabel } from './formato.js';
-import { movimientoPagado } from './liquidaciones.js';
+import { movimientoPagado, numeroTexto } from './liquidaciones.js';
 import { cargoAlInquilino, contratoDeLaFecha, cuentasDeGasto, QUIEN_PAGA, SIN_PROPIETARIO, validarFecha } from './gastos.js';
 import { diaArgentina, hoyArgentina } from './hoy.js';
 import { cargadoHoy, cuentasVisibles, esAdmin } from './permisos.js';
+import { liquidacionVigente } from './propietarios.js';
 
 export const ETAPAS = ['Pendiente', 'En curso', 'Arreglado'];
 export const ETAPAS_ABIERTAS = ['Pendiente', 'En curso'];
@@ -127,16 +128,23 @@ export function anularPago(arreglo, usuario, hoy) {
   return { tuvoPago: true, historial: anotar(arreglo.historial, PAGO_ANULADO, usuario, hoy) };
 }
 
+// La liquidación vigente en la que entró el pago al técnico: mientras exista, ese pago no se anula.
+export const liquidacionDelPago = (a, liquidaciones = []) => (a.movimientoId ? liquidaciones.find((l) => liquidacionVigente(l) && (l.movimientos || []).includes(a.movimientoId)) : undefined);
+
 // Lo que se muestra: la etapa, o para uno arreglado cómo está su pago (PROJECT_RULES 22).
 export function estadoArreglo(a, { liquidaciones = [], pagos = [], cargos } = {}) {
   if (a.anulado) return 'Anulado';
   if (a.etapa !== 'Arreglado') return a.etapa;
   if (!a.movimientoId) return 'Falta pagarle al técnico';
+  const liquidacion = liquidacionDelPago(a, liquidaciones);
   if (a.pagaQuien === 'inquilino') {
+    const enCual = liquidacion ? ` · liquidación ${numeroTexto(liquidacion.numero)}` : '';
     const pago = pagos.find((p) => p.contractId === a.contractId && p.periodo === a.periodoCargo);
-    return pago && conCargos(pago, cargos).estado === 'Pagado' ? 'Cobrado al inquilino' : `Pagado al técnico – se cobra con el alquiler de ${periodoLabel(a.periodoCargo).toLowerCase()}`;
+    return (pago && conCargos(pago, cargos).estado === 'Pagado' ? 'Cobrado al inquilino' : `Pagado al técnico – se cobra con el alquiler de ${periodoLabel(a.periodoCargo).toLowerCase()}`) + enCual;
   }
-  return movimientoPagado(a.movimientoId, liquidaciones) ? 'Liquidado' : 'Pagado al técnico – se descuenta en la próxima liquidación';
+  if (!liquidacion) return 'Pagado al técnico – se descuenta en la próxima liquidación';
+  const n = numeroTexto(liquidacion.numero);
+  return movimientoPagado(a.movimientoId, liquidaciones) ? `Liquidado en la ${n}` : `En la liquidación ${n}, pendiente de pago`;
 }
 
 const filtrar = ({ propertyId, ownerId } = {}) => (a) => (!propertyId || a.propertyId === propertyId) && (!ownerId || (a.ownerId || SIN_PROPIETARIO) === ownerId);
