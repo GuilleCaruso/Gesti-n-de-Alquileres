@@ -62,6 +62,9 @@ Nada por ahora.
 45. El aviso de Inicio también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
 46. El administrador ahora lee además las liquidaciones al entrar en Inicio: suma al cupo diario de Firestore. (14/12)
 
+89. Servicios de complejo: hasta 5 propiedades por pago (más, en varios pagos). Es un margen calculado sobre el límite de Firebase de 20 lecturas por lote, `getAfter()` incluido; no se midió en un proyecto real. Reemplaza la prueba manual en caruso-pruebas, por decisión de Mariano. (23/12)
+90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
+
 ## Casos raros, datos viejos y crecimiento
 
 47. "Pago del mes" de la ficha del propietario mira solo el contrato vigente: en un mes viejo no muestra lo del contrato anterior de esa propiedad. (15/12)

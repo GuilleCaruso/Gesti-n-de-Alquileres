@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { armarGasto, contratoDeLaFecha, cuentasDeGasto, gastosDelMes, puedeAnularGasto, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../src/domain/gastos.js';
+import { agruparGastos, armarGasto, armarGastosComplejo, detalleDelGrupo, faltaRepartir, MAX_COMPLEJO, partesIguales, textoFalta, contratoDeLaFecha, cuentasDeGasto, gastosDelMes, puedeAnularGasto, SIN_PROPIETARIO, TIPOS_GASTO, totalGastos } from '../../src/domain/gastos.js';
 import { porTitular, saldoCuenta } from '../../src/domain/caja.js';
 
 const admin = { uid: 'a', rol: 'admin', activo: true };
@@ -133,5 +133,65 @@ describe('quién anula un gasto', () => {
   test('el administrador, cualquiera; uno anulado no se anula de nuevo', () => {
     expect(puedeAnularGasto(g('grande'), cuentas, admin)).toBe(true);
     expect(puedeAnularGasto(g('bancouno', { anulado: { motivo: 'x' } }), cuentas, admin)).toBe(false);
+  });
+});
+
+describe('servicios de complejo', () => {
+  const props = [1, 2, 3, 4].map((n) => ({ id: 'pr' + n, direccion: 'Mitre 1200 ' + n, ownerId: 'ana' }));
+  const complejo = (montos, extra = {}) => {
+    const { gastoId, movimientoId, propiedad, monto, ...comun } = pedido();
+    return armarGastosComplejo({ ...comun, detalle: '', grupoComplejo: 'gr1', ownerId: 'ana', total: montos.reduce((s, m) => s + m, 0),
+      partes: montos.map((m, i) => ({ propiedad: props[i], monto: m, gastoId: 'g' + i, movimientoId: 'm' + i })), ...extra });
+  };
+  test('partes iguales en centavos: la última absorbe la diferencia', () => {
+    expect(partesIguales(80000, 4)).toEqual([20000, 20000, 20000, 20000]);
+    expect(partesIguales(100, 3)).toEqual([33.33, 33.33, 33.34]);
+    expect(partesIguales(0.05, 3)).toEqual([0.01, 0.01, 0.03]);
+    expect(partesIguales(1234.56, 1)).toEqual([1234.56]);
+    expect(partesIguales(100, 0)).toEqual([]);
+    for (const [total, n] of [[100, 3], [99999.99, 7], [1000000.01, 17]]) expect(faltaRepartir(total, partesIguales(total, n))).toBe(0);
+  });
+  test('un gasto con su movimiento por propiedad, unidos por el grupo, con "(n de m)"', () => {
+    const r = complejo([20000, 20000, 20000, 20000], { tipo: 'Agua' });
+    expect(r.map((x) => x.gasto.detalle)).toEqual(['Servicios de complejo (1 de 4)', 'Servicios de complejo (2 de 4)', 'Servicios de complejo (3 de 4)', 'Servicios de complejo (4 de 4)']);
+    r.forEach((x, i) => {
+      expect(x.gasto).toMatchObject({ grupoComplejo: 'gr1', propertyId: props[i].id, ownerId: 'ana', aCargo: 'propietario', monto: 20000, movimientoId: 'm' + i });
+      expect(x.gasto).not.toHaveProperty('periodoCargo');
+      expect(x.movimiento).toMatchObject({ tipo: 'egreso', monto: 20000, reparto: [{ titular: 'prop:ana', monto: 20000 }], origen: { tipo: 'gasto', id: 'g' + i, detalle: 'Agua – ' + props[i].direccion }, propertyId: props[i].id });
+    });
+  });
+  test('con detalle escrito y una sola propiedad', () => {
+    expect(complejo([500], { detalle: ' Complejo Mitre 1200 ' }).map((x) => x.gasto.detalle)).toEqual(['Complejo Mitre 1200 (1 de 1)']);
+  });
+  test('partes corregidas a mano que no suman: no deja y dice cuánto falta o sobra', () => {
+    expect(() => complejo([10, 20], { total: 40.5 })).toThrow('Faltan $ 10,50 para llegar al monto total');
+    expect(() => complejo([10, 20], { total: 25 })).toThrow('Sobran $ 5 para llegar al monto total');
+    expect(complejo([10, 20.5], { total: 30.5 }).map((x) => x.gasto.monto)).toEqual([10, 20.5]);
+    expect(textoFalta(0)).toBe('');
+  });
+  test('una parte en cero, vacía o negativa no se guarda aunque la suma dé', () => {
+    expect(() => complejo([100, 0])).toThrow(/mayor que cero para Mitre 1200 2/);
+    expect(() => complejo([100, NaN], { total: 100 })).toThrow(/mayor que cero/);
+    expect(() => complejo([150, -50])).toThrow(/mayor que cero/);
+  });
+  test('en dólares: todas las partes en la moneda de la cuenta', () => {
+    const r = complejo(partesIguales(100, 3), { cuenta: billetera, total: 100 });
+    expect(r.flatMap((x) => [x.gasto.moneda, x.movimiento.moneda])).toEqual(Array(6).fill('USD'));
+    expect(() => complejo([10], { cuenta: billetera, total: 11 })).toThrow('Faltan US$ 1');
+  });
+  test('valida propietario, propiedades, cuenta y el tope del lote', () => {
+    expect(() => complejo([10], { ownerId: '' })).toThrow(/propietario/);
+    expect(() => complejo([10], { ownerId: 'beto' })).toThrow(/ya no es de ese propietario/);
+    expect(() => complejo([], { total: 10 })).toThrow(/al menos una propiedad/);
+    expect(() => complejo([10], { cuenta: grande, usuario: admin })).toThrow(/cuenta/);
+    expect(() => complejo([10], { fecha: '2026-11-30' })).toThrow(/desde el/);
+    const muchas = Array.from({ length: MAX_COMPLEJO + 1 }, (_, i) => ({ propiedad: props[0], monto: 1, gastoId: 'g' + i, movimientoId: 'm' + i }));
+    expect(() => complejo([1], { partes: muchas, total: muchas.length })).toThrow(/hasta 5 propiedades/);
+  });
+  test('el historial junta los del mismo pago, en orden, y deja sueltos los demás', () => {
+    const suelto = { id: 'x', detalle: '' };
+    const g = (n) => ({ id: 'g' + n, grupoComplejo: 'gr1', detalle: `Mitre (${n} de 10)` });
+    expect(agruparGastos([g(10), suelto, g(2), g(1)]).map((l) => l.map((x) => x.id))).toEqual([['g1', 'g2', 'g10'], ['x']]);
+    expect(detalleDelGrupo(g(10))).toBe('Mitre');
   });
 });

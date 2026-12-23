@@ -55,11 +55,11 @@ const sinResultados = new Map();
 const etiqueta = (p) => `${p.apellido || ''}, ${p.nombre || ''}`;
 
 // `id` es el campo que se lee (oculto, con el id de la persona). Se escribe en `id`Buscar.
-export function comboPersona(id, personas, valor, placeholder = 'Escribí nombre, apellido o DNI…') {
+export function comboPersona(id, personas, valor, placeholder = 'Escribí nombre, apellido o DNI…', nadie = 'Nadie coincide. Si es nueva, creala con "Nueva".') {
   const lista = personas.slice().sort((a, b) => etiqueta(a).localeCompare(etiqueta(b)))
     .map((p) => ({ id: p.id, texto: etiqueta(p), sub: [p.dni && 'DNI ' + p.dni, (p.roles || []).join(' · ')].filter(Boolean).join(' · '),
       partes: [p.apellido, p.nombre, p.dni] }));
-  return combo(id, lista, valor, placeholder, 'Nadie coincide. Si es nueva, creala con "Nueva".');
+  return combo(id, lista, valor, placeholder, nadie);
 }
 
 // Propiedades: se busca por dirección, localidad o propietario.
