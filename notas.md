@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 23/12/2026 – [Arreglos: el arreglo terminado y el pago al técnico, por separado](docs/notas/2026-12-23-arreglos-a-pagar.md)
 - 23/12/2026 – [Gastos: "Pagar servicios de complejo"](docs/notas/2026-12-23-gastos-complejo.md)
 - 23/12/2026 – [Aumentos: avisar a todos por WhatsApp y registrar a quién se avisó](docs/notas/2026-12-23-avisar-aumentos.md)
 - 19/12/2026 – [Aumentos: cuándo se cargaron los índices y aviso si son de un mes anterior](docs/notas/2026-12-19-aviso-indices-viejos.md)

@@ -71,11 +71,14 @@ A cada cobro nuevo de `cobros[]` se le agregan `cuentaId` y `movimientoId`. Para
 ```
 { propertyId, ownerId, contractId?, descripcion, especialista, urgente,
   etapa: 'Pendiente'|'En curso'|'Arreglado', costo, moneda,
-  pagaQuien: 'propietario'|'inquilino', fechaAviso, fechaArreglado,
-  cuentaId, movimientoId, periodoCargo?,
+  pagaQuien: 'propietario'|'inquilino', fechaAviso, fechaArreglado?,
+  fechaPago?, cuentaId?, movimientoId?, periodoCargo?,   // solo con el pago al técnico
+  tuvoPago?,                                             // alguna vez se le anuló un pago
   historial: [{ etapa, fecha, por }], obs, creadoPor, anulado? }
 ```
-**"Pagado" no se guarda: se calcula.** Un arreglo del propietario está Pagado cuando su movimiento entra en una liquidación pagada del todo. Un arreglo del inquilino está Pagado cuando el inquilino pagó el mes donde se le cargó (regla 22).
+**"A pagar" no se guarda como etapa (23/12/2026).** Un arreglo `Arreglado` sin `movimientoId` está a pagar: el trabajo terminó y falta pagarle al técnico; no mueve plata ni suma deuda. Con `movimientoId` ya se pagó, con fecha `fechaPago` (los de antes no la tienen: vale `fechaArreglado`). Anular el pago le saca `movimientoId`, `cuentaId`, `fechaPago` y `periodoCargo`, y vuelve a estar a pagar.
+
+**"Liquidado" y "Cobrado al inquilino" tampoco se guardan: se calculan.** Un arreglo del propietario está Liquidado cuando su movimiento entra en una liquidación pagada del todo. Uno del inquilino está Cobrado cuando el inquilino pagó el mes donde se le cargó (regla 22). Además queda la marca `tuvoPago`: ese arreglo ya no se borra; el admin lo cierra con "Anular arreglo", que agrega `anulado` con motivo.
 
 ### `liquidaciones/{id}` (ya tiene reglas; nunca se borra)
 ```
@@ -145,7 +148,7 @@ Al pagar una liquidación desde una cuenta donde el propietario no tiene la plat
 Cambios en las reglas:
 - `movimientos`: moneda igual a la de la cuenta; `reparto` es una lista no vacía; `origen.tipo` válido. El empleado no puede crear `saldoInicial`, `retiroHonorarios` ni `liquidacion`. La única modificación permitida es agregar `anulado` (`affectedKeys().hasOnly(['anulado'])`). Nunca se borran.
 - `liquidaciones`: el empleado crea con estado "Emitida". Solo el admin modifica `pagos`, `estado` y `anulada`.
-- `arreglos`: el admin borra solo si no tienen movimiento (lo hace la app; regla 12).
+- `arreglos`: sin movimiento se admiten las tres etapas y ningún campo del pago. El pago entra con su egreso en el mismo lote y solo desde Arreglado sin pagar. Pagado no se edita ni se borra: solo pierde los campos del pago, si su egreso se anula en el mismo lote. Anular el pago deja la marca `tuvoPago`, que no se puede sacar: ese no se borra (regla 12), el admin lo anula con motivo. Uno anulado no cambia más.
 - `config/caja`: ya está cubierto por `config/{id}` (solo el admin escribe).
 
 Límite conocido: Firestore no oculta campos. El empleado podría sumar honorarios a partir del `reparto`, igual que hoy puede hacerlo desde `contratos.honorarios`. La pantalla no se los muestra.
@@ -156,7 +159,7 @@ Límite conocido: Firestore no oculta campos. El empleado podría sumar honorari
 - **Caja y bancos** (menú): cuentas con su saldo. El admin ve además el total general por moneda. Al entrar en una cuenta: cuánto hay de cada propietario y de Honorarios (esta última línea solo la ve el admin), y los movimientos del mes con origen ("Alquiler nov – Rivadavia 123 – Ana Pérez"). Acciones: Transferir, Retirar honorarios (admin) y anular una transferencia o un retiro.
 - **Cobranzas**: al cobrar se elige la cuenta. Efectivo → cajas que el usuario ve; transferencia → bancos y billeteras de la moneda del contrato. Nada más cambia.
 - **Gastos** (menú): alta e historial por mes (selector de mes, filtro por propiedad o propietario) y anular.
-- **Arreglos** (menú): alta, lista por etapa, historial por mes y botones de etapa. "Arreglado" pide fecha, costo, cuenta y quién paga.
+- **Arreglos** (menú): alta, lista por etapa, y cuatro pestañas: Pendientes, En curso, Arreglados (historial por mes) y A pagar. "Arreglado" pide la fecha y, si se saben, técnico y costo. "Registrar pago", en A pagar, pide fecha, costo, técnico, cuenta y quién paga; "Anular pago" lo devuelve a A pagar; "Anular arreglo" cierra uno que tuvo un pago.
 - **Propietarios** (menú): lista con saldo a pagar ($ y US$). La ficha muestra propiedades (alquiladas y vacías), contratos, gastos, arreglos, liquidaciones, saldo por cuenta y el botón "Emitir liquidación".
 - **Liquidación**: desglose por propiedad (cobrado, honorarios, gastos, arreglos, saldo anterior, neto), **impresión A4 con espacio para la firma del propietario** (regla 4) y, para el admin, "Registrar pago" (una o varias cuentas) y "Anular".
 
@@ -166,7 +169,7 @@ Límite conocido: Firestore no oculta campos. El empleado podría sumar honorari
   - saldos por cuenta y por dueño;
   - reparto de cobro (porcentaje, monto fijo completado entre los cobros del mes, pago parcial, cargos sin honorarios, US$);
   - liquidación (solo lo no liquidado, saldo anterior, anulada libera movimientos, neto = saldo);
-  - "Pagado" calculado de los arreglos;
+  - "Liquidado" y "Cobrado al inquilino" calculados de los arreglos; uno a pagar no suma nada;
   - cargos al inquilino en cobros del mes y deudores;
   - copia de seguridad con las colecciones nuevas.
 - **Reglas (emulador):**
