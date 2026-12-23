@@ -279,6 +279,40 @@ try {
   await emp.setViewportSize({ width: 1200, height: 900 });
   ok('en la lista manual los botones entran en la pantalla', await emp.locator('#view .table-wrap').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   await emp.screenshot({ path: SHOTS + '/aumentos-manuales.png', fullPage: true });
+
+  // ---------- avisar los aumentos a todos por WhatsApp (la empleada) ----------
+  for (const [numero, direccion, telefono] of [['731', 'Aviso 1', '11 5555-0731'], ['732', 'Aviso 2', '11 5555-0732']]) {
+    const inquilino = await guardar('personas', { nombre: 'Vecina', apellido: numero, telefono, roles: ['Inquilino'] });
+    await alta(numero, direccion, { tenantId: inquilino, proxAct: `${mes(0)}-01` });
+  }
+  // sin abrir WhatsApp de verdad: se anota el enlace
+  await emp.evaluate(() => { window.abiertos = []; window.open = (u) => { window.abiertos.push(u); }; location.hash = '#/aumentos'; });
+  await emp.waitForSelector('#view tr:has-text("Aviso 2")');
+  await emp.click('[data-accion="actualizar-pendientes"]');
+  await emp.click('#confirmarBtn');
+  await emp.click('[data-accion="avisar-todos"]:has-text("(2)")');
+  const faltan = () => emp.locator('#avisosFaltan').innerText();
+  ok('el panel arranca con los dos pendientes', (await faltan()) === 'Faltan 2 de 2');
+  const siguiente = emp.locator('[data-accion="avisar-siguiente"]');
+  await siguiente.dblclick();
+  ok('un doble clic abre un solo WhatsApp', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'))) === 'Faltan 1 de 2' && (await emp.evaluate(() => window.abiertos.length)) === 1);
+  await siguiente.click();
+  const listo = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('quedan todos avisados: ' + listo, listo.includes('Faltan 0 de 2') && listo.includes('Listo: se avisó a todos'));
+  const enlaces = await emp.evaluate(() => window.abiertos.map(decodeURIComponent));
+  ok('cada enlace va a su teléfono, con el encabezado y el monto nuevo', enlaces.length === 2
+    && enlaces.every((u, i) => u.includes(`phone=549115555073${i + 1}`) && u.includes('text=Notificación automática de aumento de alquiler:\nHola Vecina!') && u.includes(`Aviso ${i + 1} pasa a ser de $ 108.000`)));
+  const fila731 = emp.locator('.aviso-fila:has-text("Aviso 1")');
+  ok('queda quién avisó', /Avisado el \d+\/\d+ por Carmen/.test(await fila731.innerText()));
+  for (const [nombre, tema, ancho] of [['claro', 'light', 1200], ['oscuro', 'dark', 1200], ['celular', 'light', 375]]) {
+    await emp.setViewportSize({ width: ancho, height: 800 });
+    await emp.evaluate((t) => { document.documentElement.dataset.theme = t; }, tema);
+    await emp.screenshot({ path: `${SHOTS}/avisos-${nombre}.png` });
+  }
+  await emp.setViewportSize({ width: 1200, height: 900 });
+  await fila731.locator('[data-accion="pedir-desmarcar"]').click();
+  await fila731.locator('[data-accion="desmarcar-aviso"]').click();
+  ok('desmarcar lo vuelve a dejar pendiente', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'))) === 'Faltan 1 de 2' && (await fila731.innerText()).includes('Pendiente'));
   await ctxEmp.close();
 
   // ---------- punto 5: mes proporcional ----------
