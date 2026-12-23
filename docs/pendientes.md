@@ -61,6 +61,8 @@ Nada por ahora.
 45. El aviso de Inicio también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
 46. El administrador ahora lee además las liquidaciones al entrar en Inicio: suma al cupo diario de Firestore. (14/12)
 
+88. Servicios de complejo: hasta 17 propiedades por pago (límite de lecturas de las reglas, medido en el emulador). Falta probar guardar y anular uno de más de 6 en caruso-pruebas, con un empleado y la caja chica. (23/12)
+
 ## Casos raros, datos viejos y crecimiento
 
 47. "Pago del mes" de la ficha del propietario mira solo el contrato vigente: en un mes viejo no muestra lo del contrato anterior de esa propiedad. (15/12)
