@@ -324,6 +324,18 @@ try {
   const rehecho = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
   ok('al avisar de nuevo reemplaza el aviso viejo', rehecho.includes('Faltan 0 de 2') && (await emp.evaluate(() => decodeURIComponent(window.abiertos.at(-1)))).includes('$ 120.000'));
 
+  // "Ya se avisó": lo anota sin abrir WhatsApp
+  await fila731.locator('[data-accion="pedir-desmarcar"]').click();
+  await fila731.locator('[data-accion="desmarcar-aviso"]').click();
+  await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'));
+  const enlacesAntes = await emp.evaluate(() => window.abiertos.length);
+  await fila731.locator('[data-accion="ya-se-aviso"]').click();
+  const marcado = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('"Ya se avisó" marca la fila, baja "Faltan" y no arma ningún enlace', marcado.includes('Faltan 0 de 2') && (await fila731.innerText()).includes('Avisado el')
+    && (await emp.evaluate(() => window.abiertos.length)) === enlacesAntes);
+  const enBase = await emp.evaluate(async (id) => (await import('/src/services/datos.js')).leerDelServidor('avisosAumento', id), `${await fila731.getAttribute('data-contrato')}_${mes(0)}-01`);
+  ok('"Ya se avisó" queda guardado en la base', enBase?.nuevo === 108000 && enBase?.por === 'empleadaTanda2');
+
   await emp.waitForTimeout(1100); // pasa el freno del último WhatsApp
   // si no se puede anotar, WhatsApp se abre igual y avisa
   const abiertos = await emp.evaluate(async () => {
