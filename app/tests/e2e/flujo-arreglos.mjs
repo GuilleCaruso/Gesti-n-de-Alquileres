@@ -104,6 +104,30 @@ try {
     await pg.click('#arGuardar');
     await fila(pg, que).waitFor();
   };
+  // las dos ventanas: marcar arreglado (desde Pendientes o En curso) y registrar el pago (desde A pagar)
+  const marcar = async (pg, que, { costo, especialista } = {}) => {
+    await fila(pg, que).locator('[data-accion="arreglo-listo"]').click();
+    if (costo) await pg.fill('#arCosto', costo);
+    if (especialista) await pg.fill('#arEspecialista', especialista);
+    await pg.click('#arListo');
+    await pg.waitForSelector('#toast:has-text("Arreglo terminado")');
+    await fila(pg, que).waitFor({ state: 'detached' });
+  };
+  const abrirPago = async (pg, que) => {
+    await ir(pg, '#/arreglos?t=apagar');
+    await fila(pg, que).locator('[data-accion="pagar-arreglo"]').click();
+    await pg.waitForSelector('#arPagar');
+  };
+  const pagarDesde = async (pg, cuenta) => {
+    await pg.selectOption('#arCuenta', { label: cuenta });
+    await pg.click('#arPagar');
+    await pg.waitForSelector('#toast:has-text("Pago registrado")');
+  };
+  const anularPago = async (pg, que) => {
+    await ir(pg, '#/arreglos?t=arreglados');
+    await fila(pg, que).locator('[data-accion="anular-pago-arreglo"]').click();
+    await pg.waitForSelector('#confirmarBtn');
+  };
   const arreglo = async (que) => (await base()).arreglos.find((a) => a.descripcion === que);
 
   // ---------- alta y etapas (el empleado) ----------
@@ -123,32 +147,66 @@ try {
   const primera = await texto(emp, '#arreglosLista tbody tr:first-child');
   ok('lo urgente va primero y marcado: ' + primera, primera.includes('Pérdida de gas') && primera.includes('urgente'));
   ok('el empleado no puede borrar', (await emp.locator('[data-accion="borrar-arreglo"]').count()) === 0);
-  await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-listo"]').click();
-  await emp.waitForSelector('#toast:has-text("fecha de arranque")');
-  const sinFecha = await cuandoSeVea(() => arreglo('Pérdida de gas'), Boolean);
-  ok('sin fecha de arranque no se puede dar por arreglado', !sinFecha.movimientoId);
   await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-en-curso"]').click();
   await emp.click('[data-param="t"][data-valor="encurso"]');
   await fila(emp, 'Pérdida de gas').waitFor();
   let a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.etapa === 'En curso');
   ok('pasa a En curso y queda en el historial', a.etapa === 'En curso' && a.historial.length === 2 && a.ownerId === ids.beto);
 
+  // ---------- Arreglado: el trabajo está hecho, no mueve plata ----------
+  const pestana = (pg, t) => pg.locator(`.pill[data-valor="${t}"]`).innerText();
+  ok('cuatro pestañas en orden', (await emp.locator('.pill[data-param="t"]').allInnerTexts()).map((t) => t.replace(/ \(.*/, '')).join() === 'Pendientes,En curso,Arreglados,A pagar');
+  await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-listo"]').click();
+  ok('la ventana corta no pide cuenta', (await emp.locator('#arCuenta, #arQuien').count()) === 0);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+  await marcar(emp, 'Pérdida de gas');
+  await emp.click('#toastUndo');
+  await fila(emp, 'Pérdida de gas').waitFor();
+  a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.etapa === 'En curso');
+  ok('Deshacer lo deja como estaba', a.etapa === 'En curso' && a.historial.length === 2 && !('fechaArreglado' in a));
+  await marcar(emp, 'Pérdida de gas');
+  a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.etapa === 'Arreglado');
+  ok('arreglado sin costo ni especialista, sin fecha de arranque de la caja y sin mover plata', a.fechaArreglado && a.costo === null && !a.movimientoId && !(await base()).movimientos.length);
+  await emp.click('[data-param="t"][data-valor="arreglados"]');
+  await fila(emp, 'Pérdida de gas').waitFor();
+  ok('en Arreglados figura que falta pagarle al técnico', (await fila(emp, 'Pérdida de gas').innerText()).includes('Falta pagarle al técnico'));
+  await emp.click('[data-param="t"][data-valor="apagar"]');
+  await fila(emp, 'Pérdida de gas').waitFor();
+  ok('y en A pagar, con su cantidad y sin filtro de mes', (await pestana(emp, 'apagar')) === 'A pagar (1)' && (await emp.locator('[aria-label="Mes anterior"]').count()) === 0);
+  ok('en A pagar el empleado no puede borrar', (await emp.locator('[data-accion="borrar-arreglo"]').count()) === 0);
+  await fila(emp, 'Pérdida de gas').locator('[data-accion="volver-en-curso"]').click();
+  await emp.waitForSelector('#toast:has-text("Volvió a En curso")');
+  a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.etapa === 'En curso');
+  ok('puede volver a En curso, sin la fecha de arreglado', a.etapa === 'En curso' && !('fechaArreglado' in a));
+  await emp.click('#toastUndo');
+  await fila(emp, 'Pérdida de gas').waitFor();
+  await fila(emp, 'Pérdida de gas').locator('[data-accion="editar-arreglo"]').click();
+  await emp.fill('#arCosto', '7000');
+  await emp.click('#arGuardar');
+  a = await cuandoSeVea(() => arreglo('Pérdida de gas'), (x) => x?.costo === 7000);
+  ok('se edita y sigue arreglado', a.costo === 7000 && a.etapa === 'Arreglado' && !!a.fechaArreglado);
+
+  // ---------- el pago al técnico ----------
+  await emp.waitForSelector('#modalOverlay.show', { state: 'hidden' });
+  await fila(emp, 'Pérdida de gas').locator('[data-accion="pagar-arreglo"]').click();
+  await emp.waitForSelector('#toast:has-text("fecha de arranque")');
+  ok('sin fecha de arranque no se puede pagar', !(await arreglo('Pérdida de gas')).movimientoId);
   await admin.evaluate(async (f) => { const m = await import('/src/services/datos.js'); await m.guardarFechaArranque(f); }, ARRANQUE);
   await reentrar(emp);
-  await ir(emp, '#/arreglos?t=encurso');
-  await fila(emp, 'Pérdida de gas').locator('[data-accion="arreglo-listo"]').click();
+  await abrirPago(emp, 'Pérdida de gas');
+  ok('viene con el costo ya cargado', (await emp.inputValue('#arCosto')) === '7000');
   const cuentas = (await emp.locator('#arCuenta option').allInnerTexts()).filter((t) => !t.startsWith('Elegí')).join();
   ok('el empleado le paga al especialista desde bancos o la caja chica, nunca la reservada: ' + cuentas, cuentas === 'Banco Uno,Caja chica de prueba');
   await emp.fill('#arCosto', '8000');
   await emp.selectOption('#arCuenta', { label: 'Banco Uno' });
-  await emp.click('#arListo');
+  await emp.click('#arPagar');
   await emp.waitForSelector('#toast:has-text("especialista")');
   await emp.fill('#arEspecialista', 'Gasista de prueba');
-  await emp.click('#arListo');
-  await emp.waitForSelector('#toast:has-text("Arreglo terminado")');
+  await emp.click('#arPagar');
+  await emp.waitForSelector('#toast:has-text("Pago registrado")');
   await emp.click('[data-param="t"][data-valor="arreglados"]');
   await fila(emp, 'Pérdida de gas').waitFor();
-  ok('arreglado, falta descontarlo en la liquidación', (await fila(emp, 'Pérdida de gas').innerText()).includes('se descuenta en la próxima liquidación'));
+  ok('pagado, falta descontarlo en la liquidación', (await fila(emp, 'Pérdida de gas').innerText()).includes('Pagado al técnico – se descuenta en la próxima liquidación'));
   let todo = await cuandoSeVea(base, (t) => t.movimientos.some((m) => m.id === t.arreglos.find((x) => x.descripcion === 'Pérdida de gas')?.movimientoId));
   a = todo.arreglos.find((x) => x.descripcion === 'Pérdida de gas');
   const mov = todo.movimientos.find((m) => m.id === a.movimientoId);
@@ -161,14 +219,15 @@ try {
 
   // ---------- a cargo del inquilino: se suma al alquiler ----------
   await alta(emp, { propiedad: 'uno', que: 'Vidrio roto', paga: 'inquilino' });
-  await fila(emp, 'Vidrio roto').locator('[data-accion="arreglo-listo"]').click();
-  ok('el mes del cargo viene con el actual', (await emp.inputValue('#arMes')) === PERIODO);
-  await emp.fill('#arCosto', '12000');
-  await emp.fill('#arEspecialista', 'Vidriero de prueba');
-  await emp.selectOption('#arCuenta', { label: 'Banco Uno' });
-  await emp.click('#arListo');
-  await emp.waitForSelector('#toast:has-text("Arreglo terminado")');
+  await marcar(emp, 'Vidrio roto', { costo: '12000', especialista: 'Vidriero de prueba' });
   const cobro = (pg) => pg.locator('#view tr:has-text("Calle Uno 100")');
+  await ir(emp, '#/cobranzas');
+  await cobro(emp).waitFor();
+  ok('sin pagarle al técnico no se le suma nada al inquilino', (await cobro(emp).innerText()).includes('$ 100.000') && !(await cobro(emp).innerText()).includes('112.000'));
+  await abrirPago(emp, 'Vidrio roto');
+  ok('el mes del cargo viene con el actual', (await emp.inputValue('#arMes')) === PERIODO);
+  ok('y lo ya cargado viene puesto', (await emp.inputValue('#arCosto')) === '12000' && (await emp.inputValue('#arEspecialista')) === 'Vidriero de prueba' && (await emp.inputValue('#arQuien')) === 'inquilino');
+  await pagarDesde(emp, 'Caja chica de prueba');
   await ir(emp, '#/cobranzas');
   await cobro(emp).waitFor();
   ok('en Cobranzas el mes suma el arreglo: ' + (await cobro(emp).innerText()).replace(/\s+/g, ' '), (await cobro(emp).innerText()).includes('$ 112.000'));
@@ -182,32 +241,100 @@ try {
   await emp.waitForSelector('#modalOverlay.show .receipt-box');
   await emp.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/arreglos?t=arreglados');
-  await fila(emp, 'Vidrio roto').locator('.cell-sub:text-is("Pagado")').waitFor();
-  ok('cobrado el mes, el arreglo figura Pagado', true);
-  await fila(emp, 'Vidrio roto').locator('[data-accion="anular-arreglo"]').click();
+  await fila(emp, 'Vidrio roto').locator('.cell-sub:text-is("Cobrado al inquilino")').waitFor();
+  ok('cobrado el mes, el arreglo figura Cobrado al inquilino', true);
+  await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').click();
   await emp.waitForSelector('#toast:has-text("Primero deshacé los cobros")');
   const cobrado = await cuandoSeVea(() => arreglo('Vidrio roto'), (x) => !!x?.movimientoId);
-  ok('no se anula si ese mes tiene cobros', !cobrado.anulado);
+  ok('no se anula si ese mes tiene cobros', !!cobrado.movimientoId && !cobrado.historial.some((h) => h.etapa === 'Pago anulado'));
   await ir(admin, '#/cobranzas');
   await cobro(admin).locator('[data-accion="deshacer-cobro"]').click();
   await cobro(admin).locator('[data-accion="cobrar"]').waitFor();
   // el empleado no puede anular hasta que le llegue que el administrador deshizo el cobro
   await cuandoSeVea(() => emp.evaluate(async (id) => { const m = await import('/src/services/datos.js'); return m.datos().pagos.find((p) => p.id === id)?.cobros?.length; }, `${ids.contrato}_${PERIODO}`), (n) => n === 0);
   await ir(emp, '#/arreglos?t=arreglados');
-  await fila(emp, 'Vidrio roto').locator('[data-accion="anular-arreglo"]').click();
+  await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').click();
   await emp.waitForSelector('#confirmarBtn');
-  ok('anular pide confirmación', (await texto(emp, '.modal-box')).includes('¿Anular el arreglo'));
+  ok('anular pide confirmación', (await texto(emp, '.modal-box')).includes('¿Anular el pago al técnico'));
   await emp.click('#confirmarBtn');
-  await fila(emp, 'Vidrio roto').locator('.badge:has-text("anulado")').waitFor();
-  todo = await cuandoSeVea(base, (t) => {
-    const x = t.arreglos.find((y) => y.descripcion === 'Vidrio roto');
-    return x.anulado && t.movimientos.find((m) => m.id === x.movimientoId).anulado;
-  });
+  await emp.waitForSelector('#toast:has-text("Pago anulado")');
+  todo = await cuandoSeVea(base, (t) => !t.arreglos.find((y) => y.descripcion === 'Vidrio roto').movimientoId);
   a = todo.arreglos.find((x) => x.descripcion === 'Vidrio roto');
-  ok('se anulan el arreglo y su movimiento, sin borrarlos', a.anulado && todo.movimientos.find((m) => m.id === a.movimientoId).anulado);
+  ok('el arreglo vuelve a estar a pagar, con lo suyo, y su movimiento queda anulado', a.etapa === 'Arreglado' && a.costo === 12000 && a.especialista === 'Vidriero de prueba' && !!a.fechaArreglado
+    && !['movimientoId', 'cuentaId', 'fechaPago', 'periodoCargo', 'anulado'].some((k) => k in a) && a.tuvoPago === true && !!todo.movimientos.find((m) => m.id === cobrado.movimientoId).anulado);
+  ok('en el historial queda quién anuló y cuándo', a.historial.at(-1).etapa === 'Pago anulado' && a.historial.at(-1).por === 'empleadoArreglos1' && !!a.historial.at(-1).fecha);
+  await ir(emp, '#/arreglos?t=apagar');
+  await fila(emp, 'Vidrio roto').waitFor();
+  ok('y se ve en A pagar', true);
   await ir(emp, '#/cobranzas');
   await cobro(emp).waitFor();
   ok('anulado, deja de sumarse al alquiler', (await cobro(emp).innerText()).includes('$ 100.000'));
+
+  // ---------- pagar de nuevo, liquidar, y anular ----------
+  await abrirPago(emp, 'Vidrio roto');
+  await emp.selectOption('#arQuien', 'propietario');
+  await pagarDesde(emp, 'Banco Uno');
+  const repagado = await cuandoSeVea(() => arreglo('Vidrio roto'), (x) => !!x?.movimientoId);
+  ok('se puede volver a pagar, con otro movimiento', !!repagado.movimientoId && repagado.movimientoId !== cobrado.movimientoId && !('periodoCargo' in repagado));
+  await ir(admin, `#/propietarios/${ids.beto}`);
+  await admin.waitForSelector('#fichaGastos:has-text("Pérdida de gas")');
+  await admin.click('[data-accion="emitir-liquidacion"]');
+  await admin.click('#lqEmitir');
+  await admin.waitForSelector('#lqVista');
+  ok('entra en la liquidación del propietario', (await texto(admin, '#lqVista')).includes('Arreglo – Pérdida de gas') && (await texto(admin, '#lqVista')).includes('$ -8.000'));
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await ir(emp, '#/arreglos?t=arreglados');
+  await fila(emp, 'Pérdida de gas').locator('[data-accion="anular-pago-arreglo"]').click();
+  await emp.waitForSelector('#toast:has-text("ya está en la liquidación N° 0001")');
+  ok('ya liquidado no se anula el pago y se dice en cuál', (await emp.locator('#modalOverlay.show').count()) === 0 && !!(await arreglo('Pérdida de gas')).movimientoId);
+  await ir(admin, `#/propietarios/${ids.beto}`);
+  await admin.click('[data-accion="anular-liquidacion"]');
+  await admin.click('#confirmarBtn');
+  await cuandoSeVea(base, (t) => t.liquidaciones[0].estado === 'Anulada');
+  await anularPago(emp, 'Pérdida de gas');
+  await emp.click('#confirmarBtn');
+  todo = await cuandoSeVea(base, (t) => !t.arreglos.find((x) => x.descripcion === 'Pérdida de gas').movimientoId);
+  ok('anulada la liquidación, el pago se anula y la plata vuelve a la cuenta', !todo.arreglos.find((x) => x.descripcion === 'Pérdida de gas').movimientoId && !!todo.movimientos.find((m) => m.id === mov.id).anulado);
+
+  // ---------- el que tuvo un pago no se borra: el administrador lo anula ----------
+  await ir(emp, '#/arreglos?t=apagar');
+  await fila(emp, 'Pérdida de gas').waitFor();
+  ok('el empleado no puede anular el arreglo', (await emp.locator('[data-accion="anular-arreglo"]').count()) === 0);
+  await ir(admin, '#/arreglos?t=apagar');
+  await fila(admin, 'Pérdida de gas').locator('[data-accion="anular-arreglo"]').waitFor();
+  ok('con un pago anulado, el administrador ve "Anular arreglo" y no "Borrar"', (await fila(admin, 'Pérdida de gas').locator('[data-accion="borrar-arreglo"]').count()) === 0);
+  const vivos = (t) => t.movimientos.filter((m) => !m.anulado).map((m) => m.id).sort().join();
+  const antesDeAnular = await base();
+  await fila(admin, 'Pérdida de gas').locator('[data-accion="anular-arreglo"]').click();
+  await admin.click('#arAnular');
+  await admin.waitForSelector('#toast:has-text("Escribí el motivo")');
+  await admin.fill('#arMotivo', 'Cargado dos veces');
+  await admin.click('#arAnular');
+  await admin.waitForSelector('#toast:has-text("Arreglo anulado")');
+  await fila(admin, 'Pérdida de gas').waitFor({ state: 'detached' });
+  todo = await cuandoSeVea(base, (t) => !!t.arreglos.find((x) => x.descripcion === 'Pérdida de gas').anulado);
+  a = todo.arreglos.find((x) => x.descripcion === 'Pérdida de gas');
+  ok('sale de A pagar, con su motivo y sin tocar la caja', a.anulado.motivo === 'Cargado dos veces' && !!a.anulado.por && vivos(todo) === vivos(antesDeAnular) && todo.movimientos.length === antesDeAnular.movimientos.length);
+  await ir(admin, '#/arreglos?t=arreglados');
+  await fila(admin, 'Pérdida de gas').locator('.badge:has-text("anulado")').waitFor();
+  ok('se ve en Arreglados como anulado, con el motivo y sin botones', (await fila(admin, 'Pérdida de gas').innerText()).includes('Cargado dos veces') && (await fila(admin, 'Pérdida de gas').locator('button').count()) === 0);
+
+  // ---------- los de antes: pagados al marcarlos (sin fechaPago) y anulados ----------
+  await admin.evaluate(async ({ propertyId, ownerId, cuentaId, fecha }) => {
+    // se cargan por la API del emulador, como administrador de la base: hoy la app ya no los escribe así
+    const campos = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'object' ? { mapValue: { fields: campos(v) } } : { stringValue: v }]));
+    const viejo = { propertyId, ownerId, etapa: 'Arreglado', especialista: 'Herrero', costo: 500, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: fecha, fechaArreglado: fecha, cuentaId };
+    for (const [id, extra] of [['v1', { descripcion: 'Reja vieja', movimientoId: 'mv1' }], ['v2', { descripcion: 'Portón viejo', movimientoId: 'mv2', anulado: { por: 'x', motivo: 'Arreglo anulado' } }]]) {
+      const r = await fetch(`http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/arreglos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: campos({ ...viejo, ...extra }) }) });
+      if (!r.ok) throw new Error(await r.text());
+    }
+  }, { propertyId: ids.tres, ownerId: ids.beto, cuentaId: ids['Banco Uno'], fecha: ARRANQUE });
+  await ir(admin, '#/arreglos?t=arreglados');
+  await fila(admin, 'Reja vieja').waitFor();
+  await fila(admin, 'Portón viejo').locator('.badge:has-text("anulado")').waitFor();
+  ok('uno viejo figura pagado y uno ya anulado sigue como anulado, sin botón', (await fila(admin, 'Reja vieja').innerText()).includes('Pagado al técnico') && (await fila(admin, 'Portón viejo').locator('button').count()) === 0);
+  await ir(admin, '#/arreglos?t=apagar');
+  ok('ninguno de los dos aparece en A pagar', (await fila(admin, 'Reja vieja').count()) === 0 && (await fila(admin, 'Portón viejo').count()) === 0);
 
   // ---------- borrar lo cargado por error (solo el administrador) ----------
   await alta(admin, { propiedad: 'tres', que: 'Cargado por error' });

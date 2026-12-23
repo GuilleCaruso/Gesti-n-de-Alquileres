@@ -1,5 +1,6 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
 import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+import { fechaDePago } from './arreglos.js';
 import { conCargos } from './cargos.js';
 import { garantesDe } from './consultas.js';
 import { ESTADOS_ENTRADA } from './entrada.js';
@@ -64,10 +65,10 @@ function hojasArreglos({ personas, propiedades, contratos, cuentas = [], arreglo
   if (!arreglos.length) return [];
   const buscar = (lista, id) => lista.find((x) => x.id === id);
   return [{ sheet: 'Arreglos', data: [
-    ['Fecha de aviso', 'Dirección', 'Propietario', 'Descripción', 'Especialista', 'Urgente', 'Etapa', 'Costo', 'Moneda', 'Paga', 'Mes del cargo', 'Fecha de arreglado', 'Cuenta', 'N° contrato', 'Historial', 'Observaciones', 'Anulado'],
+    ['Fecha de aviso', 'Dirección', 'Propietario', 'Descripción', 'Especialista', 'Urgente', 'Etapa', 'Costo', 'Moneda', 'Paga', 'Mes del cargo', 'Fecha de arreglado', 'Fecha de pago', 'Cuenta', 'N° contrato', 'Historial', 'Observaciones', 'Anulado'],
     ...arreglos.slice().sort((a, b) => String(b.fechaAviso || '').localeCompare(String(a.fechaAviso || ''))).map((a) => [
       fechaTexto(a.fechaAviso), buscar(propiedades, a.propertyId)?.direccion || '', a.ownerId ? nombre(buscar(personas, a.ownerId)) : 'Sin asignar', a.descripcion || '', a.especialista || '', siNo(a.urgente),
-      a.etapa || '', a.costo ?? null, pesosODolares(a.moneda), a.pagaQuien || '', a.periodoCargo || '', fechaTexto(a.fechaArreglado), buscar(cuentas, a.cuentaId)?.nombre || '', buscar(contratos, a.contractId)?.numero || '',
+      a.etapa || '', a.costo ?? null, pesosODolares(a.moneda), a.pagaQuien || '', a.periodoCargo || '', fechaTexto(a.fechaArreglado), fechaTexto(fechaDePago(a)), buscar(cuentas, a.cuentaId)?.nombre || '', buscar(contratos, a.contractId)?.numero || '',
       (a.historial || []).map((h) => `${fechaTexto(h.fecha)}: ${h.etapa}`).join(' | '), a.obs || '', a.anulado ? `Anulado: ${a.anulado.motivo || ''}` : '']),
   ] }];
 }

@@ -264,7 +264,7 @@ function vistaNuevo(d) {
   const manuales = activos.filter((f) => f.arranque === 'manual');
   const reparacion = activos.find((f) => f.arranque === 'reparacion');
   const tarjetas = manuales.map((f) => `<div class="card card-pad car-nuevo"><b>${esc(f.nombre)}</b>${boton('car-empezar', f.id, 'Empezar', 'btn-primary')}</div>`).join('');
-  const arreglos = d.arreglosAbiertos.map((a) => `<option value="${esc(a.id)}">${esc(tituloArreglo(d, a))}</option>`).join('');
+  const arreglos = d.arreglosAbiertos.filter((a) => !a.anulado).map((a) => `<option value="${esc(a.id)}">${esc(tituloArreglo(d, a))}</option>`).join('');
   const rep = !reparacion ? '' : `<div class="card card-pad car-nuevo"><b>${esc(reparacion.nombre)}</b>
     ${arreglos ? `<div class="field"><label for="carArreglo">Arreglo</label><select id="carArreglo">${arreglos}</select></div>${boton('car-reparacion', reparacion.id, 'Empezar', 'btn-primary')}`
     : '<span class="cell-sub">No hay arreglos abiertos. Cargalo primero en Arreglos.</span>'}</div>`;

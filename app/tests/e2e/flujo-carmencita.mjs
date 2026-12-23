@@ -158,8 +158,12 @@ try {
   ok('el panel de Carmencita sin tareas', true);
   await ir(emp, '#/carmencita?t=flujos');
   ok('la empleada no ve la pestaña Flujos', (await emp.locator('[data-param="t"][data-valor="flujos"]').count()) === 0);
+  // uno anulado estando En curso no se ofrece
+  await sembrar('arreglos/arAnulado', { propertyId: 'p2', ownerId: 'dueno1', descripcion: 'Cargado dos veces', etapa: 'En curso', fechaAviso: dia(), moneda: 'ARS', pagaQuien: 'propietario', historial: [], tuvoPago: true, anulado: { por: 'x', motivo: 'x' } });
   await ir(emp, '#/carmencita?t=nuevo');
   await emp.waitForSelector('#carArreglo');
+  const llego = await cuandoSeVea(() => enApp(emp, async () => (await import('/src/services/datos.js')).datos().arreglosAbiertos?.some((a) => a.id === 'arAnulado')), Boolean);
+  ok('un arreglo anulado no se ofrece para empezar una reparación', llego && (await emp.locator('#carArreglo option[value="arAnulado"]').count()) === 0 && (await emp.locator('#carArreglo option[value="ar1"]').count()) === 1);
   await emp.selectOption('#carArreglo', 'ar1');
   await emp.click('[data-accion="car-reparacion"]');
   await emp.waitForSelector('#confirmarBtn');

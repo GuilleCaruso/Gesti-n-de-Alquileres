@@ -6,12 +6,12 @@ import { conEstado } from './negocio.js';
 const centavos = (n) => Math.round((n || 0) * 100);
 const concepto = (tipo, detalle) => (detalle ? `${tipo} – ${detalle}` : tipo);
 
-// Todo lo cargado a inquilinos que sigue vigente: gastos, y arreglos ya arreglados (pagados al especialista).
+// Todo lo cargado a inquilinos que sigue vigente: gastos, y arreglos ya pagados al técnico (con movimiento).
 function vigentes(gastos = [], arreglos = []) {
   const cargo = (x, origen, texto, monto) => ({ contractId: x.contractId, periodo: x.periodoCargo, cargo: { id: x.id, origen, concepto: texto, monto, ownerId: x.ownerId || null } });
   return [
     ...gastos.filter((g) => g.aCargo === 'inquilino' && !g.anulado).map((g) => cargo(g, 'gasto', concepto(g.tipo, g.detalle), g.monto)),
-    ...arreglos.filter((a) => a.pagaQuien === 'inquilino' && a.etapa === 'Arreglado' && !a.anulado).map((a) => cargo(a, 'arreglo', concepto('Arreglo', a.descripcion), a.costo)),
+    ...arreglos.filter((a) => a.pagaQuien === 'inquilino' && a.etapa === 'Arreglado' && !!a.movimientoId && !a.anulado).map((a) => cargo(a, 'arreglo', concepto('Arreglo', a.descripcion), a.costo)),
   ];
 }
 

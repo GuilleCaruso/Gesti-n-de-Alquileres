@@ -108,7 +108,7 @@ try {
   // Inicio ya no está en los grupos (se entra por el logo): se suma a mano
   const menu = ['/inicio', ...await admin.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];
   ok(`el menú tiene ${menu.length} pantallas`, menu.length >= 13);
-  const rutas = [...menu, '/aumentos?filtro=proximo', '/aumentos?filtro=manuales', '/aumentos?ver=todos', '/caja/cta1', '/propietarios/per01',
+  const rutas = [...menu, '/aumentos?filtro=proximo', '/aumentos?filtro=manuales', '/aumentos?ver=todos', '/caja/cta1', '/arreglos?t=encurso', '/arreglos?t=arreglados', '/arreglos?t=apagar', '/propietarios/per01',
     '/propiedades/pro01', '/propiedades/pro01?tab=contrato', '/propiedades/pro01?tab=cobros', '/carmencita', '/carmencita?vista=mes', '/propietarios?t=liquidados', '/propietarios?t=aliquidar', '/propietarios?t=emitidas', '/propietarios?t=faltantes', '/propietarios?t=pagados'];
   for (const r of rutas) await pantalla(admin, '', r);
 
@@ -128,6 +128,9 @@ try {
   await ventana(admin, '', '/arreglos', 'nuevo arreglo', boton('[data-accion="nuevo-arreglo"]'));
   await ventana(admin, '', '/arreglos', 'editar arreglo', boton('#view tbody button:text-is("Editar")'));
   await ventana(admin, '', '/arreglos', 'arreglo terminado', boton('#view tbody button:text-is("Arreglado")'));
+  await ventana(admin, '', '/arreglos?t=apagar', 'pagar arreglo', boton('#view tbody button:text-is("Registrar pago")'));
+  await ventana(admin, '', '/arreglos?t=apagar', 'editar arreglo a pagar', boton('#view tbody button:text-is("Editar")'));
+  await ventana(admin, '', '/arreglos?t=apagar', 'anular arreglo', boton('[data-accion="anular-arreglo"]'));
   await ventana(admin, '', '/caja', 'transferir', boton('[data-accion="transferir"]'));
   await ventana(admin, '', '/caja', 'retirar honorarios', boton('[data-accion="retirar-honorarios"]'));
   await ventana(admin, '', '/configuracion', 'nueva cuenta', boton('[data-accion="nueva-cuenta"]'));
@@ -154,7 +157,7 @@ try {
 
   const emp = await app.nueva('empleado');
   const menuEmp = ['/inicio', ...await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];
-  for (const r of menuEmp) await pantalla(emp, 'empleado ', r);
+  for (const r of [...menuEmp, '/arreglos?t=apagar']) await pantalla(emp, 'empleado ', r);
 
   console.log(`${miradas.length} pantallas y ventanas miradas`);
   for (const c of CONOCIDAS) if (cortes.has(c)) console.log(`CONOCIDA ${c} — se corrige en el rediseño`);

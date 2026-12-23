@@ -34,7 +34,7 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 19. Actualización de alquiler por contrato: ICL, IPC, porcentaje fijo o personalizado; cada 3, 4, 6 o 12 meses; con historial.
 20. Honorarios por contrato: porcentaje (habitual 5%) o monto fijo mensual. Se calculan sobre lo que se liquida al propietario: si expensas o servicios no van a la liquidación, no se cobran honorarios sobre ellos.
 21. Recibos sin duplicado. Recibos del mes por el importe completo, dos por hoja A4.
-22. Arreglos: Pendiente → En curso → Arreglado → Pagado. "Arreglado" = terminado y ya pagado al especialista por la inmobiliaria. Si paga el propietario, se descuenta en la liquidación del mes si todavía no se le pagó; si ya se le pagó, en la del mes siguiente. Pasa a "Pagado" cuando esa liquidación se marca pagada.
+22. Arreglos: Pendiente → En curso → Arreglado → A pagar → Pagado al técnico. "Arreglado" = el trabajo está terminado; no mueve plata ni le suma nada a nadie. "A pagar" = arreglado y falta pagarle al técnico. Recién al registrar ese pago (con la fecha en que se pagó) sale la plata de la cuenta y entra en la cuenta del dueño o del inquilino. Si paga el propietario, se descuenta en la liquidación del mes si todavía no se le pagó; si ya se le pagó, en la del mes siguiente, y pasa a "Liquidado" cuando esa liquidación se marca pagada. Si paga el inquilino, se suma al alquiler del mes elegido y pasa a "Cobrado al inquilino" cuando paga ese mes. (Cambiada por Mariano el 23/12/2026; antes "Arreglado" quería decir terminado y ya pagado.)
 23. No se administran propiedades en venta.
 24. No se cargan gastos de la oficina en Caja.
 

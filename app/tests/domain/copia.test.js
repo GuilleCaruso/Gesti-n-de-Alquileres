@@ -97,8 +97,11 @@ describe('copia de seguridad', () => {
     const hojas = hojasCopia({ ...datos, cuentas, movimientos: [], arreglos });
     expect(hojas.at(-1).sheet).toBe('Arreglos');
     const hoja = hojas.at(-1).data;
+    expect(hoja[0].slice(11, 13)).toEqual(['Fecha de arreglado', 'Fecha de pago']);
+    expect(hojasCopia({ ...datos, cuentas, movimientos: [], arreglos: [{ ...arreglos[0], fechaPago: '2026-12-09' }] }).at(-1).data[1][12]).toBe('09/12/2026');
+    expect(hojasCopia({ ...datos, cuentas, movimientos: [], arreglos: [{ ...arreglos[0], movimientoId: undefined }] }).at(-1).data[1][12]).toBe('');
     expect(hoja[1].slice(0, 8)).toEqual(['05/12/2026', 'Belgrano 1', 'Sin asignar', 'Pintura', '', 'No', 'Pendiente', null]);
-    expect(hoja[2]).toEqual(['01/12/2026', 'Belgrano 1', 'Gómez, Ana', 'Pérdida', 'Plomero de prueba', 'Sí', 'Arreglado', 300, 'Pesos', 'inquilino', '2026-12', '03/12/2026', 'Cuenta A', '76', '01/12/2026: Pendiente | 03/12/2026: Arreglado', 'x', '']);
+    expect(hoja[2]).toEqual(['01/12/2026', 'Belgrano 1', 'Gómez, Ana', 'Pérdida', 'Plomero de prueba', 'Sí', 'Arreglado', 300, 'Pesos', 'inquilino', '2026-12', '03/12/2026', '03/12/2026', 'Cuenta A', '76', '01/12/2026: Pendiente | 03/12/2026: Arreglado', 'x', '']);
     expect(JSON.parse(copiaCompleta({ ...datos, arreglos }, '2026-12-05T12:00:00.000Z')).arreglos.map((a) => a.id)).toEqual(['a1', 'a2']);
     expect(hojasCopia({ ...datos, arreglos: [] }).map((h) => h.sheet)).not.toContain('Arreglos');
   });

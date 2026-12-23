@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { anulables, armarTransferencia, idMitad } from '../../src/domain/caja.js';
-import { anularArregloPermitido } from '../../src/domain/arreglos.js';
+import { anularPagoPermitido } from '../../src/domain/arreglos.js';
 import { puedeAnularGasto } from '../../src/domain/gastos.js';
 import { cargadoHoy, puedeAnularLoCargado } from '../../src/domain/permisos.js';
 
@@ -32,12 +32,17 @@ describe('el empleado anula solo lo que cargó él, el mismo día', () => {
     expect(puedeAnularGasto(g({ creadoEn: marcaServidor(ayer) }), cuentas, emp, ahora)).toBe(false);
     expect(puedeAnularGasto(g({ creadoPor: 'a', creadoEn: marcaServidor(ayer) }), cuentas, admin, ahora)).toBe(true);
   });
-  test('arreglos: cuenta quién y cuándo lo pasó a Arreglado, no quién cargó el pedido', () => {
-    const a = (por, fecha) => ({ etapa: 'Arreglado', cuentaId: 'banco', creadoPor: 'a', historial: [{ etapa: 'Pendiente', fecha: '2026-12-01', por: 'a' }, { etapa: 'Arreglado', fecha, por }] });
-    expect(anularArregloPermitido(a('e', '2026-12-05'), cuentas, emp, ahora)).toBe(true);
-    expect(anularArregloPermitido(a('a', '2026-12-05'), cuentas, emp, ahora)).toBe(false);
-    expect(anularArregloPermitido(a('e', '2026-12-04'), cuentas, emp, ahora)).toBe(false);
-    expect(anularArregloPermitido(a('a', '2026-12-04'), cuentas, admin, ahora)).toBe(true);
+  test('arreglos: cuenta quién y cuándo le pagó al técnico, no quién cargó el pedido', () => {
+    const a = (por, fecha) => ({ etapa: 'Arreglado', movimientoId: 'm', cuentaId: 'banco', creadoPor: 'a', historial: [{ etapa: 'Pendiente', fecha: '2026-12-01', por: 'a' }, { etapa: 'Arreglado', fecha, por }] });
+    expect(anularPagoPermitido(a('e', '2026-12-05'), cuentas, emp, ahora)).toBe(true);
+    expect(anularPagoPermitido(a('a', '2026-12-05'), cuentas, emp, ahora)).toBe(false);
+    expect(anularPagoPermitido(a('e', '2026-12-04'), cuentas, emp, ahora)).toBe(false);
+    expect(anularPagoPermitido(a('a', '2026-12-04'), cuentas, admin, ahora)).toBe(true);
+    // con el pago aparte: cuenta el último pago, no quién lo marcó arreglado
+    const pago = (por, fecha) => { const x = a(por === 'e' ? 'a' : 'e', '2026-12-05'); return { ...x, fechaPago: fecha, historial: [...x.historial, { etapa: 'Pago al técnico', fecha, por }] }; };
+    expect(anularPagoPermitido(pago('e', '2026-12-05'), cuentas, emp, ahora)).toBe(true);
+    expect(anularPagoPermitido(pago('a', '2026-12-05'), cuentas, emp, ahora)).toBe(false);
+    expect(anularPagoPermitido(pago('e', '2026-12-04'), cuentas, emp, ahora)).toBe(false);
   });
   test('transferencias: las dos mitades propias y de hoy', () => {
     const movs = [{ id: 'i', cuentaId: 'banco', tipo: 'ingreso', monto: 100, reparto: [{ titular: 'prop:x', monto: 100 }] }];

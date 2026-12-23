@@ -40,10 +40,10 @@ Nada por ahora.
 25. Un contrato que empieza después del día de vencimiento figura "Vencido" desde el primer día. (11/12)
 26. En Cobranzas, al retroceder a un mes anterior a los cargados, un mes pagado puede figurar como no cobrado. (10/12)
 27. "Deshacer" devuelve las expensas y servicios del contrato solo desde el aviso que aparece al cobrar, no desde el botón de la fila, y no cambia el importe del mes que queda pendiente. (10/12)
-28. Si el neto en pesos es a favor y el de dólares en contra, al pagar los pesos la liquidación queda "Pagada" y un arreglo en dólares de ella figura "Pagado". (05/12)
+28. Si el neto en pesos es a favor y el de dólares en contra, al pagar los pesos la liquidación queda "Pagada" y un arreglo en dólares de ella figura "Liquidado". (05/12)
 29. Si después de emitir se corrige el propietario de un contrato, la reimpresión puede repartir distinto las líneas de cobrado y honorarios (los totales no cambian). (05/12)
 30. Gráfico "Cobrado por mes": solo en pesos, y no muestra un cobro de los últimos 6 meses que corresponda a un mes de hace más de un año. (06/12)
-31. El "Pagado" de un arreglo a cargo del inquilino mira los cobros ya leídos (el último año, o más si hay deuda que controlar). (05/12)
+31. El "Cobrado al inquilino" de un arreglo mira los cobros ya leídos (el último año, o más si hay deuda que controlar). (05/12)
 32. Carmencita: cambiar una recurrente de semanal a mensual (o al revés) puede crear otra tarea en el mismo período. (11/12)
 33. Carmencita: ya no se pone al día período por período. Si nadie abre la app entre el día de una mensual y fin de mes (o entre el día de una semanal y el domingo), esa tarea no se crea. Tampoco la de los lunes si la primera apertura de la semana es el domingo. (13/12)
 34. Carmencita: lo que se anuncia como anticipado ("Se crea el…") solo mira los casos abiertos: en un caso raro (cambiar el día de una recurrente ya hecha, o una renovación cerrada antes de cumplir los 60 días) puede anunciar una que no se va a crear. (13/12)
@@ -63,6 +63,7 @@ Nada por ahora.
 46. El administrador ahora lee además las liquidaciones al entrar en Inicio: suma al cupo diario de Firestore. (14/12)
 
 89. Servicios de complejo: hasta 5 propiedades por pago (más, en varios pagos). Es un margen calculado sobre el límite de Firebase de 20 lecturas por lote, `getAfter()` incluido; no se midió en un proyecto real. Reemplaza la prueba manual en caruso-pruebas, por decisión de Mariano. (23/12)
+91. Arreglos: al publicar el cambio del 23/12, una ventana que haya quedado abierta con la versión anterior no puede pagar ni anular un arreglo (la base lo rechaza y no queda nada a medias), y muestra los que están a pagar como si ya estuvieran pagados, hasta que se recargue. No le suma nada al inquilino: sin pagar no tienen mes de cargo. (23/12)
 90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
 
 ## Casos raros, datos viejos y crecimiento
@@ -110,6 +111,7 @@ Nada por ahora.
 85. Una liquidación en pesos que redondea a $ 0, con la plata del propietario en varias cuentas, deja un cruce de menos de $ 1.000 entre cuentas hasta el próximo pago, y puede mostrar en una cuenta más honorarios retirables de los que tiene. (16/12)
 87. Propietarios, vista del empleado: si una liquidación del mes incluye movimientos de cuentas solo del administrador, "Pagados con faltantes" y "Pagado" le quedan en "Cargando…". (19/12)
 86. Un cobro parcial que no supera los honorarios fijos, en un mes ya adelantado, aparece en la liquidación siguiente con neto $ 0. (16/12)
+92. Arreglos: que no se anule el pago de uno que está en una liquidación vigente lo controla la app (pregunta al abrir y al confirmar), no la base; igual que en los servicios de complejo. La base tampoco verifica que `fechaPago` sea la fecha del movimiento. (23/12)
 
 ## Para volver atrás una versión
 

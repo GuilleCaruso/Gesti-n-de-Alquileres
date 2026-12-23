@@ -2,7 +2,7 @@
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { aLiquidar, clasificarLiquidados, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
-import { arregladosDelMes, arreglosPorEtapa, ETAPAS_ABIERTAS } from '../../domain/arreglos.js';
+import { arreglosAPagar, arreglosPorEtapa, ETAPAS_ABIERTAS, fechaDePago, pagadosDelMes } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, deudas, estadoPropiedad, nombreCompleto, pagoDelMes } from '../../domain/consultas.js';
 import { gastosDelMes } from '../../domain/gastos.js';
 import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedadesDe, propietarios, saldoPorCuentas, saldoPropietario } from '../../domain/propietarios.js';
@@ -140,7 +140,7 @@ function avisos(d, perfil, id) {
 function gastosYArreglos(d, id, periodo) {
   const filas = [
     ...gastosDelMes(d.gastos, periodo, { ownerId: id }).map((g) => ({ fecha: g.fecha, propertyId: g.propertyId, texto: 'Gasto – ' + g.tipo + (g.detalle ? ' – ' + g.detalle : ''), monto: g.monto, moneda: g.moneda, anulado: g.anulado, paga: g.aCargo })),
-    ...arregladosDelMes(d.arreglos, periodo, { ownerId: id }).map((a) => ({ fecha: a.fechaArreglado, propertyId: a.propertyId, texto: 'Arreglo – ' + a.descripcion, monto: a.costo, moneda: a.moneda, anulado: a.anulado, paga: a.pagaQuien })),
+    ...pagadosDelMes(d.arreglos, periodo, { ownerId: id }).map((a) => ({ fecha: fechaDePago(a), propertyId: a.propertyId, texto: 'Arreglo – ' + a.descripcion, monto: a.costo, moneda: a.moneda, anulado: a.anulado, paga: a.pagaQuien })),
   ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => `<tr>
     <td class="tnum">${fdate(x.fecha)}</td><td>${esc(direccion(d, x.propertyId))}</td>
     <td>${esc(x.texto)}${x.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${x.paga === 'inquilino' ? '<div class="cell-sub">a cargo del inquilino</div>' : ''}</td>
@@ -180,8 +180,8 @@ function vistaFicha(d, perfil, id, params) {
   const contratos = contratosActivos(d.contratos).filter((c) => c.ownerId === id)
     .sort((a, b) => compararTexto(direccion(d, a.propertyId), direccion(d, b.propertyId)))
     .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${alquilerHtml(c, hoyIso())}</td></tr>`);
-  const abiertos = ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id }))
-    .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${esc(a.etapa)}</td></tr>`);
+  const abiertos = [...ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id })), ...arreglosAPagar(d.arreglos, { ownerId: id })]
+    .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente && a.etapa !== 'Arreglado' ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${a.etapa === 'Arreglado' ? 'Arreglado <span class="badge badge-neutral">a pagar</span>' : esc(a.etapa)}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');
   return `<div style="margin-bottom:10px;"><button class="btn btn-sm btn-ghost" data-nav="${esc(volver)}">${icon('back')}Propietarios</button></div>
     <div class="page-head"><div><h1 class="page-title">${esc(nombreCompleto(p))}</h1><div class="page-sub">${esc(contacto || 'Sin datos de contacto')}</div></div>
@@ -194,7 +194,7 @@ function vistaFicha(d, perfil, id, params) {
     ${seccion('En qué cuentas está', cuentas.length ? tabla([['Cuenta'], ['Suyo', true]], cuentas) : nada('No tiene plata en ninguna cuenta'), 'fichaCuentas')}
     ${seccion('Propiedades', suyas.length ? tabla([['Propiedad'], ['Contrato e inquilino'], ['Estado'], [`Pago del mes<div class="cell-sub">${periodoLabel(periodo)}</div>`]], suyas) : nada('No tiene propiedades cargadas'), 'fichaPropiedades')}
     ${seccion('Contratos activos', contratos.length ? tabla([['Contrato'], ['Propiedad'], ['Inquilino'], ['Alquiler', true]], contratos) : nada('No tiene contratos activos'), 'fichaContratos')}
-    ${seccion('Arreglos sin terminar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar'), 'fichaArreglos')}
+    ${seccion('Arreglos sin terminar o a pagar', abiertos.length ? tabla([['Aviso'], ['Propiedad'], ['Arreglo'], ['Etapa']], abiertos) : nada('No hay arreglos sin terminar ni a pagar'), 'fichaArreglos')}
     ${gastosYArreglos(d, id, periodo)}
     ${seccion('Liquidaciones', listaLiquidaciones(d, perfil, id), 'fichaLiquidaciones')}
     ${adelantadosDelDueno(d, perfil, id)}`;

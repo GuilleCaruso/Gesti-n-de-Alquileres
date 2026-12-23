@@ -423,11 +423,12 @@ service cloud.firestore {
         return !egresoEnEfectivo(nuevo())
           || (getAfter(ruta).data.movimientoId == id && (o.tipo == 'gasto' ? !exists(ruta) : !('movimientoId' in get(ruta).data)));
       }
-      // al anular: su gasto o arreglo queda anulado en el mismo lote
+      // al anular: su gasto queda anulado en el mismo lote, o el arreglo que lo tenía lo suelta en el mismo lote
       function seAnulaConSuDocumento() {
         let ruta = documentoDe(resource.data.origen);
         return !egresoEnEfectivo(resource.data)
-          || (existsAfter(ruta) && getAfter(ruta).data.get('movimientoId', null) == id && 'anulado' in getAfter(ruta).data);
+          || (existsAfter(ruta) && (getAfter(ruta).data.get('movimientoId', null) == id ? 'anulado' in getAfter(ruta).data
+            : resource.data.origen.tipo == 'arreglo' && get(ruta).data.get('movimientoId', null) == id && !('movimientoId' in getAfter(ruta).data)));
       }
       // la única modificación: agregar "anulado" (una sola vez)
       function soloAnula() {
@@ -492,7 +493,8 @@ service cloud.firestore {
     }
 
     // ---------- arreglos ----------
-    // se cargan y se cambian mientras no movieron plata; al pasar a "Arreglado" quedan fijos y solo se anulan.
+    // se cargan y se cambian mientras no movieron plata (también en "Arreglado": hecho, falta pagarle al técnico).
+    // con el pago quedan fijos: solo se anula el pago, y vuelven a estar sin pagar, con la marca `tuvoPago`: esos no se borran, se anulan. Uno `anulado` no se toca más.
     match /arreglos/{id} {
       function nuevo() { return request.resource.data; }
       // regla 15: como los gastos, también desde la caja chica
@@ -502,35 +504,51 @@ service cloud.firestore {
           && nuevo().pagaQuien in ['propietario', 'inquilino']
           && !('anulado' in nuevo());
       }
-      function abierto() {
-        return datosBase() && nuevo().etapa in ['Pendiente', 'En curso']
-          && !('movimientoId' in nuevo()) && !('periodoCargo' in nuevo());
+      // la marca de que alguna vez se le pagó al técnico: la pone la anulación del pago y nadie la saca ni la agrega
+      function mismaMarca() { return nuevo().get('tuvoPago', false) == resource.data.get('tuvoPago', false); }
+      function esFecha(v) { return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+      function sinPago() {
+        return datosBase() && nuevo().etapa in ['Pendiente', 'En curso', 'Arreglado']
+          && (nuevo().etapa != 'Arreglado' || esFecha(nuevo().get('fechaArreglado', null)))
+          && !nuevo().keys().hasAny(['movimientoId', 'cuentaId', 'fechaPago', 'periodoCargo']);
       }
-      function arreglado() {
+      // el pago al técnico parte de un arreglo ya Arreglado y sin pagar
+      function sePaga() {
         let c = cuenta(nuevo().cuentaId);
-        return datosBase() && nuevo().etapa == 'Arreglado'
+        return datosBase() && resource.data.etapa == 'Arreglado' && nuevo().etapa == 'Arreglado'
           && nuevo().movimientoId is string && nuevo().cuentaId is string
           && nuevo().costo is number && nuevo().costo > 0
-          && nuevo().fechaArreglado is string
+          && nuevo().fechaArreglado is string && esFecha(nuevo().get('fechaPago', null))
           && nuevo().especialista is string && nuevo().especialista.size() > 0
           && nuevo().moneda == c.moneda && c.soloAdmin == false
           && (nuevo().pagaQuien == 'propietario' ? !('periodoCargo' in nuevo())
             : nuevo().contractId is string && nuevo().periodoCargo is string
               && nuevo().periodoCargo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'));
       }
-      function soloAnula() {
-        return nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
-          && !('anulado' in resource.data)
-          && firmada(nuevo().anulado);
+      // pierde lo del pago y nada más; en el historial se agrega quién lo anuló (el cuándo exacto queda en el movimiento)
+      function anulaElPago() {
+        let antes = resource.data.get('historial', []);
+        let ahora = nuevo().get('historial', []);
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['movimientoId', 'cuentaId', 'fechaPago', 'periodoCargo', 'historial', 'tuvoPago'])
+          && sinPago() && nuevo().get('tuvoPago', false) == true
+          && ahora.size() == antes.size() + 1 && (antes.size() == 0 || ahora[0:antes.size()] == antes) && ahora[antes.size()].por == request.auth.uid;
+      }
+      // tuvo un pago (ya anulado): no se borra, el administrador lo anula con motivo. No toca la caja
+      function seAnula() {
+        return esAdmin() && resource.data.get('tuvoPago', false) == true
+          && nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+          && firmada(nuevo().anulado) && nuevo().anulado.keys().hasOnly(['por', 'en', 'motivo'])
+          && nuevo().anulado.get('motivo', null) is string && nuevo().anulado.motivo.matches('.*\\S.*');
       }
       allow read: if activo();
       // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
-      allow create: if activo() && abierto() && (nuevo().creadoPor == request.auth.uid || esAdmin());
-      allow update: if activo() && nuevo().get('creadoPor', null) == resource.data.get('creadoPor', null) && (!('movimientoId' in resource.data)
-        ? abierto() || (arreglado() && cuentaPermitida(nuevo()) && conSuEgreso('arreglo', id, nuevo(), nuevo().costo))
-        : soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
-      // solo lo cargado por error: sin movimiento no tiene historia de plata
-      allow delete: if esAdmin() && !('movimientoId' in resource.data);
+      allow create: if activo() && sinPago() && !('tuvoPago' in nuevo()) && (nuevo().creadoPor == request.auth.uid || esAdmin());
+      // uno anulado no cambia más
+      allow update: if activo() && !('anulado' in resource.data) && nuevo().get('creadoPor', null) == resource.data.get('creadoPor', null) && (!('movimientoId' in resource.data)
+        ? (mismaMarca() && (sinPago() || (sePaga() && cuentaPermitida(nuevo()) && conSuEgreso('arreglo', id, nuevo(), nuevo().costo)))) || seAnula()
+        : anulaElPago() && cuentaPermitida(resource.data) && egresoAnulado(resource.data) && (resource.data.pagaQuien != 'inquilino' || mesSinCobros(resource.data)));
+      // solo lo cargado por error que nunca tuvo un pago (regla 12)
+      allow delete: if esAdmin() && !resource.data.keys().hasAny(['movimientoId', 'tuvoPago', 'anulado']);
     }
 
     // ---------- Carmencita (docs/caru.md) ----------

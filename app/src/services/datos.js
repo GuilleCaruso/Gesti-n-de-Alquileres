@@ -597,20 +597,28 @@ export async function anularLiquidacion(id, cambios, motivo, movimientos = []) {
 }
 
 // ---------- arreglos ----------
-// El paso a "Arreglado" y su movimiento, y la anulación de los dos, van en un solo lote.
-export async function guardarArreglado({ arregloId, cambios, movimientoId, movimiento }) {
+// Cambia campos de un arreglo y saca los de `quitar`.
+const sinCampos = (claves) => Object.fromEntries(claves.map((k) => [k, deleteField()]));
+export const cambiarArreglo = (id, cambios, quitar = []) => actualizar('arreglos', id, { ...cambios, ...sinCampos(quitar) });
+
+// El pago al técnico y su movimiento, y la anulación de los dos, van en un solo lote.
+export async function guardarPagoArreglo({ arregloId, cambios, movimientoId, movimiento }) {
   const lote = writeBatch(db);
   lote.update(doc(db, 'arreglos', arregloId), { ...cambios, ...firma() });
   crearEnLote(lote, { id: movimientoId, data: movimiento });
   await lote.commit();
 }
 
-export async function anularArreglo(arreglo, motivo) {
+// El arreglo suelta el movimiento (`quitar`: los campos del pago) y el movimiento queda anulado.
+export async function anularPagoArreglo(arreglo, { cambios, quitar }, motivo) {
   const lote = writeBatch(db);
-  lote.update(doc(db, 'arreglos', arreglo.id), marcaAnulado(motivo));
+  lote.update(doc(db, 'arreglos', arreglo.id), { ...cambios, ...sinCampos(quitar) });
   lote.update(doc(db, 'movimientos', arreglo.movimientoId), marcaAnulado(motivo));
   await lote.commit();
 }
+
+// Uno que tuvo un pago ya anulado: agrega solo `anulado`; la caja no se toca.
+export const anularArreglo = (id, motivo) => updateDoc(doc(db, 'arreglos', id), marcaAnulado(motivo));
 
 // "Deshacer" un borrado: el documento vuelve tal cual estaba.
 export const restaurarArreglo = (id, data) => setDoc(doc(db, 'arreglos', id), data);
