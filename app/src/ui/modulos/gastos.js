@@ -259,8 +259,8 @@ async function anular(d, perfil, id) {
     async () => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'); });
 }
 
-// Un pago de complejo con alguna parte ya liquidada no se anula. Devuelve true (y avisa) si está frenado o no se pudo saber.
-async function frenadoPorLiquidacion(gastos) {
+// Un pago de complejo (o de un arreglo) con alguna parte ya liquidada no se anula. Devuelve true (y avisa) si está frenado o no se pudo saber.
+export async function frenadoPorLiquidacion(gastos) {
   let liquidaciones;
   try { liquidaciones = (await liquidacionesCon(gastos.map((g) => g.movimientoId))).filter(liquidacionVigente); } catch (e) {
     console.error(e); aviso('No se pudieron revisar las liquidaciones. Revisá la conexión e intentá de nuevo.'); return true;

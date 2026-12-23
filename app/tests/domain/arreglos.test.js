@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { anularArregloPermitido, armarArreglado, armarArreglo, arregladosDelMes, arreglosPorEtapa, cambiarEtapa, diasDesde, estadoArreglo, resumenAbiertos, textoHace } from '../../src/domain/arreglos.js';
+import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, diasDesde, estadoArreglo, faltaPagar, fechaDePago, marcarArreglado, motivoDeAnulacion, pagadosDelMes, resumenAbiertos, sePuedeAnular, sePuedeBorrar, textoHace } from '../../src/domain/arreglos.js';
 import { cargosDelMes, conCargos } from '../../src/domain/cargos.js';
 import { cobrosDelMes, deudas } from '../../src/domain/consultas.js';
+import { saldoPropietario } from '../../src/domain/propietarios.js';
 
 const HOY = '2026-12-20';
 const admin = { uid: 'a', rol: 'admin', activo: true };
@@ -18,8 +19,11 @@ const alta = (extra = {}) => ({
   pagaQuien: 'propietario', etapa: 'Pendiente', obs: '', usuario: empleado, hoy: HOY, ...extra,
 });
 const pendiente = { id: 'a1', ...armarArreglo(alta()) };
+const hecho = (extra = {}) => ({ arreglo: pendiente, fecha: '2026-12-15', costo: 0, especialista: '', moneda: 'ARS', usuario: empleado, hoy: HOY, ...extra });
+const aPagar = { ...pendiente, ...marcarArreglado(hecho()) };
+// el pago de uno arreglado el 15/12
 const listo = (extra = {}) => ({
-  arreglo: pendiente, movimientoId: 'm1', propiedad: casa, contratos: [], fecha: '2026-12-15', costo: 30000, especialista: ' Plomero de prueba ', moneda: 'ARS',
+  arreglo: aPagar, movimientoId: 'm1', propiedad: casa, contratos: [], fecha: '2026-12-15', costo: 30000, especialista: ' Plomero de prueba ', moneda: 'ARS',
   cuenta: banco, pagaQuien: 'propietario', usuario: empleado, fechaArranque: '2026-12-01', hoy: HOY, ...extra,
 });
 
@@ -45,76 +49,107 @@ describe('alta y cambios antes de arreglar', () => {
     expect([c.etapa, c.historial.length, c.historial.at(-1).por]).toEqual(['En curso', 2, 'a']);
     expect(armarArreglo(alta({ anterior: pendiente, costo: 500 })).historial).toEqual(pendiente.historial);
     expect(armarArreglo(alta({ anterior: pendiente, etapa: 'En curso' })).historial).toHaveLength(2);
-    expect(() => cambiarEtapa({ ...pendiente, etapa: 'Arreglado' }, 'En curso', admin, HOY)).toThrow(/anular/);
-    expect(() => armarArreglo(alta({ anterior: { ...pendiente, etapa: 'Arreglado' } }))).toThrow(/anular/);
+    expect(() => cambiarEtapa({ ...pendiente, etapa: 'Arreglado', movimientoId: 'm1' }, 'En curso', admin, HOY)).toThrow(/anular/);
+    expect(() => armarArreglo(alta({ anterior: { ...pendiente, etapa: 'Arreglado', movimientoId: 'm1' } }))).toThrow(/anular/);
   });
 });
 
-describe('pasar a Arreglado', () => {
-  test('guarda los datos y arma el egreso con la parte del propietario', () => {
-    const { cambios, movimiento } = armarArreglado(listo());
-    expect(cambios).toMatchObject({ etapa: 'Arreglado', fechaArreglado: '2026-12-15', costo: 30000, moneda: 'ARS', especialista: 'Plomero de prueba', cuentaId: 'banco', movimientoId: 'm1', pagaQuien: 'propietario', ownerId: 'ana', contractId: null });
-    expect('periodoCargo' in cambios).toBe(false);
-    expect(cambios.historial.at(-1)).toEqual({ etapa: 'Arreglado', fecha: HOY, por: 'e' });
+describe('marcar arreglado: no mueve plata', () => {
+  test('sin especialista ni costo, y sin nada del pago', () => {
+    const cambios = marcarArreglado(hecho());
+    expect(cambios).toEqual({ etapa: 'Arreglado', fechaArreglado: '2026-12-15', costo: null, moneda: 'ARS', especialista: '', historial: [...pendiente.historial, { etapa: 'Arreglado', fecha: HOY, por: 'e' }] });
+    expect(marcarArreglado(hecho({ costo: 500, especialista: ' Plomero ' }))).toMatchObject({ costo: 500, especialista: 'Plomero' });
+    expect(faltaPagar(aPagar)).toBe(true);
+    expect(fechaDePago(aPagar)).toBe('');
+  });
+  test('la fecha: obligatoria, ni antes del aviso ni después de hoy', () => {
+    expect(() => marcarArreglado(hecho({ fecha: '' }))).toThrow(/fecha/);
+    expect(() => marcarArreglado(hecho({ fecha: '2026-12-09' }))).toThrow(/aviso/);
+    expect(() => marcarArreglado(hecho({ fecha: '2026-12-21' }))).toThrow(/posterior a hoy/);
+    expect(() => marcarArreglado(hecho({ costo: -1 }))).toThrow(/mayor que cero/);
+    expect(() => marcarArreglado(hecho({ moneda: '' }))).toThrow(/moneda/);
+    expect(() => marcarArreglado(hecho({ arreglo: aPagar }))).toThrow(/ya está/);
+  });
+  test('sin pagar se edita (sigue arreglado) y puede volver a En curso', () => {
+    const editado = armarArreglo(alta({ anterior: aPagar, etapa: 'Arreglado', fechaArreglado: '2026-12-16', costo: 700 }));
+    expect(editado).toMatchObject({ etapa: 'Arreglado', fechaArreglado: '2026-12-16', costo: 700, historial: aPagar.historial });
+    expect(() => armarArreglo(alta({ anterior: aPagar, etapa: 'Arreglado', fechaArreglado: '2026-12-01' }))).toThrow(/aviso/);
+    expect(() => armarArreglo(alta({ anterior: aPagar }))).toThrow(/cambió de etapa/);
+    expect(cambiarEtapa(aPagar, 'En curso', admin, HOY).etapa).toBe('En curso');
+  });
+});
+
+describe('registrar el pago al técnico', () => {
+  test('guarda los datos del pago y arma el egreso con la parte del propietario', () => {
+    const { cambios, movimiento } = armarPago(listo());
+    expect(cambios).toMatchObject({ fechaPago: '2026-12-15', costo: 30000, moneda: 'ARS', especialista: 'Plomero de prueba', cuentaId: 'banco', movimientoId: 'm1', pagaQuien: 'propietario', ownerId: 'ana', contractId: null });
+    expect('periodoCargo' in cambios || 'etapa' in cambios || 'fechaArreglado' in cambios).toBe(false);
+    expect(cambios.historial.at(-1)).toEqual({ etapa: 'Pago al técnico', fecha: HOY, por: 'e' });
     expect(movimiento).toEqual({
       cuentaId: 'banco', moneda: 'ARS', tipo: 'egreso', monto: 30000, fecha: '2026-12-15', reparto: [{ titular: 'prop:ana', monto: 30000 }],
       origen: { tipo: 'arreglo', id: 'a1', detalle: 'Pérdida en el baño – Calle Uno 100' }, propertyId: 'pr1', contractId: null, periodo: '2026-12', soloAdmin: false, creadoPor: 'e',
     });
   });
+  test('puede ser anterior al arreglo; el movimiento va con la fecha de pago', () => {
+    const { cambios, movimiento } = armarPago(listo({ fecha: '2026-12-03', contratos: [contrato] }));
+    expect([cambios.fechaPago, movimiento.fecha, movimiento.periodo, movimiento.contractId]).toEqual(['2026-12-03', '2026-12-03', '2026-12', 'c1']);
+  });
   test('toma el dueño actual; sin dueño va a "Sin asignar"', () => {
-    expect(armarArreglado(listo({ propiedad: { ...casa, ownerId: 'beto' } })).movimiento.reparto[0].titular).toBe('prop:beto');
-    expect(armarArreglado(listo({ propiedad: { ...casa, ownerId: '' } })).movimiento.reparto[0].titular).toBe('sinAsignar');
+    expect(armarPago(listo({ propiedad: { ...casa, ownerId: 'beto' } })).movimiento.reparto[0].titular).toBe('prop:beto');
+    expect(armarPago(listo({ propiedad: { ...casa, ownerId: '' } })).movimiento.reparto[0].titular).toBe('sinAsignar');
   });
   test('a cargo del inquilino: contrato activo y mes', () => {
-    const { cambios } = armarArreglado(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' }));
+    const { cambios } = armarPago(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' }));
     expect([cambios.pagaQuien, cambios.contractId, cambios.periodoCargo]).toEqual(['inquilino', 'c1', '2026-12']);
-    expect(() => armarArreglado(listo({ pagaQuien: 'inquilino', periodoCargo: '2026-12' }))).toThrow(/contrato activo/);
-    expect(() => armarArreglado(listo({ contratos: [contrato], pagaQuien: 'inquilino' }))).toThrow(/mes/);
+    expect(() => armarPago(listo({ pagaQuien: 'inquilino', periodoCargo: '2026-12' }))).toThrow(/contrato activo/);
+    expect(() => armarPago(listo({ contratos: [contrato], pagaQuien: 'inquilino' }))).toThrow(/mes/);
   });
-  test('pide fecha, costo, especialista, quién paga y una cuenta que se pueda usar', () => {
-    expect(() => armarArreglado(listo({ fechaArranque: undefined }))).toThrow(/fecha de arranque/);
-    expect(() => armarArreglado(listo({ fecha: '' }))).toThrow(/fecha/);
-    expect(() => armarArreglado(listo({ fecha: '2026-11-30' }))).toThrow(/desde el/);
-    expect(() => armarArreglado(listo({ fecha: '2026-12-21' }))).toThrow(/posterior a hoy/);
-    expect(() => armarArreglado(listo({ fecha: '2026-12-09' }))).toThrow(/aviso/);
-    expect(() => armarArreglado(listo({ costo: 0 }))).toThrow(/mayor que cero/);
-    expect(() => armarArreglado(listo({ especialista: ' ' }))).toThrow(/especialista|quién/);
-    expect(() => armarArreglado(listo({ pagaQuien: '' }))).toThrow(/paga/);
-    expect(armarArreglado(listo({ cuenta: chica })).cambios.cuentaId).toBe('chica');
-    expect(() => armarArreglado(listo({ cuenta: grande }))).toThrow(/cuenta/);
-    expect(() => armarArreglado(listo({ cuenta: grande, usuario: admin }))).toThrow(/cuenta/);
-    expect(() => armarArreglado(listo({ moneda: 'USD' }))).toThrow(/dólares/);
-    expect(() => armarArreglado(listo({ arreglo: { ...pendiente, etapa: 'Arreglado' } }))).toThrow(/ya está/);
-    expect(armarArreglado(listo({ cuenta: chica, usuario: admin })).cambios.cuentaId).toBe('chica');
+  test('pide fecha, costo, especialista, quién paga y una cuenta que se pueda usar, y que esté arreglado y sin pagar', () => {
+    expect(() => armarPago(listo({ fechaArranque: undefined }))).toThrow(/fecha de arranque/);
+    expect(() => armarPago(listo({ fecha: '' }))).toThrow(/fecha/);
+    expect(() => armarPago(listo({ fecha: '2026-11-30' }))).toThrow(/desde el/);
+    expect(() => armarPago(listo({ fecha: '2026-12-21' }))).toThrow(/posterior a hoy/);
+    expect(() => armarPago(listo({ costo: 0 }))).toThrow(/mayor que cero/);
+    expect(() => armarPago(listo({ especialista: ' ' }))).toThrow(/especialista|quién/);
+    expect(() => armarPago(listo({ pagaQuien: '' }))).toThrow(/paga/);
+    expect(armarPago(listo({ cuenta: chica })).cambios.cuentaId).toBe('chica');
+    expect(() => armarPago(listo({ cuenta: grande }))).toThrow(/cuenta/);
+    expect(() => armarPago(listo({ cuenta: grande, usuario: admin }))).toThrow(/cuenta/);
+    expect(() => armarPago(listo({ moneda: 'USD' }))).toThrow(/dólares/);
+    expect(() => armarPago(listo({ arreglo: { ...aPagar, movimientoId: 'm0' } }))).toThrow(/ya está/);
+    expect(() => armarPago(listo({ arreglo: pendiente }))).toThrow(/marcarlo como arreglado/);
+    expect(armarPago(listo({ cuenta: chica, usuario: admin })).cambios.cuentaId).toBe('chica');
   });
 });
 
-describe('Pagado se calcula', () => {
-  const arreglado = { ...pendiente, ...armarArreglado(listo()).cambios };
+describe('lo que se muestra se calcula', () => {
+  const arreglado = { ...aPagar, ...armarPago(listo()).cambios };
   test('a cargo del propietario: cuando su movimiento está en una liquidación pagada', () => {
-    expect(estadoArreglo(arreglado)).toBe('Arreglado – se descuenta en la próxima liquidación');
-    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada parcial', movimientos: ['m1'] }] })).not.toBe('Pagado');
-    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada', movimientos: ['m1'] }] })).toBe('Pagado');
+    expect(estadoArreglo(arreglado)).toBe('Pagado al técnico – se descuenta en la próxima liquidación');
+    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada parcial', movimientos: ['m1'] }] })).not.toBe('Liquidado');
+    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada', movimientos: ['m1'] }] })).toBe('Liquidado');
   });
-  const delInq = { ...pendiente, ...armarArreglado(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' })).cambios };
+  const delInq = { ...aPagar, ...armarPago(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' })).cambios };
   const fuentes = { gastos: [], arreglos: [delInq] };
   const pago = (pagado) => ({ id: 'c1_2026-12', contractId: 'c1', periodo: '2026-12', importe: 100000, estado: 'Pagado', pagado });
   test('a cargo del inquilino: cuando ese mes no tiene saldo, contado por montos', () => {
-    expect(estadoArreglo(delInq, { pagos: [], cargos: fuentes })).toBe('Arreglado – se cobra con el alquiler de diciembre 2026');
-    expect(estadoArreglo(delInq, { pagos: [pago(100000)], cargos: fuentes })).not.toBe('Pagado');
-    expect(estadoArreglo(delInq, { pagos: [pago(130000)], cargos: fuentes })).toBe('Pagado');
+    expect(estadoArreglo(delInq, { pagos: [], cargos: fuentes })).toBe('Pagado al técnico – se cobra con el alquiler de diciembre 2026');
+    expect(estadoArreglo(delInq, { pagos: [pago(100000)], cargos: fuentes })).not.toBe('Cobrado al inquilino');
+    expect(estadoArreglo(delInq, { pagos: [pago(130000)], cargos: fuentes })).toBe('Cobrado al inquilino');
   });
-  test('antes de arreglar muestra la etapa; anulado, anulado', () => {
+  test('antes de arreglar muestra la etapa; sin pagar, que falta; anulado, anulado', () => {
+    expect(estadoArreglo(aPagar)).toBe('Falta pagarle al técnico');
     expect(estadoArreglo(pendiente)).toBe('Pendiente');
     expect(estadoArreglo({ ...arreglado, anulado: { motivo: 'x' } })).toBe('Anulado');
   });
 });
 
 describe('cargos por arreglos', () => {
-  const delInq = { id: 'a1', ...pendiente, ...armarArreglado(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' })).cambios };
+  const delInq = { ...aPagar, ...armarPago(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' })).cambios };
   const fuentes = { gastos: [], arreglos: [delInq] };
-  test('solo los arreglados, no anulados y a cargo del inquilino', () => {
-    const otros = [{ ...delInq, id: 'x', anulado: { motivo: 'x' } }, { ...delInq, id: 'y', etapa: 'En curso' }, { ...delInq, id: 'z', pagaQuien: 'propietario' }];
+  test('solo los pagados al técnico, no anulados y a cargo del inquilino', () => {
+    const otros = [{ ...delInq, id: 'x', anulado: { motivo: 'x' } }, { ...delInq, id: 'y', etapa: 'En curso' }, { ...delInq, id: 'z', pagaQuien: 'propietario' },
+      { ...delInq, id: 'w', movimientoId: undefined }, { ...aPagar, id: 'v', pagaQuien: 'inquilino', contractId: 'c1', costo: 9000 }];
     expect(cargosDelMes('c1', '2026-12', [], [delInq, ...otros])).toEqual([{ id: 'a1', origen: 'arreglo', concepto: 'Arreglo – Pérdida en el baño', monto: 30000, ownerId: 'ana' }]);
   });
   test('suman al total del mes y a la deuda', () => {
@@ -126,6 +161,66 @@ describe('cargos por arreglos', () => {
     const fin = { ...contrato, estado: 'Finalizado' };
     expect(cobrosDelMes([fin], [], '2026-12', HOY, fuentes)).toHaveLength(1);
     expect(deudas([fin], [], HOY, fuentes)[0].saldo).toBe(30000);
+  });
+});
+
+describe('uno a pagar no mueve nada; anular el pago y volver a pagar', () => {
+  const delInq = { ...aPagar, pagaQuien: 'inquilino', contractId: 'c1', costo: 30000 };
+  const cargo = { contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' };
+  const sinPagar = { gastos: [], arreglos: [delInq] };
+  test('a pagar: ni cargo al inquilino, ni deuda, ni movimiento que baje el saldo', () => {
+    expect(cobrosDelMes([contrato], [], '2026-12', HOY, sinPagar)[0].cargos).toBeUndefined();
+    expect(deudas([contrato], [], HOY, sinPagar)[0].saldo).toBe(100000);
+    expect(saldoPropietario('ana', []).ARS).toBe(0);
+    expect(saldoPropietario('ana', [armarPago(listo()).movimiento]).ARS).toBe(-30000);
+  });
+  test('anular saca lo del pago y anota quién; pagar de nuevo vuelve a contar', () => {
+    const pagado = { ...delInq, ...armarPago(listo({ arreglo: delInq, ...cargo })).cambios };
+    const queda = { ...pagado, ...anularPago(pagado, admin, HOY) };
+    CAMPOS_PAGO.forEach((k) => delete queda[k]);
+    expect(queda).toMatchObject({ etapa: 'Arreglado', descripcion: 'Pérdida en el baño', fechaArreglado: '2026-12-15', especialista: 'Plomero de prueba', costo: 30000 });
+    expect(queda.historial.at(-1)).toEqual({ etapa: 'Pago anulado', fecha: HOY, por: 'a' });
+    expect(faltaPagar(queda)).toBe(true);
+    expect(cargosDelMes('c1', '2026-12', [], [queda])).toEqual([]);
+    const otra = { ...queda, ...armarPago(listo({ arreglo: queda, movimientoId: 'm2', ...cargo })).cambios };
+    expect(otra.movimientoId).toBe('m2');
+    expect(cargosDelMes('c1', '2026-12', [], [otra])).toHaveLength(1);
+    expect(() => anularPago(queda, admin, HOY)).toThrow(/no tiene un pago/);
+    expect(() => anularPago({ ...pagado, anulado: {} }, admin, HOY)).toThrow(/no tiene un pago/);
+  });
+  test('el que tuvo un pago no se borra: se anula, sale de "A pagar", no suma deuda y no cambia más', () => {
+    const pagado = { ...delInq, ...armarPago(listo({ arreglo: delInq, ...cargo })).cambios };
+    const conMarca = { ...pagado, ...anularPago(pagado, admin, HOY) };
+    CAMPOS_PAGO.forEach((k) => delete conMarca[k]);
+    expect([delInq, pagado, conMarca].map(sePuedeBorrar)).toEqual([true, false, false]);
+    expect([delInq, pagado, conMarca].map(sePuedeAnular)).toEqual([false, false, true]);
+    // la marca sigue al editarlo, al volver a En curso y al pagarlo de nuevo
+    expect(sePuedeBorrar({ ...conMarca, ...cambiarEtapa(conMarca, 'En curso', admin, HOY) })).toBe(false);
+    expect('tuvoPago' in armarPago(listo({ arreglo: conMarca, movimientoId: 'm2', ...cargo })).cambios).toBe(false);
+    const anulado = { ...conMarca, anulado: { por: 'a', en: new Date('2026-12-20T15:00:00Z'), motivo: motivoDeAnulacion(' Cargado por error ') } };
+    expect(anulado.anulado.motivo).toBe('Cargado por error');
+    expect(() => motivoDeAnulacion('  ')).toThrow(/motivo/);
+    expect(estadoArreglo(anulado)).toBe('Anulado');
+    expect(arreglosAPagar([anulado])).toEqual([]);
+    expect(arregladosDelMes([anulado], '2026-12')).toEqual([anulado]);
+    expect(deudas([contrato], [], HOY, { gastos: [], arreglos: [anulado] })[0].saldo).toBe(100000);
+    expect([sePuedeBorrar(anulado), sePuedeAnular(anulado)]).toEqual([false, false]);
+    expect(() => armarPago(listo({ arreglo: anulado }))).toThrow(/anulado/);
+    expect(() => cambiarEtapa(anulado, 'En curso', admin, HOY)).toThrow(/anulado/);
+    expect(() => marcarArreglado({ arreglo: { ...anulado, etapa: 'En curso' }, fecha: '2026-12-15', moneda: 'ARS', usuario: admin, hoy: HOY })).toThrow(/anulado/);
+    // anulado estando En curso: en el historial va en el mes en que se anuló
+    const { fechaArreglado, ...enCurso } = { ...anulado, etapa: 'En curso' };
+    expect(arregladosDelMes([enCurso], '2026-12')).toEqual([enCurso]);
+    expect(arregladosDelMes([enCurso], '2026-11')).toEqual([]);
+    expect(arreglosPorEtapa([enCurso], 'En curso')).toEqual([]);
+  });
+  test('uno viejo, sin fechaPago, está pagado en su fecha de arreglado', () => {
+    const viejo = { ...pendiente, etapa: 'Arreglado', fechaArreglado: '2026-11-30', movimientoId: 'm0', cuentaId: 'banco', costo: 100 };
+    const nuevo = { ...aPagar, ...armarPago(listo({ fecha: '2026-12-16' })).cambios, id: 'n', fechaArreglado: '2026-11-29' };
+    expect(faltaPagar(viejo)).toBe(false);
+    expect(fechaDePago(viejo)).toBe('2026-11-30');
+    expect(pagadosDelMes([viejo, nuevo, aPagar], '2026-11').map((a) => a.id)).toEqual(['a1']);
+    expect(pagadosDelMes([viejo, nuevo, aPagar], '2026-12').map((a) => a.id)).toEqual(['n']);
   });
 });
 
@@ -143,16 +238,22 @@ describe('listas', () => {
     expect(ids(arregladosDelMes(lista, '2026-12'))).toEqual(['dic2', 'dic']);
     expect(ids(arregladosDelMes(lista, '2026-11', { ownerId: 'ana' }))).toEqual(['nov']);
   });
+  test('a pagar: de cualquier mes, el más viejo primero, sin pagados ni anulados', () => {
+    const pagado = a('pagado', { etapa: 'Arreglado', fechaArreglado: '2026-10-01', movimientoId: 'm' });
+    expect(ids(arreglosAPagar([...lista, pagado]))).toEqual(['nov', 'dic']);
+    expect(ids(arreglosAPagar(lista, { propertyId: 'pr2' }))).toEqual([]);
+  });
   test('quién anula', () => {
     const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
-    const x = (cuentaId, extra = {}) => ({ etapa: 'Arreglado', cuentaId, historial: [{ etapa: 'Arreglado', fecha: hoy, por: 'e' }], ...extra });
+    const x = (cuentaId, extra = {}) => ({ etapa: 'Arreglado', movimientoId: 'm', cuentaId, historial: [{ etapa: 'Arreglado', fecha: hoy, por: 'e' }], ...extra });
     const cuentas = [banco, chica, grande];
-    expect(anularArregloPermitido(x('banco'), cuentas, empleado)).toBe(true);
-    expect(anularArregloPermitido(x('chica'), cuentas, empleado)).toBe(true);
-    expect(anularArregloPermitido(x('grande'), cuentas, empleado)).toBe(false);
-    expect(anularArregloPermitido(x('chica'), cuentas, admin)).toBe(true);
-    expect(anularArregloPermitido(x('banco', { anulado: {} }), cuentas, admin)).toBe(false);
-    expect(anularArregloPermitido({ etapa: 'Pendiente' }, cuentas, admin)).toBe(false);
+    expect(anularPagoPermitido(x('banco'), cuentas, empleado)).toBe(true);
+    expect(anularPagoPermitido(x('chica'), cuentas, empleado)).toBe(true);
+    expect(anularPagoPermitido(x('grande'), cuentas, empleado)).toBe(false);
+    expect(anularPagoPermitido(x('chica'), cuentas, admin)).toBe(true);
+    expect(anularPagoPermitido(x('banco', { anulado: {} }), cuentas, admin)).toBe(false);
+    expect(anularPagoPermitido({ etapa: 'Pendiente' }, cuentas, admin)).toBe(false);
+    expect(anularPagoPermitido(x('banco', { movimientoId: undefined }), cuentas, admin)).toBe(false);
   });
 });
 

@@ -93,8 +93,10 @@ try {
     const pedido = arr.armarArreglo({ propiedad: propiedades.casaC, contratos: [], descripcion: 'Plomero', especialista: 'Pérez de Prueba', urgente: false, fechaAviso: fecha, costo: 30000, moneda: 'ARS', pagaQuien: 'propietario', etapa: 'Pendiente', obs: '', usuario: admin, hoy: fecha });
     ids.arreglo = await m.guardar('arreglos', null, pedido);
     const movimientoId = m.nuevoId('movimientos');
-    const listo = arr.armarArreglado({ arreglo: { id: ids.arreglo, ...pedido }, movimientoId, propiedad: propiedades.casaC, contratos: [], fecha, costo: 30000, especialista: 'Pérez de Prueba', moneda: 'ARS', cuenta: cuentas['Banco Uno'], pagaQuien: 'propietario', usuario: admin, fechaArranque: fecha, hoy: fecha });
-    await m.guardarArreglado({ arregloId: ids.arreglo, movimientoId, ...listo });
+    const hecho = arr.marcarArreglado({ arreglo: pedido, fecha, costo: 30000, especialista: 'Pérez de Prueba', moneda: 'ARS', usuario: admin, hoy: fecha });
+    await m.actualizar('arreglos', ids.arreglo, hecho);
+    const pago = arr.armarPago({ arreglo: { id: ids.arreglo, ...pedido, ...hecho }, movimientoId, propiedad: propiedades.casaC, contratos: [], fecha, costo: 30000, especialista: 'Pérez de Prueba', moneda: 'ARS', cuenta: cuentas['Banco Uno'], pagaQuien: 'propietario', usuario: admin, fechaArranque: fecha, hoy: fecha });
+    await m.guardarPagoArreglo({ arregloId: ids.arreglo, movimientoId, ...pago });
     return ids;
   }, { fecha: ARRANQUE, periodo: PERIODO, anio: hoy.getFullYear() });
   await ir(admin, '#/inicio');
@@ -189,8 +191,8 @@ try {
   await admin.waitForFunction(() => /\$ 0(?![\d.])/.test(document.getElementById('fichaSaldo').textContent));
   ok('el saldo de Ana queda en 0', true);
   ok('ya no se puede anular (tiene pagos) ni pagar', (await admin.locator('[data-accion="anular-liquidacion"], [data-accion="pagar-liquidacion"]').count()) === 0);
-  ok('el arreglo figura Pagado', await arregloDice(admin, 'Pagado'));
-  ok('también para el empleado', await arregloDice(emp, 'Pagado'));
+  ok('el arreglo figura Liquidado', await arregloDice(admin, 'Liquidado'));
+  ok('también para el empleado', await arregloDice(emp, 'Liquidado'));
   await abrirFicha(emp);
   await emp.locator('#fichaLiquidaciones [data-accion="imprimir-liquidacion"]').first().click();
   const papel = await emp.evaluate(() => document.getElementById('printArea').textContent.replace(/\s+/g, ' '));

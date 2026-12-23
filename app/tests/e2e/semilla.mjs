@@ -139,6 +139,8 @@ const arreglo = (propertyId, descripcion, extra = {}) => ({
 const ARREGLOS = {
   arr01: arreglo('pro01', 'Sin gas desde ayer: revisar la conexión del calefón y avisar al inquilino cuando esté resuelto', { urgente: true }),
   arr02: arreglo('pro02', 'Humedad en el dormitorio', { etapa: 'En curso' }),
+  arr03: arreglo('pro01', 'Cambio de la cerradura de la puerta de entrada del edificio', { etapa: 'Arreglado', fechaArreglado: '2026-12-07' }),
+  arr04: arreglo('pro02', 'Pintura', { etapa: 'Arreglado', fechaArreglado: '2026-12-07', tuvoPago: true }),
 };
 
 // ---------- emuladores ----------

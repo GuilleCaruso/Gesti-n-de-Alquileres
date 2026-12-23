@@ -103,9 +103,11 @@ try {
     const viejo = armar(tres, 'Goteras viejas', { fechaAviso: hace[2] });
     ids.goteras = await m.guardar('arreglos', null, viejo);
     const movimientoId = m.nuevoId('movimientos');
-    const listo = arr.armarArreglado({ arreglo: { id: ids.goteras, ...viejo }, movimientoId, propiedad: tres, contratos: [], fecha: actual, costo: 8000, especialista: 'Plomero de prueba', moneda: 'ARS',
+    const hecho = arr.marcarArreglado({ arreglo: viejo, fecha: hoyReal, costo: 0, especialista: '', moneda: 'ARS', usuario: admin, hoy: hoyReal });
+    await m.actualizar('arreglos', ids.goteras, hecho);
+    const pago = arr.armarPago({ arreglo: { id: ids.goteras, ...viejo, ...hecho }, movimientoId, propiedad: tres, contratos: [], fecha: actual, costo: 8000, especialista: 'Plomero de prueba', moneda: 'ARS',
       cuenta: m.datos().cuentas.find((c) => c.id === ids.banco), pagaQuien: 'propietario', usuario: admin, fechaArranque: arranque, hoy: hoyReal });
-    await m.guardarArreglado({ arregloId: ids.goteras, cambios: listo.cambios, movimientoId, movimiento: listo.movimiento });
+    await m.guardarPagoArreglo({ arregloId: ids.goteras, movimientoId, ...pago });
     return { ...ids, propiedades: { uno, dos, tres } };
   }, { arranque: ARRANQUE, anterior: iso(ANTERIOR_FECHA), actual: `${PERIODO}-01`, hace: [10, 3, 40].map(haceDias), hoyReal: iso(hoy) });
   ok('datos de mentira cargados', !!ids.banco);

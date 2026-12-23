@@ -96,6 +96,8 @@ try {
       gasto: { propertyId: ids.casa, ownerId: ids.ana, contractId: null, tipo: 'Agua', detalle: 'bimestre de prueba', monto: 1000, moneda: 'ARS', fecha, cuentaId: ids['Billetera Uno'], movimientoId, aCargo: 'propietario', obs: '' },
       movimiento: { cuentaId: ids['Billetera Uno'], moneda: 'ARS', tipo: 'egreso', monto: 1000, fecha, soloAdmin: false, reparto: [{ titular: ana, monto: 1000 }], origen: { tipo: 'gasto', id: gastoId, detalle: 'Agua' } } });
     await m.guardar('arreglos', null, { propertyId: ids.vacia, ownerId: ids.ana, contractId: null, descripcion: 'Pintura del frente', especialista: '', urgente: true, etapa: 'Pendiente', costo: null, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: fecha, obs: '', historial: [] });
+    // hecho y sin pagar: se ve con los abiertos, no en los movimientos del mes, y no baja el saldo
+    await m.guardar('arreglos', null, { propertyId: ids.vacia, ownerId: ids.ana, contractId: null, descripcion: 'Techo reparado', especialista: 'Techista', urgente: false, etapa: 'Arreglado', costo: 99000, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: fecha, fechaArreglado: fecha, obs: '', historial: [] });
     return ids;
   }, { fecha: ARRANQUE, anio: hoy.getFullYear() });
   await ir(admin, '#/inicio');
@@ -140,6 +142,8 @@ try {
   ok('sin nada de honorarios', !todaLaFicha.includes('Honorarios') && !todaLaFicha.includes('27.000'));
   ok('propiedades alquiladas y vacías', (await texto(emp, '#fichaPropiedades')).includes('Casa A 100') && (await texto(emp, '#fichaPropiedades')).includes('Juan Prueba') && (await texto(emp, '#fichaPropiedades')).includes('sin inquilino'));
   ok('contratos, arreglos sin terminar y gastos del mes', (await texto(emp, '#fichaContratos')).includes('N° 11') && (await texto(emp, '#fichaArreglos')).includes('Pintura del frente') && (await texto(emp, '#fichaGastos')).includes('Gasto – Agua – bimestre de prueba'));
+  const abiertos = await texto(emp, '#fichaArreglos');
+  ok('el arreglo hecho y sin pagar va con los abiertos, marcado "a pagar", y no en los movimientos del mes: ' + abiertos, /Techo reparado Arreglado a pagar/i.test(abiertos) && !(await texto(emp, '#fichaGastos')).includes('Techo reparado'));
   ok('todavía sin liquidaciones', (await texto(emp, '#fichaLiquidaciones')).includes('Todavía no hay liquidaciones'));
   await emp.click('[aria-label="Mes anterior"]');
   await emp.waitForSelector('#fichaGastos:has-text("No hay gastos ni arreglos")');

@@ -161,9 +161,13 @@ try {
   await emp.locator('#arreglosLista tr:has-text("Pérdida") [data-accion="arreglo-listo"]').click();
   await emp.fill('#arCosto', '30000');
   await emp.fill('#arEspecialista', 'Plomero de prueba');
-  await emp.selectOption('#arCuenta', { label: 'Banco Inventado' });
   await emp.click('#arListo');
-  await emp.waitForSelector('#toast.show');
+  await emp.waitForSelector('#toast:has-text("Arreglo terminado")');
+  await ir(emp, '#/arreglos?t=apagar');
+  await emp.locator('#arreglosLista tr:has-text("Pérdida") [data-accion="pagar-arreglo"]').click();
+  await emp.selectOption('#arCuenta', { label: 'Banco Inventado' });
+  await emp.click('#arPagar');
+  await emp.waitForSelector('#toast:has-text("Pago registrado")');
   await ir(emp, '#/arreglos?t=arreglados');
   await emp.waitForSelector('#arreglosLista tr:has-text("se descuenta en la próxima liquidación")');
   ok('el arreglo queda esperando la liquidación', true);
@@ -292,8 +296,8 @@ try {
   const porCuenta = await texto(admin, '#fichaCuentas');
   ok('la ficha: saldo 0 y sin plata en ninguna cuenta (lo compensa la app): ' + porCuenta, porCuenta.includes('No tiene plata en ninguna cuenta'));
   await ir(admin, '#/arreglos?t=arreglados');
-  await admin.waitForSelector('#arreglosLista tr:has-text("Pagado")');
-  ok('el arreglo a cargo del propietario queda Pagado', true);
+  await admin.waitForSelector('#arreglosLista tr:has-text("Liquidado")');
+  ok('el arreglo a cargo del propietario queda Liquidado', true);
 
   // ---------- retiro de honorarios ----------
   await entrarCuenta('Banco Inventado');
