@@ -509,20 +509,30 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
 }
 
 // ---------- gastos de propiedades ----------
-// El gasto y su movimiento se cargan, y se anulan, en un solo lote.
-export async function guardarGasto({ gastoId, gasto, movimientoId, movimiento }) {
+// Cada gasto y su movimiento se cargan, y se anulan, en un solo lote. Los de un pago de complejo van todos en el mismo.
+export async function guardarGastos(lista) {
   const lote = writeBatch(db);
-  lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
-  crearEnLote(lote, { id: movimientoId, data: movimiento });
+  lista.forEach(({ gastoId, gasto, movimientoId, movimiento }) => {
+    lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+    crearEnLote(lote, { id: movimientoId, data: movimiento });
+  });
   await lote.commit();
 }
+export const guardarGasto = (g) => guardarGastos([g]);
 
-export async function anularGasto(gasto, motivo) {
+export async function anularGastos(gastos, motivo) {
   const lote = writeBatch(db);
-  lote.update(doc(db, 'serviciosPagados', gasto.id), marcaAnulado(motivo));
-  lote.update(doc(db, 'movimientos', gasto.movimientoId), marcaAnulado(motivo));
+  gastos.forEach((g) => {
+    lote.update(doc(db, 'serviciosPagados', g.id), marcaAnulado(motivo));
+    lote.update(doc(db, 'movimientos', g.movimientoId), marcaAnulado(motivo));
+  });
   await lote.commit();
 }
+export const anularGasto = (gasto, motivo) => anularGastos([gasto], motivo);
+
+// Las liquidaciones que incluyen alguno de esos movimientos (hasta 30). Se pregunta al servidor y solo trae esas.
+export const liquidacionesCon = async (movimientoIds) =>
+  docs(await getDocsFromServer(query(collection(db, 'liquidaciones'), where('movimientos', 'array-contains-any', movimientoIds))));
 
 // ---------- liquidaciones ----------
 // El id es el número: si otra persona lo usó recién, las reglas rechazan esta escritura y no se pisa nada.

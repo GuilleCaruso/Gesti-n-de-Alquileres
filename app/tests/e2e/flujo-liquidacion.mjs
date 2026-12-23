@@ -225,6 +225,37 @@ try {
   todo = await cuandoSeVea(base, (t) => t.liquidaciones.find((x) => x.id === '2').estado === 'Anulada');
   ok('al anular se anula el ajuste y el saldo vuelve a su valor', todo.movimientos.find((m) => m.id === 'red-2').anulado && (await delPropietario()) === 766850);
 
+  // ---------- servicios de complejo: 3 propiedades de Nora, descontados en su liquidación ----------
+  await admin.evaluate(async (ownerId) => {
+    const m = await import('/src/services/datos.js');
+    for (const n of [1, 2, 3]) await m.guardar('propiedades', null, { direccion: `Complejo Mitre ${n}`, localidad: 'Pueblo Prueba', tipo: 'Departamento', estado: 'Disponible', ownerId });
+  }, ids.nadie);
+  await ir(admin, '#/gastos');
+  await admin.click('[data-accion="pagar-complejo"]');
+  await admin.fill('#gcPropietarioBuscar', 'sinmov');
+  await admin.press('#gcPropietarioBuscar', 'Enter');
+  await admin.selectOption('#gaTipo', 'Agua');
+  await admin.fill('#gaDetalle', 'Complejo Mitre 1200');
+  await admin.fill('#gaMonto', '80000');
+  await admin.selectOption('#gaCuenta', { label: 'Banco Uno' });
+  await admin.check('#gcTodas');
+  await admin.click('#gcGuardar');
+  await admin.waitForSelector('#toast:has-text("Pago guardado")');
+  await abrirFicha(admin, ids.nadie);
+  await admin.click('[data-accion="emitir-liquidacion"]');
+  await admin.click('#lqEmitir');
+  await admin.waitForSelector('#lqVista');
+  const deNora = await texto(admin, '#lqVista');
+  ok('la liquidación muestra cada parte en su propiedad y descuenta el total', [1, 2, 3].every((n) => deNora.includes(`Complejo Mitre ${n}`)) && deNora.includes('$ -26.666,66') && deNora.includes('$ -26.666,68'));
+  const liqDe = (t) => t.liquidaciones.find((x) => x.ownerId === ids.nadie);
+  todo = await cuandoSeVea(base, (t) => !!liqDe(t));
+  ok('neto: ' + liqDe(todo).totales.ARS.neto, liqDe(todo).totales.ARS.neto === -80000 && liqDe(todo).movimientos.length === 3);
+  await admin.click('#modalOverlay.show [data-cerrar]');
+  await ir(admin, '#/gastos');
+  await admin.click('[data-accion="anular-complejo"]');
+  await admin.waitForSelector('#toast:has-text("ya está en la liquidación N°")');
+  ok('ya liquidado, no se anula ninguna parte y se explica', (await admin.locator('#modalOverlay.show').count()) === 0 && (await base()).serviciosPagados.filter((g) => g.grupoComplejo).every((g) => !g.anulado));
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {

@@ -246,6 +246,54 @@ try {
   t = await cuandoSeVea(base, (x) => !!movDe(x)?.anulado);
   ok('y lo anula: la plata vuelve a la caja chica', !!enChica(t).anulado && movDe(t).anulado?.por === 'empleadoGastos1');
 
+  // ---------- pagar servicios de complejo: 3 propiedades de Ana ----------
+  await admin.evaluate(async (ownerId) => {
+    const m = await import('/src/services/datos.js');
+    for (const n of [1, 2]) await m.guardar('propiedades', null, { direccion: `Complejo Mitre ${n}`, localidad: 'Pueblo Prueba', tipo: 'Departamento', estado: 'Disponible', ownerId });
+  }, ids.ana);
+  await ir(emp, '#/gastos');
+  await cuandoSeVea(() => emp.evaluate(async () => (await import('/src/services/datos.js')).datos().propiedades.length), (n) => n === 5);
+  await emp.click('[data-accion="pagar-complejo"]');
+  await emp.fill('#gcPropietarioBuscar', 'ficticio');
+  await emp.press('#gcPropietarioBuscar', 'Enter');
+  ok('muestra solo las propiedades del propietario elegido', (await emp.locator('#gcPropiedades [data-casilla]').count()) === 1);
+  await emp.fill('#gcPropietarioBuscar', 'ejemplo');
+  await emp.press('#gcPropietarioBuscar', 'Enter');
+  ok('y ofrece las mismas cuentas que "Nuevo gasto", sin opción de cargarlo al inquilino', (await opciones(emp, '#gaCuenta')).join() === cuentasEmp && (await emp.locator('#gaQuien').count()) === 0);
+  await emp.selectOption('#gaTipo', 'Agua');
+  await emp.fill('#gaMonto', '100');
+  await emp.selectOption('#gaCuenta', { label: 'Banco Uno' });
+  await emp.check('#gcTodas');
+  const partesEn = (pg) => pg.locator('#gcPropiedades [data-monto]').evaluateAll((l) => l.map((x) => x.value).join());
+  ok('divide en partes iguales y la última absorbe el centavo: ' + await partesEn(emp), (await partesEn(emp)) === '33.33,33.33,33.34');
+  await emp.locator('#gcPropiedades [data-monto]').first().fill('30');
+  ok('corregida a mano, dice cuánto falta', (await texto(emp, '#gcFalta')) === 'Faltan $ 3,33 para llegar al monto total');
+  await emp.click('#gcGuardar');
+  await emp.waitForSelector('#toast:has-text("Faltan $ 3,33")');
+  ok('y no guarda nada', (await base()).serviciosPagados.every((x) => !x.grupoComplejo));
+  await emp.locator('#gcPropiedades [data-monto]').first().fill('33.33');
+  await emp.evaluate(() => { const b = document.querySelector('#gcGuardar'); b.click(); b.click(); });
+  await emp.waitForSelector('#toast:has-text("Pago guardado")');
+  const delComplejo = (x) => x.serviciosPagados.filter((y) => y.grupoComplejo);
+  t = await cuandoSeVea(base, (x) => delComplejo(x).length >= 3);
+  ok('con doble clic guarda un gasto por propiedad, con el mismo grupo', delComplejo(t).length === 3 && new Set(delComplejo(t).map((x) => x.grupoComplejo)).size === 1
+    && delComplejo(t).every((x) => x.ownerId === ids.ana && x.aCargo === 'propietario') && delComplejo(t).map((x) => x.detalle).sort()[0] === 'Servicios de complejo (1 de 3)');
+  const filaGrupo = emp.locator('#gastosLista tr:has-text("servicios de complejo")');
+  await filaGrupo.waitFor();
+  const grupo = (await filaGrupo.innerText()).replace(/\s+/g, ' ');
+  ok('el historial los muestra como uno: ' + grupo, (await filaGrupo.count()) === 1 && grupo.includes('Agua – servicios de complejo · 3 propiedades') && grupo.includes('$ 100'));
+  await filaGrupo.locator('summary').click();
+  ok('con el detalle desplegable', (await filaGrupo.locator('[data-parte]:visible').count()) === 3);
+  await emp.selectOption('#gastosPropiedad', { label: 'Complejo Mitre 1' });
+  await emp.waitForSelector('#gastosLista tr:has-text("1 de 3 propiedades")');
+  await emp.selectOption('#gastosPropiedad', '');
+  await emp.waitForSelector('#gastosLista tr:has-text("· 3 propiedades")');
+  await filaGrupo.locator('[data-accion="anular-complejo"]').click();
+  await emp.click('#confirmarBtn');
+  await emp.waitForSelector('#toast:has-text("Pago anulado")');
+  t = await cuandoSeVea(base, (x) => delComplejo(x).every((y) => y.anulado));
+  ok('anular antes de liquidar anula los tres gastos y sus movimientos', delComplejo(t).every((x) => x.anulado?.por === 'empleadoGastos1' && t.movimientos.find((m) => m.id === x.movimientoId)?.anulado));
+
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();
 } finally {
