@@ -3,7 +3,7 @@
 // Se mide con posiciones (no haciendo clic, porque el clic desplaza solo).
 // Lo que hoy se corta está en CONOCIDAS, uno por uno. La prueba falla si aparece un corte nuevo y también si uno de
 // la lista se arregla (hay que sacarlo de la lista).
-import { arrancar, ir, quieta, cerrarVentana, ok } from './semilla.mjs';
+import { arrancar, ir, quieta, cerrarVentana, DIRECCION_LARGA, escribir, ok } from './semilla.mjs';
 
 // "pantalla · qué" → se corrige en el rediseño
 const CONOCIDAS = [
@@ -117,7 +117,7 @@ try {
   await ventana(admin, '', '/cobranzas', 'recibo', fila('Avenida del Ejemplo', '[data-accion="ver-recibo"]'));
   await ventana(admin, '', '/cobranzas', 'recibos del mes', boton('[data-accion="recibos-del-mes"]'));
   await ventana(admin, '', '/personas', 'nueva persona', boton('[data-accion="nueva-persona"]'));
-  await ventana(admin, '', '/propiedades/pro01', 'ficha de persona', boton('#view [data-accion="ver-persona"]'));
+  await ventana(admin, '', '/propietarios/per01', 'ficha de persona', boton('#view [data-accion="ver-persona"]'));
   await ventana(admin, '', '/propiedades', 'nueva propiedad', boton('[data-accion="nueva-propiedad"]'));
   await ventana(admin, '', '/propiedades/pro01', 'editar propiedad', boton('[data-accion="editar-propiedad"]'));
   await ventana(admin, '', '/contratos', 'nuevo contrato', boton('[data-accion="nuevo-contrato"]'));
@@ -154,6 +154,16 @@ try {
   await pantalla(admin, 'con una sin pagar ', '/inicio');
   await pantalla(admin, 'con una sin pagar ', '/propietarios?t=liquidados');
   await ventana(admin, '', '/propietarios/per01', 'ver sin emitir', boton('[data-accion="previsualizar-liquidacion"]'));
+
+  // un contrato finalizado, con dirección y nombres largos: sus tres lugares con "Historial del alquiler" y la ventana
+  await escribir('propiedades/proFin', { direccion: DIRECCION_LARGA, localidad: 'Villa de los Ejemplos del Oeste', tipo: 'Departamento', estado: 'Disponible', ownerId: 'per02' });
+  await escribir('contratos/conFin', {
+    numero: '109', propertyId: 'proFin', ownerId: 'per02', tenantId: 'per16', tenantId2: 'per18', guarantorId: 'per21', estado: 'Finalizado', finalizadoEl: '2026-11-30', moneda: 'ARS', alquilerActual: 1250000,
+    inicio: '2024-12-01', fin: '2026-11-30', proxAct: '2026-12-01', frecuencia: 3, tipoAumento: 'ICL', diaVencimiento: 10, honorarios: { tipo: 'porcentaje', valor: 5 }, historial: [], deudaDesde: '2026-10',
+  });
+  await admin.waitForFunction(async () => (await import('/src/services/datos.js')).datos().contratos.some((c) => c.id === 'conFin'));
+  for (const r of ['/contratos?filtro=finalizados', '/propiedades/proFin?tab=contrato', '/propiedades/proFin?tab=contrato&c=conFin', '/deudores?tab=finalizados']) await pantalla(admin, '', r);
+  await ventana(admin, '', '/contratos?filtro=finalizados', 'historial del alquiler', async (pg) => { await boton('#view [data-accion="historial-alquiler"]')(pg); await pg.waitForSelector('.histalq-tabla'); });
 
   const emp = await app.nueva('empleado');
   const menuEmp = ['/inicio', ...await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];

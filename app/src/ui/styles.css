@@ -12,6 +12,9 @@ h1,h2,h3{font-family:"Fraunces","Georgia",serif; text-wrap:balance;}
 button,input{font-family:inherit; font-size:inherit;}
 ::selection{background:var(--saffron-100); color:var(--on-primary);}
 a{color:inherit;}
+/* nombres y direcciones que llevan a su ficha: se ven como el texto de siempre */
+.enlace-ficha{text-decoration:none; cursor:pointer;}
+.enlace-ficha:hover, .enlace-ficha:focus-visible{text-decoration:underline;}
 .tnum{font-variant-numeric:tabular-nums;}
 
 /* ---------- shell ---------- */
@@ -599,6 +602,17 @@ button.car-carta-btn{cursor:pointer;}
 .resliq-conceptos{border-top:1px solid var(--border); padding-top:10px; display:flex; flex-direction:column; gap:4px; font-size:13.5px;}
 .resliq-concepto{display:flex; justify-content:space-between; gap:12px;}
 .resliq-concepto span{color:var(--ink-600);}
+.histalq-renglones{display:flex; flex-direction:column; gap:4px; font-size:13.5px;}
+.histalq-renglones b{text-align:right;}
+.histalq-tabla td{vertical-align:top; padding:10px 16px;}
+@media (max-width:600px){
+  .histalq-tabla thead{display:none;}
+  .histalq-tabla tr{display:block; padding:10px 12px; border-bottom:1px solid var(--border);}
+  .histalq-tabla tr:last-child{border-bottom:none;}
+  .histalq-tabla td{display:flex; justify-content:space-between; gap:12px; padding:3px 0; border-bottom:none;}
+  .histalq-tabla td[data-titulo] > div{text-align:right;}
+  .histalq-tabla td[data-titulo]::before{content:attr(data-titulo); color:var(--ink-600);}
+}
 @media (max-width:600px){
   .aviso-liq-lista{max-height:580px;}
   .resliq-top{flex-direction:column; align-items:flex-start;}

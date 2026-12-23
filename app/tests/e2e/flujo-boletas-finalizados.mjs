@@ -417,7 +417,7 @@ try {
   // Filtrar en Deudores (replaceState: no suma pasos), entrar a una ficha y volver conservando filtro y pestaña
   await pgNueva.fill('#filtroDeudores', 'Mixta');
   await pgNueva.waitForSelector('#view > .table-wrap tr:has-text("Calle Mixta 300")');
-  await pgNueva.locator('#view > .table-wrap tr:has-text("Calle Mixta 300") a[data-nav]').click();
+  await pgNueva.locator('#view > .table-wrap tr:has-text("Calle Mixta 300") a[data-nav*="tab=contrato"]').click();
   await pgNueva.waitForSelector('#fichaDeudaCerrada');
   ok('al navegar a otra pantalla Volver se habilita', !(await pgNueva.locator('#volverBtn').isDisabled()));
   await pgNueva.click('#volverBtn');

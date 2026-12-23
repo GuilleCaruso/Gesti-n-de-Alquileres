@@ -127,7 +127,7 @@ try {
   await admin.waitForSelector('#lqVista:has-text("N° 0001")');
   await admin.click('#modalOverlay.show [data-cerrar]');
   await admin.waitForSelector('[data-accion="pagar-liquidacion"]');
-  ok('el arreglo todavía se descuenta en la próxima liquidación', await arregloDice(admin, 'se descuenta'));
+  ok('el arreglo dice en qué liquidación está, y que falta pagarla', await arregloDice(admin, 'En la liquidación N° 0001, pendiente de pago'));
 
   // ---------- pasar "lo de Ana" del banco a la caja grande ----------
   await admin.evaluate(async (x) => {
@@ -191,8 +191,8 @@ try {
   await admin.waitForFunction(() => /\$ 0(?![\d.])/.test(document.getElementById('fichaSaldo').textContent));
   ok('el saldo de Ana queda en 0', true);
   ok('ya no se puede anular (tiene pagos) ni pagar', (await admin.locator('[data-accion="anular-liquidacion"], [data-accion="pagar-liquidacion"]').count()) === 0);
-  ok('el arreglo figura Liquidado', await arregloDice(admin, 'Liquidado'));
-  ok('también para el empleado', await arregloDice(emp, 'Liquidado'));
+  ok('el arreglo figura Liquidado', await arregloDice(admin, 'Liquidado en la N° 0001'));
+  ok('también para el empleado', await arregloDice(emp, 'Liquidado en la N° 0001'));
   await abrirFicha(emp);
   await emp.locator('#fichaLiquidaciones [data-accion="imprimir-liquidacion"]').first().click();
   const papel = await emp.evaluate(() => document.getElementById('printArea').textContent.replace(/\s+/g, ' '));
@@ -205,7 +205,7 @@ try {
   await admin.waitForSelector('#fichaLiquidaciones tr:has-text("Pagada parcial")');
   s = await saldos();
   ok('deshacer el último devuelve la plata a la caja chica', s.t.liquidaciones[0].pagos.length === 1 && s.caja['Caja chica de prueba'] === 300000 && (await texto(admin, '#fichaSaldo')).includes('$ 273.000'));
-  ok('el arreglo vuelve a descontarse', await arregloDice(admin, 'se descuenta'));
+  ok('el arreglo vuelve a estar pendiente de pago en esa liquidación', await arregloDice(admin, 'En la liquidación N° 0001, pendiente de pago'));
   await abrirFicha(admin);
   await admin.click('[data-accion="deshacer-pago"]');
   await admin.click('#confirmarBtn');

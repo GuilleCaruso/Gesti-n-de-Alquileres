@@ -8,10 +8,12 @@ import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../servic
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { alquilerHtml, fichaContratoHtml } from './contratos.js';
 import { cobrosContratoHtml } from './cobranzas.js';
+import { botonHistorial } from './historial-alquiler.js';
 
 const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
@@ -44,9 +46,9 @@ export function vista({ d, params }) {
   lista = primeroLoMejor(q, lista, buscable);
   const filas = lista.map(({ pr, c, estado }) => `
     <tr class="clickable" data-nav="/propiedades/${esc(pr.id)}">
-      <td><div class="cell-title">${esc(pr.direccion)}</div><div class="cell-sub">${esc(pr.tipo)} · ${esc(pr.localidad)}</div></td>
-      <td>${esc(nombreCompleto(P(pr.ownerId)))}</td>
-      <td>${c ? esc(nombreCompleto(P(c.tenantId))) : '<span class="cell-sub">—</span>'}</td>
+      <td><div class="cell-title">${linkPropiedad(d, pr.id)}</div><div class="cell-sub">${esc(pr.tipo)} · ${esc(pr.localidad)}</div></td>
+      <td>${linkPropietario(d, pr.ownerId)}</td>
+      <td>${c ? linkPersona(d, c.tenantId) : '<span class="cell-sub">—</span>'}</td>
       <td class="num tnum">${c ? alquilerHtml(c, hoyIso()) : '—'}</td>
       <td>${badgeEstado(estado)} ${c && pendienteActualizacion(c, hoyIso()) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : ''}</td>
     </tr>`).join('');
@@ -89,8 +91,8 @@ export function vistaFicha({ d, id, params }) {
       ${pr.partido ? kv('Partido', esc(pr.partido)) : ''}
       ${kv('Tipo', esc(pr.tipo))}${kv('Superficie', pr.m2 ? pr.m2 + ' m²' : '—')}
       ${kv('Ambientes', `${pr.ambientes || 0} amb · ${pr.dormitorios || 0} dorm · ${pr.banos || 0} baño(s)`)}${kv('Extras', extras)}
-      ${kv('Propietario', owner ? `<a data-accion="ver-persona" data-id="${esc(owner.id)}">${esc(nombreCompleto(owner))}</a> · ${esc(owner.telefono || '')}` : '—')}
-      ${kv('Inquilino actual', vigente ? `<a data-accion="ver-persona" data-id="${esc(vigente.tenantId)}">${esc(nombreCompleto(P(vigente.tenantId)))}</a>` : '—')}
+      ${kv('Propietario', owner ? `${linkPropietario(d, owner.id)} · ${esc(owner.telefono || '')}` : '—')}
+      ${kv('Inquilino actual', vigente ? linkPersona(d, vigente.tenantId) : '—')}
       ${kv('Cuenta de gas', esc(pr.nroGas || '—'))}${kv('Cuenta de luz', esc(pr.nroLuz || '—'))}
       ${kv('Cuenta de agua', esc(pr.nroAgua || '—'))}${kv('Partida municipal', esc(pr.nroMunicipal || '—'))}
     </div>${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
@@ -99,12 +101,13 @@ export function vistaFicha({ d, id, params }) {
       <summary>Contratos finalizados (${anteriores.length})</summary>
       <div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Período</th><th>Estado</th><th></th></tr></thead><tbody>
         ${anteriores.map((x) => `<tr>
-          <td class="cell-title tnum">${esc(x.numero || '—')}</td>
-          <td>${esc(nombreCompleto(P(x.tenantId)))}</td>
+          <td class="cell-title tnum">${linkContrato(d, x)}</td>
+          <td>${linkPersona(d, x.tenantId)}</td>
           <td class="tnum">${fdate(x.inicio)} – ${fdate(x.finalizadoEl || x.fin)}</td>
           <td>${badgeEstado(x.estado)}</td>
           <td class="row-actions">
             <button class="btn btn-sm" data-nav="/propiedades/${esc(pr.id)}?tab=contrato&c=${esc(x.id)}">Ver ficha</button>
+            ${botonHistorial(x)}
             <button class="btn btn-sm" data-accion="nueva-boleta" data-contrato="${esc(x.id)}">${icon('plus')}Agregar deuda</button>
           </td>
         </tr>`).join('')}

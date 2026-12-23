@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, diasDesde, estadoArreglo, faltaPagar, fechaDePago, marcarArreglado, motivoDeAnulacion, pagadosDelMes, resumenAbiertos, sePuedeAnular, sePuedeBorrar, textoHace } from '../../src/domain/arreglos.js';
+import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, diasDesde, estadoArreglo, liquidacionDelPago, faltaPagar, fechaDePago, marcarArreglado, motivoDeAnulacion, pagadosDelMes, resumenAbiertos, sePuedeAnular, sePuedeBorrar, textoHace } from '../../src/domain/arreglos.js';
 import { cargosDelMes, conCargos } from '../../src/domain/cargos.js';
 import { cobrosDelMes, deudas } from '../../src/domain/consultas.js';
 import { saldoPropietario } from '../../src/domain/propietarios.js';
@@ -126,8 +126,14 @@ describe('lo que se muestra se calcula', () => {
   const arreglado = { ...aPagar, ...armarPago(listo()).cambios };
   test('a cargo del propietario: cuando su movimiento está en una liquidación pagada', () => {
     expect(estadoArreglo(arreglado)).toBe('Pagado al técnico – se descuenta en la próxima liquidación');
-    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada parcial', movimientos: ['m1'] }] })).not.toBe('Liquidado');
-    expect(estadoArreglo(arreglado, { liquidaciones: [{ estado: 'Pagada', movimientos: ['m1'] }] })).toBe('Liquidado');
+    const con = (estado) => ({ liquidaciones: [{ numero: 12, estado, movimientos: ['m1'] }] });
+    expect(estadoArreglo(arreglado, con('Emitida'))).toBe('En la liquidación N° 0012, pendiente de pago');
+    expect(estadoArreglo(arreglado, con('Pagada parcial'))).toBe('En la liquidación N° 0012, pendiente de pago');
+    expect(estadoArreglo(arreglado, con('Pagada'))).toBe('Liquidado en la N° 0012');
+    expect(estadoArreglo(arreglado, con('Anulada'))).toBe('Pagado al técnico – se descuenta en la próxima liquidación');
+    expect(liquidacionDelPago(arreglado, con('Emitida').liquidaciones).numero).toBe(12);
+    expect(liquidacionDelPago(arreglado, con('Anulada').liquidaciones)).toBe(undefined);
+    expect(liquidacionDelPago(aPagar, [{ estado: 'Emitida', movimientos: [undefined] }])).toBe(undefined);
   });
   const delInq = { ...aPagar, ...armarPago(listo({ contratos: [contrato], pagaQuien: 'inquilino', periodoCargo: '2026-12' })).cambios };
   const fuentes = { gastos: [], arreglos: [delInq] };
@@ -136,6 +142,9 @@ describe('lo que se muestra se calcula', () => {
     expect(estadoArreglo(delInq, { pagos: [], cargos: fuentes })).toBe('Pagado al técnico – se cobra con el alquiler de diciembre 2026');
     expect(estadoArreglo(delInq, { pagos: [pago(100000)], cargos: fuentes })).not.toBe('Cobrado al inquilino');
     expect(estadoArreglo(delInq, { pagos: [pago(130000)], cargos: fuentes })).toBe('Cobrado al inquilino');
+    const liquidaciones = [{ numero: 12, estado: 'Emitida', movimientos: ['m1'] }];
+    expect(estadoArreglo(delInq, { pagos: [pago(130000)], cargos: fuentes, liquidaciones })).toBe('Cobrado al inquilino · liquidación N° 0012');
+    expect(estadoArreglo(delInq, { pagos: [], cargos: fuentes, liquidaciones })).toBe('Pagado al técnico – se cobra con el alquiler de diciembre 2026 · liquidación N° 0012');
   });
   test('antes de arreglar muestra la etapa; sin pagar, que falta; anulado, anulado', () => {
     expect(estadoArreglo(aPagar)).toBe('Falta pagarle al técnico');

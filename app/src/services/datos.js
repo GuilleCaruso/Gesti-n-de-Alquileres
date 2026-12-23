@@ -723,6 +723,12 @@ export async function historiasContratosDelServidor(contratoIds) {
   };
 }
 
+// Lo de un contrato para "Historial del alquiler", del servidor: si algo no se puede leer falla todo, no vuelve una parte.
+export async function historialDeContrato(id) {
+  const [pagos, gastos, arreglos, boletas] = await Promise.all(['pagos', 'serviciosPagados', 'arreglos', 'boletasFinalizados'].map((x) => porContratos(x, [id])));
+  return { pagos, gastos, arreglos, boletas };
+}
+
 // ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
 // si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
 export async function personaConHistoria(personaId) {

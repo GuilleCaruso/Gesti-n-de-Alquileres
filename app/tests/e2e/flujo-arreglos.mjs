@@ -284,7 +284,16 @@ try {
   ok('entra en la liquidación del propietario', (await texto(admin, '#lqVista')).includes('Arreglo – Pérdida de gas') && (await texto(admin, '#lqVista')).includes('$ -8.000'));
   await admin.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/arreglos?t=arreglados');
-  await fila(emp, 'Pérdida de gas').locator('[data-accion="anular-pago-arreglo"]').click();
+  await fila(emp, 'Pérdida de gas').locator('.cell-sub:text-is("En la liquidación N° 0001, pendiente de pago")').waitFor();
+  ok('ya en una liquidación dice en cuál y no ofrece "Anular pago"', (await fila(emp, 'Pérdida de gas').locator('button').count()) === 0
+    && (await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').count()) === 1);
+  // el control sigue estando: una pantalla abierta de antes, con el botón todavía a la vista, no anula nada
+  await emp.evaluate((id) => {
+    const boton = Object.assign(document.createElement('button'), { id: 'botonViejo' });
+    Object.assign(boton.dataset, { accion: 'anular-pago-arreglo', id });
+    document.getElementById('view').append(boton);
+    boton.click();
+  }, (await arreglo('Pérdida de gas')).id);
   await emp.waitForSelector('#toast:has-text("ya está en la liquidación N° 0001")');
   ok('ya liquidado no se anula el pago y se dice en cuál', (await emp.locator('#modalOverlay.show').count()) === 0 && !!(await arreglo('Pérdida de gas')).movimientoId);
   await ir(admin, `#/propietarios/${ids.beto}`);
@@ -335,6 +344,45 @@ try {
   ok('uno viejo figura pagado y uno ya anulado sigue como anulado, sin botón', (await fila(admin, 'Reja vieja').innerText()).includes('Pagado al técnico') && (await fila(admin, 'Portón viejo').locator('button').count()) === 0);
   await ir(admin, '#/arreglos?t=apagar');
   ok('ninguno de los dos aparece en A pagar', (await fila(admin, 'Reja vieja').count()) === 0 && (await fila(admin, 'Portón viejo').count()) === 0);
+
+  // ---------- los nombres llevan a su ficha, y Volver regresa a lo mismo ----------
+  const ruta = (pg) => pg.evaluate(() => location.hash);
+  const enArreglados = `#/arreglos?t=arreglados&p=${ARRANQUE.slice(0, 7)}&due=${ids.beto}`;
+  await ir(admin, enArreglados);
+  await fila(admin, 'Reja vieja').locator('a:text-is("Beto Ficticio")').click();
+  await admin.waitForSelector('.page-title:text-is("Beto Ficticio")');
+  ok('tocar el propietario abre su ficha', (await ruta(admin)) === `#/propietarios/${ids.beto}`);
+  await admin.click('#volverBtn');
+  await fila(admin, 'Reja vieja').waitFor();
+  ok('Volver regresa a la misma pestaña, mes y filtro', (await ruta(admin)) === enArreglados
+    && (await admin.locator('.pill.active').innerText()) === 'Arreglados' && (await admin.inputValue('#arreglosPropietario')) === ids.beto);
+  const direccionDe = fila(admin, 'Reja vieja').locator('a:text-is("Pasaje Tres 300")');
+  const reja = await direccionDe.evaluate((a) => { const antes = getComputedStyle(a).textDecorationLine; const igual = getComputedStyle(a).color === getComputedStyle(a.parentElement).color; return { antes, igual }; });
+  await direccionDe.focus();
+  await admin.keyboard.press('Shift+Tab');
+  await admin.keyboard.press('Tab');
+  ok('el link se ve como texto y se subraya con el foco del teclado', reja.antes === 'none' && reja.igual
+    && (await direccionDe.evaluate((a) => document.activeElement === a && getComputedStyle(a).textDecorationLine)) === 'underline');
+  await admin.keyboard.press('Enter');
+  await admin.waitForSelector('.ficha-title:has-text("Pasaje Tres 300")');
+  ok('con Enter, la dirección abre su ficha', (await ruta(admin)) === `#/propiedades/${ids.tres}`);
+
+  // en una fila que ya lleva a otro lado, el nombre hace solo lo suyo
+  await ir(admin, '#/contratos');
+  const contratoUno = admin.locator('#view tr:has-text("Calle Uno 100")');
+  await contratoUno.locator('a:text-is("Juan Prueba")').click();
+  await admin.waitForSelector('#modalOverlay.show');
+  ok('tocar el inquilino abre sus datos y no la ficha de la fila', (await texto(admin, '.modal-box')).includes('Juan') && (await ruta(admin)) === '#/contratos');
+  await admin.click('#modalOverlay.show button:text-is("Cancelar")');
+  await contratoUno.locator('a:text-is("Calle Uno 100")').click();
+  await admin.waitForSelector('.ficha-title:has-text("Calle Uno 100")');
+  ok('tocar la dirección va a la propiedad, no al contrato de la fila', (await ruta(admin)) === `#/propiedades/${ids.casa}`);
+  await admin.click('#volverBtn');
+  await contratoUno.locator('td').last().click();
+  await admin.waitForSelector('#view [data-accion="editar-contrato"]');
+  ok('y el resto de la fila sigue llevando al contrato, a un solo paso de Volver', (await ruta(admin)) === `#/propiedades/${ids.casa}?tab=contrato`);
+  await admin.click('#volverBtn');
+  await contratoUno.waitFor();
 
   // ---------- borrar lo cargado por error (solo el administrador) ----------
   await alta(admin, { propiedad: 'tres', que: 'Cargado por error' });

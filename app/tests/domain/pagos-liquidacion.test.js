@@ -131,7 +131,7 @@ describe('deshacer y anular', () => {
 describe('un arreglo del propietario figura Liquidado', () => {
   const a = { etapa: 'Arreglado', pagaQuien: 'propietario', movimientoId: 'm9', ownerId: 'ana' };
   const l = (numero, estado, neto, movimientos = [], extra = {}) => ({ id: String(numero), ownerId: 'ana', numero, estado, movimientos, pagos: [], totales: { ARS: { neto }, USD: { neto: 0 } }, ...extra });
-  const pagado = (liquidaciones) => estadoArreglo(a, { liquidaciones }) === 'Liquidado';
+  const pagado = (liquidaciones) => /^Liquidado en la N° 000\d$/.test(estadoArreglo(a, { liquidaciones }));
   test('cuando su liquidación queda pagada, o quedó en cero', () => {
     expect(pagado([l(1, 'Emitida', 100, ['m9'])])).toBe(false);
     expect(pagado([l(1, 'Pagada parcial', 100, ['m9'])])).toBe(false);

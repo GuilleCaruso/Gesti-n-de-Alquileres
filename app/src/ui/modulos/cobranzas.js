@@ -10,6 +10,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { leerCargos } from '../../services/datos.js';
 import { crearCobros } from '../../services/cobros.js';
 import { aviso, avisoSinCargos, confirmar, esperaPagos, hoyIso, intentar, lupa, ordenElegido, periodoActual, selectorOrden, perfilEnUso } from '../base.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { verRecibo, recibosDelMesModal } from './recibo.js';
@@ -55,10 +56,10 @@ export function vista({ d, params }) {
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub" style="color:var(--warn-600);">${icon('alert')} actualización pendiente</div>` : '';
     const tramo = c ? tramoProporcional(c, p) : null;
     return `<tr>
-      <td class="cell-title tnum">${esc(c?.numero || '—')}${textoMesContrato(mesDelContrato(c, periodo)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, periodo))}</div>` : ''}</td>
-      <td><div class="cell-title">${esc(pr.direccion)}</div><div class="cell-sub">${esc(pr.localidad)}</div></td>
-      <td>${esc(nombreCompleto(P(c?.tenantId)))}</td>
-      <td>${esc(nombreCompleto(P(c?.ownerId)))}</td>
+      <td class="cell-title tnum">${linkContrato(d, c)}${textoMesContrato(mesDelContrato(c, periodo)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, periodo))}</div>` : ''}</td>
+      <td><div class="cell-title">${linkPropiedad(d, c?.propertyId)}</div><div class="cell-sub">${esc(pr.localidad)}</div></td>
+      <td>${linkPersona(d, c?.tenantId)}</td>
+      <td>${linkPropietario(d, c?.ownerId)}</td>
       <td class="num tnum">${$(pagoTotal(p))}${detalle ? `<div class="cell-sub">alquiler ${$(p.importe)} + ${detalle}</div>` : ''}${tramo ? `<div class="cell-sub">proporcional: ${tramo.dias} de ${tramo.total} días</div>` : ''}${p.estado === 'Parcial' ? `<div class="cell-sub">pagó ${$(p.pagado)}${p.deudaCerrada ? ' · saldo cerrado' : ''}</div>` : ''}${avisoAct}${p.contratoVencido ? `<div class="cell-sub" style="color:var(--danger-600);">${icon('alert')} contrato vencido el ${fdate(c.fin)}</div>` : ''}${debe.get(p.contractId) ? `<div class="cell-sub" style="color:var(--danger-600);"><a data-nav="/deudores?q=${encodeURIComponent(c?.numero || '')}" style="cursor:pointer; text-decoration:underline; color:inherit;">debe ${debe.get(p.contractId)} ${debe.get(p.contractId) === 1 ? 'mes anterior' : 'meses anteriores'}</a></div>` : ''}</td>
       <td>${badgeEstado(est)}</td>
       <td class="tnum">${fdate(p.fechaPago)}${p.medio ? `<div class="cell-sub">${esc(p.medio)}</div>` : ''}</td>

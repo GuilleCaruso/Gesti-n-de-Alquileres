@@ -64,6 +64,7 @@ Nada por ahora.
 
 89. Servicios de complejo: hasta 5 propiedades por pago (más, en varios pagos). Es un margen calculado sobre el límite de Firebase de 20 lecturas por lote, `getAfter()` incluido; no se midió en un proyecto real. Reemplaza la prueba manual en caruso-pruebas, por decisión de Mariano. (23/12)
 91. Arreglos: al publicar el cambio del 23/12, una ventana que haya quedado abierta con la versión anterior no puede pagar ni anular un arreglo (la base lo rechaza y no queda nada a medias), y muestra los que están a pagar como si ya estuvieran pagados, hasta que se recargue. No le suma nada al inquilino: sin pagar no tienen mes de cargo. (23/12)
+93. Historial del alquiler: la duración y la salida anticipada usan el día en que se tocó "Finalizar contrato"; y no cuenta las renovaciones de antes de que la app las anotara. (23/12)
 90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
 
 ## Casos raros, datos viejos y crecimiento

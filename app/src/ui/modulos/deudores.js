@@ -9,6 +9,7 @@ import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
+import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
 import { avisoSinBoletas, historialBoletasHtml, historialDeudasCerradasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
@@ -80,9 +81,9 @@ export function vista({ d, params }) {
     const filas = lista.map(({ contrato: c, items, saldo, moneda }) => {
       const t = P(c.tenantId);
       return `<tr>
-        <td class="cell-title tnum">${esc(c.numero || '—')}</td>
-        <td><div class="cell-title">${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
-        <td>${esc(nombreCompleto(t))}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && items.some((x) => x.periodo === a.periodo)))}</td>
+        <td class="cell-title tnum">${linkContrato(d, c)}</td>
+        <td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
+        <td>${linkPersona(d, c.tenantId)}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && items.some((x) => x.periodo === a.periodo)))}</td>
         <td><div class="chiprow">${chipsMeses(c, items, moneda)}</div></td>
         <td class="num tnum cell-title">${money(saldo, moneda)}<div class="cell-sub">${items.length} ${items.length === 1 ? 'mes' : 'meses'}</div></td>
         <td class="row-actions"><button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}">${icon('phone')}Reclamar</button></td>
@@ -140,9 +141,9 @@ export function vista({ d, params }) {
     const totBol = boletas.length ? `<div${alquiler ? ' style="margin-top:8px;"' : ''}><div class="cell-sub">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div><div class="cell-title tnum">${totalBoletas.texto}</div><div class="cell-sub">${boletas.length} ${conAlqFila ? (boletas.length === 1 ? 'deuda' : 'deudas') : (boletas.length === 1 ? 'boleta' : 'boletas')}</div></div>` : '';
     const adelantos = alquiler ? lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && alquiler.items.some((x) => x.periodo === a.periodo))) : '';
     return `<tr>
-      <td class="cell-title tnum">${esc(c.numero || '—')}</td>
-      <td><div class="cell-title"><a data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato&c=${esc(c.id)}">${esc(PR(c.propertyId).direccion)}</a></div><div class="cell-sub">${esc(PR(c.propertyId).localidad)} · ${esc(finTexto)}</div></td>
-      <td>${esc(nombreCompleto(t))}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${adelantos}</td>
+      <td class="cell-title tnum">${linkContrato(d, c)}</td>
+      <td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)} · ${esc(finTexto)}</div></td>
+      <td>${linkPersona(d, c.tenantId)}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${adelantos}</td>
       <td>${bloqueAlquiler}${bloqueBoletas}</td>
       <td class="num">${totAlquiler}${totBol}</td>
       <td class="row-actions"><div class="deudores-fin-acc">

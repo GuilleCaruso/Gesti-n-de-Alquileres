@@ -9,6 +9,7 @@ import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedades
 import { esAdmin } from '../../domain/permisos.js';
 import { verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../../services/datos.js';
 import { avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { alquilerHtml } from './contratos.js';
@@ -134,7 +135,7 @@ function adelantadosDelDueno(d, perfil, id) {
 const saldoTile = (monto, moneda) => `<div class="stat-tile"><div class="stat-value tnum">${exacto(monto, moneda)}</div><div class="stat-label">${monto < 0 ? 'Saldo en ' + (moneda === 'USD' ? 'dólares' : 'pesos') + ' (le debe a la inmobiliaria)' : 'A pagar en ' + (moneda === 'USD' ? 'dólares' : 'pesos')}</div></div>`;
 
 function avisos(d, perfil, id) {
-  return inconsistencias(id, d.contratos, d.propiedades).map(({ contrato, propiedad }) => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>En el contrato N° ${esc(contrato.numero || '—')} (${esc(propiedad.direccion)}) figura como propietario <b>${esc(nombre(d, contrato.ownerId))}</b> y en la propiedad <b>${esc(nombre(d, propiedad.ownerId))}</b>. Los cobros van al del contrato y los gastos al de la propiedad. ${esAdmin(perfil) ? 'Corregilo.' : 'Avisale al administrador.'}</div></div>`).join('');
+  return inconsistencias(id, d.contratos, d.propiedades).map(({ contrato, propiedad }) => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>En el contrato N° ${esc(contrato.numero || '—')} (${linkPropiedad(d, propiedad.id)}) figura como propietario <b>${linkPropietario(d, contrato.ownerId, nombre(d, contrato.ownerId))}</b> y en la propiedad <b>${linkPropietario(d, propiedad.ownerId, nombre(d, propiedad.ownerId))}</b>. Los cobros van al del contrato y los gastos al de la propiedad. ${esAdmin(perfil) ? 'Corregilo.' : 'Avisale al administrador.'}</div></div>`).join('');
 }
 
 function gastosYArreglos(d, id, periodo) {
@@ -142,7 +143,7 @@ function gastosYArreglos(d, id, periodo) {
     ...gastosDelMes(d.gastos, periodo, { ownerId: id }).map((g) => ({ fecha: g.fecha, propertyId: g.propertyId, texto: 'Gasto – ' + g.tipo + (g.detalle ? ' – ' + g.detalle : ''), monto: g.monto, moneda: g.moneda, anulado: g.anulado, paga: g.aCargo })),
     ...pagadosDelMes(d.arreglos, periodo, { ownerId: id }).map((a) => ({ fecha: fechaDePago(a), propertyId: a.propertyId, texto: 'Arreglo – ' + a.descripcion, monto: a.costo, moneda: a.moneda, anulado: a.anulado, paga: a.pagaQuien })),
   ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => `<tr>
-    <td class="tnum">${fdate(x.fecha)}</td><td>${esc(direccion(d, x.propertyId))}</td>
+    <td class="tnum">${fdate(x.fecha)}</td><td>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</td>
     <td>${esc(x.texto)}${x.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${x.paga === 'inquilino' ? '<div class="cell-sub">a cargo del inquilino</div>' : ''}</td>
     <td class="num tnum" ${x.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${exacto(x.monto, x.moneda)}</td></tr>`);
   return `<div class="section-title" style="margin:22px 0 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Gastos y arreglos de
@@ -173,15 +174,15 @@ function vistaFicha(d, perfil, id, params) {
   const cuentas = saldoPorCuentas(id, d.movimientos, d.cuentas, perfil, saldo)
     .map((f) => `<tr><td>${esc(f.nombre)}</td><td class="num tnum">${exacto(f.monto, f.moneda)}</td></tr>`);
   const suyas = propiedadesDe(id, d.propiedades, d.contratos).map(({ propiedad, contrato }) => `<tr class="clickable" data-nav="/propiedades/${esc(propiedad.id)}">
-    <td><div class="cell-title">${esc(propiedad.direccion)}</div><div class="cell-sub">${esc(propiedad.localidad || '')}</div></td>
-    <td>${contrato ? `N° ${esc(contrato.numero || '—')} · ${esc(nombre(d, contrato.tenantId))}` : '<span class="cell-sub">sin inquilino</span>'}</td>
+    <td><div class="cell-title">${linkPropiedad(d, propiedad.id)}</div><div class="cell-sub">${esc(propiedad.localidad || '')}</div></td>
+    <td>${contrato ? `N° ${esc(contrato.numero || '—')} · ${linkPersona(d, contrato.tenantId, nombre(d, contrato.tenantId))}` : '<span class="cell-sub">sin inquilino</span>'}</td>
     <td>${badgeEstado(estadoPropiedad(propiedad, d.contratos))}</td>
     <td>${celdaPago(d, contrato, periodo)}</td></tr>`);
   const contratos = contratosActivos(d.contratos).filter((c) => c.ownerId === id)
     .sort((a, b) => compararTexto(direccion(d, a.propertyId), direccion(d, b.propertyId)))
-    .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>N° ${esc(c.numero || '—')}</td><td>${esc(direccion(d, c.propertyId))}</td><td>${esc(nombre(d, c.tenantId))}</td><td class="num tnum">${alquilerHtml(c, hoyIso())}</td></tr>`);
+    .map((c) => `<tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato"><td>${linkContrato(d, c, `N° ${c.numero || '—'}`)}</td><td>${linkPropiedad(d, c.propertyId, direccion(d, c.propertyId))}</td><td>${linkPersona(d, c.tenantId, nombre(d, c.tenantId))}</td><td class="num tnum">${alquilerHtml(c, hoyIso())}</td></tr>`);
   const abiertos = [...ETAPAS_ABIERTAS.flatMap((e) => arreglosPorEtapa(d.arreglos, e, { ownerId: id })), ...arreglosAPagar(d.arreglos, { ownerId: id })]
-    .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${esc(direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente && a.etapa !== 'Arreglado' ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${a.etapa === 'Arreglado' ? 'Arreglado <span class="badge badge-neutral">a pagar</span>' : esc(a.etapa)}</td></tr>`);
+    .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${linkPropiedad(d, a.propertyId, direccion(d, a.propertyId))}</td><td>${esc(a.descripcion)}${a.urgente && a.etapa !== 'Arreglado' ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${a.etapa === 'Arreglado' ? 'Arreglado <span class="badge badge-neutral">a pagar</span>' : esc(a.etapa)}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');
   return `<div style="margin-bottom:10px;"><button class="btn btn-sm btn-ghost" data-nav="${esc(volver)}">${icon('back')}Propietarios</button></div>
     <div class="page-head"><div><h1 class="page-title">${esc(nombreCompleto(p))}</h1><div class="page-sub">${esc(contacto || 'Sin datos de contacto')}</div></div>

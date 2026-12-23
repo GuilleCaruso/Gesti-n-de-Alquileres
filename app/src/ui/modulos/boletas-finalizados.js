@@ -17,6 +17,7 @@ import {
 } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, perfilEnUso, periodoActual } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
+import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 
 export const avisoSinBoletas = () => `<div class="note-banner" id="avisoSinBoletas" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer las boletas de contratos finalizados: los datos pueden estar incompletos y no se puede reclamar. <button class="btn btn-sm" data-accion="reintentar-boletas">Reintentar</button></div></div>`;
@@ -45,8 +46,6 @@ export function listaBoletasPendientesHtml(boletas) {
 export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'historialBoletas' } = {}) {
   if (!boletas.length) return '';
   const C = (cid) => d.contratos.find((x) => x.id === cid) || {};
-  const PR = (pid) => d.propiedades.find((x) => x.id === pid) || { direccion: '—' };
-  const P = (pid) => d.personas.find((x) => x.id === pid);
   const filas = boletas.map((b) => {
     const est = estadoBoleta(b);
     const c = C(b.contractId);
@@ -58,7 +57,7 @@ export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'his
       ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-pago-boleta" data-id="${esc(b.id)}">Deshacer</button>`
       : '';
     return `<tr>
-      ${conContrato ? `<td><div class="cell-title">N° ${esc(c.numero || '—')} · ${esc(PR(c.propertyId).direccion)}</div><div class="cell-sub">${esc(nombreCompleto(P(c.tenantId)))}</div></td>` : ''}
+      ${conContrato ? `<td><div class="cell-title">N° ${esc(c.numero || '—')} · ${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${linkPersona(d, c.tenantId)}</div></td>` : ''}
       <td><div class="cell-title">${esc(b.concepto)}${b.detalle ? ` <span class="cell-sub">(${esc(b.detalle)})</span>` : ''}</div><div class="cell-sub">${esc(etiquetaPeriodoBoleta(b))}</div></td>
       <td class="num tnum">${exacto(b.monto, b.moneda)}</td>
       <td>${badge}<div class="cell-sub" style="margin-top:2px;">${info}</div></td>
@@ -80,16 +79,14 @@ export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'his
 export function historialDeudasCerradasHtml(d, contratos, { id = 'historialDeudasCerradas' } = {}) {
   const cerrados = (contratos || []).filter((c) => esFinalizado(c) && c.deudaCerrada);
   if (!cerrados.length) return '';
-  const PR = (pid) => d.propiedades.find((x) => x.id === pid) || { direccion: '—' };
-  const P = (pid) => d.personas.find((x) => x.id === pid);
   const msDe = (t) => (typeof t?.toDate === 'function' ? t.toDate().getTime() : typeof t === 'number' ? t : 0);
   const ordenados = cerrados.slice().sort((a, b) => msDe(b.deudaCerrada.en) - msDe(a.deudaCerrada.en));
   const admin = esAdmin(perfilEnUso());
   const filas = ordenados.map((c) => {
     const dc = c.deudaCerrada;
     return `<tr>
-      <td><div class="cell-title"><a data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato&c=${esc(c.id)}">N° ${esc(c.numero || '—')} · ${esc(PR(c.propertyId).direccion)}</a></div></td>
-      <td>${esc(nombreCompleto(P(c.tenantId)))}</td>
+      <td><div class="cell-title">${linkContrato(d, c, `N° ${c.numero || '—'}`)} · ${linkPropiedad(d, c.propertyId)}</div></td>
+      <td>${linkPersona(d, c.tenantId)}</td>
       <td><div>${esc(textoMotivoCierre(dc))}</div><div class="cell-sub">Hasta ${esc(periodoLabel(dc.hasta))}</div></td>
       <td><div>${esc(nombreUsuario(d, dc.por))}</div><div class="cell-sub">${esc(cuandoTexto(dc.en))}</div></td>
       <td class="row-actions">${admin ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cierre-deuda" data-id="${esc(c.id)}">Deshacer</button>` : ''}</td>
