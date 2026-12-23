@@ -52,7 +52,7 @@ Nada por ahora.
 37. Carmencita: el "desde el dd/mm" de una atrasada no se guarda, se calcula. Si cambió el día de la recurrencia sale corrido, y si un recordatorio ya movió la fecha puede mostrar la del recordatorio. (14/12)
 38. Carmencita: las tarjetas anticipadas llegan solo hasta 7 días, también en la vista de mes. El domingo, lo del lunes está en la semana siguiente del calendario. (14/12)
 39. Un pago de liquidación admite hasta 4 cuentas por vez (se puede pagar en varias veces). (05/12)
-45. Avisos de aumento: la copia de seguridad no incluye `avisosAumento`; y con todos avisados no queda por dónde desmarcar (el panel se abre solo si falta alguno). (23/12)
+88. Avisos de aumento: la copia de seguridad no incluye `avisosAumento`; y con todos avisados no queda por dónde desmarcar (el panel se abre solo si falta alguno). (23/12)
 40. En pantallas de 320 px, el campo "Fecha de pago" de "Registrar cobro" ensancha el formulario 8 px (ya pasaba antes). (13/12)
 41. En Cobranzas, para el empleado, con texto en el buscador las tarjetas mezclan cantidades: "Alquileres cobrados" y "Falta cobrar" comparan lo pagado del mes entero con lo filtrado, y "Falta cobrar" puede salir negativo. (13/12)
 

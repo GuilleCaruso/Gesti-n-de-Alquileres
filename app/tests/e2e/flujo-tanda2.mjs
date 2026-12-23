@@ -313,6 +313,29 @@ try {
   await fila731.locator('[data-accion="pedir-desmarcar"]').click();
   await fila731.locator('[data-accion="desmarcar-aviso"]').click();
   ok('desmarcar lo vuelve a dejar pendiente', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'))) === 'Faltan 1 de 2' && (await fila731.innerText()).includes('Pendiente'));
+
+  // el aumento del otro se rehízo en la misma fecha con otro monto: vuelve a faltar y se avisa de nuevo
+  const c732 = await pg.evaluate(async () => (await import('/src/services/datos.js')).datos().contratos.find((c) => c.numero === '732'));
+  await pg.evaluate(async (c) => { const m = await import('/src/services/datos.js'); await m.actualizar('contratos', c.id, { alquilerActual: 120000, historial: [{ ...c.historial.at(-1), nuevo: 120000 }] }); }, c732);
+  ok('otro monto en la misma fecha vuelve a faltar', (await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 2'))) === 'Faltan 2 de 2' && (await emp.locator('.aviso-fila:has-text("Aviso 2")').innerText()).includes('Se le dijo $ 108.000'));
+  await siguiente.click();
+  await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 1'));
+  await siguiente.click();
+  const rehecho = await cuandoSeVea(faltan, (t) => t.startsWith('Faltan 0'));
+  ok('al avisar de nuevo reemplaza el aviso viejo', rehecho.includes('Faltan 0 de 2') && (await emp.evaluate(() => decodeURIComponent(window.abiertos.at(-1)))).includes('$ 120.000'));
+
+  await emp.waitForTimeout(1100); // pasa el freno del último WhatsApp
+  // si no se puede anotar, WhatsApp se abre igual y avisa
+  const abiertos = await emp.evaluate(async () => {
+    const { acciones } = await import('/src/ui/modulos/aumentos.js');
+    const d = (await import('/src/services/datos.js')).datos();
+    const c = d.contratos.find((x) => x.numero === '731');
+    const antes = window.abiertos.length;
+    acciones['whatsapp-aumento']({ d: { ...d, contratos: [{ ...c, id: 'no-existe' }] }, ds: { id: 'no-existe', aplicado: '1' } });
+    return window.abiertos.length - antes;
+  });
+  const toast = await cuandoSeVea(() => emp.locator('#toast').innerText(), (t) => t.includes('No se pudo marcar'));
+  ok('si falla el registro abre WhatsApp y avisa', abiertos === 1 && toast.includes('No se pudo marcar como avisado'));
   await ctxEmp.close();
 
   // ---------- punto 5: mes proporcional ----------

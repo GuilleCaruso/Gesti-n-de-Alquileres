@@ -87,12 +87,14 @@ function avisosLeidos(d) {
   return false;
 }
 
-const textoAvisado = (d, a, linea, moneda) => {
+const textoAvisado = (d, a) => {
   const nombre = nombreDe(d, a.por);
-  // deshecho y vuelto a aplicar con otro monto en la misma fecha: que se vea qué se le dijo
-  const otro = a.nuevo !== linea.nuevo ? ` (se le dijo ${money(a.nuevo, moneda)})` : '';
-  return `Avisado el ${diaMes(diaArgentina(a.en))}${nombre ? ` por ${esc(nombre)}` : ''}${otro}`;
+  return `Avisado el ${diaMes(diaArgentina(a.en))}${nombre ? ` por ${esc(nombre)}` : ''}`;
 };
+// la misma cuenta que las reglas: el mismo día cualquiera, después el administrador
+const puedeDesmarcar = (a) => esAdmin(perfilEnUso()) || diaArgentina(a.en) === hoyIso();
+// un aviso viejo (otro monto) hay que reemplazarlo; si no se puede borrar, "al siguiente" lo saltea
+const sePuedeAvisar = (d, x) => !x.aviso && (!x.viejo || puedeDesmarcar(x.viejo)) && !!d.personas.find((p) => p.id === x.contrato.tenantId)?.telefono;
 
 // Abre WhatsApp y, si el aumento ya está aplicado, lo anota. WhatsApp va primero y en el mismo clic (si no, se bloquea).
 function mandar(d, c, linea, anotar) {
@@ -100,8 +102,11 @@ function mandar(d, c, linea, anotar) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   const moneda = c.moneda || 'ARS';
   abrirWhatsApp(t.telefono, mensajeAumento({ nombre: t.nombre, direccion: pr.direccion, nuevo: linea.nuevo, moneda, fecha: linea.fecha }));
-  if (!anotar || d.avisosAumento.some((a) => a.id === idAviso(c.id, linea.fecha))) return;
-  registrarAvisoAumento({ contractId: c.id, fecha: linea.fecha, nuevo: linea.nuevo, moneda })
+  if (!anotar) return;
+  const previo = d.avisosAumento.find((a) => a.id === idAviso(c.id, linea.fecha));
+  if (previo?.nuevo === linea.nuevo) return;
+  // no se edita: el viejo se borra y se crea otro, en dos escrituras (en un lote las reglas lo ven como edición)
+  Promise.all([previo && borrar('avisosAumento', previo.id), registrarAvisoAumento({ contractId: c.id, fecha: linea.fecha, nuevo: linea.nuevo, moneda })])
     .catch((e) => { console.error(e); aviso('No se pudo marcar como avisado'); });
 }
 
@@ -109,31 +114,31 @@ function panelAvisos(d) {
   const lista = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso());
   const faltan = lista.filter((x) => !x.aviso);
   const P = (id) => d.personas.find((x) => x.id === id);
-  const puedeDesmarcar = (a) => esAdmin(perfilEnUso()) || diaArgentina(a.en) === hoyIso();
-  const filas = lista.map(({ contrato: c, linea, aviso: a }) => {
+  const filas = lista.map(({ contrato: c, linea, aviso: a, viejo }) => {
     const t = P(c.tenantId);
     const pr = d.propiedades.find((x) => x.id === c.propertyId) || { direccion: '—' };
-    const estado = a ? `<span class="badge badge-ok">${textoAvisado(d, a, linea, c.moneda)}</span>`
+    const estado = a ? `<span class="badge badge-ok">${textoAvisado(d, a)}</span>`
       : t?.telefono ? '<span class="badge badge-warn">Pendiente</span>'
         : `<span class="badge badge-warn">Sin teléfono</span>${t ? ` <a data-accion="ver-persona" data-id="${esc(t.id)}">Ver ficha</a>` : ''}`;
     const desmarcar = !a || !puedeDesmarcar(a) ? ''
       : porDesmarcar === a.id
         ? `<span class="cell-sub">¿Desmarcar?</span> <button class="btn btn-sm btn-danger" data-accion="desmarcar-aviso" data-id="${esc(a.id)}">Sí, desmarcar</button> <button class="btn btn-sm" data-accion="pedir-desmarcar" data-id="">No</button>`
         : `<button class="btn btn-sm btn-ghost" data-accion="pedir-desmarcar" data-id="${esc(a.id)}">Desmarcar</button>`;
+    const antes = viejo ? `<span class="cell-sub">Se le dijo ${money(viejo.nuevo, c.moneda)}${puedeDesmarcar(viejo) ? '' : ' · lo desmarca el administrador'}</span>` : '';
     return `<div class="aviso-fila" data-contrato="${esc(c.id)}" style="border-top:1px solid var(--border); padding:10px 0;">
       <div class="cell-title">${esc(nombreCompleto(t))}</div>
       <div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(pr.direccion)}</div>
       <div class="tnum">${money(linea.nuevo, c.moneda)} · rige desde ${fdate(linea.fecha)}</div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;">${estado}${desmarcar}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;">${estado}${antes}${desmarcar}</div>
     </div>`;
   }).join('');
-  const hayConTelefono = faltan.some((x) => P(x.contrato.tenantId)?.telefono);
+  const haySiguiente = faltan.some((x) => sePuedeAvisar(d, x));
   return `<div class="section-title" style="margin-bottom:6px;">Avisar aumentos por WhatsApp</div>
     <div id="avisosFaltan" style="margin-bottom:10px;">Faltan ${faltan.length} de ${lista.length}${faltan.length || !lista.length ? '' : ' · <b>Listo: se avisó a todos</b>'}</div>
     ${filas}
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap;">
       <button class="btn" data-cerrar>Cerrar</button>
-      ${faltan.length ? `<button class="btn btn-primary" data-accion="avisar-siguiente" ${hayConTelefono && !frenado ? '' : 'disabled'}>${icon('phone')}Avisar al siguiente</button>` : ''}
+      ${faltan.length ? `<button class="btn btn-primary" data-accion="avisar-siguiente" ${haySiguiente && !frenado ? '' : 'disabled'}>${icon('phone')}Avisar al siguiente</button>` : ''}
     </div>`;
 }
 
@@ -206,10 +211,10 @@ export function vista({ d, params }) {
   // los que ya se cargaron: siguen a la vista para avisar al inquilino o deshacer
   const aplicadas = !proximo ? '' : delProximo.aplicados.slice().sort((a, b) => claves[orden](a.contrato, b.contrato) || compararNumero(a.contrato.numero, b.contrato.numero))
     .map(({ contrato: c, linea }) => {
-      const a = (d.avisosAumento || []).find((x) => x.id === idAviso(c.id, linea.fecha));
+      const a = (d.avisosAumento || []).find((x) => x.id === idAviso(c.id, linea.fecha) && x.nuevo === linea.nuevo);
       return `<tr>
       ${contrato(c, P(c.tenantId))}
-      <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div>${a ? `<div class="cell-sub">${textoAvisado(d, a, linea, c.moneda)}</div>` : ''}</td>
+      <td>${esc(linea.indice)}<div class="cell-sub"><span class="badge badge-ok">Aplicado</span></div>${a ? `<div class="cell-sub">${textoAvisado(d, a)}</div>` : ''}</td>
       <td class="num tnum">${money(linea.anterior, c.moneda)}</td><td></td>
       <td class="num tnum"><b>${money(linea.nuevo, c.moneda)}</b></td>
       <td class="tnum">${fdate(linea.fecha)}</td>
@@ -364,7 +369,7 @@ export const acciones = {
   'avisar-siguiente': ({ d }) => {
     if (!avisosLeidos(d)) return;
     const sigue = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso())
-      .find((x) => !x.aviso && d.personas.find((p) => p.id === x.contrato.tenantId)?.telefono);
+      .find((x) => sePuedeAvisar(d, x));
     if (!sigue || frenar(d)) return;
     porDesmarcar = null;
     mandar(d, sigue.contrato, sigue.linea, true);

@@ -10,14 +10,19 @@ export const corteAvisos = (hoy) => new Date(Date.parse(`${hoy}T12:00:00Z`) - DI
 export const idAviso = (contractId, fecha) => `${contractId}_${fecha}`;
 
 // El último aumento de cada contrato activo que rige desde el corte, con su aviso (o null). Un aumento deshecho ya no
-// es el último, así que su aviso deja de contar.
+// es el último, así que su aviso deja de contar. Si se rehízo en la misma fecha con otro monto, el aviso queda en
+// `viejo` y el contrato vuelve a estar pendiente.
 export function aumentosParaAvisar(contratos, avisos, hoy) {
   const corte = corteAvisos(hoy);
   const porId = new Map((avisos || []).map((a) => [a.id, a]));
   return contratosActivos(contratos)
     .map((contrato) => ({ contrato, linea: ultimoAumento(contrato) }))
     .filter((x) => x.linea && x.linea.fecha >= corte)
-    .map((x) => ({ ...x, aviso: porId.get(idAviso(x.contrato.id, x.linea.fecha)) || null }))
+    .map((x) => {
+      const a = porId.get(idAviso(x.contrato.id, x.linea.fecha)) || null;
+      const vale = a?.nuevo === x.linea.nuevo;
+      return { ...x, aviso: vale ? a : null, viejo: vale ? null : a };
+    })
     .sort((a, b) => compararNumero(a.contrato.numero, b.contrato.numero));
 }
 

@@ -12,7 +12,8 @@ Tipo REGLAS (colección nueva). No cambia cálculos, índices, notas impresas ni
 - "Desmarcar" pide confirmación en la misma fila (la ventana de confirmar reemplazaría al panel). Al empleado no se le ofrece si el aviso no es de hoy.
 - Freno de 1 segundo entre un WhatsApp y el siguiente: si no, el segundo clic de un doble clic manda el del inquilino de abajo.
 - Aumentos ahora lee el equipo para decir quién avisó; de paso muestra siempre quién cargó los índices.
-- Aumento deshecho y vuelto a aplicar en la misma fecha con otro monto: sigue "Avisado", con "(se le dijo $ X)". Para volver a anotarlo, desmarcar y avisar.
+- Aumento deshecho y vuelto a aplicar en la misma fecha con otro monto: el aviso viejo no cuenta, vuelve a faltar y al avisar se reemplaza. Si el viejo es de otro día, solo el administrador puede; al empleado "Avisar al siguiente" lo saltea.
+- El primer día figuran pendientes todos los aumentos de los últimos 60 días, también los avisados a mano: mirar la lista antes de mandar.
 - El botón "Avisar a todos" aparece solo si falta avisar a alguien: con todos avisados, para desmarcar después de cerrar el panel no hay por dónde (la fila de "Próximo mes" muestra el aviso, sin "Desmarcar").
 
 ## Límites

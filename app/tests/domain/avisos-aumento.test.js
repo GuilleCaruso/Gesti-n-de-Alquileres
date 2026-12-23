@@ -11,7 +11,7 @@ const ids = (lista) => lista.map((x) => x.contrato.id);
 
 describe('a quién hay que avisar un aumento', () => {
   test('aplicado y sin aviso entra; con aviso registrado queda marcado', () => {
-    const lista = aumentosParaAvisar([contrato('c2', '2026-12-01'), contrato('c1', '2027-01-01')], [{ id: 'c2_2026-12-01' }], HOY);
+    const lista = aumentosParaAvisar([contrato('c2', '2026-12-01'), contrato('c1', '2027-01-01')], [{ id: 'c2_2026-12-01', nuevo: 110000 }], HOY);
     expect(ids(lista)).toEqual(['c1', 'c2']);
     expect(lista.map((x) => !!x.aviso)).toEqual([false, true]);
   });
@@ -24,6 +24,11 @@ describe('a quién hay que avisar un aumento', () => {
   test('el aviso de un aumento anterior no cuenta para el último', () => {
     const [x] = aumentosParaAvisar([contrato('c1', '2026-12-01')], [{ id: 'c1_2026-09-01' }], HOY);
     expect(x.aviso).toBeNull();
+  });
+  test('rehecho en la misma fecha con otro monto: vuelve a pendiente y guarda lo que se le dijo', () => {
+    const [x] = aumentosParaAvisar([contrato('c1', '2026-12-01')], [{ id: 'c1_2026-12-01', nuevo: 105000 }], HOY);
+    expect(x.aviso).toBeNull();
+    expect(x.viejo.nuevo).toBe(105000);
   });
   test('justo 60 días entra, 61 no', () => {
     expect(corteAvisos(HOY)).toBe('2026-10-23');
