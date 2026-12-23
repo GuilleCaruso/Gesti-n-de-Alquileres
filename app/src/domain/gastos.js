@@ -95,9 +95,10 @@ export const puedeAnularGasto = (gasto, cuentas, usuario, ahora) => !gasto.anula
 // ---------- servicios de complejo ----------
 // Un pago repartido entre propiedades de un mismo propietario: un gasto por propiedad, unidos por `grupoComplejo`.
 export const DETALLE_COMPLEJO = 'Servicios de complejo';
-// Se guardan y se anulan en un solo lote, y las reglas leen documentos por cada parte: con 18 desde la caja chica
-// Firestore rechaza el lote (medido en tests/rules/gastos-complejo.test.js).
-export const MAX_COMPLEJO = 17;
+// Se guardan y se anulan en un solo lote, y Firestore permite 20 lecturas de las reglas por lote (getAfter incluido).
+// Peor caso, contando aparte exists, get y getAfter del mismo documento: 3 por propiedad más 3 comunes (el perfil dos
+// veces y la cuenta) = 18 con 5 propiedades. El emulador deja pasar más: es un cálculo, no una medición.
+export const MAX_COMPLEJO = 5;
 
 const centavos = (n) => Math.round((Number(n) || 0) * 100);
 

@@ -15,7 +15,7 @@ Cambio de tipo PLATA. Un pago que se reparte entre varias propiedades de un mism
 ## Decisiones
 
 - **Reglas sin cambios**: `serviciosPagados` no limita qué campos se guardan, así que `grupoComplejo` ya entraba. Por lo mismo, la base no controla que sea texto. El margen de expresiones no cambia.
-- **Hasta 17 propiedades por pago** (`MAX_COMPLEJO`). Las reglas leen documentos por cada parte y Firestore limita esas lecturas por lote: en el emulador, el empleado desde la caja chica llega a 17 y con 18 se rechaza; los demás casos llegaron a 40. Se usa el mismo tope para todos. Si hay más, se carga en dos pagos.
+- **Hasta 5 propiedades por pago** (`MAX_COMPLEJO`). Las reglas leen documentos por cada parte y Firestore permite 20 lecturas por lote; según su documentación, `getAfter()` también cuenta (el emulador parece no contarlo cuando el documento va en el mismo lote). El peor caso son 3 lecturas por propiedad más 3 comunes (el perfil dos veces y la cuenta): 18 de 20 con 5 propiedades; con 6 serían 21. Vale igual al guardar (empleado, caja chica) y al anular. Si hay más propiedades, se carga en varios pagos: no se divide solo en varios lotes, porque se perdería el "todo o nada".
 - **Una lectura nueva, solo al anular un grupo**: Gastos no tiene las liquidaciones, y sin ellas no se puede saber si una parte ya se liquidó. Al tocar "Anular" se le pregunta al servidor por las liquidaciones que incluyen esos movimientos, y otra vez al confirmar. Entrar en Gastos y pagar no agregan lecturas.
 - Una liquidación anulada no frena la anulación. Si no se puede preguntar (sin conexión), no se anula. Un gasto suelto se anula como siempre, sin este control.
 - Al marcar o desmarcar una propiedad, o al cambiar el total, se vuelve a dividir en partes iguales: se pierde lo corregido a mano.
@@ -24,18 +24,18 @@ Cambio de tipo PLATA. Un pago que se reparte entre varias propiedades de un mism
 
 ## Límites conocidos
 
-- El tope de 17 se midió en el emulador, no en un proyecto real de Firebase. Si el real contara también las lecturas de documentos del mismo lote, un pago grande desde un banco se podría guardar pero no anular (anular pide el doble de lecturas), y no hay botón para anular una parte suelta. **Antes de publicar**: guardar y anular un pago de 17 propiedades en caruso-pruebas, desde un banco y desde la caja chica con un empleado. Si alguno falla, bajar `MAX_COMPLEJO`. Nunca queda nada a medias: el lote se rechaza entero.
+- El tope de 5 es un cálculo: no se midió en un proyecto real de Firebase. La prueba manual en caruso-pruebas se reemplazó por este margen, por decisión de Mariano (23/12). La cuenta toma por separado `exists`, `get` y `getAfter` del mismo documento, pero supone que una lectura idéntica repetida dentro del lote (por ejemplo, el perfil en cada escritura) cuenta una sola vez. Si aun así no alcanzara, el lote se rechaza entero: nunca queda nada a medias.
 - Entre la última pregunta y la anulación, otra persona podría emitir la liquidación: la base no lo impide (igual que hoy con un gasto suelto).
 
 ## Pruebas
 
 - Dominio: partes iguales con centavos, partes que no suman, una sola propiedad, dólares, "(n de m)", tope y agrupado.
-- Reglas (`gastos-complejo.test.js`, nueva): 17 propiedades se guardan y se anulan en un lote (administrador y empleado, banco y caja chica); todo o nada; el empleado puede preguntar por las liquidaciones.
+- Reglas (`gastos-complejo.test.js`, nueva): 5 propiedades (el tope) se guardan y se anulan en un lote (administrador y empleado, banco y caja chica); todo o nada; el empleado puede preguntar por las liquidaciones.
 - E2E: `flujo-gastos` (pagar, doble clic, historial, filtro y anular) y `flujo-liquidacion` (descuenta $ 80.000 y, ya liquidado, no se anula). No se cambió ninguna prueba que existiera.
 
 ## Arquitecto
 
-APROBADO (plan y diff), con la condición de la prueba en caruso-pruebas antes de publicar.
+APROBADO (plan y diff) con el tope en 17, a condición de probarlo en caruso-pruebas. Esa prueba se reemplazó por el tope de 5 (ver Límites conocidos).
 
 ## /ponytail-debt
 

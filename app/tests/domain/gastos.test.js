@@ -186,7 +186,7 @@ describe('servicios de complejo', () => {
     expect(() => complejo([10], { cuenta: grande, usuario: admin })).toThrow(/cuenta/);
     expect(() => complejo([10], { fecha: '2026-11-30' })).toThrow(/desde el/);
     const muchas = Array.from({ length: MAX_COMPLEJO + 1 }, (_, i) => ({ propiedad: props[0], monto: 1, gastoId: 'g' + i, movimientoId: 'm' + i }));
-    expect(() => complejo([1], { partes: muchas, total: muchas.length })).toThrow(/hasta 17 propiedades/);
+    expect(() => complejo([1], { partes: muchas, total: muchas.length })).toThrow(/hasta 5 propiedades/);
   });
   test('el historial junta los del mismo pago, en orden, y deja sueltos los demás', () => {
     const suelto = { id: 'x', detalle: '' };
