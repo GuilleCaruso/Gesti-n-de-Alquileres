@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador, esTipografiaBloqueada } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { irPorMenu } from './menu.mjs';
@@ -38,14 +38,14 @@ try {
   await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
   await crearUsuario('anto@test.com', 'clave-emp-1', 'empEntrada1');
 
-  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const browser = await abrirNavegador();
   const errores = [];
   const abrir = async (email, clave) => {
     const ctx = await browser.newContext({ timezoneId: ZONA, viewport: { width: 1366, height: 768 } });
     await ctx.addInitScript(() => { window.print = () => {}; });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => errores.push(e.message));
-    pg.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
+    pg.on('console', (m) => { if (m.type() === 'error' && !esTipografiaBloqueada(m)) errores.push(m.text()); });
     await pg.goto(BASE);
     await pg.fill('#loginEmail', email);
     await pg.fill('#loginClave', clave);

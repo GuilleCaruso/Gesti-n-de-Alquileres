@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 
 export { cuandoSeVea } from './esperas.mjs';
@@ -179,8 +179,8 @@ async function cargarDatos() {
 }
 
 // Deja la base de prueba vacía, carga los datos y arranca la app y el navegador.
-// `bloquearFuentes`: sin las tipografías de Google, para que una captura no dependa de la red.
-export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }, bloquearFuentes = false }) {
+// `tipografias`: ver navegador.mjs.
+export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }, tipografias = false }) {
   const base = `http://127.0.0.1:${puerto}/`;
   const vite = spawn(process.execPath, [VITE_BIN, '--port', String(puerto), '--strictPort', '--host', '127.0.0.1'], { env: { ...process.env, VITE_EMULADOR: '1' }, stdio: 'ignore' });
   let navegador = null;
@@ -192,14 +192,13 @@ export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }
     for (let i = 0; i < 60 && !arriba; i++) { try { await fetch(base); arriba = true; } catch { await new Promise((r) => setTimeout(r, 500)); } }
     if (!arriba) throw new Error('Vite no arrancó en ' + base);
     await cargarDatos();
-    navegador = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+    navegador = await abrirNavegador({ tipografias });
   } catch (e) { await cerrar(); throw e; }
 
   const errores = [];
   const nueva = async (quien = 'admin', ahora = AHORA) => {
     const ctx = await navegador.newContext({ timezoneId: ZONA, locale: 'es-AR', viewport });
     await ctx.addInitScript(() => { window.print = () => {}; window.open = () => {}; });
-    if (bloquearFuentes) await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     const pg = await ctx.newPage();
     await pg.clock.setFixedTime(ahora);
     pg.on('pageerror', (e) => errores.push(e.message));

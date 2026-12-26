@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador } from './navegador.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
@@ -55,7 +55,7 @@ try {
   await sembrar('arreglos/ar1', { propertyId: 'p1', ownerId: 'dueno1', contractId: 'c1', descripcion: 'Canilla que pierde', etapa: 'Pendiente', urgente: false, fechaAviso: dia(), moneda: 'ARS', pagaQuien: 'propietario', historial: [] });
   await sembrar('cuentas/banco', { nombre: 'Banco de prueba', tipo: 'banco', efectivo: false, moneda: 'ARS', soloAdmin: false, activa: true, orden: 1 });
 
-  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const b = await abrirNavegador();
   const errores = [];
   const nueva = async (email, clave) => {
     const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 }, acceptDownloads: true });

@@ -80,7 +80,7 @@ function medirVentana() {
   return [...new Set(mal)];
 }
 
-const app = await arrancar({ puerto: 5231 });
+const app = await arrancar({ puerto: 5231, tipografias: true });
 try {
   const admin = await app.nueva('admin');
   const fuentes = await admin.evaluate(async () => { const l = await Promise.all(['400 16px Inter', '600 16px Fraunces'].map((f) => document.fonts.load(f))); await document.fonts.ready; return l.every((x) => x.length > 0); });

@@ -93,7 +93,7 @@ Nada por ahora.
 61. Adelantos: un cobro sin cuenta (fecha anterior al arranque) no los recupera; si se adelanta y cobra el mismo mes a la vez, el propietario puede cobrar dos veces. (14/12)
 62. Adelantos: la base no verifica que un cobro devuelva lo adelantado, ni los honorarios retirables, ni que anular una liquidación anule sus adelantos. (14/12)
 64. Adelantos: si no se pueden leer, nadie puede cobrar con cuenta (a propósito: peor sería pagarle dos veces al propietario). Un cobro que devolvió un adelanto no se puede "Restaurar": se carga de nuevo. Si se anula la liquidación, la tarea del adelanto queda hasta marcarla "Visto", y la base no verifica el monto que adelanta un empleado. (14/12)
-101. Pruebas e2e: las que abren la app por su cuenta (sin `semilla.mjs`) esperan las tipografías de Google; si tardan más de 30 segundos, falla la prueba y no se publica. Se corrigió solo la del panel de Carmencita. (26/12)
+101. Pruebas e2e: `flujo-cortes` necesita las tipografías de Google porque mide con ellas; si Google tarda más de 30 segundos, falla y no se publica. Las demás ya no dependen de eso. Se resolvería guardando las tipografías en el repo. (26/12)
 
 ## Seguridad: solo usando la base por fuera de la app (baja prioridad)
 
