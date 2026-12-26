@@ -2,7 +2,7 @@
 // Las fechas son texto aaaa-mm-dd: se comparan como texto, sin zonas horarias.
 // Un mes entra con su fecha (no con creadoEn). Los anulados se muestran marcados y no suman.
 
-import { ordenarCuentas, porTitular } from './caja.js';
+import { ordenarCuentas, porTitular, textoTitular } from './caja.js';
 import { nombreCompleto } from './consultas.js';
 
 const centavos = (n) => Math.round((n || 0) * 100);
@@ -12,7 +12,7 @@ const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : 
 const pesosODolares = (m) => (m === 'USD' ? 'Dólares' : 'Pesos');
 const claveMoneda = (m) => (m === 'USD' ? 'USD' : 'ARS');
 
-const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios' };
+const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
 
 // Los del mes `periodo` (aaaa-mm), por fecha y, a igual fecha, por id.
 const delMes = (m, periodo) => fechaDe(m).startsWith(periodo);
@@ -46,14 +46,11 @@ export function resumenCuentas(cuentas, movs, periodo) {
 }
 
 // ---------- Hoja "Movimientos" ----------
-function nombreTitular(t, personas) {
-  if (t === 'honorarios') return 'Honorarios';
-  if (t === 'sinAsignar') return 'Sin asignar';
-  if (t === 'compensacion') return 'Compensación';
-  if (t === 'adelantos') return 'Gastos absorbidos';
-  const persona = personas.find((p) => 'prop:' + p.id === t);
-  return persona ? nombreCompleto(persona) : t;
-}
+const nombreTitular = (t, personas) => textoTitular(t, personas, nombreCompleto, t);
+
+// una compensación o lo que va a una cuenta corriente no es plata que entra ni que sale
+const SIN_PLATA = { compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste' };
+const tipoDe = (m) => SIN_PLATA[m.origen?.tipo] || (m.valor ? 'Cuenta corriente' : m.tipo === 'egreso' ? 'Salida' : 'Entrada');
 
 function textoOrigen(m, movs, cuentas) {
   const tipo = m.origen?.tipo;
@@ -80,8 +77,7 @@ export function filasMovimientos({ cuentas, movimientos, personas, usuarios = {}
       const titulares = reparto.length === 1 ? nombreTitular(reparto[0].titular, personas)
         : reparto.map((r) => `${nombreTitular(r.titular, personas)}: ${r.monto}`).join(' | ');
       return {
-        // una compensación no es plata que entra ni que sale
-        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: m.origen?.tipo === 'compensacion' ? 'Compensación' : m.origen?.tipo === 'adelanto' ? 'Adelanto' : m.origen?.tipo === 'ajusteHonorarios' ? 'Ajuste' : m.tipo === 'egreso' ? 'Salida' : 'Entrada',
+        fecha: fechaDe(m), cuenta: cuentas.find((c) => c.id === m.cuentaId)?.nombre || '', moneda: claveMoneda(m.moneda), tipo: tipoDe(m),
         monto: m.monto ?? null, origen: textoOrigen(m, movimientos, cuentas), titulares, cargo: usuarios[m.creadoPor] || m.creadoPor || '', anulado: !!m.anulado, operacion: operaciones[m.id] || '',
       };
     });
@@ -97,8 +93,8 @@ export function porPropietarioAlCierre({ cuentas, movimientos, personas, periodo
       filas.push({ titular: f.titular, nombre: nombreTitular(f.titular, personas), cuentaId: c.id, cuenta: c.nombre, moneda: claveMoneda(c.moneda), monto: f.monto });
     }
   }
-  // propietarios por nombre, después Honorarios, Sin asignar y al final la Compensación entre cuentas
-  const peso = (t) => (t === 'honorarios' ? 1 : t === 'sinAsignar' ? 2 : t === 'compensacion' ? 3 : 0);
+  // propietarios por nombre, después Honorarios, Sin asignar, la Compensación entre cuentas y las cuentas corrientes
+  const peso = (t) => (t === 'honorarios' ? 1 : t === 'sinAsignar' ? 2 : t === 'compensacion' ? 3 : t.startsWith('cc:') ? 4 : 0);
   filas.sort((a, b) => peso(a.titular) - peso(b.titular) || a.nombre.localeCompare(b.nombre, 'es') || a.cuenta.localeCompare(b.cuenta, 'es'));
   const totales = [];
   for (const f of filas) {

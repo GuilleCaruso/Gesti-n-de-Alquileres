@@ -189,7 +189,7 @@ async function leerCSV(f) {
 }
 
 // Excel: primera hoja, primera fila = títulos. Las fechas se pasan a dd/mm/aaaa y los números a texto.
-async function leerExcel(f) {
+export async function leerExcel(f) {
   const hoja = await readSheet(f);
   const celda = (v) => {
     if (v == null) return '';

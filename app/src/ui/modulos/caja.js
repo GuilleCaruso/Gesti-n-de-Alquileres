@@ -9,11 +9,12 @@ import { periodoActual } from '../base.js';
 import { icon } from '../icons.js';
 import { acciones as accionesOperaciones, nombreTitular } from './caja-operaciones.js';
 import { adelantosDe, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
+import { textoPorAprobar } from './familia.js';
 import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
-const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios' };
+const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
 const monto = (n, moneda) => `<span class="tnum" ${n < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(n, moneda)}</span>`;
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('bank')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -55,7 +56,7 @@ function lista(d, perfil, periodo) {
     <td class="num cell-title">${monto(saldoCuenta(d.movimientos, c.id), c.moneda)}</td>
   </tr>`).join('');
   return `${encabezado('Caja y bancos', 'Saldo de cada cuenta. Tocá una para ver de quién es la plata.', botones(d, perfil))}
-    ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div></div></div>` : ''}
+    ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div>${textoPorAprobar(d) ? `<a class="cell-sub" id="cajaPorAprobar" data-nav="/familia" style="cursor:pointer; text-decoration:underline;">${textoPorAprobar(d)}</a>` : ''}</div></div>` : ''}
     ${compensaciones(d, perfil)}
     ${esAdmin(perfil) ? absorbidos(d) : ''}
     ${cuentas.length ? tarjetaResumen(perfil, periodo) : ''}
@@ -86,7 +87,8 @@ function textoMovimiento(d, perfil, m) {
   }
   // el detalle de un cobro ya dice de qué alquiler es ("Alquiler noviembre 2026 – dirección – propietario")
   const detalleMov = m.origen?.detalle;
-  return !detalleMov || detalleMov === origen ? origen : m.origen.tipo === 'cobro' ? detalleMov : `${origen} – ${detalleMov}`;
+  const texto = !detalleMov || detalleMov === origen ? origen : m.origen.tipo === 'cobro' ? detalleMov : `${origen} – ${detalleMov}`;
+  return m.valor ? `${texto} (${money(m.valor, m.moneda)} a cuenta corriente, sin mover plata)` : texto;
 }
 
 // Cuánto le toca al titular en un movimiento, con el signo del movimiento.

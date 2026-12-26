@@ -87,8 +87,10 @@ function composicion(ownerId, cobros, contratos, pagos) {
     const pago = pagos.find((x) => x.id === m.origen.id);
     const cargos = centavos(pago?.cobros?.find((x) => x.movimientoId === m.id)?.cargos);
     // lo suyo del cobro antes de devolver un adelanto: todo menos lo que es de otros propietarios
-    const entero = centavos(m.monto) - suma(m.reparto.filter((r) => r.titular.startsWith('prop:') && r.titular !== 'prop:' + ownerId));
-    const delAlquiler = duenoDelAlquiler(m, contratos) === ownerId ? Math.min(entero, centavos(m.monto) - cargos) : 0;
+    // un alquiler a cuenta corriente no movió plata (monto 0): su importe está en `valor`
+    const importe = centavos(m.valor ?? m.monto);
+    const entero = importe - suma(m.reparto.filter((r) => r.titular.startsWith('prop:') && r.titular !== 'prop:' + ownerId));
+    const delAlquiler = duenoDelAlquiler(m, contratos) === ownerId ? Math.min(entero, importe - cargos) : 0;
     const reintegro = entero ? Math.round((cobrado * (entero - delAlquiler)) / entero) : 0;
     reintegros += reintegro;
     const mes = meses.get(m.origen.id) || { pago, base: 0 };

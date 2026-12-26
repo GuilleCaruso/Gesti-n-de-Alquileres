@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS || tmpdir();
 const GRUPOS = {
   Cobranza: ['/cobranzas', '/deudores', '/aumentos'],
   'Administración': ['/entrada', '/contratos', '/propiedades', '/personas'],
-  Propietarios: ['/propietarios', '/gastos', '/servicios', '/arreglos', '/caja'],
+  Propietarios: ['/propietarios', '/gastos', '/servicios', '/arreglos', '/caja', '/familia'],
   Sistema: ['/importar', '/usuarios', '/configuracion'],
 };
 const CON_NOMBRE = ['Cobranza', 'Administración', 'Propietarios'];
@@ -136,7 +136,7 @@ try {
   await admin.focus(boton('Menú'));
   await admin.keyboard.press('Enter');
   await admin.keyboard.press('End');
-  ok('con teclado: Enter abre el ☰ y Fin va al último', (await foco(admin)) === '/caja');
+  ok('con teclado: Enter abre el ☰ y Fin va al último', (await foco(admin)) === '/familia');
   await admin.keyboard.press('Escape');
   ok('Esc cierra y vuelve al ☰', (await abiertos(admin)) === 0 && (await foco(admin)) === 'Menú');
   // el ☰ con los tres títulos y las secciones de cada grupo

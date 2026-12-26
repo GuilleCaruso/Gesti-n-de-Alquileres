@@ -1,6 +1,7 @@
 // Cierre de un contrato: la entrega de llaves y el seguimiento de los servicios que pagaba el inquilino.
 // La fecha de llaves corta los servicios, NO el alquiler: `finalizadoEl` y la deuda de alquiler no la miran.
 // `contratos.entrega` = { fecha, cargada, lecturas { Luz, Gas, Agua }, servicios [{ tipo, nombre }], cerrados { clave: { motivo, por, en } }, por, en }
+import { fijosDeFamilia } from './familia.js';
 import { boletaPendiente, esFinalizado } from './boletas-finalizados.js';
 import { respuestasDeCaso, sumarDias } from './caru.js';
 import {
@@ -120,8 +121,9 @@ export function fijosDesocupada(propiedades, contratos) {
 
 // Todo lo que hay para pagar: lo que paga siempre la inmobiliaria y lo de las desocupadas. Una boleta que se cargó y le
 // tocó a un inquilino también resuelve su mes: no hay nada para pagar.
-export function todoParaPagar({ propiedades, contratos, gastos, noVino, boletasServicios }, hoy) {
+// También los gastos fijos de las cuentas de la familia (un pago deja su marca en `noVino`).
+export function todoParaPagar({ propiedades, contratos, gastos, noVino, boletasServicios, familiares = [] }, hoy) {
   const listo = resueltos(gastos, noVino);
   boletasServicios.filter(boletaServicioVigente).forEach((b) => listo.add(claveMes(claveServicio(b.propertyId, b), mesDeBoleta(b))));
-  return pendientesFijos([...fijosDePropiedades(propiedades), ...fijosDesocupada(propiedades, contratos)], listo, hoy);
+  return pendientesFijos([...fijosDePropiedades(propiedades), ...fijosDesocupada(propiedades, contratos), ...fijosDeFamilia(familiares)], listo, hoy);
 }

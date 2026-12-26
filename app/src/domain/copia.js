@@ -1,11 +1,12 @@
 // Copia de seguridad: arma las hojas del Excel (para leer) y el archivo completo (para restaurar).
-import { movimientosOrdenados, ordenarCuentas, saldoCuenta } from './caja.js';
+import { movimientosOrdenados, ordenarCuentas, saldoCuenta, textoTitular } from './caja.js';
 import { fechaDePago } from './arreglos.js';
 import { conCargos } from './cargos.js';
 import { garantesDe } from './consultas.js';
 import { ESTADOS_ENTRADA } from './entrada.js';
 import { estadoBoleta, etiquetaPeriodoBoleta } from './boletas-finalizados.js';
 import { QUIENES } from './calculadora.js';
+import { ESTADOS_PEDIDO, nombreGrupo, renglonesDe, saldosDe, TIPOS_FAMILIAR, TIPOS_RENGLON } from './familia.js';
 import { nombreServicio, numeroDeCuenta, PAGA_SERVICIO, serviciosDe } from './servicios.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
@@ -29,19 +30,22 @@ function hojasCaja({ personas, cuentas = [], movimientos = [], config = [] }) {
   if (!cuentas.length) return [];
   const arranque = config.find((x) => x.id === 'caja')?.fechaArranque;
   const cuenta = (id) => cuentas.find((x) => x.id === id)?.nombre || '';
-  const titular = (t) => (t === 'honorarios' ? 'Honorarios' : t === 'sinAsignar' ? 'Sin asignar' : t === 'compensacion' ? 'Compensación' : t === 'adelantos' ? 'Gastos absorbidos' : nombre(personas.find((x) => 'prop:' + x.id === t)) || t);
+  const titular = (t) => textoTitular(t, personas, nombre, t);
   // la columna que une las dos mitades de una transferencia aparece cuando hay alguna
   const conTransferencias = movimientos.some((m) => m.transferenciaId);
   const columna = (valor) => (conTransferencias ? [valor] : []);
+  // lo que se pagó con una cuenta corriente es de monto 0: su importe va aparte
+  const conValor = movimientos.some((m) => m.valor);
+  const importe = (valor) => (conValor ? [valor] : []);
   return [
     { sheet: 'Cuentas', data: [
       ['Nombre', 'Tipo', 'Moneda', 'Solo administrador', 'Activa', 'Saldo', 'Fecha de arranque'],
       ...ordenarCuentas(cuentas).map((c) => [c.nombre || '', c.tipo || '', pesosODolares(c.moneda), siNo(c.soloAdmin), siNo(c.activa), saldoCuenta(movimientos, c.id), fechaTexto(arranque)]),
     ] },
     { sheet: 'Movimientos', data: [
-      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Detalle', 'Reparto', 'Anulado', ...columna('Transferencia (id)')],
+      ['Fecha', 'Cuenta', 'Moneda', 'Tipo', 'Monto', 'Origen', 'Detalle', 'Reparto', 'Anulado', ...columna('Transferencia (id)'), ...importe('Importe a cuenta corriente')],
       ...movimientosOrdenados(movimientos).map((m) => [fechaTexto(m.fecha), cuenta(m.cuentaId), pesosODolares(m.moneda), m.tipo === 'egreso' ? 'Egreso' : 'Ingreso', m.monto ?? null,
-        m.origen?.tipo || '', m.origen?.detalle || '',(m.reparto || []).map((r) => `${titular(r.titular)}: ${r.monto}`).join(' | '), m.anulado ? `Anulado: ${m.anulado.motivo || ''}` : '', ...columna(m.transferenciaId || '')]),
+        m.origen?.tipo || '', m.origen?.detalle || '',(m.reparto || []).map((r) => `${titular(r.titular)}: ${r.monto}`).join(' | '), m.anulado ? `Anulado: ${m.anulado.motivo || ''}` : '', ...columna(m.transferenciaId || ''), ...importe(m.valor ?? null)]),
     ] },
   ];
 }
@@ -57,7 +61,7 @@ function hojasGastos({ personas, propiedades, contratos, cuentas = [], servicios
     ['Fecha', 'Dirección', 'Propietario', 'Tipo', 'Detalle', 'Moneda', 'Monto', 'Cuenta', 'A cargo de', 'N° contrato', 'Observaciones', 'Anulado', ...columna('Mes del cargo')],
     ...serviciosPagados.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((g) => [
       fechaTexto(g.fecha), buscar(propiedades, g.propertyId)?.direccion || '', g.ownerId ? nombre(buscar(personas, g.ownerId)) : 'Sin asignar', g.tipo || '', g.detalle || '',
-      pesosODolares(g.moneda), g.monto ?? null, buscar(cuentas, g.cuentaId)?.nombre || '', g.aCargo || '', buscar(contratos, g.contractId)?.numero || '', g.obs || '',
+      pesosODolares(g.moneda), g.monto ?? null, g.pagadoPor ? `Banco de ${nombre(buscar(personas, g.pagadoPor))}` : buscar(cuentas, g.cuentaId)?.nombre || '', g.aCargo || '', buscar(contratos, g.contractId)?.numero || '', g.obs || '',
       g.anulado ? `Anulado: ${g.anulado.motivo || ''}` : '', ...columna(g.periodoCargo || '')]),
   ] }];
 }
@@ -170,6 +174,21 @@ function hojasServicios({ propiedades, serviciosNoVino = [] }) {
   return hojas;
 }
 
+// Cuentas de la familia: quién tiene, su saldo y todos sus renglones, los cargados y los importados.
+function hojasFamilia({ personas, cuentas = [], contratos, familiares = [], familiaRenglones = [], familiaImportaciones = [] }) {
+  if (!familiares.length) return [];
+  const TIPO = Object.fromEntries(TIPOS_FAMILIAR);
+  const de = familiares.map((f) => ({ f, quien: nombre(personas.find((p) => p.id === f.id)) || f.id, lista: renglonesDe(f.id, familiaRenglones, familiaImportaciones) }));
+  const estado = (r) => (r.anulado ? `Anulado: ${r.anulado.motivo || ''}` : r.yaImportado ? 'No suma: ya estaba en la planilla' : r.estado ? ESTADOS_PEDIDO[r.estado] : '');
+  return [
+    { sheet: 'Cuentas de la familia', data: [['Persona', 'Tipo', 'Activa', 'Nos debe en pesos (en menos: a favor)', 'Nos debe en dólares (en menos: a favor)', 'Grupos', 'Gastos fijos'],
+      ...de.map(({ f, quien, lista }) => { const s = saldosDe(lista); const cc = f.tipo === 'corriente'; return [quien, TIPO[f.tipo] || '', siNo(f.activo), cc ? s.ARS : null, cc ? s.USD : null, (f.grupos || []).map((g) => g.nombre).join(' | '), (f.fijos || []).filter((x) => x.activo).map((x) => `${x.concepto} (día ${x.dia})`).join(' | ')]; })] },
+    { sheet: 'Renglones de la familia', data: [['Persona', 'Fecha', 'Mes', 'Grupo', 'Concepto', 'Tipo', 'Moneda', 'Monto', 'Cuenta', 'N° contrato', 'Mes del alquiler', 'Importado', 'Estado'],
+      ...de.flatMap(({ f, quien, lista }) => lista.map((r) => [quien, fechaTexto(r.fecha), r.mes, nombreGrupo(f, r.grupo), r.concepto, TIPOS_RENGLON[r.tipo]?.texto || r.tipo, pesosODolares(r.moneda), r.monto, cuentas.find((c) => c.id === r.cuentaId)?.nombre || '',
+        contratos.find((c) => c.id === r.contractId)?.numero || '', r.periodo || '', siNo(r.importado), estado(r)]))] },
+  ];
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -215,6 +234,7 @@ export function hojasCopia(datos) {
     ...hojasBoletasFinalizados(datos),
     ...hojasServicios(datos),
     ...hojasCierre(datos),
+    ...hojasFamilia(datos),
   ];
 }
 

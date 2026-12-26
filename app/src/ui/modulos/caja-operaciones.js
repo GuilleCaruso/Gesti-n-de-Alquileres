@@ -1,20 +1,13 @@
 // Operaciones de Caja y bancos: transferir entre cuentas, retirar honorarios y anular.
 // Siempre se muestra un resumen o una confirmación antes de escribir.
 import { esc, exacto, money } from '../../domain/formato.js';
-import { anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, saldoCuenta, titularesParaTransferir, honorariosRetirables } from '../../domain/caja.js';
+import { anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, cuentasOrigen, idMitad, MODOS_TRANSFERENCIA, saldoCuenta, textoTitular, titularesParaTransferir, honorariosRetirables } from '../../domain/caja.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { anularMovimientos, datos, guardarMovimientos, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero } from '../base.js';
 
-export function nombreTitular(d, t) {
-  if (t === 'honorarios') return 'Honorarios';
-  if (t === 'sinAsignar') return 'Sin asignar';
-  if (t === 'compensacion') return 'Compensación';
-  if (t === 'adelantos') return 'Gastos absorbidos';
-  const p = d.personas.find((x) => 'prop:' + x.id === t);
-  return p ? nombreCompleto(p) : 'Propietario sin datos';
-}
+export const nombreTitular = (d, t) => textoTitular(t, d.personas, nombreCompleto, 'Propietario sin datos');
 
 const opcion = (valor, texto, elegida) => `<option value="${esc(valor)}" ${valor === elegida ? 'selected' : ''}>${esc(texto)}</option>`;
 const lista = (vacia, opciones, elegida) => opcion('', vacia) + opciones.map(([v, t]) => opcion(v, t, elegida)).join('');

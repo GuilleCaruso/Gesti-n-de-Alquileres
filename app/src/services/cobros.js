@@ -7,6 +7,7 @@ import { pendienteDeRecuperar } from '../domain/adelantos.js';
 import { nombreCompleto } from '../domain/consultas.js';
 import { conEstado, montoPagado } from '../domain/negocio.js';
 import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../domain/permisos.js';
+import { armarRenglonAlquiler, desdeSuCuenta } from '../domain/familia.js';
 import { actualizar, datos, guardar, guardarCobro, leer, nuevoId } from './datos.js';
 
 export const pendiente = () => ({ estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] });
@@ -48,16 +49,17 @@ export function crearCobros({ aviso, intentar, confirmar }) {
   }
 
   // "Deshacer" del aviso de un cobro con cuenta: vuelve el pago como estaba y anula su movimiento. true si se deshizo.
-  async function deshacerCobroNuevo(id, anterior, movimientoId) {
+  async function deshacerCobroNuevo(id, anterior, movimientoId, enCuentaCorriente) {
     const actual = await cobroActual(id);
     if (actual === undefined) return;
     if (actual?.cobros?.at(-1)?.movimientoId !== movimientoId) { aviso('Ese cobro cambió después: revisalo en Cobranzas.'); return; }
-    return intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
+    return intentar(() => guardarCobro({ pagoId: id, pago: anterior, anular: [movimientoId], renglones: enCuentaCorriente ? [movimientoId] : [], motivo: 'Cobro deshecho' }), 'Cobro deshecho');
   }
 
   // Guarda el cobro que armó la ventana (con su movimiento si hay cuenta). true si quedó guardado.
+  // `familia`: { familiar, grupo } si va a su cuenta corriente: no entra plata a `cuenta`, sube lo que nos debe.
   // `recordar`: las expensas y servicios (`fijos`) pasan al contrato para los próximos meses.
-  async function registrarCobro({ d, perfil, contrato, propiedad, cobro, guardado, prev, registro, id, monto, aCargos, cargos, cuenta, recordar, fijos, mensaje }) {
+  async function registrarCobro({ d, perfil, contrato, propiedad, cobro, guardado, prev, registro, id, monto, aCargos, cargos, cuenta, familia, recordar, fijos, mensaje }) {
     // lo que el contrato traía antes, por si se deshace el cobro que lo cambió
     const fijosAntes = { expensas: contrato.expensas || { aplica: false, monto: 0 }, serviciosMes: contrato.serviciosMes || 0 };
     const devolverFijos = async () => {
@@ -82,14 +84,16 @@ export function crearCobros({ aviso, intentar, confirmar }) {
       const previos = await movimientosPrevios(d, contrato, cobrosGuardados);
       if (!previos) return false;
       const movimientoId = nuevoId('movimientos');
-      const movimiento = armarMovimientoCobro({
+      const deCobro = armarMovimientoCobro({
         contrato, pago: { id, periodo: cobro.periodo, cobros: cobrosGuardados }, previos, monto, fecha: registro.fechaPago, cuenta,
         propiedad, propietario: d.personas.find((x) => x.id === contrato.ownerId), uid: perfil.uid, aCargos, cargos, porRecuperar,
       });
+      const movimiento = familia ? desdeSuCuenta(deCobro, familia.familiar.id) : deCobro;
+      const renglon = familia ? armarRenglonAlquiler({ ...familia, contrato, periodo: cobro.periodo, monto, moneda: movimiento.moneda, fecha: registro.fechaPago, direccion: propiedad?.direccion }) : null;
       const vuelve = movimiento.reparto.find((r) => r.titular === 'adelantos')?.monto;
-      Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId, ...(vuelve ? { adelanto: vuelve } : {}) });
-      escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento }] });
-      deshacer = async () => { if (await deshacerCobroNuevo(id, prev || pendiente(), movimientoId)) await devolverFijos(); };
+      Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId, ...(vuelve ? { adelanto: vuelve } : {}), ...(familia ? { cuentaCorriente: familia.familiar.id } : {}) });
+      escribir = () => guardarCobro({ pagoId: id, pago: registro, nuevos: [{ id: movimientoId, data: movimiento, renglon }] });
+      deshacer = async () => { if (await deshacerCobroNuevo(id, prev || pendiente(), movimientoId, !!familia)) await devolverFijos(); };
     }
     return intentar(async () => { await escribir(); if (recordar) await actualizar('contratos', contrato.id, fijos); }, mensaje, deshacer);
   }
@@ -122,7 +126,7 @@ export function crearCobros({ aviso, intentar, confirmar }) {
     const ok = await intentar(async () => {
       for (const tanda of tandasRevertir(prev.cobros, pendiente())) {
         const suyos = movimientos.filter((m) => tanda.quitados.some((x) => x.movimientoId === m.id));
-        await guardarCobro({ pagoId: id, pago: tanda.pago, anular: suyos.map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
+        await guardarCobro({ pagoId: id, pago: tanda.pago, anular: suyos.map((m) => m.id), renglones: suyos.filter((m) => m.valor).map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
         anulados.push(...suyos);
         queda = tanda.queda;
         dejado = tanda.pago;

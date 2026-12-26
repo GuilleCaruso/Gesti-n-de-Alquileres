@@ -10,7 +10,7 @@ export const DIA_POR_DEFECTO = 10;
 export const MESES_ATRAS = 12;
 
 const texto = (v) => String(v ?? '').trim();
-const parejo = (v) => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+export const parejo = (v) => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
 export const diaValido = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 28 ? n : null; };
 
 // ---------- configuración: `propiedades.servicios` ----------

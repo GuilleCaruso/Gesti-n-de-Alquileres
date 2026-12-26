@@ -26,6 +26,12 @@ service cloud.firestore {
       return m.creadoEn == request.time && m.tipo == 'egreso' && m.origen.tipo == tipo && m.origen.id == id
         && m.monto == monto && m.cuentaId == d.cuentaId && !('anulado' in m);
     }
+    // un gasto pagado desde el banco de alguien de la familia: su egreso es de monto 0, con el importe en `valor`
+    function desdeSuBanco(id, d) {
+      let m = getAfter(/databases/$(database)/documents/movimientos/$(d.movimientoId)).data;
+      return m.creadoEn == request.time && m.tipo == 'egreso' && m.origen.tipo == 'gasto' && m.origen.id == id
+        && m.get('valor', 0) == d.monto && m.cuentaId == d.cuentaId && !('anulado' in m) && m.reparto[0].titular == 'cc:' + d.pagadoPor;
+    }
     function egresoAnulado(d) { return 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(d.movimientoId)).data; }
     // mismo día de calendario en Argentina (UTC-3)
     function deHoy(t) { return t is timestamp && (t - duration.value(3, 'h')).date() == (request.time - duration.value(3, 'h')).date(); }
@@ -56,7 +62,7 @@ service cloud.firestore {
     match /personas/{id} {
       allow read, create: if activo();
       allow update: if activo() && conserva('nombre') && conserva('apellido');
-      allow delete: if esAdmin();
+      allow delete: if esAdmin() && !exists(/databases/$(database)/documents/familiares/$(id));
     }
     match /propiedades/{id} {
       allow read, create: if activo();
@@ -180,7 +186,7 @@ service cloud.firestore {
       function conMovimiento(c) {
         let m = getAfter(/databases/$(database)/documents/movimientos/$(c.movimientoId)).data;
         return m.creadoEn == request.time && m.tipo == 'ingreso' && m.origen.tipo == 'cobro' && m.origen.id == id
-          && m.cuentaId == c.cuentaId && math.abs(m.monto - c.monto) < 0.011 && c.monto >= 0 && !('anulado' in m);
+          && m.cuentaId == c.cuentaId && math.abs(m.get('valor', m.monto) - c.monto) < 0.011 && c.monto >= 0 && !('anulado' in m);
       }
       // con la caja configurada, un cobro sin movimiento solo lo carga el administrador, y con fecha anterior a la de arranque
       // (se pregunta solo el rol: que esté activo ya lo exige el permiso de escritura)
@@ -366,20 +372,45 @@ service cloud.firestore {
       function valido() {
         let c = cuenta(nuevo().cuentaId);
         return nuevo().tipo in ['ingreso', 'egreso']
-          && (nuevo().origen.tipo == 'compensacion' ? compensacionValida()
+          && (deFamilia(nuevo()) ? familiaValida()
+            : nuevo().origen.tipo == 'compensacion' ? compensacionValida()
             : nuevo().origen.tipo in ['adelanto', 'ajusteHonorarios'] ? (nuevo().origen.tipo == 'adelanto' ? adelantoValido() : ajusteValido())
-            : nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000)
+            : nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000 && repartoValido(nuevo().origen.tipo, nuevo().reparto))
           && nuevo().soloAdmin == c.soloAdmin
           && nuevo().creadoEn == request.time
           && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
-          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion', 'adelanto', 'ajusteHonorarios']
+          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion', 'adelanto', 'ajusteHonorarios', 'familia']
           // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
           && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
           && !('anulado' in nuevo())
-          && repartoValido(nuevo().origen.tipo, nuevo().reparto)
           && (nuevo().origen.tipo != 'transferencia' || conSuOtraMitad());
+      }
+      // cuentas de la familia: lo que es suyo (origen 'familia') o lo que se paga con su cuenta corriente (`valor`: el importe
+      // real de un cobro, un gasto o algo nuestro que no movió ninguna cuenta: monto 0). Va siempre con su renglón, que tiene
+      // el mismo id y nace (o se aprueba) en el mismo lote. El reparto es exacto: nunca toca la plata de un propietario.
+      function deFamilia(m) { return m.origen.tipo == 'familia' || 'valor' in m; }
+      function renglon() { return getAfter(/databases/$(database)/documents/familiaRenglones/$(id)).data; }
+      function familiaValida() {
+        let m = nuevo();
+        let r = renglon();
+        let n = m.get('valor', m.monto);
+        let cc = {'titular': 'cc:' + r.personaId, 'monto': n};
+        let menos = {'titular': 'cc:' + r.personaId, 'monto': 0 - n};
+        return n is number && n > 0 && n < 1000000000000 && r.monto == n && r.moneda == m.moneda && r.fecha == m.fecha && !('anulado' in r)
+          && (r.creadoEn == request.time || (r.tipo == 'dueno' && r.estado == 'aprobado' && r.resuelto.en == request.time))
+          && ('valor' in m
+            ? m.monto == 0 && m.soloAdmin == false && !('cuentaId' in r)
+              && (m.origen.tipo == 'cobro' ? r.tipo == 'alquiler' && m.tipo == 'ingreso' && m.origen.id == r.contractId + '_' + r.periodo
+                  && m.reparto[0] == menos && m.reparto.size() >= 2 && m.reparto.size() <= 7
+                  && partes(m.reparto[1:m.reparto.size()], '^(prop:.+|honorarios|sinAsignar|adelantos)$', n)
+                : r.tipo == 'suBancoNuestro' && m.tipo == 'egreso' && (m.origen.tipo == 'gasto'
+                  ? m.origen.id == r.gastoId && m.reparto[0] == menos && m.reparto.size() == 2 && dosPartes(m.reparto[1:2], '^(prop:.+|sinAsignar)$', n)
+                  : m.origen.tipo == 'familia' && !('gastoId' in r) && m.reparto == [menos, {'titular': 'honorarios', 'monto': n}]))
+            : m.origen.id == id && r.cuentaId == m.cuentaId
+              && (r.tipo == 'dueno' ? m.tipo == 'egreso' && r.estado == 'aprobado' && m.reparto == [{'titular': 'honorarios', 'monto': n}]
+                : m.soloAdmin == false && m.reparto == [cc] && (r.tipo == 'pagamos' ? m.tipo == 'egreso' : r.tipo == 'transferencia' && m.tipo == 'ingreso')));
       }
       // compensación entre cuentas: no mueve plata (monto 0, el reparto suma 0), es del propietario de su pago
       // y nace en el mismo lote que ese pago; una sola por pago y cuenta
@@ -429,13 +460,19 @@ service cloud.firestore {
         return i >= r.size() || (r[i].monto is number && r[i].monto > 0 && r[i].titular is string && r[i].titular.matches(titulares));
       }
       function montoDe(r, i) { return i < r.size() ? r[i].monto : 0; }
-      function partes(r, titulares) {
+      function partes(r, titulares, total) {
         return parte(r, 0, titulares) && parte(r, 1, titulares) && parte(r, 2, titulares) && parte(r, 3, titulares) && parte(r, 4, titulares) && parte(r, 5, titulares)
-          && math.abs(montoDe(r, 0) + montoDe(r, 1) + montoDe(r, 2) + montoDe(r, 3) + montoDe(r, 4) + montoDe(r, 5) - nuevo().monto) < 0.005;
+          && math.abs(montoDe(r, 0) + montoDe(r, 1) + montoDe(r, 2) + montoDe(r, 3) + montoDe(r, 4) + montoDe(r, 5) - total) < 0.005;
+      }
+      // hasta 2 partes (gastos y arreglos): lo mismo, sin gastar expresiones en las que no puede haber
+      function dosPartes(r, titulares, total) {
+        return r.size() <= 2 && parte(r, 0, titulares) && parte(r, 1, titulares) && math.abs(montoDe(r, 0) + montoDe(r, 1) - total) < 0.005;
       }
       function repartoValido(tipo, r) {
-        return tipo == 'cobro' ? r.size() <= 6 && partes(r, '^(prop:.+|honorarios|sinAsignar|adelantos)$')
-          : !(tipo in ['gasto', 'arreglo']) || (r.size() <= 2 && partes(r, '^(prop:.+|sinAsignar)$'));
+        return tipo == 'cobro' ? r.size() <= 6 && partes(r, '^(prop:.+|honorarios|sinAsignar|adelantos)$', nuevo().monto)
+          : tipo in ['gasto', 'arreglo'] ? dosPartes(r, '^(prop:.+|sinAsignar)$', nuevo().monto)
+          // la cuenta corriente de alguien de la familia se mueve solo con su renglón
+          : !(tipo in ['liquidacion', 'saldoInicial', 'retiroHonorarios']) || (r.size() == 1 && !r[0].titular.matches('^cc:.*$'));
       }
       // transferencia: las dos mitades se llaman <transferenciaId>-egreso y -ingreso
       function otraMitad(m) {
@@ -457,7 +494,7 @@ service cloud.firestore {
       // empleado: nunca caja grande; desde efectivo solo gastos y arreglos; y nada de lo reservado al administrador
       function permitidoEmpleado(m) {
         let c = cuenta(m.cuentaId);
-        return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false || m.origen.tipo in ['gasto', 'arreglo'])
+        return c.soloAdmin == false && (m.tipo == 'ingreso' || c.efectivo == false || m.origen.tipo in ['gasto', 'arreglo', 'familia'])
           && !(m.origen.tipo in ['saldoInicial', 'retiroHonorarios', 'liquidacion', 'compensacion']);
       }
       // un egreso en efectivo del empleado va atado a su gasto o arreglo: por fuera de la app no saca plata suelta
@@ -470,13 +507,13 @@ service cloud.firestore {
       function naceConSuDocumento() {
         let o = nuevo().origen;
         let ruta = documentoDe(o);
-        return !egresoEnEfectivo(nuevo())
+        return !egresoEnEfectivo(nuevo()) || deFamilia(nuevo())
           || (getAfter(ruta).data.movimientoId == id && (o.tipo == 'gasto' ? !exists(ruta) : !('movimientoId' in get(ruta).data)));
       }
       // al anular: su gasto queda anulado en el mismo lote, o el arreglo que lo tenía lo suelta en el mismo lote
       function seAnulaConSuDocumento() {
         let ruta = documentoDe(resource.data.origen);
-        return !egresoEnEfectivo(resource.data)
+        return !egresoEnEfectivo(resource.data) || deFamilia(resource.data)
           || (existsAfter(ruta) && (getAfter(ruta).data.get('movimientoId', null) == id ? 'anulado' in getAfter(ruta).data
             : resource.data.origen.tipo == 'arreglo' && get(ruta).data.get('movimientoId', null) == id && !('movimientoId' in getAfter(ruta).data)));
       }
@@ -495,11 +532,11 @@ service cloud.firestore {
       function cobroDeshecho(ruta) { return !existsAfter(ruta) || ningunCobro(getAfter(ruta).data.get('cobros', [])); }
       function documentoAnulado(ruta) { return !existsAfter(ruta) || getAfter(ruta).data.get('movimientoId', null) != id || 'anulado' in getAfter(ruta).data; }
       function origenAnulado(o) {
-        return o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
+        return (!deFamilia(resource.data) || 'anulado' in renglon()) && (o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
           : o.tipo == 'gasto' ? documentoAnulado(/databases/$(database)/documents/serviciosPagados/$(o.id))
           : o.tipo == 'compensacion' ? 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(o.pago)).data
           : o.tipo in ['adelanto', 'ajusteHonorarios'] ? 'anulada' in getAfter(/databases/$(database)/documents/liquidaciones/$(o.id)).data
-          : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id));
+          : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id)));
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
       allow create: if activo() && valido() && (esAdmin() || (permitidoEmpleado(nuevo()) && naceConSuDocumento()))
@@ -508,6 +545,124 @@ service cloud.firestore {
       allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen) && mitadesJuntas(resource.data)
         && (esAdmin() || (resource.data.soloAdmin == false && resource.data.origen.tipo != 'adelanto' && permitidoEmpleado(resource.data) && seAnulaConSuDocumento()
           && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
+      allow delete: if false;
+    }
+
+    // ---------- cuentas de la familia ----------
+    // Quién tiene cuenta: el id es el de la persona. La da de alta y la desactiva el administrador; el tipo no cambia más.
+    match /familiares/{id} {
+      function nuevo() { return request.resource.data; }
+      function listas() { return nuevo().grupos is list && nuevo().grupos.size() <= 40 && nuevo().fijos is list && nuevo().fijos.size() <= 40 && nuevo().activo is bool; }
+      allow read: if activo();
+      allow create: if esAdmin() && listas() && nuevo().tipo in ['dueno', 'corriente'] && nuevo().creadoPor == request.auth.uid
+        && nuevo().keys().hasOnly(['tipo', 'activo', 'grupos', 'fijos', 'creadoPor', 'creadoEn', 'actualizadoPor', 'actualizadoEn'])
+        && exists(/databases/$(database)/documents/personas/$(id));
+      allow update: if activo() && listas()
+        && nuevo().diff(resource.data).affectedKeys().hasOnly(['activo', 'grupos', 'fijos', 'actualizadoPor', 'actualizadoEn'])
+        && (esAdmin() || nuevo().activo == resource.data.activo);
+      allow delete: if false;
+    }
+
+    // Los renglones de cada cuenta. Los que mueven la caja (o anotan algo pagado con su cuenta corriente) tienen el id de su
+    // movimiento: nacen y se anulan juntos. Un pedido no tiene movimiento hasta que el administrador lo aprueba.
+    match /familiaRenglones/{id} {
+      function nuevo() { return request.resource.data; }
+      function rutaMovimiento() { return /databases/$(database)/documents/movimientos/$(id); }
+      function esFecha(v) { return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+      function esMes(v) { return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
+      function dueno() { return nuevo().tipo == 'dueno'; }
+      function familiar() { return get(/databases/$(database)/documents/familiares/$(nuevo().personaId)).data; }
+      function familiarValido() {
+        let f = familiar();
+        return f.activo == true && f.tipo == (dueno() ? 'dueno' : 'corriente');
+      }
+      function base() {
+        return nuevo().keys().hasOnly(['personaId', 'tipo', 'fecha', 'concepto', 'grupo', 'monto', 'moneda', 'cuentaId', 'estado', 'reservado', 'contractId', 'periodo', 'gastoId',
+            'fijoId', 'periodoFijo', 'creadoPor', 'creadoEn'])
+          && esFecha(nuevo().fecha) && nuevo().concepto is string && nuevo().concepto.size() > 0 && nuevo().concepto.size() <= 500
+          && nuevo().monto is number && nuevo().monto > 0 && nuevo().monto < 1000000000000 && nuevo().moneda in ['ARS', 'USD']
+          && (!('grupo' in nuevo()) || (nuevo().grupo is string && nuevo().grupo.size() <= 60))
+          && ('fijoId' in nuevo() ? nuevo().fijoId is string && esMes(nuevo().periodoFijo) : !('periodoFijo' in nuevo()))
+          && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+          && ('estado' in nuevo()) == dueno() && nuevo().reservado is bool
+          && (nuevo().tipo == 'alquiler') == ('contractId' in nuevo()) && (nuevo().tipo == 'suBancoNuestro' || !('gastoId' in nuevo()))
+          && familiarValido();
+      }
+      // su movimiento nace en este lote y dice lo mismo (el reparto y lo demás lo mira la regla del movimiento)
+      function conSuMovimiento() {
+        let m = getAfter(rutaMovimiento()).data;
+        return !exists(rutaMovimiento()) && m.creadoEn == request.time && !('anulado' in m)
+          && m.get('valor', m.monto) == nuevo().monto && m.moneda == nuevo().moneda && m.fecha == nuevo().fecha
+          && m.origen.tipo == (nuevo().tipo == 'alquiler' ? 'cobro' : 'gastoId' in nuevo() ? 'gasto' : 'familia')
+          && ('valor' in m) == (nuevo().tipo in ['alquiler', 'suBancoNuestro']) && ('valor' in m || m.cuentaId == nuevo().cuentaId);
+      }
+      // un alquiler va a la cuenta de su inquilino
+      function esSuAlquiler() {
+        let c = get(/databases/$(database)/documents/contratos/$(nuevo().contractId)).data;
+        return esMes(nuevo().periodo) && (c.get('tenantId', null) == nuevo().personaId || c.get('tenantId2', null) == nuevo().personaId);
+      }
+      // pedido para pagar desde una cuenta solo del administrador: no mueve plata
+      function pedido() {
+        let c = cuenta(nuevo().cuentaId);
+        return c.soloAdmin == true && c.activa == true && c.moneda == nuevo().moneda && nuevo().reservado == false && !existsAfter(rutaMovimiento());
+      }
+      // reservado: lo que el administrador pagó desde una cuenta que solo él ve. El empleado no lo lee
+      function reservadoBien() { return nuevo().reservado == (dueno() && cuenta(nuevo().cuentaId).soloAdmin); }
+      function cambia() { return nuevo().diff(resource.data).affectedKeys(); }
+      function pendiente() { return resource.data.get('estado', '') == 'pendiente'; }
+      function resuelve() {
+        return nuevo().estado == 'aprobado'
+          ? esAdmin() && cambia().hasOnly(['estado', 'resuelto', 'fecha', 'fechaPedido']) && nuevo().fechaPedido == resource.data.fecha && esFecha(nuevo().fecha)
+            && familiarValido() && conSuMovimiento()
+          : cambia().hasOnly(['estado', 'resuelto']) && !existsAfter(rutaMovimiento())
+            && (nuevo().estado == 'rechazado' ? esAdmin() && nuevo().resuelto.get('motivo', null) is string && nuevo().resuelto.motivo.matches('.*\\S.*')
+              : nuevo().estado == 'cancelado' && resource.data.creadoPor == request.auth.uid);
+      }
+      // solo informativo <-> deuda: lo decide el administrador y queda anotado (se agrega un cambio por vez)
+      function convierte() {
+        let antes = resource.data.get('cambios', {});
+        let n = string(antes.size() + 1);
+        return esAdmin() && cambia().hasOnly(['tipo', 'cambios'])
+          && ((resource.data.tipo == 'informativo' && nuevo().tipo == 'deuda') || (resource.data.tipo == 'deuda' && nuevo().tipo == 'informativo'))
+          && nuevo().cambios.diff(antes).affectedKeys() == [n].toSet() && nuevo().cambios.size() == antes.size() + 1
+          && firmada(nuevo().cambios[n]) && nuevo().cambios[n].a == nuevo().tipo;
+      }
+      function seAnula() {
+        return cambia().hasOnly(['anulado']) && firmada(nuevo().anulado) && resource.data.get('estado', 'aprobado') == 'aprobado'
+          && (!exists(rutaMovimiento()) || 'anulado' in getAfter(rutaMovimiento()).data)
+          && (esAdmin() || (resource.data.creadoPor == request.auth.uid && deHoy(resource.data.creadoEn)));
+      }
+      allow read: if esAdmin() || (activo() && resource.data.reservado == false);
+      allow create: if activo() && base()
+        && (nuevo().tipo in ['suyo', 'informativo'] ? nuevo().reservado == false && !('cuentaId' in nuevo()) && !existsAfter(rutaMovimiento())
+          : dueno() && nuevo().estado == 'pendiente' ? pedido()
+          : nuevo().tipo in ['dueno', 'pagamos', 'transferencia', 'suBancoNuestro', 'alquiler'] && nuevo().get('estado', 'aprobado') == 'aprobado'
+            && conSuMovimiento() && reservadoBien() && (nuevo().tipo != 'alquiler' || esSuAlquiler()));
+      allow update: if activo() && !('anulado' in resource.data)
+        && (pendiente() ? firmada(nuevo().resuelto) && resuelve() : seAnula() || convierte());
+      allow delete: if false;
+    }
+
+    // La planilla que se llevaba en Excel, entera en un documento: es historia, no mueve la caja. Se deshace entera.
+    match /familiaImportaciones/{id} {
+      function nuevo() { return request.resource.data; }
+      function familiar() { return get(/databases/$(database)/documents/familiares/$(nuevo().personaId)).data; }
+      function convierte() {
+        let antes = resource.data.cambios;
+        let n = string(antes.size() + 1);
+        let c = nuevo().cambios[n];
+        return nuevo().diff(resource.data).affectedKeys().hasOnly(['cambios'])
+          && nuevo().cambios.diff(antes).affectedKeys() == [n].toSet() && nuevo().cambios.size() == antes.size() + 1
+          && firmada(c) && c.a in ['gasto', 'informativo'] && c.fila is int && c.fila >= 0 && c.fila < resource.data.filas.size()
+          && resource.data.filas[c.fila].tipo in ['gasto', 'informativo'];
+      }
+      allow read: if activo();
+      allow create: if esAdmin() && nuevo().keys().hasOnly(['personaId', 'moneda', 'archivo', 'filas', 'cambios', 'creadoPor', 'creadoEn'])
+        && nuevo().moneda in ['ARS', 'USD'] && nuevo().filas is list && nuevo().filas.size() > 0 && nuevo().filas.size() <= 2000 && nuevo().cambios == {}
+        && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+        && familiar().activo == true && familiar().tipo == 'corriente';
+      allow update: if esAdmin() && !('anulado' in resource.data)
+        && (convierte() || (nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado']) && firmada(nuevo().anulado)));
       allow delete: if false;
     }
 
@@ -536,7 +691,7 @@ service cloud.firestore {
       }
       allow read: if activo();
       allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid
-        && conSuEgreso('gasto', id, nuevo(), nuevo().monto);
+        && ('pagadoPor' in nuevo() ? desdeSuBanco(id, nuevo()) : conSuEgreso('gasto', id, nuevo(), nuevo().monto));
       allow update: if activo() && soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data)
         && (resource.data.aCargo != 'inquilino' || mesSinCobros(resource.data));
       allow delete: if false;

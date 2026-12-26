@@ -54,6 +54,31 @@ const casos = {
   'quitar 6 de 12 cobros sin movimiento (empleado, sin caja)': escenario('emp1', { antes: Array.from({ length: 12 }, viejo), despues: Array.from({ length: 6 }, viejo), sinCaja: true }),
 };
 
+// Un alquiler cargado a una cuenta corriente: el movimiento es de monto 0 con `valor`, y nace o se anula con su renglón.
+const cc = (uid, { antes = 0, nuevos = 0 }) => async (env) => {
+  const cobroCC = (m) => cobro(m, 100, { medio: 'Cuenta corriente', cuentaCorriente: 'cor' });
+  const movCC = () => ({ ...movCobro(uid), monto: 0, valor: 100, reparto: [{ titular: 'cc:cor', monto: -100 }, { titular: 'prop:a', monto: 50 }, { titular: 'honorarios', monto: 50 }] });
+  const fila = (extra) => ({ personaId: 'cor', tipo: 'alquiler', fecha: '2026-12-05', concepto: 'x', monto: 100, moneda: 'ARS', reservado: false, contractId: 'c1', periodo: '2026-12', creadoPor: uid, creadoEn: serverTimestamp(), ...extra });
+  await escenario(uid, { despues: [] })(env);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'familiares/cor'), { tipo: 'corriente', activo: true, grupos: [], fijos: [] });
+    await setDoc(doc(db, 'contratos/c1'), { tenantId: 'x', tenantId2: 'cor' });
+    if (antes) await setDoc(doc(db, 'pagos/' + ID), pago(ids(antes).map(cobroCC)));
+    for (const m of ids(antes)) { await setDoc(doc(db, 'movimientos/' + m), { ...movCC(), creadoEn: new Date() }); await setDoc(doc(db, 'familiaRenglones/' + m), fila({ creadoEn: new Date() })); }
+  });
+  return () => {
+    const db = env.authenticatedContext(uid).firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'pagos/' + ID), pago(ids(nuevos).map(cobroCC)), { merge: true });
+    ids(nuevos).forEach((m) => { b.set(doc(db, 'movimientos/' + m), movCC()); b.set(doc(db, 'familiaRenglones/' + m), fila()); });
+    ids(antes).forEach((m) => ['movimientos', 'familiaRenglones'].forEach((c) => b.update(doc(db, c + '/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } })));
+    return b.commit();
+  };
+};
+casos['un alquiler a cuenta corriente (empleado)'] = cc('emp1', { nuevos: 1 });
+casos['quitar 3 alquileres a cuenta corriente (empleado)'] = cc('emp1', { antes: 3 });
+
 describe('margen de la regla de pagos', () => {
   test('el peor lote deja libres al menos el piso de expresiones', async () => {
     const margenes = {};

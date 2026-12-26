@@ -67,7 +67,7 @@ export function cambioBloqueado(antes, despues, tieneMovimientos) {
 }
 
 // ¿La persona tiene una parte en algún movimiento? Los anulados también son historia (regla 12).
-export const figuraEnMovimientos = (movs, personaId) => movs.some((m) => (m.reparto || []).some((r) => r.titular === 'prop:' + personaId));
+export const figuraEnMovimientos = (movs, personaId) => movs.some((m) => (m.reparto || []).some((r) => r.titular === 'prop:' + personaId || r.titular === 'cc:' + personaId));
 
 export const saldoInicialVigente = (movs, cuentaId) => vigentes(movs, cuentaId).find((m) => m.origen?.tipo === 'saldoInicial') || null;
 
@@ -190,11 +190,14 @@ const aMedias = (cobros) => ({
 });
 
 // Revertir un mes: se quitan cobros desde el final. Cada tanda: { pago a guardar, quitados, queda }.
+// Los de cuenta corriente anulan también su renglón: Firestore permite 20 lecturas de las reglas por lote, y van de a 3.
+export const COBROS_CC_POR_ESCRITURA = 3;
 export function tandasRevertir(cobros, pendiente) {
+  const porVez = cobros.some((x) => x.cuentaCorriente) ? COBROS_CC_POR_ESCRITURA : COBROS_POR_ESCRITURA;
   const tandas = [];
   let hay = cobros.length;
   do {
-    const queda = Math.max(0, hay - COBROS_POR_ESCRITURA);
+    const queda = Math.max(0, hay - porVez);
     tandas.push({ pago: queda ? aMedias(cobros.slice(0, queda)) : pendiente, quitados: cobros.slice(queda, hay), queda });
     hay = queda;
   } while (hay);
@@ -243,6 +246,7 @@ export function mensajeConfirmarDeshacerSinCuenta({ pago, inquilino, moneda }) {
 export function motivoSinRestaurar(cobros, anulados, fechaArranque, sinCuentaSoloAdmin = false) {
   // volver a escribirlo devolvería plata de un adelanto que pudo haberse anulado o recuperado mientras tanto
   if (cobros.some((x) => x.adelanto)) return 'Ese cobro devolvió un alquiler adelantado: cargalo de nuevo';
+  if (cobros.some((x) => x.cuentaCorriente)) return 'Ese cobro había ido a la cuenta corriente: cargalo de nuevo';
   if (cobros.some((x) => !x.movimientoId && pideCuenta(fechaArranque, x.fecha))) return 'Ese cobro era anterior a la caja: cargalo de nuevo eligiendo la cuenta.';
   if (sinCuentaSoloAdmin && cobros.some((x) => !x.movimientoId)) return COBRO_DEL_ADMIN;
   if (cobros.some((x) => x.movimientoId && !anulados.some((m) => m.id === x.movimientoId))) return 'El movimiento de uno de esos cobros ya estaba anulado: no se puede restaurar. Cargalo de nuevo.';
@@ -304,12 +308,26 @@ export function armarTransferencia({ origen, destino, modo, titular, monto, movi
 
 // Lo adelantado y todavía no recuperado se descuenta de lo que se puede retirar de cada cuenta.
 // Lo pendiente se suma en todas las cuentas de esa moneda (se anota en una y puede volver en otra).
+// Tampoco se retira más que lo que queda de honorarios en total: los gastos de la familia los pueden dejar en negativo en
+// otra cuenta, y lo que alguien debe en su cuenta corriente lo puso la inmobiliaria.
 export function honorariosRetirables(movimientos, cuenta) {
   const honorarios = centavos(porTitular(movimientos, cuenta.id).find((f) => f.titular === 'honorarios')?.monto);
   const mon = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
-  const absorbido = movimientos.filter((m) => !m.anulado && mon(m) === mon(cuenta))
-    .reduce((s, m) => s + signo(m) * (m.reparto || []).filter((r) => r.titular === 'adelantos').reduce((t, r) => t + centavos(r.monto), 0), 0);
-  return Math.max(0, honorarios + Math.min(0, absorbido)) / 100;
+  const total = new Map();
+  movimientos.filter((m) => !m.anulado && mon(m) === mon(cuenta)).forEach((m) => (m.reparto || []).filter((r) => reservado(r.titular) || r.titular.startsWith('cc:'))
+    .forEach((r) => total.set(r.titular, (total.get(r.titular) || 0) + signo(m) * centavos(r.monto))));
+  const absorbido = Math.min(0, total.get('adelantos') || 0);
+  const deben = [...total].filter(([t]) => t.startsWith('cc:')).reduce((s, [, c]) => s + Math.min(0, c), 0);
+  return Math.max(0, Math.min(honorarios + absorbido, (total.get('honorarios') || 0) + absorbido + deben)) / 100;
+}
+
+// El nombre de un titular, en pantalla y en el Excel. `nombre`: cómo se escribe una persona.
+const FIJOS = { honorarios: 'Honorarios', sinAsignar: 'Sin asignar', compensacion: 'Compensación', adelantos: 'Gastos absorbidos' };
+export function textoTitular(titular, personas, nombre, sinDatos) {
+  if (FIJOS[titular]) return FIJOS[titular];
+  const suya = titular.startsWith('cc:');
+  const persona = personas.find((p) => (suya ? 'cc:' : 'prop:') + p.id === titular);
+  return (suya ? 'Cuenta corriente – ' : '') + ((persona && nombre(persona)) || (suya ? 'sin datos' : sinDatos));
 }
 
 export function armarRetiroHonorarios({ cuenta, monto, movimientos, usuario, fecha, id }) {

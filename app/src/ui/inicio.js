@@ -15,6 +15,7 @@ import { pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
 import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
 import { icon } from './icons.js';
+import { avisoPedidos, textoPorAprobar } from './modulos/familia.js';
 import { avisoServicios } from './modulos/servicios.js';
 import { ultimaCopia } from './vistas.js';
 
@@ -65,6 +66,7 @@ function tarjetaCaja(d, perfil, hoy) {
     ${r.cuentas.length ? `<div class="ini-total tnum" id="inicioCajaTotal">${enMonedas(r.total)}</div>
       <div class="ini-cuentas">${r.cuentas.map((c) => `<div class="ini-linea"><span>${esc(c.nombre)}</span><b class="tnum" ${c.saldo < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(c.saldo, c.moneda)}</b></div>`).join('')}</div>`
       : `<div class="ini-total" id="inicioCajaTotal">Sin cuentas</div>`}
+    ${textoPorAprobar(d) ? `<div class="ini-linea" id="inicioPorAprobar"><span>${textoPorAprobar(d)}</span></div>` : ''}
     <div class="ini-linea"><span>Por pagar a propietarios</span><b class="tnum" id="inicioPorPagar">${enMonedas(porPagar)}</b></div>
     <div class="ini-linea"><span>Honorarios del mes</span><b class="tnum" id="inicioHonorarios">${enMonedas(hon)}</b></div>
     <div class="ini-links"><button class="ini-link" data-nav="${abre}">Ver en Caja y bancos →</button><button class="ini-link" data-nav="/caja">Resumen del mes</button></div>`);
@@ -179,6 +181,7 @@ export function vistaInicio(perfil, d) {
   return `${cabecera}
     <div class="stat-grid ini-tiles">${t1}${t2}${t3}${t4}</div>
     <div class="ini-avisos">${avisos}</div>
+    ${admin ? avisoPedidos(d, perfil, 'inicioPedidos') : ''}
     ${avisoServicios(d, 'inicioServicios')}
     ${cuerpo}`;
 }
