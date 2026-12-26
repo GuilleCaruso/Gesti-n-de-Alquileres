@@ -79,4 +79,9 @@ describe('datos del recibo', () => {
     expect(saldoRecibo(380000, 300000, 80000)).toEqual({ saldo: 0, parcial: true });
     expect(saldoRecibo(90000, 0, 90000)).toEqual({ saldo: 0, parcial: false });
   });
+  it('un mes cancelado con centavos no sale como pago a cuenta', () => {
+    expect(1.1 + 2.2).not.toBe(3.3);
+    expect(saldoRecibo(1.1 + 2.2, 0, 3.3)).toEqual({ saldo: 0, parcial: false });
+    expect(saldoRecibo(1.1 + 2.2, 1.1, 2.1)).toEqual({ saldo: 0.1, parcial: true });
+  });
 });

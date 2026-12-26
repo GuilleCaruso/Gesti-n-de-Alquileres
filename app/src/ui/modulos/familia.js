@@ -2,7 +2,7 @@
 // una cuenta corriente tiene un saldo, "Nos debe" o "A favor". La cuenta está en domain/familia.js.
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import { errorDeMonto, totalesCobro } from '../../domain/cobranzas.js';
-import { compararTexto, idPago, nombreCompleto } from '../../domain/consultas.js';
+import { alquilerParaCargar, compararTexto, idPago, nombreCompleto } from '../../domain/consultas.js';
 import {
   alquileresPorCargar, armarAprobacion, armarCarga, CARGAS_CC, conFijo, conGrupo, conMovimiento, conversionDe, cuentaDeSuBanco, cuentasParaDueno, esDueno, ESTADOS_PEDIDO, familiarDe, familiarDelContrato,
   gastadoEnElMes, importadoDelMes, MEDIO_CC, nombreGrupo, pedidosPendientes, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, TIPOS_FAMILIAR, TIPOS_RENGLON, totalesPorGrupo, totalPendiente,
@@ -12,7 +12,7 @@ import { cuentasDeGasto, validarFecha } from '../../domain/gastos.js';
 import { sumaCargos } from '../../domain/negocio.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { DIA_POR_DEFECTO } from '../../domain/servicios.js';
-import { crearCobros } from '../../services/cobros.js';
+import { crearCobros, pendiente } from '../../services/cobros.js';
 import {
   actualizar, anularImportacion, anularRenglon, aprobarPedido, cerrarPedido, convertirRenglon, crearFamiliar, datos, guardarCarga, importacionesDe, leerDelServidor, nuevoId, verFamilia,
 } from '../../services/datos.js';
@@ -20,7 +20,7 @@ import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, esperaP
 import { comboPersona, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { cobroPorId } from './cobranzas.js';
-import { faltanCargos, previoDe } from './cobro-modal.js';
+import { faltanCargos, notaAlquiler, previoDe } from './cobro-modal.js';
 import { importarModal } from './familia-importar.js';
 import { anularGastoSuelto, gastoModal } from './gastos.js';
 import { verRecibo } from './recibo.js';
@@ -212,50 +212,78 @@ export function cargaModal(perfil, f, previo = {}) {
 const totalesDe = (p) => totalesCobro({ alquiler: p.importe, expensas: p.expensas || 0, servicios: p.servicios || 0, cargos: sumaCargos(p), pagadoYa: p.estado === 'Parcial' ? p.pagado || 0 : 0 });
 
 // Carga lo que falta del mes: queda cobrado sin que entre plata, y sube lo que nos debe por el mismo importe.
+// Sin cobros, el alquiler del mes se puede corregir acá; el importe guardado cambia recién al confirmar.
 async function alquilerModal(d, perfil, id, periodo) {
   if (faltanCargos(d) || sinArranque(d)) return;
-  const p = cobroPorId(d, id, periodo);
-  const contrato = d.contratos.find((c) => c.id === p?.contractId);
+  const mes = cobroPorId(d, id, periodo);
+  const contrato = d.contratos.find((c) => c.id === mes?.contractId);
   const familiar = familiarDelContrato(d.familiares, contrato);
-  if (!p || !familiar || p.estado === 'Pagado' || p.deudaCerrada) { aviso('Ese mes ya no se puede cargar a su cuenta corriente'); return; }
+  if (!mes || !familiar || mes.estado === 'Pagado' || mes.deudaCerrada) { aviso('Ese mes ya no se puede cargar a su cuenta corriente'); return; }
   const mon = contrato.moneda || 'ARS';
-  if ((p.moneda || mon) !== mon) { aviso('La moneda de este cobro no es la del contrato: revisala antes de cargarlo'); return; }
+  if ((mes.moneda || mon) !== mon) { aviso('La moneda de este cobro no es la del contrato: revisala antes de cargarlo'); return; }
   // lo que ya venía como deuda en la planilla no se suma otra vez: hay que saberlo antes de confirmar
   let importaciones;
   try { importaciones = await importacionesDe(familiar.id); } catch (e) {
     console.error(e); aviso('No se pudo revisar la planilla importada. Revisá la conexión e intentá de nuevo.'); return;
   }
-  const { base, total, saldo } = totalesDe(p);
+  const alquiler = alquilerParaCargar(contrato, mes);
+  const p = { ...mes, importe: alquiler.importe };
+  const escrito = () => (alquiler.editable ? Math.round(numero('ccAlq') * 100) / 100 : p.importe);
+  const totales = () => totalesDe({ ...p, importe: escrito() });
   const yaEsta = importadoDelMes(familiar.id, { contractId: contrato.id, periodo, moneda: mon }, importaciones);
   const pr = d.propiedades.find((x) => x.id === contrato.propertyId);
   const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">Cargar a su cuenta corriente</div>
     <div class="page-sub" style="margin-bottom:12px;">${esc(pr?.direccion || 'sin dirección')} — ${esc(quien(d, familiar.id))} — ${periodoLabel(periodo)}</div>
-    <div style="margin-bottom:12px;">El mes queda cobrado por <b class="tnum" id="ccMonto">${exacto(saldo, mon)}</b>${saldo < total ? ' (lo que falta)' : ''} y no entra plata a ninguna cuenta. ${yaEsta ? '' : 'Sube lo que nos debe por el mismo importe.'}</div>
+    ${alquiler.guardado === null ? '' : `<div class="note-banner warn" id="ccGuardado" style="margin-bottom:12px;">${icon('alert')}<div>Este mes estaba guardado con ${exacto(alquiler.guardado, mon)}. El contrato dice ${exacto(p.importe, mon)}.</div></div>`}
+    ${alquiler.editable ? `<div class="field" style="margin-bottom:12px;"><label for="ccAlq">Alquiler del mes${mon === 'USD' ? ' (dólares)' : ''}</label><input type="number" id="ccAlq" min="0" step="any" value="${p.importe}" style="text-align:right;"><span class="cell-sub" id="ccAlqNota"></span></div>` : ''}
+    <div style="margin-bottom:12px;">El mes queda cobrado por <b class="tnum" id="ccMonto"></b><span id="ccDetalle"></span> y no entra plata a ninguna cuenta. Lo que nos debe sube <b class="tnum" id="ccDeuda"></b>.</div>
     ${yaEsta ? `<div class="note-banner warn" id="ccYaEsta" style="margin-bottom:12px;">${icon('alert')}<div>Este alquiler ya está en la planilla importada por ${exacto(yaEsta.monto, mon)}. Se marca solo el cobro: la deuda no se suma de nuevo.</div></div>` : ''}
     <div class="form-grid"><div class="field"><label for="ccFecha">Fecha</label>${inputFecha('ccFecha', hoyIso())}</div>${campoGrupo(familiar, 'ccGrupo')}</div>
     ${botonesModal('Cargar a su cuenta', 'ccOk')}`);
+  const refrescar = () => {
+    const { total, saldo } = totales();
+    const otros = [['expensas', p.expensas], ['servicios', p.servicios], ['reintegros', sumaCargos(p)]].filter(([, n]) => n);
+    const partes = otros.length ? [['alquiler', escrito()], ...otros].map(([que, n]) => `${que} ${exacto(n, mon)}`).join(' + ') : '';
+    const detalle = [partes, saldo < total ? `ya pagó ${exacto(total - saldo, mon)}` : ''].filter(Boolean).join('; ');
+    box.querySelector('#ccMonto').textContent = exacto(total, mon);
+    box.querySelector('#ccDetalle').textContent = detalle && ` (${detalle})`;
+    box.querySelector('#ccDeuda').textContent = exacto(yaEsta ? 0 : saldo, mon);
+    if (alquiler.editable) box.querySelector('#ccAlqNota').textContent = notaAlquiler(escrito(), contrato, p);
+  };
+  box.querySelector('#ccAlq')?.addEventListener('input', refrescar);
+  refrescar();
+  // lo que se vio al abrir: si cambió el mes o el contrato, se vuelve a mirar
+  const visto = (cobro, c) => JSON.stringify([totalesDe(cobro), alquilerParaCargar(c, cobro)]);
   const boton = box.querySelector('#ccOk');
   boton.onclick = async () => {
     const ahora = datos();
     if (faltanCargos(ahora)) return;
     const igual = cobroPorId(ahora, id, periodo);
-    if (!igual || totalesDe(igual).saldo !== saldo) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); return; }
+    const contratoAhora = ahora.contratos.find((c) => c.id === contrato.id);
+    if (!igual || !contratoAhora || visto(igual, contratoAhora) !== visto(mes, contrato)) { aviso('Este cobro cambió mientras tanto. Cerrá la ventana y volvé a abrirlo.'); return; }
     const fechaPago = fecha('ccFecha');
-    const error = errorDeMonto({ monto: saldo, alquiler: p.importe, soloCargos: p.soloCargos, cantidadCobros: (p.cobros || []).length, saldoAntes: saldo, moneda: mon });
+    const importe = escrito();
+    // antes que el monto: acá no se escribe cuánto se cobra
+    if (alquiler.editable && importe <= 0) { aviso('Revisá el alquiler del mes'); return; }
+    const { base, saldo: falta } = totales();
+    const saldo = Math.round(falta * 100) / 100;
+    const error = errorDeMonto({ monto: saldo, alquiler: importe, soloCargos: p.soloCargos, cantidadCobros: (p.cobros || []).length, saldoAntes: saldo, moneda: mon });
     if (error) { aviso(error); return; }
     let cuenta;
     try { validarFecha(fechaPago, ahora.caja?.fechaArranque, hoyIso(), 'del cobro'); cuenta = cuentaDeSuBanco(ahora.cuentas, mon); } catch (e) { aviso(e.message); return; }
     const guardado = ahora.pagos.find((x) => x.id === id) || null;
-    const pagadoYa = total - saldo;
+    const pagadoYa = p.estado === 'Parcial' ? p.pagado || 0 : 0;
     const aCargos = parteDeCargos({ monto: saldo, base, cargos: sumaCargos(p), pagadoYa, cobros: p.cobros });
-    const cobros = [...(p.cobros || []), { fecha: fechaPago, monto: saldo, medio: MEDIO_CC, ...(aCargos ? { cargos: aCargos } : {}) }];
+    // cómo vuelve el mes al deshacer; si no había nada guardado, con el alquiler que mostraba
+    const prev = previoDe(guardado, contrato) || { ...pendiente(), importe: mes.importe };
+    const cobros = [...(p.cobros || []), { fecha: fechaPago, monto: saldo, medio: MEDIO_CC, ...(aCargos ? { cargos: aCargos } : {}), ...(prev.importe !== importe ? { importeAntes: prev.importe } : {}) }];
     const registro = {
-      contractId: contrato.id, periodo, importe: p.importe, vencimiento: p.vencimiento, moneda: mon, expensas: p.expensas || 0, servicios: p.servicios || 0,
+      contractId: contrato.id, periodo, importe, vencimiento: p.vencimiento, moneda: mon, expensas: p.expensas || 0, servicios: p.servicios || 0,
       estado: 'Pagado', pagado: cobros.reduce((s, x) => s + Math.round(x.monto * 100), 0) / 100, fechaPago, medio: MEDIO_CC, cobros,
     };
     boton.disabled = true;
     const ok = await registrarCobro({
-      d: ahora, perfil, contrato, propiedad: pr, cobro: p, guardado, prev: previoDe(guardado, contrato), registro, id: idPago(contrato.id, periodo), monto: saldo, aCargos, cargos: conCargos({ ...p, cargos: undefined }, ahora.cargos).cargos || [], cuenta,
+      d: ahora, perfil, contrato, propiedad: pr, cobro: p, guardado, prev, registro, id: idPago(contrato.id, periodo), monto: saldo, aCargos, cargos: conCargos({ ...p, cargos: undefined }, ahora.cargos).cargos || [], cuenta,
       familia: { familiar, grupo: campo('ccGrupo') }, mensaje: 'Cargado a su cuenta corriente',
     });
     if (!ok) { boton.disabled = false; return; }

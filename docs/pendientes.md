@@ -46,7 +46,7 @@ Nada por ahora.
 24. Mes proporcional: un contrato que termina a mitad de mes y sigue sin que se cargue la nueva fecha de Fin se cobra proporcional ese mes; si al cobrar se escribe otro importe, o después se cambia la fecha de Fin, el recibo muestra el mes entero. (11/12)
 25. Un contrato que empieza después del día de vencimiento figura "Vencido" desde el primer día. (11/12)
 26. En Cobranzas, al retroceder a un mes anterior a los cargados, un mes pagado puede figurar como no cobrado. (10/12)
-27. "Deshacer" devuelve las expensas y servicios del contrato solo desde el aviso que aparece al cobrar, no desde el botón de la fila, y no cambia el importe del mes que queda pendiente. (10/12)
+27. "Deshacer" devuelve las expensas y servicios del contrato solo desde el aviso que aparece al cobrar, no desde el botón de la fila, y no cambia el importe del mes que queda pendiente. Lo cargado a una cuenta corriente desde el 26/12 sí vuelve al importe de antes, desde cualquier Deshacer. (10/12)
 28. Si el neto en pesos es a favor y el de dólares en contra, al pagar los pesos la liquidación queda "Pagada" y un arreglo en dólares de ella figura "Liquidado". (05/12)
 29. Si después de emitir se corrige el propietario de un contrato, la reimpresión puede repartir distinto las líneas de cobrado y honorarios (los totales no cambian). (05/12)
 30. Gráfico "Cobrado por mes": solo en pesos, y no muestra un cobro de los últimos 6 meses que corresponda a un mes de hace más de un año. (06/12)
@@ -122,6 +122,7 @@ Nada por ahora.
 86. Un cobro parcial que no supera los honorarios fijos, en un mes ya adelantado, aparece en la liquidación siguiente con neto $ 0. (16/12)
 92. Arreglos: que no se anule el pago de uno que está en una liquidación vigente lo controla la app (pregunta al abrir y al confirmar), no la base; igual que en los servicios de complejo. La base tampoco verifica que `fechaPago` sea la fecha del movimiento. (23/12)
 100. Reactivar contrato: que la propiedad no tenga otro contrato activo ni haya deudas o boletas de servicios pendientes lo controla la app (al abrir y al confirmar, contra el servidor), no la base. (26/12)
+102. Cuenta corriente: un mes de solo reintegros que se cobró y se deshizo queda guardado con alquiler 0, y "Cargar a su cuenta corriente" propone el alquiler del contrato (avisa que estaba en $ 0). Si ese mes no se debía el alquiler, cobrar el reintegro desde Cobranzas. (26/12)
 
 ## Para volver atrás una versión
 

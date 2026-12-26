@@ -130,6 +130,14 @@ export const periodoCerrado = (c, periodo) => !!c && c.estado !== 'Activo'
 
 const tieneCobroRegistrado = (p) => !!p && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0);
 
+// El alquiler con el que se carga un mes a una cuenta corriente. Sin ningún cobro, el que corresponde hoy según el contrato
+// (`guardado`: el que tenía el mes, si es otro). Con cobros, o un mes de solo cargos, no se cambia.
+export function alquilerParaCargar(contrato, cobro) {
+  if (cobro.soloCargos || tieneCobroRegistrado(cobro)) return { importe: cobro.importe, editable: false, guardado: null };
+  const importe = alquilerACobrar(contrato, cobro.periodo);
+  return { importe, editable: true, guardado: cobro.importe === importe ? null : cobro.importe };
+}
+
 // Los meses de un contrato finalizado que pueden tener deuda de alquiler, desde "Controlar deuda desde".
 function mesesDeFinalizado(c, pagos, hoyIso) {
   const lista = [];

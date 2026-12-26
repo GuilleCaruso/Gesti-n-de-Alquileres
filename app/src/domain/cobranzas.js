@@ -52,6 +52,7 @@ export function datosRecibo(p, opc) {
 }
 
 export function saldoRecibo(total, previo, monto) {
-  const saldo = Math.max(0, total - previo - monto);
+  // a centavos: la suma de importes con centavos deja un resto que se leería como saldo
+  const saldo = Math.max(0, Math.round((total - previo - monto) * 100) / 100);
   return { saldo, parcial: saldo > 0 || previo > 0 };
 }
