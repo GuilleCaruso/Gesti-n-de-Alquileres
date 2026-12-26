@@ -191,14 +191,17 @@ const aMedias = (cobros) => ({
 
 // Revertir un mes: se quitan cobros desde el final. Cada tanda: { pago a guardar, quitados, queda }.
 // Los de cuenta corriente anulan también su renglón: Firestore permite 20 lecturas de las reglas por lote, y van de a 3.
+// `importeAntes`: el alquiler que tenía el mes, si se cambió al cargarlo a una cuenta corriente; vuelve al quedar sin cobros.
 export const COBROS_CC_POR_ESCRITURA = 3;
 export function tandasRevertir(cobros, pendiente) {
   const porVez = cobros.some((x) => x.cuentaCorriente) ? COBROS_CC_POR_ESCRITURA : COBROS_POR_ESCRITURA;
+  const corregido = cobros.find((x) => x.importeAntes !== undefined);
+  const vacio = corregido ? { ...pendiente, importe: corregido.importeAntes } : pendiente;
   const tandas = [];
   let hay = cobros.length;
   do {
     const queda = Math.max(0, hay - porVez);
-    tandas.push({ pago: queda ? aMedias(cobros.slice(0, queda)) : pendiente, quitados: cobros.slice(queda, hay), queda });
+    tandas.push({ pago: queda ? aMedias(cobros.slice(0, queda)) : vacio, quitados: cobros.slice(queda, hay), queda });
     hay = queda;
   } while (hay);
   return tandas;

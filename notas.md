@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 26/12/2026 – [Corregir el alquiler del mes al cargarlo a una cuenta corriente](docs/notas/2026-12-26-corregir-alquiler-cuenta-corriente.md)
 - 26/12/2026 – [Las pruebas de punta a punta no dependen de las tipografías de Google](docs/notas/2026-12-26-pruebas-sin-tipografias.md)
 - 26/12/2026 – [La prueba del panel de Carmencita no espera las tipografías](docs/notas/2026-12-26-prueba-carmencita-tipografias.md)
 - 26/12/2026 – [Reactivar un contrato finalizado por error](docs/notas/2026-12-26-reactivar-contrato.md)

@@ -29,6 +29,9 @@ export function previoDe(guardado, contrato) {
   return g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
 }
 
+// Bajo "Alquiler", cuando se escribe otro importe que el del mes (`p.importe`).
+export const notaAlquiler = (escrito, contrato, p) => (escrito !== p.importe ? `Solo para este mes (${tramoProporcional(contrato || {}, p) ? 'el proporcional es' : 'el contrato dice'} ${money(p.importe, p.moneda)}). Si el contrato está mal, corregilo en el contrato o en Aumentos.` : '');
+
 const textoSinCuenta = (medio, moneda) => `No hay ninguna cuenta activa en ${nombreMoneda(moneda)} para cobrar ${medio === 'Efectivo' ? 'en efectivo' : 'por transferencia'}. La tiene que cargar el administrador en Configuración → Cuentas.`;
 
 export function cobrarModal(d, perfil, p) {
@@ -77,7 +80,7 @@ export function cobrarModal(d, perfil, p) {
     box.querySelector('#coMonto').value = saldo;
     const filaRec = box.querySelector('#coRecordarFila');
     if (filaRec) filaRec.style.display = cambioFijos() ? 'flex' : 'none';
-    box.querySelector('#coAlqNota').textContent = importe() !== p.importe ? `Solo para este mes (${tramoProporcional(contrato || {}, p) ? 'el proporcional es' : 'el contrato dice'} ${money(p.importe, p.moneda)}). Si el contrato está mal, corregilo en el contrato o en Aumentos.` : '';
+    box.querySelector('#coAlqNota').textContent = notaAlquiler(importe(), contrato, p);
   };
   ['coAlq', 'coExp', 'coServ'].forEach((i) => box.querySelector('#' + i).addEventListener('input', refrescar));
   refrescar();
