@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 26/12/2026 – [La prueba del panel de Carmencita no espera las tipografías](docs/notas/2026-12-26-prueba-carmencita-tipografias.md)
 - 26/12/2026 – [Reactivar un contrato finalizado por error](docs/notas/2026-12-26-reactivar-contrato.md)
 - 26/12/2026 – [Cuentas de la familia y aprobación de pagos](docs/notas/2026-12-26-cuentas-familia.md)
 - 26/12/2026 – [Cierre de contrato, entrega de llaves y calculadora de boletas](docs/notas/2026-12-26-cierre-y-calculadora.md)
