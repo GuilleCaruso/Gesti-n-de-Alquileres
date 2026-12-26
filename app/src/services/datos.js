@@ -9,6 +9,7 @@ import { esAdmin } from '../domain/permisos.js';
 import { boletaDeLaDeuda, entregaDeCaso, idDeuda } from '../domain/cierre.js';
 import { primerPeriodo } from '../domain/servicios.js';
 import { hoyArgentina } from '../domain/hoy.js';
+import { CAMPOS_REACTIVAR } from '../domain/reactivar.js';
 import { espejoReservadas, idMarca, marcaDelFijo } from '../domain/familia.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
@@ -800,9 +801,23 @@ export const contratoConBoletas = async (contratoId) => (await hayAlguno('boleta
 // ---------- cierre de contrato: entrega de llaves, seguimiento y boletas de servicios ----------
 const quienYCuando = () => ({ anulado: { por: usuario.uid, en: serverTimestamp() } });
 const firmarEntrega = (entrega) => ({ ...entrega, por: usuario.uid, en: serverTimestamp() });
-export const finalizarContrato = (id, { finalizadoEl, entrega }) => actualizar('contratos', id, { estado: 'Finalizado', finalizadoEl, ...(entrega ? { entrega: firmarEntrega(entrega) } : {}) });
+export const finalizarContrato = (id, { finalizadoEl, entrega }) => actualizar('contratos', id, { estado: 'Finalizado', finalizadoEl, finalizadoFirma: { por: usuario.uid, en: serverTimestamp() }, ...(entrega ? { entrega: firmarEntrega(entrega) } : {}) });
 // el "Deshacer" de finalizar: también saca la entrega y el seguimiento
-export const reactivarContrato = (id) => actualizar('contratos', id, { estado: 'Activo', entrega: deleteField() });
+export const deshacerFinalizar = (id) => actualizar('contratos', id, { estado: 'Activo', ...sinCampos(['entrega', 'finalizadoFirma']) });
+// Todo lo que hace falta para reactivar uno finalizado, del servidor: si algo no se puede leer falla todo.
+export async function leerParaReactivar(id) {
+  const contrato = await leerDelServidor('contratos', id);
+  if (!contrato) throw new Error('El contrato ya no existe');
+  const dePropiedad = async (coleccion) => docs(await getDocsFromServer(query(collection(db, coleccion), where('propertyId', '==', contrato.propertyId))));
+  const [historia, propiedad, contratos, boletasServicios] = await Promise.all([
+    historialDeContrato(id), leerDelServidor('propiedades', contrato.propertyId), dePropiedad('contratos'), dePropiedad('boletasServicios')]);
+  return { contrato, propiedad, contratos, boletasServicios, ...historia };
+}
+// `antes`: lo que tenía (`antesDeReactivar`); queda como registro y con eso se deshace.
+export const reactivarContrato = (id, { antes, deudaDesde }) => actualizar('contratos', id, {
+  ...sinCampos(CAMPOS_REACTIVAR), estado: 'Activo', deudaDesde, reactivado: { por: usuario.uid, en: serverTimestamp(), antes },
+});
+export const deshacerReactivar = (id, antes) => actualizar('contratos', id, { ...sinCampos(CAMPOS_REACTIVAR), ...antes });
 export const guardarEntrega = (id, entrega) => actualizar('contratos', id, { entrega: entrega ? firmarEntrega(entrega) : deleteField() });
 // Cerrar un servicio a mano (motivo) o reabrirlo (null). La clave puede tener cualquier letra: va como FieldPath.
 export const cerrarSeguimiento = (id, clave, motivo) => updateDoc(doc(db, 'contratos', id),
