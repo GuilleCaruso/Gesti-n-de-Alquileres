@@ -668,3 +668,8 @@ button.car-carta-btn{cursor:pointer;}
 .srv-modal-fila{display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--border);}
 .srv-modal-fila > b, .srv-modal-fila > [data-campo="nombre"]{flex:0 1 170px; min-width:120px;}
 .srv-modal-fila [hidden]{display:none;}
+.srv-tildes{display:flex; flex-wrap:wrap; gap:8px 18px;}
+.srv-tildes label{display:flex; gap:7px; align-items:center;}
+.cb-tramo{cursor:pointer;}
+.cb-tramo .srv-que b{font-weight:700;}
+.cb-tramo > .tnum{text-align:right;}

@@ -1,11 +1,12 @@
 // Datos de la operación diaria, cargados en tiempo real desde Firestore.
 // Las pantallas leen de `datos()`; cuando algo cambia en la base (lo cargue quien lo cargue), se avisa a `alCambiar`.
-import { collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, deleteField, doc, FieldPath, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { idAviso } from '../domain/avisos-aumento.js';
 import { esAdmin } from '../domain/permisos.js';
+import { boletaDeLaDeuda, entregaDeCaso, idDeuda } from '../domain/cierre.js';
 import { primerPeriodo } from '../domain/servicios.js';
 import { hoyArgentina } from '../domain/hoy.js';
 
@@ -47,7 +48,7 @@ Object.assign(estado, avisosVacios());
 let bajaAvisos = null;
 // Servicios para pagar: los gastos de los últimos meses y los "este mes no vino". Se piden al entrar en Inicio, Servicios o
 // Carmencita y se conservan mientras dure la sesión (se vuelve seguido a esas pantallas y cada lectura cuenta).
-const serviciosVacios = () => ({ gastosServicios: null, serviciosNoVino: null, serviciosListos: false, errorServicios: false });
+const serviciosVacios = () => ({ gastosServicios: null, serviciosNoVino: null, boletasServicios: null, serviciosListos: false, errorServicios: false });
 Object.assign(estado, serviciosVacios());
 let bajasServicios = [];
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
@@ -325,12 +326,13 @@ export function verServicios() {
   const escuchar = (nombre, q) => onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
     if (snap.metadata.fromCache && !estado[nombre]) return;
     estado[nombre] = snap.docs.map((x) => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) }));
-    estado.serviciosListos = !!estado.gastosServicios && !!estado.serviciosNoVino;
+    estado.serviciosListos = !!estado.gastosServicios && !!estado.serviciosNoVino && !!estado.boletasServicios;
     avisar();
   }, (err) => { console.error('Error al leer los servicios para pagar', err); estado.errorServicios = true; avisar(); });
   bajasServicios = [
     escuchar('gastosServicios', query(collection(db, 'serviciosPagados'), where('fecha', '>=', `${desde}-01`))),
     escuchar('serviciosNoVino', query(collection(db, 'serviciosNoVino'), where('periodo', '>=', desde))),
+    escuchar('boletasServicios', collection(db, 'boletasServicios')),
   ];
 }
 function soltarServicios() {
@@ -514,7 +516,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);
@@ -573,8 +575,9 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
 // Cada gasto y su movimiento se cargan, y se anulan, en un solo lote. Los de un pago de complejo van todos en el mismo.
 export async function guardarGastos(lista) {
   const lote = writeBatch(db);
-  lista.forEach(({ gastoId, gasto, movimientoId, movimiento }) => {
+  lista.forEach(({ gastoId, gasto, movimientoId, movimiento, boleta }) => {
     lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+    if (boleta) crearBoletaServicio(lote, boleta.id, { ...boleta.data, gastoId });
     crearEnLote(lote, { id: movimientoId, data: movimiento });
   });
   await lote.commit();
@@ -586,6 +589,7 @@ export async function anularGastos(gastos, motivo) {
   gastos.forEach((g) => {
     lote.update(doc(db, 'serviciosPagados', g.id), marcaAnulado(motivo));
     lote.update(doc(db, 'movimientos', g.movimientoId), marcaAnulado(motivo));
+    if (g.boletaServicioId) lote.update(doc(db, 'boletasServicios', g.boletaServicioId), quienYCuando());
   });
   await lote.commit();
 }
@@ -669,9 +673,50 @@ export const pagarBoletaFinalizado = (id, { fecha, nota = '' }) =>
   updateDoc(doc(db, 'boletasFinalizados', id), { pagada: { fecha, nota, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
 export const deshacerPagoBoletaFinalizado = (id) =>
   updateDoc(doc(db, 'boletasFinalizados', id), { pagada: null, ...firma() });
-export const anularBoletaFinalizado = (id, motivo) =>
-  updateDoc(doc(db, 'boletasFinalizados', id), { anulada: { motivo, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
-export const contratoConBoletas = (contratoId) => hayAlguno('boletasFinalizados', 'contractId', contratoId);
+// Si nació de la calculadora, se anula también su boleta de servicio: el seguimiento la vuelve a esperar.
+function anularDeudaEnLote(lote, id, motivo) {
+  lote.update(doc(db, 'boletasFinalizados', id), { anulada: { motivo, por: usuario?.uid || null, en: serverTimestamp() }, ...firma() });
+  const boletaServicio = boletaDeLaDeuda(id);
+  if (boletaServicio) lote.update(doc(db, 'boletasServicios', boletaServicio), quienYCuando());
+}
+export async function anularBoletaFinalizado(id, motivo) {
+  const lote = writeBatch(db);
+  anularDeudaEnLote(lote, id, motivo);
+  await lote.commit();
+}
+export const boletasDelServidor = (contratoId) => porContratos('boletasFinalizados', [contratoId]);
+export const contratoConBoletas = async (contratoId) => (await hayAlguno('boletasFinalizados', 'contractId', contratoId))
+  || (await hayAlguno('boletasServicios', 'contractId', contratoId)) || hayAlguno('boletasServicios', 'contratoNuevoId', contratoId);
+
+// ---------- cierre de contrato: entrega de llaves, seguimiento y boletas de servicios ----------
+const quienYCuando = () => ({ anulado: { por: usuario.uid, en: serverTimestamp() } });
+const firmarEntrega = (entrega) => ({ ...entrega, por: usuario.uid, en: serverTimestamp() });
+export const finalizarContrato = (id, { finalizadoEl, entrega }) => actualizar('contratos', id, { estado: 'Finalizado', finalizadoEl, ...(entrega ? { entrega: firmarEntrega(entrega) } : {}) });
+// el "Deshacer" de finalizar: también saca la entrega y el seguimiento
+export const reactivarContrato = (id) => actualizar('contratos', id, { estado: 'Activo', entrega: deleteField() });
+export const guardarEntrega = (id, entrega) => actualizar('contratos', id, { entrega: entrega ? firmarEntrega(entrega) : deleteField() });
+// Cerrar un servicio a mano (motivo) o reabrirlo (null). La clave puede tener cualquier letra: va como FieldPath.
+export const cerrarSeguimiento = (id, clave, motivo) => updateDoc(doc(db, 'contratos', id),
+  new FieldPath('entrega', 'cerrados', clave), motivo ? { motivo, por: usuario.uid, en: serverTimestamp() } : deleteField(),
+  'entrega.por', usuario.uid, 'entrega.en', serverTimestamp(), 'actualizadoPor', usuario.uid, 'actualizadoEn', serverTimestamp());
+
+const crearBoletaServicio = (lote, id, data) => lote.set(doc(db, 'boletasServicios', id), { ...data, creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+// `deuda`: la boleta impaga del inquilino que se fue (null si le toca al nuevo inquilino). La del propietario va con su gasto.
+export async function guardarBoletaServicio(id, data, deuda) {
+  const lote = writeBatch(db);
+  crearBoletaServicio(lote, id, data);
+  if (deuda) lote.set(doc(db, 'boletasFinalizados', idDeuda(id)), { ...deuda, ...firma(), creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+  await lote.commit();
+}
+export const anularBoletaServicio = (id) => updateDoc(doc(db, 'boletasServicios', id), quienYCuando());
+
+// La entrega que se cargó en Carmencita para este contrato, si hay un caso.
+export async function entregaDeCarmencita(contractId) {
+  const casos = await getDocsFromServer(delEquipo('caruCasos', where('contractId', '==', contractId)));
+  const eventos = await Promise.all(casos.docs.filter((c) => c.data().estado !== 'cancelado').map((c) => getDocsFromServer(collection(db, 'caruCasos', c.id, 'eventos'))));
+  const leidas = eventos.map((s) => entregaDeCaso(docs(s)));
+  return { fecha: leidas.map((x) => x.fecha).filter(Boolean).sort().pop() || '', lecturas: Object.assign({}, ...leidas.map((x) => x.lecturas)) };
+}
 
 // Cierre de deuda de un contrato finalizado: todo en un solo lote (contrato + boletas anuladas o nuevas).
 export async function corregirDeudaFinalizado({ contractId, deudaCerrada, anularBoletas = [], motivoAnulacion = '', nuevasBoletas = [] }) {
@@ -681,10 +726,7 @@ export async function corregirDeudaFinalizado({ contractId, deudaCerrada, anular
     ...firma(),
   });
   anularBoletas.forEach((id) => {
-    lote.update(doc(db, 'boletasFinalizados', id), {
-      anulada: { motivo: motivoAnulacion, por: usuario?.uid || null, en: serverTimestamp() },
-      ...firma(),
-    });
+    anularDeudaEnLote(lote, id, motivoAnulacion);
   });
   nuevasBoletas.forEach((data) => {
     lote.set(doc(collection(db, 'boletasFinalizados')), { ...data, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });

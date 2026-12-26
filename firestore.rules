@@ -81,6 +81,31 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Boletas de servicios repartidas con la calculadora: a quién le tocó cada una, entera. Nace junto con lo que genera (la
+    // deuda del que se fue o el gasto del propietario) y se anula junto. No se edita ni se borra.
+    match /boletasServicios/{id} {
+      function nuevo() { return request.resource.data; }
+      function esFecha(v) { return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+      function deuda() { return getAfter(/databases/$(database)/documents/boletasFinalizados/$('bs_' + id)).data; }
+      function gasto(b) { return getAfter(/databases/$(database)/documents/serviciosPagados/$(b.gastoId)).data; }
+      allow read: if activo();
+      allow create: if activo() && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+        && nuevo().keys().hasOnly(['propertyId', 'contractId', 'contratoNuevoId', 'tipo', 'nombre', 'desde', 'hasta', 'vencimiento', 'total', 'deudaAnterior', 'incluida',
+          'parte', 'partes', 'lecturas', 'quien', 'gastoId', 'creadoPor', 'creadoEn'])
+        && nuevo().tipo in ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro']
+        && esFecha(nuevo().desde) && esFecha(nuevo().hasta) && nuevo().desde < nuevo().hasta
+        && nuevo().total is number && nuevo().total > 0 && nuevo().total < 1000000000000
+        && exists(/databases/$(database)/documents/propiedades/$(nuevo().propertyId))
+        && (nuevo().quien == 'anterior' ? deuda().creadoEn == request.time && deuda().contractId == nuevo().contractId && deuda().monto == nuevo().total
+          : nuevo().quien == 'propietario' ? gasto(nuevo()).creadoEn == request.time && gasto(nuevo()).get('boletaServicioId', null) == id && gasto(nuevo()).propertyId == nuevo().propertyId
+          : nuevo().quien == 'nuevo');
+      allow update: if activo() && nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+        && !('anulado' in resource.data) && firmada(nuevo().anulado)
+        && (resource.data.quien == 'anterior' ? deuda().get('anulada', null) != null
+          : resource.data.quien == 'propietario' ? 'anulado' in gasto(resource.data) : true);
+      allow delete: if false;
+    }
+
     // contratos: solo el administrador borra (cargados por error); la app no deja si tienen cobros
     match /contratos/{id} {
       // un contrato nuevo del empleado lleva el propietario de su propiedad
@@ -106,11 +131,19 @@ service cloud.firestore {
           || (esAdmin() && request.resource.data.get('estado', '') != 'Activo'
             && (!('deudaCerrada' in request.resource.data) || deudaCerradaValida(request.resource.data.deudaCerrada)));
       }
+      // entrega de llaves y servicios en seguimiento: va firmada por quien la carga o la corrige (y se quita al reactivar)
+      function cambioEntregaValido() {
+        let e = request.resource.data.get('entrega', null);
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['entrega']) || e == null
+          || (firmada(e) && e.keys().hasOnly(['fecha', 'cargada', 'lecturas', 'servicios', 'cerrados', 'por', 'en'])
+            && e.fecha is string && e.fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+            && e.servicios is list && e.servicios.size() <= 30 && e.lecturas is map && e.cerrados is map);
+      }
       allow read: if activo();
       allow create: if activo() && (esAdmin() || duenoDeLaPropiedad())
         && (!('deudaCerrada' in request.resource.data)
           || (esAdmin() && request.resource.data.get('estado', '') != 'Activo' && deudaCerradaValida(request.resource.data.deudaCerrada)));
-      allow update: if activo() && sinTocarDueno() && cambioDeudaCerradaValido()
+      allow update: if activo() && sinTocarDueno() && cambioDeudaCerradaValido() && cambioEntregaValido()
         && conserva('propertyId') && conserva('tenantId') && conserva('inicio') && conserva('fin')
         && conserva('estado') && conserva('alquilerActual') && conserva('ownerId');
       allow delete: if esAdmin();

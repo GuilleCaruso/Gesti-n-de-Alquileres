@@ -15,6 +15,7 @@ import { alquilerHtml, fichaContratoHtml } from './contratos.js';
 import { cobrosContratoHtml } from './cobranzas.js';
 import { botonHistorial } from './historial-alquiler.js';
 import { serviciosFichaHtml } from './servicios.js';
+import { boletasServiciosHtml } from './cierre.js';
 
 const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
@@ -96,7 +97,7 @@ export function vistaFicha({ d, id, params }) {
       ${kv('Inquilino actual', vigente ? linkPersona(d, vigente.tenantId) : '—')}
       ${kv('Cuenta de gas', esc(pr.nroGas || '—'))}${kv('Cuenta de luz', esc(pr.nroLuz || '—'))}
       ${kv('Cuenta de agua', esc(pr.nroAgua || '—'))}${kv('Partida municipal', esc(pr.nroMunicipal || '—'))}
-    </div>${serviciosFichaHtml(pr)}${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
+    </div>${serviciosFichaHtml(pr)}${boletasServiciosHtml(d, pr)}${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
   } else if (tab === 'contrato') {
     const listaAnteriores = !anteriores.length ? '' : `<details class="boletas-hist" style="margin-top:16px;" ${vigente ? '' : 'open'}>
       <summary>Contratos finalizados (${anteriores.length})</summary>

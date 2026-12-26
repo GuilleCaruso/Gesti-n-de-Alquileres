@@ -123,6 +123,14 @@ describe('copia de seguridad', () => {
     expect(hojas.find((h) => h.sheet === 'Servicios').data.slice(1)).toEqual([['Belgrano 1', 'Luz', 'Sí', 'Inmobiliaria', 10, '01/12/2026', '123'], ['Belgrano 1', 'Gas', 'No', '', null, '', '']]);
     expect(hojas.find((h) => h.sheet === 'Servicios que no vinieron').data[1]).toEqual(['2026-12', 'Belgrano 1', 'Luz', 'No']);
   });
+  test('entregas de llaves y boletas de servicios, solo si hay', () => {
+    const contratos = [{ ...datos.contratos[0], entrega: { fecha: '2026-11-30', lecturas: { Gas: 12.5 }, servicios: [{ tipo: 'Gas' }], cerrados: { Gas: { motivo: 'Baja' } } } }];
+    const c = contratos[0];
+    const hojas = hojasCopia({ ...datos, contratos, boletasServicios: [{ propertyId: c.propertyId, contractId: c.id, tipo: 'Gas', desde: '2026-11-17', hasta: '2026-12-16', parte: 1, partes: 2, total: 100, quien: 'anterior' }] });
+    expect(hojas.find((h) => h.sheet === 'Entregas de llaves').data[1].slice(3)).toEqual(['30/11/2026', 'Gas: 12.5', 'Gas', 'Gas: Baja']);
+    expect(hojas.find((h) => h.sheet === 'Boletas de servicios').data[1].slice(1)).toEqual(['Gas', '17/11/2026', '16/12/2026', '1 de 2', '', 100, 0, 'No', 'Inquilino que se fue', c.numero, 'No']);
+    expect(hojasCopia(datos).map((h) => h.sheet)).not.toContain('Entregas de llaves');
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);
