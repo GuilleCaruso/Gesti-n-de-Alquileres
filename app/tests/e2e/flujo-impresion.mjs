@@ -134,6 +134,15 @@ try {
   await documento(pg, [['liquidacion-dos-alquileres']]);
   await cerrarVentana(pg);
 
+  // carátula del contrato (papel oficio): dos inquilinos, garante sin tipo de garantía, nombres y dirección largos
+  await ir(pg, '#/propiedades/pro02?tab=contrato');
+  await limpiar(pg);
+  await pg.click('[data-accion="ver-caratula"]');
+  await pg.click('#imprimirCaratula');
+  await hayImpresion(pg);
+  await documento(pg, [['caratula']]);
+  await cerrarVentana(pg);
+
   // una hoja que deja de imprimirse también es un cambio
   const sobran = readdirSync(REFERENCIAS).filter((a) => !vistos.has(a) && !(SIN_CAPTURAS && a.endsWith('.png')));
   ok('no quedó ninguna referencia sin imprimir: ' + sobran.join(', '), !sobran.length);

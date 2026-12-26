@@ -2,6 +2,7 @@
 // Sin Firebase ni DOM: se prueba en tests/domain/entrada.test.js.
 
 import { addMonths, contratoVigente, finPorDefecto, nombreCompleto, normalizarGarantes } from './consultas.js';
+import { normalizarGarantias } from './caratula.js';
 import { leerFecha, nextPeriodo, periodoLabel, prevPeriodo } from './formato.js';
 import { HONORARIOS_DEFAULT, sinAumento } from './negocio.js';
 
@@ -651,6 +652,7 @@ export function armarLoteConfirmacion(entrada, { personas = [], propiedades = []
     tenantId2: tenantIds[1] || null,
     guarantorId,
     guarantorIds,
+    garantias: normalizarGarantias((entrada.garantes || []).map((g, i) => ({ personaId: rawGarIds[i], ...g.garantia }))),
     destino: texto(c.destino),
     inicio,
     plazoMeses: esEnteroEn(plazoMeses, 1, 120) ? plazoMeses : null,

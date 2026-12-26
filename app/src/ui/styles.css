@@ -258,6 +258,41 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 .receipt-cut{border-top:1px dashed #555; margin:22px 0; text-align:center; font-size:10px; color:#666; line-height:0;}
 .receipt-cut span{background:#fff; padding:0 8px;}
 
+/* ---------- carátula del contrato (oficio: 14 pulgadas menos los márgenes son 335 mm) ---------- */
+.car-hoja{font-size:14px; line-height:1.45; overflow-wrap:anywhere;}
+#printArea .car-hoja{min-height:333mm; display:flex; flex-direction:column;}
+.doc-preview .car-hoja + .car-hoja{margin-top:26px; padding-top:26px; border-top:1px dashed #555;}
+.car-marco{border:3px double #111; padding:18px 22px; flex:1;}
+.car-numero{border:3px solid #111; padding:6px 22px; font-size:44px; font-weight:800; line-height:1.15; text-align:center; width:fit-content; max-width:100%; min-width:120px; margin:0 auto; box-sizing:border-box;}
+.car-tapa h1{font-family:"Fraunces",serif; font-size:40px; letter-spacing:6px; text-align:center; margin:14px 0 4px;}
+.car-direccion{font-size:22px; font-weight:700; text-align:center;}
+.car-centro{text-align:center;}
+.car-vigencia{font-size:18px; font-weight:700;}
+.car-dos{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:22px;}
+.car-persona{margin-bottom:6px;}
+.car-persona b{font-size:16px;}
+.car-renglon{margin-bottom:3px;}
+.car-tramos{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:3px 18px; margin-top:4px;}
+.car-linea{display:inline-block; width:150px; max-width:100%; border-bottom:1px solid #111; height:1em; vertical-align:baseline;}
+.car-solapa{display:flex; align-items:center; gap:22px; border-top:2px dashed #555; margin-top:12px; padding-top:12px;}
+.car-solapa-datos{flex:1; min-width:0;}
+.car-solapa .car-numero{margin:0; max-width:45%; font-size:34px;}
+.car-cabeza{display:grid; grid-template-columns:minmax(0,1fr) 200px; gap:18px; margin-bottom:10px;}
+.car-cuentas{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:2px 14px;}
+.car-aumento{border:2px solid #111; padding:10px; font-weight:800; text-align:center; display:flex; align-items:center; justify-content:center;}
+.doc .car-tabla{table-layout:fixed; font-size:13px;}
+.car-tabla :is(th,td){border:1px solid #111;}
+.doc .car-tabla tbody td{border-bottom:1px solid #111; height:9.6mm; padding:0 6px; vertical-align:middle;}
+.car-tabla th:first-child{width:8%;}
+.car-tabla th:nth-child(2){width:21%;}
+.garantia-campos{display:flex; gap:8px; margin-top:6px;}
+.garantia-campos > *{flex:1; min-width:0;}
+@media screen and (max-width:600px){
+  .car-dos, .car-cabeza, .car-cuentas{grid-template-columns:minmax(0,1fr);}
+  .car-tapa h1{font-size:28px; letter-spacing:3px;}
+  .garantia-campos{flex-direction:column;}
+}
+
 /* ---------- recibo formal ---------- */
 .receipt-box{display:flex; border:2px solid #1a1a1a; background:#fff; color:#1a1a1a; font-family:"Public Sans",sans-serif;}
 .receipt-side{

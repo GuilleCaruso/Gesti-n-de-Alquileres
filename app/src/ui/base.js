@@ -120,8 +120,10 @@ export function descargar(blob, nombreArchivo) {
 }
 
 // ---------- impresión ----------
-export function imprimir(paginas) {
-  document.getElementById('printArea').innerHTML = `<div class="doc">${paginas.map((h) => `<div class="doc-page">${h}</div>`).join('')}</div>`;
+// `oficio`: hoja de 8,5 x 14 pulgadas. El tamaño viaja con lo que se imprime: lo siguiente vuelve solo a A4.
+const HOJA_OFICIO = '<style>@page{size:8.5in 14in; margin:10mm;}</style>';
+export function imprimir(paginas, { oficio = false } = {}) {
+  document.getElementById('printArea').innerHTML = `${oficio ? HOJA_OFICIO : ''}<div class="doc">${paginas.map((h) => `<div class="doc-page">${h}</div>`).join('')}</div>`;
   // print() en el mismo clic: con demora, algunos navegadores lo bloquean
   window.print();
 }
