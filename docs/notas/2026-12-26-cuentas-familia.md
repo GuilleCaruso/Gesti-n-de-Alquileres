@@ -68,7 +68,7 @@ Pidió dos arreglos: que la fecha escrita pase a "Nuevo gasto" cuando paga desde
 
 - Dominio: `familia.test.js` (que cada cuenta cierre con sus titulares, propietarios sin cambios, pedidos, alquiler, planilla, retirables, resumen, copia) y `familia-importar.test.js`. `menu.test.js` suma la sección.
 - Reglas: `familia.test.js` (administrador, empleado e inactivo; aprobar, leer lo reservado y saltearse el renglón por fuera de la app) y dos casos en `margen-pagos.test.js`.
-- E2E: `flujo-familia` y `flujo-familia-importar`. `flujo-barra` suma la sección.
+- E2E: `flujo-familia` y `flujo-familia-importar`. `flujo-barra` suma la sección. `flujo-servicios` fallaba a veces en "un día fuera de 1 a 28": rellenaba el campo mientras se guardaba lo anterior. Ahora espera y escribe con el teclado. Con teclado, lo escrito se guarda aunque la pantalla se redibuje (comprobado aparte).
 
 ## /ponytail-debt
 

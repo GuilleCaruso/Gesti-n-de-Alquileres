@@ -69,7 +69,11 @@ try {
   await emp.press('#srvDia_pro02_Gas', 'Tab');
   let g = await cuandoSeVea(() => guardado('pro02'), (x) => x.includes('"dia":20'));
   ok('se guarda solo al elegir y al cambiar el día: ' + g, g.includes('"paga":"inmobiliaria"') && g.includes('"dia":20') && g.includes('"desde":"2026-12-15"'));
-  await emp.fill('#srvDia_pro02_Gas', '31');
+  // con el guardado anterior ya confirmado, y con el teclado: rellenar de un golpe mientras la pantalla se redibuja no avisa el cambio
+  await esperar(emp, '#toast', (x) => x.includes('Gas guardado'));
+  await emp.click('#srvDia_pro02_Gas');
+  await emp.keyboard.press('Control+a');
+  await emp.keyboard.type('31');
   await emp.press('#srvDia_pro02_Gas', 'Tab');
   await quieta(emp);
   ok('un día fuera de 1 a 28 no se guarda', (await esperar(emp, '#toast', (x) => x.includes('1 al 28'))).includes('1 al 28') && (await guardado('pro02')).includes('"dia":20'));
