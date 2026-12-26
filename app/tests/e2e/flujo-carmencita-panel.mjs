@@ -34,6 +34,8 @@ try {
   const nueva = async (email, clave) => {
     const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { window.print = () => {}; });
+    // sin las tipografías de Google: si tardan, la página no termina de cargar
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => errores.push(e.message));
     await pg.goto(BASE);
