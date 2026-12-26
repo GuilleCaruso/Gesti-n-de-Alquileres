@@ -6,6 +6,8 @@ import { figuraEnMovimientos } from '../domain/caja.js';
 import { periodoDesdeNecesario } from '../domain/consultas.js';
 import { idAviso } from '../domain/avisos-aumento.js';
 import { esAdmin } from '../domain/permisos.js';
+import { primerPeriodo } from '../domain/servicios.js';
+import { hoyArgentina } from '../domain/hoy.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
 // Sin los cobros del servidor no se puede saber quién debe: las pantallas esperan `pagosListos`.
@@ -43,6 +45,11 @@ let bajaBoletas = null;
 const avisosVacios = () => ({ avisosAumento: null, errorAvisos: false });
 Object.assign(estado, avisosVacios());
 let bajaAvisos = null;
+// Servicios para pagar: los gastos de los últimos meses y los "este mes no vino". Se piden al entrar en Inicio, Servicios o
+// Carmencita y se conservan mientras dure la sesión (se vuelve seguido a esas pantallas y cada lectura cuenta).
+const serviciosVacios = () => ({ gastosServicios: null, serviciosNoVino: null, serviciosListos: false, errorServicios: false });
+Object.assign(estado, serviciosVacios());
+let bajasServicios = [];
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
@@ -311,6 +318,35 @@ export function verGastos(si) {
     (err) => { console.error('Error al leer gastos', err); estado.errorGastos = true; avisar(); });
 }
 
+// Lo que venga de la memoria antes que del servidor puede estar incompleto: se avisaría de pagar algo ya pagado.
+export function verServicios() {
+  if (bajasServicios.length) return;
+  const desde = primerPeriodo(hoyArgentina());
+  const escuchar = (nombre, q) => onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado[nombre]) return;
+    estado[nombre] = snap.docs.map((x) => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) }));
+    estado.serviciosListos = !!estado.gastosServicios && !!estado.serviciosNoVino;
+    avisar();
+  }, (err) => { console.error('Error al leer los servicios para pagar', err); estado.errorServicios = true; avisar(); });
+  bajasServicios = [
+    escuchar('gastosServicios', query(collection(db, 'serviciosPagados'), where('fecha', '>=', `${desde}-01`))),
+    escuchar('serviciosNoVino', query(collection(db, 'serviciosNoVino'), where('periodo', '>=', desde))),
+  ];
+}
+function soltarServicios() {
+  bajasServicios.forEach((baja) => baja());
+  bajasServicios = [];
+  Object.assign(estado, serviciosVacios());
+}
+
+// "Este mes no vino": no se borra; al deshacerlo queda anulado, con quién y cuándo.
+export async function guardarNoVino(marca) {
+  const ref = doc(collection(db, 'serviciosNoVino'));
+  await setDoc(ref, { ...marca, por: usuario.uid, en: serverTimestamp() });
+  return ref.id;
+}
+export const anularNoVino = (id) => updateDoc(doc(db, 'serviciosNoVino', id), { anulado: { por: usuario.uid, en: serverTimestamp() } });
+
 // Los arreglos, todos, solo mientras se está en Arreglos.
 export function verArreglos(si) {
   if (si === !!bajaArreglos) return;
@@ -428,6 +464,7 @@ export function detenerDatos() {
   verEntradas(null);
   verBoletasFinalizados(false);
   verAvisosAumento(null);
+  soltarServicios();
   Object.assign(estado, adelantosVacios());
   soltarCargos();
   soltarTareas();
@@ -477,7 +514,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'entradas', 'boletasFinalizados', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);

@@ -51,7 +51,7 @@ export function cargoAlInquilino({ propiedad, contratos, cuenta, periodoCargo, h
 }
 
 // El gasto y su movimiento, que se guardan juntos.
-export function armarGasto({ gastoId, movimientoId, propiedad, contratos, tipo, detalle, monto, fecha, cuenta, obs, usuario, fechaArranque, hoy, aCargo = 'propietario', periodoCargo }) {
+export function armarGasto({ gastoId, movimientoId, propiedad, contratos, tipo, detalle, monto, fecha, cuenta, obs, usuario, fechaArranque, hoy, aCargo = 'propietario', periodoCargo, periodoServicio }) {
   if (!propiedad) throw new Error('Elegí la propiedad');
   if (!TIPOS_GASTO.includes(tipo)) throw new Error('Elegí el tipo de gasto');
   const valor = montoValido(monto);
@@ -65,6 +65,8 @@ export function armarGasto({ gastoId, movimientoId, propiedad, contratos, tipo, 
   const gasto = {
     propertyId: propiedad.id, ownerId, contractId, tipo, detalle: String(detalle || '').trim(), monto: valor, moneda: cuenta.moneda, fecha,
     cuentaId: cuenta.id, movimientoId, aCargo, obs: String(obs || '').trim(), creadoPor: usuario.uid, ...cargo,
+    // el mes que se debía, si se cargó desde "Servicios para pagar"
+    ...(periodoServicio ? { periodoServicio } : {}),
   };
   const movimiento = {
     cuentaId: cuenta.id, moneda: cuenta.moneda, tipo: 'egreso', monto: valor, fecha,

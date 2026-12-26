@@ -117,6 +117,12 @@ describe('copia de seguridad', () => {
     expect(hoja.at(-1)).toEqual([1, '02/12/2026', 'Gómez, Ana', 'Emitida', 'Pesos', 1000, 50, 0, 0, 0, 950, 0, 950, 100, 850, 2, '']);
     expect(JSON.parse(copiaCompleta({ ...datos, liquidaciones }, '2026-12-05T12:00:00.000Z')).liquidaciones.map((l) => l.id)).toEqual(['1', '2']);
   });
+  test('servicios: quién los paga y los "este mes no vino", solo si hay algo cargado', () => {
+    const propiedades = [{ ...datos.propiedades[0], nroLuz: '123', servicios: [{ tipo: 'Luz', tiene: true, paga: 'inmobiliaria', dia: 10, desde: '2026-12-01' }, { tipo: 'Gas', tiene: false }] }];
+    const hojas = hojasCopia({ ...datos, propiedades, serviciosNoVino: [{ id: 'v1', clave: 'pr1|Luz', periodo: '2026-12', nombre: 'Luz', propertyId: 'pr1' }] });
+    expect(hojas.find((h) => h.sheet === 'Servicios').data.slice(1)).toEqual([['Belgrano 1', 'Luz', 'Sí', 'Inmobiliaria', 10, '01/12/2026', '123'], ['Belgrano 1', 'Gas', 'No', '', null, '', '']]);
+    expect(hojas.find((h) => h.sheet === 'Servicios que no vinieron').data[1]).toEqual(['2026-12', 'Belgrano 1', 'Luz', 'No']);
+  });
   test('días desde la última copia', () => {
     expect(diasSinCopia(null, '2026-11-11')).toBe(null);
     expect(diasSinCopia('2026-11-01', '2026-11-11')).toBe(10);

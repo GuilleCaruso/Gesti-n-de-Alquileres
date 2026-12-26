@@ -13,7 +13,7 @@ describe('grupos del menú', () => {
     expect(menuDe(admin).map((g) => [g.label, g.items.map((s) => s.label)])).toEqual([
       ['Cobranza', ['Cobranzas y recibos', 'Deudores', 'Aumentos']],
       ['Administración', ['Entrada', 'Contratos', 'Propiedades', 'Personas']],
-      ['Propietarios', ['Propietarios', 'Gastos', 'Arreglos', 'Caja y bancos']],
+      ['Propietarios', ['Propietarios', 'Gastos', 'Servicios', 'Arreglos', 'Caja y bancos']],
       ['Sistema', ['Importar datos', 'Usuarios', 'Configuración']],
     ]);
   });

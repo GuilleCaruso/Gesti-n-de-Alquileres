@@ -15,6 +15,7 @@ import { armarFlujo, FLUJOS_V1, responsablePorDefecto } from '../../domain/caru-
 import { accionesDelEditor, claveDe, deClave, montarEditor, olvidarBorradores, vistaFlujos } from './carmencita-flujos.js';
 export { hayBorradoresSinGuardar } from './carmencita-flujos.js';
 import { accionesDeVentas, botonPlanilla, vistaVentas } from './carmencita-ventas.js';
+import { avisoServicios } from './servicios.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
   cancelarCaso, casosAbiertosDelServidor, correrMotor, crearCaso, deshacerRecordatorio, existeCaso, flujosDelServidor, guardarCambioTarea, guardarDeshacer,
@@ -142,7 +143,7 @@ function deHoy(d, perfil, quien, prefijo) {
   } else if (!mias && !cuantas(anunciadas)) {
     nada = viene.cargando ? CARGANDO : viene.error || errorMotor ? '' : vacio(ver ? 'No hay tareas' : 'No tenés tareas', 'Nada para hoy ni para los próximos 7 días.');
   }
-  return { hoy, casos, grupos, reales, delEquipo, nada, encabezado: motor + sinViene + sinFecha + avisos + delAdmin };
+  return { hoy, casos, grupos, reales, delEquipo, nada, encabezado: motor + sinViene + sinFecha + avisos + avisoServicios(d, `${prefijo}Servicios`) + delAdmin };
 }
 
 // Las tareas de una tarjeta del calendario, para responderlas. Las que ya se respondieron salen de la lista.

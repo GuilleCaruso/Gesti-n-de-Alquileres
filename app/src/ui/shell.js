@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verGastos, verLiquidaciones, verMovimientos, verServicios } from '../services/datos.js';
 import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
 import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
@@ -27,13 +27,14 @@ import * as historialAlquiler from './modulos/historial-alquiler.js';
 import * as caja from './modulos/caja.js';
 import * as cuentas from './modulos/cuentas.js';
 import * as gastos from './modulos/gastos.js';
+import * as servicios from './modulos/servicios.js';
 import * as arreglos from './modulos/arreglos.js';
 import * as propietarios from './modulos/propietarios.js';
 import * as liquidaciones from './modulos/liquidaciones.js';
 import * as carmencita from './modulos/carmencita.js';
 import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
 
-const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, arreglos, propietarios, caja };
+const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, historialAlquiler, caratula].map((m) => m.acciones || {}));
 
@@ -119,8 +120,9 @@ export function montarShell(root, perfil) {
     const fichasEnPanel = panel.pideFichas();
     if (seccion !== 'carmencita') { verCaruCerrados(0); verCaruCaso(null); verCaruLeads(fichasEnPanel); verCaruFicha(null); }
     // en Aumentos, para decir quién avisó
-    if (conPanel || seccion === 'deudores' || seccion === 'aumentos' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
+    if (conPanel || seccion === 'deudores' || seccion === 'aumentos' || seccion === 'servicios' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
+    if (conPanel || ['inicio', 'carmencita', 'servicios'].includes(seccion)) verServicios();
     verBoletasFinalizados(seccion === 'deudores' || (seccion === 'propiedades' && !!id));
     verCaruCasos(conPanel || seccion === 'carmencita');
     verAvisosAumento(seccion === 'aumentos' ? corteAvisos(hoyIso()) : null);

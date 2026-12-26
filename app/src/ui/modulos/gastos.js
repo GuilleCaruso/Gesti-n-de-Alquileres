@@ -3,6 +3,7 @@
 import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { agruparGastos, armarGasto, armarGastosComplejo, cuentasDeGasto, detalleDelGrupo, faltaRepartir, gastosDelMes, mesesParaCargo, partesIguales, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, textoFalta, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
 import { mesConCobros } from '../../domain/cargos.js';
+import { mismoServicio } from '../../domain/servicios.js';
 import { compararTexto, contratoVigente, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { liquidacionVigente, propiedadesDe } from '../../domain/propietarios.js';
@@ -119,10 +120,12 @@ const leerCampos = (ahora, perfil) => ({
   obs: campo('gaObs'), usuario: perfil, fechaArranque: ahora.caja?.fechaArranque, hoy: hoyIso(),
 });
 
-function gastoModal(d, perfil) {
+// `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio }.
+export function gastoModal(d, perfil, previo = {}) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:12px;">Nuevo gasto</div>
-    <div class="field" style="margin-bottom:12px;"><label for="gaPropiedadBuscar">Propiedad</label>${comboPropiedad('gaPropiedad', d.propiedades, d.personas)}</div>
+    <div class="field" style="margin-bottom:12px;"><label for="gaPropiedadBuscar">Propiedad</label>${comboPropiedad('gaPropiedad', d.propiedades, d.personas, previo.propertyId)}</div>
+    ${previo.periodoServicio ? `<div class="page-sub" id="gaMesServicio" style="margin-bottom:12px;">Corresponde a ${esc(periodoLabel(previo.periodoServicio).toLowerCase())}.</div>` : ''}
     <div class="page-sub" id="gaAviso" style="display:none; margin-bottom:12px; color:var(--danger-600);">Esta propiedad no tiene propietario cargado: el gasto queda como "Sin asignar".</div>
     <div class="form-grid">
       ${camposGasto(d, perfil)}
@@ -153,7 +156,15 @@ function gastoModal(d, perfil) {
     refrescarQuien();
   });
   quien.addEventListener('change', refrescarQuien);
-  refrescarQuien();
+  if (previo.tipo) box.querySelector('#gaTipo').value = previo.tipo;
+  if (previo.detalle) box.querySelector('#gaDetalle').value = previo.detalle;
+  if (previo.propertyId) { elegida.dispatchEvent(new Event('change')); box.querySelector('#gaMonto').focus(); } else refrescarQuien();
+  // el mes del aviso vale solo mientras sea el mismo servicio de la misma propiedad
+  const mesDelServicio = () => (previo.periodoServicio && elegida.value === previo.propertyId
+    && mismoServicio({ tipo: campo('gaTipo'), nombre: campo('gaDetalle') }, { tipo: previo.tipo, nombre: previo.detalle }) ? previo.periodoServicio : undefined);
+  const refrescarMes = () => { const nota = box.querySelector('#gaMesServicio'); if (nota) nota.hidden = !mesDelServicio(); };
+  box.addEventListener('input', refrescarMes);
+  box.addEventListener('change', refrescarMes);
   const gastoId = nuevoId('serviciosPagados');
   const movimientoId = nuevoId('movimientos');
   const boton = box.querySelector('#gaGuardar');
@@ -163,7 +174,7 @@ function gastoModal(d, perfil) {
     try {
       armado = armarGasto({
         ...leerCampos(ahora, perfil), gastoId, movimientoId, propiedad: propiedadDe(ahora, campo('gaPropiedad')), monto: numero('gaMonto'),
-        aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'),
+        aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'), periodoServicio: mesDelServicio(),
       });
     } catch (e) { aviso(e.message); return; }
     boton.disabled = true;

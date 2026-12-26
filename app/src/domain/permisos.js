@@ -37,6 +37,7 @@ export const SECCIONES = [
   { key: 'personas', label: 'Personas', icon: 'personas' },
   { key: 'propietarios', label: 'Propietarios', icon: 'personas' },
   { key: 'gastos', label: 'Gastos', icon: 'servicios' },
+  { key: 'servicios', label: 'Servicios', icon: 'bolt' },
   { key: 'arreglos', label: 'Arreglos', icon: 'arreglos' },
   { key: 'caja', label: 'Caja y bancos', icon: 'bank' },
 ];
@@ -50,7 +51,7 @@ export const seccionesSistema = (usuario) =>
 export const GRUPOS = [
   { key: 'cobranza', label: 'Cobranza', secciones: ['cobranzas', 'deudores', 'aumentos'] },
   { key: 'administracion', label: 'Administración', secciones: ['entrada', 'contratos', 'propiedades', 'personas'] },
-  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'arreglos', 'caja'] },
+  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'servicios', 'arreglos', 'caja'] },
   { key: 'sistema', label: 'Sistema', icon: 'configuracion', secciones: ['importar', 'usuarios', 'configuracion'] },
 ];
 

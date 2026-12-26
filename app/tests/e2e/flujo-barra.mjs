@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS || tmpdir();
 const GRUPOS = {
   Cobranza: ['/cobranzas', '/deudores', '/aumentos'],
   'Administración': ['/entrada', '/contratos', '/propiedades', '/personas'],
-  Propietarios: ['/propietarios', '/gastos', '/arreglos', '/caja'],
+  Propietarios: ['/propietarios', '/gastos', '/servicios', '/arreglos', '/caja'],
   Sistema: ['/importar', '/usuarios', '/configuracion'],
 };
 const CON_NOMBRE = ['Cobranza', 'Administración', 'Propietarios'];

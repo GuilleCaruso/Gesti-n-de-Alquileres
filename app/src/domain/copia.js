@@ -5,6 +5,7 @@ import { conCargos } from './cargos.js';
 import { garantesDe } from './consultas.js';
 import { ESTADOS_ENTRADA } from './entrada.js';
 import { estadoBoleta, etiquetaPeriodoBoleta } from './boletas-finalizados.js';
+import { nombreServicio, numeroDeCuenta, PAGA_SERVICIO, serviciosDe } from './servicios.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -133,6 +134,22 @@ function hojasBoletasFinalizados({ personas, propiedades, contratos, boletasFina
   ] }];
 }
 
+// Quién paga cada servicio de cada propiedad y los "este mes no vino": solo si se cargó alguno.
+function hojasServicios({ propiedades, serviciosNoVino = [] }) {
+  const con = propiedades.filter((p) => serviciosDe(p).length);
+  const PAGA = Object.fromEntries(PAGA_SERVICIO);
+  const hojas = [];
+  if (con.length) {
+    hojas.push({ sheet: 'Servicios', data: [['Dirección', 'Servicio', 'Lo tiene', 'Quién lo paga', 'Día de aviso', 'Avisa desde', 'N° de cuenta'],
+      ...con.flatMap((p) => serviciosDe(p).map((s) => [p.direccion || '', nombreServicio(s), siNo(s.tiene), PAGA[s.paga] || '', s.dia ?? null, fechaTexto(s.desde), numeroDeCuenta(p, s)]))] });
+  }
+  if (serviciosNoVino.length) {
+    hojas.push({ sheet: 'Servicios que no vinieron', data: [['Mes', 'Dirección', 'Servicio', 'Deshecho'],
+      ...serviciosNoVino.map((x) => [x.periodo, propiedades.find((p) => p.id === x.propertyId)?.direccion || '', x.nombre || '', siNo(x.anulado)])] });
+  }
+  return hojas;
+}
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -176,6 +193,7 @@ export function hojasCopia(datos) {
     ...hojasLiquidaciones(datos),
     ...hojasEntradas(datos),
     ...hojasBoletasFinalizados(datos),
+    ...hojasServicios(datos),
   ];
 }
 
