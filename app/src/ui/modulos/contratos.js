@@ -4,6 +4,7 @@ import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { textoPrimerMesFirma } from '../../domain/entrada.js';
+import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/caratula.js';
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -14,6 +15,7 @@ import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
 import { imprimirNotaAumento } from './aumentos.js';
+import { camposGarantia } from './caratula.js';
 import { botonHistorial } from './historial-alquiler.js';
 import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.js';
 
@@ -93,11 +95,12 @@ export function fichaContratoHtml(d, c) {
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
   const hist = [...(c.historial || [])].reverse();
   const garIds = garantesDe(c);
-  const garantesHtml = garIds.length ? garIds.map(persona).join(' · ') : '—';
+  const garantesHtml = garIds.length ? garIds.map((id) => { const g = textoGarantia(garantiaDe(c, id)); return persona(id) + (g ? ` (${esc(g)})` : ''); }).join(' · ') : '—';
   const pagoDias = c.diaPagoDesde ? `Del ${esc(c.diaPagoDesde)} al ${esc(c.diaVencimiento || 10)} de cada mes` : esc(c.diaVencimiento || 10);
   return `
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
+      <button class="btn" data-accion="ver-caratula" data-id="${esc(c.id)}">${icon('printer')}Ver carátula</button>
       ${c.estado === 'Activo' ? `<button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>` : ''}
       ${c.estado !== 'Activo' ? `<button class="btn" data-accion="historial-alquiler" data-id="${esc(c.id)}">Historial del alquiler</button>` : ''}
       ${c.estado !== 'Activo' && esAdmin(perfilEnUso()) ? `<button class="btn" data-accion="corregir-deuda" data-id="${esc(c.id)}">Corregir deuda</button>` : ''}
@@ -144,8 +147,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
     .sort((a, b) => a.direccion.localeCompare(b.direccion));
   const selPersona = (idSel, valor, rol) => `<div style="display:flex; gap:8px;">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
   const garIniciales = garantesDe(v);
-  let garantesExtras = garIniciales.slice(1);
-  const filaGaranteExtra = (idx, valor) => `<div class="field field-ancho" data-gar-extra="${idx}"><label for="ctGaranteExtra${idx}Buscar">Garante ${idx + 2}</label><div style="display:flex; gap:8px;">${comboPersona(`ctGaranteExtra${idx}`, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="ctGaranteExtra${idx}" data-rol="Garante">${icon('plus')}Nueva</button><button class="btn btn-ghost btn-danger" type="button" data-quitar-gar="${idx}" aria-label="Quitar garante ${idx + 2}">Quitar</button></div></div>`;
+  // cada garante adicional, con su tipo de garantía
+  let garantesExtras = garIniciales.slice(1).map((gid) => ({ id: gid, garantia: garantiaDe(v, gid) }));
+  const filaGaranteExtra = (idx, { id: valor, garantia }) => `<div class="field field-ancho" data-gar-extra="${idx}"><label for="ctGaranteExtra${idx}Buscar">Garante ${idx + 2}</label><div style="display:flex; gap:8px;">${comboPersona(`ctGaranteExtra${idx}`, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="ctGaranteExtra${idx}" data-rol="Garante">${icon('plus')}Nueva</button><button class="btn btn-ghost btn-danger" type="button" data-quitar-gar="${idx}" aria-label="Quitar garante ${idx + 2}">Quitar</button></div>${camposGarantia(garantia, `ctGarantiaExtra${idx}`)}</div>`;
   const h = v.honorarios || HONORARIOS_DEFAULT;
   // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
   const reservado = !!id && !esAdmin(perfilEnUso());
@@ -163,9 +167,9 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctNumero">N° de contrato</label><input id="ctNumero" value="${esc(v.numero || '')}" placeholder="Número interno"></div>
       <div class="field"><label for="ctTenantBuscar">Inquilino</label>${selPersona('ctTenant', v.tenantId, 'Inquilino')}</div>
       <div class="field"><label for="ctTenant2Buscar">Inquilino 2 (opcional)</label>${selPersona('ctTenant2', v.tenantId2, 'Inquilino')}</div>
-      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', garIniciales[0] || '', 'Garante')}<button class="btn btn-sm btn-ghost" type="button" id="ctAgregarGarante" style="align-self:flex-start; margin-top:4px;">${icon('plus')}Agregar otro garante</button></div>
+      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', garIniciales[0] || '', 'Garante')}${camposGarantia(garantiaDe(v, garIniciales[0]), 'ctGarantia')}<button class="btn btn-sm btn-ghost" type="button" id="ctAgregarGarante" style="align-self:flex-start; margin-top:4px;">${icon('plus')}Agregar otro garante</button></div>
       <div class="field"><label for="ctDia">Vence cada mes el día</label><input type="number" id="ctDia" min="1" max="28" value="${v.diaVencimiento || 10}"></div>
-      <div id="ctGarantesExtras" class="field-ancho" style="display:${garantesExtras.length ? 'grid' : 'none'}; grid-template-columns:1fr; gap:10px;">${garantesExtras.map((gid, i) => filaGaranteExtra(i, gid)).join('')}</div>
+      <div id="ctGarantesExtras" class="field-ancho" style="display:${garantesExtras.length ? 'grid' : 'none'}; grid-template-columns:1fr; gap:10px;">${garantesExtras.map((g, i) => filaGaranteExtra(i, g)).join('')}</div>
     </div>
     <div class="divider"></div>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -185,6 +189,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="ctExpAplica" ${v.expensas && v.expensas.aplica ? 'checked' : ''}> Paga expensas</label><input type="number" id="ctExpMonto" min="0" step="100" value="${(v.expensas && v.expensas.monto) || ''}" placeholder="Monto de expensas"></div>
       <div class="field"><label for="ctServ">Servicios por mes (opcional)</label><input type="number" id="ctServ" min="0" step="100" value="${v.serviciosMes || ''}" placeholder="Monto fijo que se suma cada mes"></div>
       <div class="field"><label for="ctHonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="ctHonTipo" ${noEditar}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="ctHonValor" min="0" step="0.5" value="${h.valor}" style="flex:1;" ${noEditar}></div>${reservado ? '<span class="cell-sub">Los cambia el administrador.</span>' : ''}</div>
+      <div class="field" style="grid-column:1/-1;"><label for="ctServCargo">Servicios a cargo del inquilino</label><input id="ctServCargo" value="${esc(v.serviciosACargo || '')}" placeholder="Ej: luz, gas, agua y tasas municipales"></div>
       <div class="field" style="grid-column:1/-1;"><label for="ctObs">Observaciones</label><input id="ctObs" value="${esc(v.obs || '')}" placeholder="Opcional"></div>
     </div>
     ${botonesModal(id ? 'Guardar cambios' : 'Crear contrato', 'ctGuardar')}`, true);
@@ -220,16 +225,19 @@ export function contratoModal(d, id, propiedadId, borrador) {
   box.querySelector('#ctInicio').addEventListener('input', alCambiarInicio);
   box.querySelector('#ctInicio').addEventListener('change', alCambiarInicio);
 
+  const leerGarantia = (idCampo) => ({ tipo: campo(idCampo + 'Tipo'), detalle: campo(idCampo + 'Detalle') });
+  const leerExtras = () => [...box.querySelectorAll('#ctGarantesExtras [data-gar-extra]')]
+    .map((el) => ({ id: campo(`ctGaranteExtra${el.dataset.garExtra}`), garantia: leerGarantia(`ctGarantiaExtra${el.dataset.garExtra}`) }));
   const leerGarantes = () => {
-    const extras = [...box.querySelectorAll('#ctGarantesExtras [data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
-    return normalizarGarantes([campo('ctGarante'), ...extras]);
+    const filas = [{ id: campo('ctGarante'), garantia: leerGarantia('ctGarantia') }, ...leerExtras()];
+    return { ...normalizarGarantes(filas.map((f) => f.id)), garantias: normalizarGarantias(filas.map((f) => ({ personaId: f.id, ...f.garantia }))) };
   };
 
   const leer = () => {
-    const { guarantorIds, guarantorId } = leerGarantes();
+    const { guarantorIds, guarantorId, garantias } = leerGarantes();
     return {
       propertyId: campo('ctProp'), numero: campo('ctNumero'), tenantId: campo('ctTenant'), tenantId2: campo('ctTenant2') || null,
-      guarantorId, guarantorIds, diaVencimiento: Math.min(28, Math.max(1, numero('ctDia') || 10)),
+      guarantorId, guarantorIds, garantias, serviciosACargo: campo('ctServCargo'), diaVencimiento: Math.min(28, Math.max(1, numero('ctDia') || 10)),
       inicio: fecha('ctInicio'), fin: fecha('ctFin'), alquilerActual: numero('ctAlquiler'), deposito: numero('ctDeposito') || null,
       tipoAumento: campo('ctTipo'), pctFijo: numero('ctPct') || null, frecuencia: Number(campo('ctFrec')), proxAct: fecha('ctProx'),
       expensas: { aplica: tildado('ctExpAplica'), monto: numero('ctExpMonto') }, serviciosMes: numero('ctServ'), honorarios: { tipo: campo('ctHonTipo'), valor: numero('ctHonValor') },
@@ -240,12 +248,12 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const repintarExtras = () => {
     const cont = box.querySelector('#ctGarantesExtras');
     cont.style.display = garantesExtras.length ? 'grid' : 'none';
-    cont.innerHTML = garantesExtras.map((gid, i) => filaGaranteExtra(i, gid)).join('');
+    cont.innerHTML = garantesExtras.map((g, i) => filaGaranteExtra(i, g)).join('');
     prepararCampos(cont);
     conectarBotonesPersona(cont);
     cont.querySelectorAll('[data-quitar-gar]').forEach((b) => {
       b.onclick = () => {
-        const actuales = [...cont.querySelectorAll('[data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
+        const actuales = leerExtras();
         actuales.splice(Number(b.dataset.quitarGar), 1);
         garantesExtras = actuales;
         repintarExtras();
@@ -253,9 +261,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
     });
   };
   box.querySelector('#ctAgregarGarante').onclick = () => {
-    const cont = box.querySelector('#ctGarantesExtras');
-    const actuales = [...cont.querySelectorAll('[data-gar-extra]')].map((el) => campo(`ctGaranteExtra${el.dataset.garExtra}`));
-    garantesExtras = [...actuales, ''];
+    garantesExtras = [...leerExtras(), { id: '', garantia: null }];
     repintarExtras();
   };
 
@@ -282,8 +288,11 @@ export function contratoModal(d, id, propiedadId, borrador) {
       b.onclick = () => {
         const borr = { ...leer(), ...(deudaPreferida ? { deudaDesde: deudaPreferida } : {}) };
         const destino = b.dataset.nuevaPersona;
+        // el tipo de garantía elegido en esa fila queda para la persona nueva
+        const suGarantia = destino.startsWith('ctGarante') ? leerGarantia(destino.replace('ctGarante', 'ctGarantia')) : null;
         personaModal(d, null, (nueva) => {
           const sig = { ...borr };
+          if (suGarantia) sig.garantias = normalizarGarantias([...(borr.garantias || []), { personaId: nueva, ...suGarantia }]);
           if (destino === 'ctTenant') sig.tenantId = nueva;
           else if (destino === 'ctTenant2') sig.tenantId2 = nueva;
           else if (destino === 'ctGarante') {

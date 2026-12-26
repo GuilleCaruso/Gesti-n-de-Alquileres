@@ -13,6 +13,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 7. GitHub no tiene activado "Allow auto-merge": hasta que el dueño del repositorio lo active, el merge automático se hace recién con los chequeos ya en verde. (13/12)
 8. Por confirmar: que no hayan quedado propiedades importadas sin el departamento (la misma dirección con dos contratos vigentes se cargó como dos propiedades). (08/11)
 10. App instalada: probar en una computadora de la oficina imprimir un recibo y una liquidación, bajar el Excel, abrir un WhatsApp e ingresar. Además, "Enviar recibo por WhatsApp" en un cobro por transferencia: que se copie la imagen y se pegue en el chat (Chrome, Edge, app instalada) y, en un celular, que abra el menú de compartir. Los links de pruebas cambian con cada pull request y vencen a los 5 días, así que la "Caruso PRUEBAS" instalada dura lo que dure ese link. (14/12)
+93. Carátula: probar en la impresora de la oficina que salga en papel oficio (Legal, 8,5 x 14) sin cortar el marco; la primera vez puede haber que elegir el papel en la ventana de impresión. (26/12)
 11. Cambiar de usuario: probar en una computadora de la oficina que Chrome o Edge ofrezcan la contraseña guardada de cada uno. (15/12)
 
 ## Esperan a Mariano

@@ -115,6 +115,7 @@ try {
   await ventana(admin, '', '/cobranzas', 'registrar cobro', fila('Los Nogales 501', '[data-accion="cobrar"]'));
   await ventana(admin, '', '/cobranzas', 'registrar cobro por transferencia', async (pg) => { await fila('Los Nogales 501', '[data-accion="cobrar"]')(pg); await pg.selectOption('#coMedio', 'Transferencia'); });
   await ventana(admin, '', '/cobranzas', 'recibo', fila('Avenida del Ejemplo', '[data-accion="ver-recibo"]'));
+  await ventana(admin, '', '/propiedades/pro02?tab=contrato', 'carátula', boton('[data-accion="ver-caratula"]'));
   await ventana(admin, '', '/cobranzas', 'recibos del mes', boton('[data-accion="recibos-del-mes"]'));
   await ventana(admin, '', '/personas', 'nueva persona', boton('[data-accion="nueva-persona"]'));
   await ventana(admin, '', '/propietarios/per01', 'ficha de persona', boton('#view [data-accion="ver-persona"]'));

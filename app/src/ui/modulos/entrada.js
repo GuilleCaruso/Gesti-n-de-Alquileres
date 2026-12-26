@@ -294,6 +294,7 @@ function aplicarCampo(borrador, ruta, el) {
     return;
   }
   const slot = obtenerSlot(borrador, partes[0]);
+  if (slot && partes[1] === 'garantia') { slot.garantia = { tipo: '', detalle: '', ...slot.garantia, [partes[2]]: el.value }; return; }
   if (slot) slot.datos[partes[1]] = el.value;
 }
 

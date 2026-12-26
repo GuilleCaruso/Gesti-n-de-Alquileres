@@ -19,7 +19,9 @@ import {
   TRATAMIENTOS,
 } from '../../domain/entrada.js';
 import { comboPersona, comboPropiedad, inputFecha } from '../campos.js';
+import { textoGarantia } from '../../domain/caratula.js';
 import { icon } from '../icons.js';
+import { camposGarantia } from './caratula.js';
 import { metodoLabel, TIPOS_AUMENTO } from './contratos.js';
 
 const fechaSegura = (v) => { const iso = leerFecha(v); return iso ? fdate(iso) : esc(v || '—'); };
@@ -37,7 +39,7 @@ export function avisoDniHtml(personas, slot, prefijo, soloLectura) {
   return `<div class="note-banner info ent-dni-aviso" style="margin-top:6px;">${icon('alert')}<div style="flex:1;">Ya existe <b>${esc(nombreCompleto(coincidencia))}</b> con ese DNI (${esc(roles)}).</div><button type="button" class="btn btn-sm btn-primary" data-usar-persona="${esc(coincidencia.id)}" data-slot="${esc(prefijo)}">Usar esta persona</button></div>`;
 }
 
-function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomicilio, puedeQuitar = false, indice = 0 }) {
+function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomicilio, puedeQuitar = false, indice = 0, extra = '' }) {
   const dis = soloLectura ? 'disabled' : '';
   const d = datosEfectivosPersona(slot, personas);
   const mostrarCampos = slot.modo === 'nueva' || !!slot.id;
@@ -85,6 +87,7 @@ function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomi
             <input id="${esc(prefijo)}Dom" data-ent-campo="${esc(prefijo)}.domicilio" value="${esc(d.domicilio || '')}" placeholder="${pedirDomicilio ? 'Domicilio real para el contrato' : 'Opcional'}" ${dis}>
           </div>
         </div>` : '<div class="cell-sub">Elegí una persona de la lista para ver y completar sus datos.</div>'}
+      ${extra}
     </div>`;
 }
 
@@ -176,6 +179,7 @@ function paso4Garantes(borrador, d, soloLectura) {
   const lista = borrador.garantes || [];
   return `
     ${lista.length ? lista.map((g, i) => bloquePersona({
+      extra: `<div class="field" style="margin-top:12px;"><label for="p4_${i}GarantiaTipo">Tipo de garantía (opcional)</label>${camposGarantia(g.garantia, `p4_${i}Garantia`, (k) => `data-ent-campo="p4_${i}.garantia.${k}" ${soloLectura ? 'disabled' : ''}`)}</div>`,
       prefijo: `p4_${i}`,
       titulo: `Garante ${i + 1}`,
       slot: g,
@@ -345,7 +349,7 @@ function paso6Revision(actual, docSrv, d, perfil) {
       <div class="divider"></div>
       <div class="ent-resumen-sec">
         <div class="ent-resumen-tit"><b>4. Garantes (${(b.garantes || []).length})</b>${editar(4)}</div>
-        ${(b.garantes || []).length ? b.garantes.map((x) => resumenPersonaLinea(x, d.personas)).join('') : '<div class="cell-sub">Sin garantes cargados</div>'}
+        ${(b.garantes || []).length ? b.garantes.map((x) => resumenPersonaLinea(x, d.personas) + (textoGarantia(x.garantia) ? `<div class="cell-sub">Garantía: ${esc(textoGarantia(x.garantia))}</div>` : '')).join('') : '<div class="cell-sub">Sin garantes cargados</div>'}
       </div>
       <div class="divider"></div>
       <div class="ent-resumen-sec">
