@@ -62,7 +62,7 @@ Etapa 4 de 4 (26/12/2026). Tipo GRANDE.
 
 ## Arquitecto
 
-Pidió dos arreglos: que la fecha escrita pase a "Nuevo gasto" cuando paga desde su banco, y que un gasto fijo no se ofrezca para pagar hasta tener leídos los pedidos. Hechos, con su prueba.
+Pidió dos arreglos: que la fecha escrita pase a "Nuevo gasto" cuando paga desde su banco, y que un gasto fijo no se ofrezca para pagar hasta tener leídos los pedidos. Hechos, con su prueba. APROBADO.
 
 ## Pruebas
 
