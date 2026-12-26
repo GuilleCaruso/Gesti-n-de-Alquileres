@@ -1,9 +1,9 @@
 // Entrega de llaves en el contrato y boletas de servicios repartidas con la calculadora.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterAll, beforeAll, beforeEach, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, deleteField, doc, FieldPath, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, FieldPath, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { armarGasto } from '../../src/domain/gastos.js';
 
 let env;
@@ -28,15 +28,16 @@ beforeEach(async () => {
 });
 const como = (uid) => env.authenticatedContext(uid).firestore();
 const entrega = (uid, extra = {}) => ({ fecha: '2026-11-30', cargada: '2026-12-01', lecturas: { Gas: 12.5 }, servicios: [{ tipo: 'Gas' }], cerrados: {}, por: uid, en: serverTimestamp(), ...extra });
+const firma = (uid) => ({ por: uid, en: serverTimestamp() });
 
 test('administrador y empleado finalizan con la entrega, la corrigen, cierran un servicio y reactivan', async () => {
   for (const uid of ['admin1', 'emp1']) {
     const ref = doc(como(uid), 'contratos/activo');
-    await assertSucceeds(updateDoc(ref, { estado: 'Finalizado', finalizadoEl: '2026-12-01', entrega: entrega(uid) }));
+    await assertSucceeds(updateDoc(ref, { estado: 'Finalizado', finalizadoEl: '2026-12-01', finalizadoFirma: firma(uid), entrega: entrega(uid) }));
     await assertSucceeds(updateDoc(ref, { entrega: entrega(uid, { fecha: '2026-12-03' }) }));
     await assertSucceeds(updateDoc(ref, new FieldPath('entrega', 'cerrados', 'Otro|tv. cable'), { motivo: 'baja', por: uid, en: serverTimestamp() }, 'entrega.por', uid, 'entrega.en', serverTimestamp()));
     await assertSucceeds(updateDoc(ref, { obs: 'otro cambio' }));
-    await assertSucceeds(updateDoc(ref, { estado: 'Activo', entrega: deleteField() }));
+    await assertSucceeds(updateDoc(ref, { estado: 'Activo', entrega: deleteField(), finalizadoFirma: deleteField() }));
   }
   await assertFails(updateDoc(doc(como('ex1'), 'contratos/activo'), { entrega: entrega('ex1') }));
 });
@@ -102,4 +103,70 @@ test('la del propietario nace con su gasto y su egreso, y se anula con ellos', a
   }
   await assertFails(guardar('emp1', 'suelta', 'otra'));
   await assertFails(setDoc(doc(como('emp1'), 'boletasServicios/sin'), boleta('emp1', 'propietario', { gastoId: 'nada' })));
+});
+
+// ---------- reactivar un finalizado por error ----------
+const CAMPOS = ['estado', 'finalizadoEl', 'finalizadoFirma', 'entrega', 'deudaDesde', 'deudaCerrada', 'reactivado'];
+const sinCampos = Object.fromEntries(CAMPOS.map((k) => [k, deleteField()]));
+const antesDe = (x) => Object.fromEntries(CAMPOS.filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
+const reactivar = (uid, antes, mas = {}) => ({ ...sinCampos, estado: 'Activo', deudaDesde: '2026-12', reactivado: { ...firma(uid), antes }, ...mas });
+const leer = async (ref) => (await getDoc(ref)).data();
+// finalizado por otro, hace tiempo, con entrega y la deuda cerrada
+const viejo = { estado: 'Finalizado', finalizadoEl: '2026-11-30', finalizadoFirma: { por: 'emp1', en: new Date(2026, 10, 30) }, deudaDesde: '2026-08',
+  entrega: { fecha: '2026-11-30', cargada: '2026-11-30', lecturas: { Gas: 12.5 }, servicios: [{ tipo: 'Gas' }], cerrados: {}, por: 'emp1', en: new Date(2026, 10, 30) },
+  deudaCerrada: { hasta: '2026-11', motivo: 'Incobrable', detalle: '', por: 'admin1', en: new Date(2026, 10, 30) } };
+const conViejo = () => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'contratos/fin'), viejo));
+
+test('el administrador reactiva, queda registrado y Deshacer deja todo exactamente como estaba, dos veces seguidas', async () => {
+  await conViejo();
+  const ref = doc(como('admin1'), 'contratos/fin');
+  const original = await leer(ref);
+  await assertSucceeds(updateDoc(ref, reactivar('admin1', antesDe(original))));
+  const activo = await leer(ref);
+  expect([activo.estado, activo.deudaDesde, activo.finalizadoEl, activo.entrega, activo.deudaCerrada]).toEqual(['Activo', '2026-12', undefined, undefined, undefined]);
+  expect([activo.reactivado.por, activo.reactivado.antes.finalizadoEl]).toEqual(['admin1', '2026-11-30']);
+  await assertSucceeds(updateDoc(ref, { ...sinCampos, ...activo.reactivado.antes }));
+  expect(await leer(ref)).toEqual(original);
+  // reactivado, finalizado otra vez y vuelto a reactivar: el registro anterior no se pierde
+  await assertSucceeds(updateDoc(ref, reactivar('admin1', antesDe(original))));
+  await assertSucceeds(updateDoc(ref, { estado: 'Finalizado', finalizadoEl: '2026-12-05', finalizadoFirma: firma('admin1') }));
+  const segundo = await leer(ref);
+  await assertSucceeds(updateDoc(ref, reactivar('admin1', antesDe(segundo))));
+  expect((await leer(ref)).reactivado.antes.reactivado.antes.finalizadoEl).toBe('2026-11-30');
+  await assertSucceeds(updateDoc(ref, { ...sinCampos, ...antesDe(segundo) }));
+  expect(await leer(ref)).toEqual(segundo);
+});
+test('el registro tiene que decir la verdad: firmado, con lo que había, y el Deshacer no inventa', async () => {
+  await conViejo();
+  const ref = doc(como('admin1'), 'contratos/fin');
+  const antes = antesDe(await leer(ref));
+  const { deudaCerrada, ...sinCierre } = antes;
+  for (const mal of [{ ...antes, finalizadoEl: '2026-10-31' }, sinCierre, { ...antes, inventado: 1 }]) await assertFails(updateDoc(ref, reactivar('admin1', mal)));
+  await assertFails(updateDoc(ref, reactivar('admin1', antes, { reactivado: { por: 'emp1', en: serverTimestamp(), antes } })));
+  await assertFails(updateDoc(ref, { deudaCerrada: deleteField(), estado: 'Activo' }));
+  await assertFails(updateDoc(ref, { reactivado: { ...firma('admin1'), antes } }));
+  await assertSucceeds(updateDoc(ref, reactivar('admin1', antes)));
+  await assertFails(updateDoc(ref, { ...sinCampos, ...antes, deudaCerrada: { ...deudaCerrada, motivo: 'Otro' } }));
+  await assertFails(updateDoc(ref, { reactivado: deleteField() }));
+});
+test('el empleado no reactiva; solo deshace lo que finalizó él recién, y no puede renovar esa firma', async () => {
+  await conViejo();
+  const db = como('emp1');
+  const ref = doc(db, 'contratos/fin');
+  const antes = antesDe(await leer(ref));
+  await assertFails(updateDoc(ref, reactivar('emp1', antes)));
+  await assertFails(updateDoc(ref, { estado: 'Activo' }));
+  await assertFails(updateDoc(ref, { finalizadoFirma: firma('emp1') }));
+  await assertFails(updateDoc(ref, { estado: 'Vencido', finalizadoFirma: firma('emp1') }));
+  await assertSucceeds(updateDoc(ref, { obs: 'otro cambio' }));
+  // lo que finalizó otro, aunque sea recién
+  await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/activo'), { estado: 'Finalizado', finalizadoEl: '2026-12-01', finalizadoFirma: firma('admin1') }));
+  await assertFails(updateDoc(doc(db, 'contratos/activo'), { estado: 'Activo' }));
+  await assertSucceeds(updateDoc(doc(como('admin1'), 'contratos/activo'), { estado: 'Activo', finalizadoFirma: deleteField() }));
+  await assertFails(updateDoc(doc(db, 'contratos/activo'), { estado: 'Finalizado', finalizadoFirma: { por: 'emp1', en: new Date(2030, 1, 1) } }));
+  // lo reactivado por el administrador, el empleado lo puede volver a finalizar, pero no "deshacer"
+  const deAdmin = doc(como('admin1'), 'contratos/fin');
+  await assertSucceeds(updateDoc(deAdmin, reactivar('admin1', antesDe(await leer(deAdmin)))));
+  await assertFails(updateDoc(ref, { ...sinCampos, ...antes }));
+  await assertSucceeds(updateDoc(ref, { estado: 'Finalizado', finalizadoEl: '2026-12-26', finalizadoFirma: firma('emp1') }));
 });

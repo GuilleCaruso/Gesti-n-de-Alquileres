@@ -145,11 +145,43 @@ service cloud.firestore {
             && e.fecha is string && e.fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
             && e.servicios is list && e.servicios.size() <= 30 && e.lecturas is map && e.cerrados is map);
       }
+      // `antes` tiene lo que había en `d`, tal cual, y no le falta ninguno de los campos que cambian al reactivar
+      function esLoQueHabia(antes, d) {
+        let dif = antes.diff(d);
+        return dif.addedKeys().size() == 0 && dif.changedKeys().size() == 0
+          && !dif.removedKeys().hasAny(['estado', 'finalizadoEl', 'finalizadoFirma', 'entrega', 'deudaDesde', 'deudaCerrada', 'reactivado']);
+      }
+      // Reactivar uno finalizado por error: firmado y con lo que había guardado en `reactivado.antes`. Su "Deshacer" vuelve
+      // exactamente a eso, con las firmas de entonces. Las dos cosas, solo el administrador (que esté activo ya se preguntó).
+      function reactivaODeshace() {
+        let ahora = request.resource.data;
+        let r = ahora.get('reactivado', null);
+        return get(perfilPath()).data.rol == 'admin' && (ahora.get('estado', '') == 'Activo'
+          ? resource.data.get('estado', '') != 'Activo' && firmada(r) && r.keys().hasOnly(['por', 'en', 'antes']) && r.antes is map && esLoQueHabia(r.antes, resource.data)
+          : resource.data.get('estado', '') == 'Activo' && resource.data.get('reactivado', null) is map && esLoQueHabia(resource.data.reactivado.antes, ahora));
+      }
+      // el "Deshacer" de finalizar: quien lo finalizó, en los 10 minutos siguientes
+      function finalizoRecien() {
+        let f = resource.data.get('finalizadoFirma', null);
+        return f is map && f.por == request.auth.uid && request.time < f.en + duration.value(10, 'm');
+      }
+      // Volver a Activo es del administrador, salvo ese "Deshacer". La firma nace al finalizar: después no se cambia ni se renueva.
+      function cambioEstadoValido(toca) {
+        let ahora = request.resource.data;
+        return (!toca.hasAny(['estado']) || ahora.get('estado', '') != 'Activo' || get(perfilPath()).data.rol == 'admin' || finalizoRecien())
+          && (!toca.hasAny(['finalizadoFirma']) || !('finalizadoFirma' in ahora)
+            || (resource.data.get('estado', '') == 'Activo' && ahora.get('estado', '') != 'Activo'
+              && firmada(ahora.finalizadoFirma) && ahora.finalizadoFirma.keys().hasOnly(['por', 'en'])));
+      }
+      function cambioValido() {
+        let toca = request.resource.data.diff(resource.data).affectedKeys();
+        return toca.hasAny(['reactivado']) ? reactivaODeshace() : cambioDeudaCerradaValido() && cambioEntregaValido() && cambioEstadoValido(toca);
+      }
       allow read: if activo();
       allow create: if activo() && (esAdmin() || duenoDeLaPropiedad())
         && (!('deudaCerrada' in request.resource.data)
           || (esAdmin() && request.resource.data.get('estado', '') != 'Activo' && deudaCerradaValida(request.resource.data.deudaCerrada)));
-      allow update: if activo() && sinTocarDueno() && cambioDeudaCerradaValido() && cambioEntregaValido()
+      allow update: if activo() && sinTocarDueno() && cambioValido()
         && conserva('propertyId') && conserva('tenantId') && conserva('inicio') && conserva('fin')
         && conserva('estado') && conserva('alquilerActual') && conserva('ownerId');
       allow delete: if esAdmin();

@@ -11,7 +11,7 @@ import { esc, exacto, fdate, isoATexto, periodoLabel } from '../../domain/format
 import { diaArgentina } from '../../domain/hoy.js';
 import { mesDelGasto, mismoServicio, nombreServicio, serviciosDe, TIPOS_FIJOS } from '../../domain/servicios.js';
 import {
-  anularBoletaFinalizado, anularBoletaServicio, boletasDelServidor, cerrarSeguimiento, datos, entregaDeCarmencita, finalizarContrato, guardarBoletaServicio, guardarEntrega, reactivarContrato,
+  anularBoletaFinalizado, anularBoletaServicio, boletasDelServidor, cerrarSeguimiento, datos, entregaDeCarmencita, finalizarContrato, guardarBoletaServicio, guardarEntrega, deshacerFinalizar,
 } from '../../services/datos.js';
 import { abrirModal, abrirWhatsApp, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, perfilEnUso } from '../base.js';
 import { fecha, inputFecha, ponerFecha } from '../campos.js';
@@ -88,7 +88,7 @@ function finalizarModal(d, c) {
     let entrega = null;
     try { if (!sinEmpezar) entrega = leerEntrega(box, c, pr); } catch (e) { aviso(e.message); return; }
     boton.disabled = true;
-    if (await intentar(() => finalizarContrato(c.id, { finalizadoEl: hoy, entrega }), 'Contrato finalizado', () => intentar(() => reactivarContrato(c.id), 'Contrato reactivado'))) cerrarModal();
+    if (await intentar(() => finalizarContrato(c.id, { finalizadoEl: hoy, entrega }), 'Contrato finalizado', () => intentar(() => deshacerFinalizar(c.id), 'Contrato reactivado'))) cerrarModal();
     else boton.disabled = false;
   };
 }

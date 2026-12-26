@@ -95,6 +95,8 @@ Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio 
 
 **Cierre de contrato.** `src/domain/cierre.js` (entrega de llaves en `contratos.entrega`, seguimiento de las últimas boletas y servicios de la desocupada) y `src/domain/calculadora.js` (de quién es cada día de una boleta). La fecha de llaves no cambia `finalizadoEl` ni la deuda de alquiler. Pantallas en `src/ui/modulos/cierre.js`.
 
+**Reactivar contrato.** `src/domain/reactivar.js`: uno finalizado por error vuelve a Activo, solo por el administrador. Lo que tenía queda en `contratos.reactivado` = `{ por, en, antes }`; las reglas verifican que sea cierto, y con eso se deshace. `contratos.finalizadoFirma` = `{ por, en }` es quién finalizó: le permite al empleado su "Deshacer".
+
 **Cuentas de la familia.** `src/domain/familia.js` (dueños, cuenta corriente, pedidos y alquileres a cuenta corriente) y `src/domain/familia-importar.js` (la planilla). El saldo sale de los renglones, no se guarda. Lo que se paga con una cuenta corriente va con `monto` 0 y el importe en `valor`: un cálculo nuevo que sume `monto` no lo cuenta como plata. Pantallas en `src/ui/modulos/familia.js`.
 
 **Cobranzas.** La pantalla está en `src/ui/modulos/cobranzas.js`, la ventana de cobro en `cobro-modal.js` y lo que se imprime en `recibo.js`; guardar, deshacer y restaurar un cobro, en `src/services/cobros.js`; las cuentas, en `src/domain/cobranzas.js`.

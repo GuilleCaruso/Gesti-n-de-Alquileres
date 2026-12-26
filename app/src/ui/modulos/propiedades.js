@@ -1,6 +1,6 @@
 // Propiedades: lista con filtros, alta/edición y ficha con pestañas (Información, Contrato, Cobros).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, fdate, money } from '../../domain/formato.js';
+import { esc, fdate, isoATexto, money } from '../../domain/formato.js';
 import { compararNumero, compararTexto, contratoVigente, estadoPropiedad, nombreCompleto } from '../../domain/consultas.js';
 import { TIPOS_PROPIEDAD } from '../../domain/entrada.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
@@ -105,7 +105,7 @@ export function vistaFicha({ d, id, params }) {
         ${anteriores.map((x) => `<tr>
           <td class="cell-title tnum">${linkContrato(d, x)}</td>
           <td>${linkPersona(d, x.tenantId)}</td>
-          <td class="tnum">${fdate(x.inicio)} – ${fdate(x.finalizadoEl || x.fin)}</td>
+          <td class="tnum">${fdate(x.inicio)} – ${fdate(x.fin)}${x.finalizadoEl ? `<div class="cell-sub">Finalizado el ${isoATexto(x.finalizadoEl)}</div>` : ''}</td>
           <td>${badgeEstado(x.estado)}</td>
           <td class="row-actions">
             <button class="btn btn-sm" data-nav="/propiedades/${esc(pr.id)}?tab=contrato&c=${esc(x.id)}">Ver ficha</button>
