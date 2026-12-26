@@ -652,3 +652,19 @@ button.car-carta-btn{cursor:pointer;}
   .aviso-liq-lista{max-height:580px;}
   .resliq-top{flex-direction:column; align-items:flex-start;}
 }
+
+/* ---------- servicios para pagar ---------- */
+.srv-tarjeta{margin-bottom:16px;}
+.srv-fila{display:flex; gap:10px 14px; align-items:center; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--border);}
+.srv-fila:first-child{border-top:none;}
+.srv-que{flex:1 1 220px; min-width:0; overflow-wrap:anywhere;}
+.srv-que span{display:block; font-size:12.5px; color:var(--ink-600);}
+.srv-botones{display:flex; gap:8px; flex-wrap:wrap;}
+.srv-celda{white-space:nowrap;}
+#srvPropietario{max-width:min(260px, 60vw);}
+.srv-celda select{max-width:125px;}
+.srv-falta{color:var(--ink-600); border-style:dashed;}
+.srv-dia{width:58px; margin-left:4px;}
+.srv-modal-fila{display:flex; gap:8px 12px; align-items:center; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--border);}
+.srv-modal-fila > b, .srv-modal-fila > [data-campo="nombre"]{flex:0 1 170px; min-width:120px;}
+.srv-modal-fila [hidden]{display:none;}

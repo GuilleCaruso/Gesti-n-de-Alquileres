@@ -60,8 +60,25 @@ service cloud.firestore {
     }
     match /propiedades/{id} {
       allow read, create: if activo();
-      allow update: if activo() && sinTocarDueno() && conserva('direccion') && conserva('localidad') && conserva('ownerId');
+      allow update: if activo() && sinTocarDueno() && conserva('direccion') && conserva('localidad') && conserva('ownerId')
+        // quién paga cada servicio: una lista corta
+        && (!('servicios' in request.resource.data) || (request.resource.data.servicios is list && request.resource.data.servicios.size() <= 30));
       allow delete: if esAdmin();
+    }
+
+    // "Este mes no vino" (servicios para pagar): quién y cuándo. No se edita ni se borra: se anula, y el aviso vuelve.
+    match /serviciosNoVino/{id} {
+      function nuevo() { return request.resource.data; }
+      function cortos(k) { return !(k in nuevo()) || (nuevo()[k] is string && nuevo()[k].size() <= 200); }
+      allow read: if activo();
+      allow create: if activo()
+        && nuevo().keys().hasOnly(['clave', 'periodo', 'nombre', 'propertyId', 'por', 'en']) && nuevo().keys().hasAll(['clave', 'periodo', 'nombre', 'por', 'en'])
+        && cortos('clave') && cortos('nombre') && cortos('propertyId')
+        && nuevo().periodo is string && nuevo().periodo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && nuevo().por == request.auth.uid && nuevo().en == request.time;
+      allow update: if activo() && nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado'])
+        && !('anulado' in resource.data) && firmada(nuevo().anulado);
+      allow delete: if false;
     }
 
     // contratos: solo el administrador borra (cargados por error); la app no deja si tienen cobros

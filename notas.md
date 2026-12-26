@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 26/12/2026 – [Servicios para pagar](docs/notas/2026-12-26-servicios-para-pagar.md)
 - 26/12/2026 – [Carátula del contrato](docs/notas/2026-12-26-caratula.md)
 - 23/12/2026 – [Historial del alquiler en contratos finalizados](docs/notas/2026-12-23-historial-del-alquiler.md)
 - 23/12/2026 – [Nombres y direcciones que llevan a su ficha, y arreglos ya liquidados](docs/notas/2026-12-23-links-a-fichas.md)
