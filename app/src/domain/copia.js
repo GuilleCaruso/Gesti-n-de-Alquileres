@@ -5,6 +5,7 @@ import { conCargos } from './cargos.js';
 import { garantesDe } from './consultas.js';
 import { ESTADOS_ENTRADA } from './entrada.js';
 import { estadoBoleta, etiquetaPeriodoBoleta } from './boletas-finalizados.js';
+import { QUIENES } from './calculadora.js';
 import { nombreServicio, numeroDeCuenta, PAGA_SERVICIO, serviciosDe } from './servicios.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
@@ -134,7 +135,26 @@ function hojasBoletasFinalizados({ personas, propiedades, contratos, boletasFina
   ] }];
 }
 
-// Quién paga cada servicio de cada propiedad y los "este mes no vino": solo si se cargó alguno.
+// Las entregas de llaves y las boletas de la calculadora: solo si se cargó alguna.
+function hojasCierre({ personas, propiedades, contratos, boletasServicios = [] }) {
+  const direccion = (id) => propiedades.find((p) => p.id === id)?.direccion || '';
+  const contrato = (id) => contratos.find((c) => c.id === id);
+  const conEntrega = contratos.filter((c) => c.entrega);
+  const hojas = [];
+  if (conEntrega.length) {
+    hojas.push({ sheet: 'Entregas de llaves', data: [['N° contrato', 'Dirección', 'Inquilino', 'Entrega de llaves', 'Lecturas', 'Servicios en seguimiento', 'Cerrados a mano'],
+      ...conEntrega.map((c) => [c.numero || '', direccion(c.propertyId), nombre(personas.find((p) => p.id === c.tenantId)), fechaTexto(c.entrega.fecha),
+        Object.entries(c.entrega.lecturas || {}).map(([k, v]) => `${k}: ${v}`).join(' | '), (c.entrega.servicios || []).map(nombreServicio).join(' | '),
+        Object.entries(c.entrega.cerrados || {}).map(([k, v]) => `${k}: ${v.motivo || ''}`).join(' | ')])] });
+  }
+  if (boletasServicios.length) {
+    hojas.push({ sheet: 'Boletas de servicios', data: [['Dirección', 'Servicio', 'Desde', 'Hasta', 'Parte', 'Vencimiento', 'Total', 'Deuda anterior', 'Incluida en el total', 'Quién la paga', 'N° contrato', 'Anulada'],
+      ...boletasServicios.map((b) => [direccion(b.propertyId), nombreServicio(b), fechaTexto(b.desde), fechaTexto(b.hasta), b.partes === 2 ? `${b.parte} de 2` : '', fechaTexto(b.vencimiento), b.total ?? null, b.deudaAnterior || 0, siNo(b.incluida),
+        QUIENES[b.quien] || '', contrato(b.quien === 'nuevo' ? b.contratoNuevoId : b.contractId)?.numero || '', siNo(b.anulado)])] });
+  }
+  return hojas;
+}
+
 function hojasServicios({ propiedades, serviciosNoVino = [] }) {
   const con = propiedades.filter((p) => serviciosDe(p).length);
   const PAGA = Object.fromEntries(PAGA_SERVICIO);
@@ -194,6 +214,7 @@ export function hojasCopia(datos) {
     ...hojasEntradas(datos),
     ...hojasBoletasFinalizados(datos),
     ...hojasServicios(datos),
+    ...hojasCierre(datos),
   ];
 }
 

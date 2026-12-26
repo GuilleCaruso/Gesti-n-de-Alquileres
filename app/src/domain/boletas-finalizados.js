@@ -177,8 +177,9 @@ export function boletasDeContrato(boletas, contractId) {
 
 // Separa Deudores en dos pestañas:
 // - `vigentes`: contratos activos (incluidos los vencidos sin finalizar) con deuda de alquiler.
-// - `finalizados`: contratos finalizados con deuda de alquiler, boletas pendientes o las dos cosas.
-export function separarDeudores({ deudasAlquiler = [], contratos = [], boletas = [] }) {
+// - `finalizados`: contratos finalizados con deuda de alquiler, boletas pendientes o servicios en seguimiento (`seguimiento`:
+//   función contrato → servicios sin cerrar). Esperar una boleta no es deuda: no suma a los totales.
+export function separarDeudores({ deudasAlquiler = [], contratos = [], boletas = [], seguimiento = () => [] }) {
   const vigentes = deudasAlquiler.filter((x) => !esFinalizado(x.contrato));
   const deudaPorContrato = new Map(deudasAlquiler.filter((x) => esFinalizado(x.contrato)).map((x) => [x.contrato.id, x]));
   const boletasPorContrato = new Map();
@@ -186,17 +187,19 @@ export function separarDeudores({ deudasAlquiler = [], contratos = [], boletas =
     if (!boletasPorContrato.has(b.contractId)) boletasPorContrato.set(b.contractId, []);
     boletasPorContrato.get(b.contractId).push(b);
   });
-  const ids = new Set([...deudaPorContrato.keys(), ...boletasPorContrato.keys()]);
+  const siguiendo = new Map(contratos.filter(esFinalizado).map((c) => [c.id, seguimiento(c)]).filter(([, l]) => l.length));
+  const ids = new Set([...deudaPorContrato.keys(), ...boletasPorContrato.keys(), ...siguiendo.keys()]);
   const finalizados = [];
   ids.forEach((cid) => {
     const alquiler = deudaPorContrato.get(cid) || null;
     const contrato = alquiler?.contrato || contratos.find((c) => c.id === cid);
     if (!contrato || !esFinalizado(contrato)) return;
     const pendientes = (boletasPorContrato.get(cid) || []).slice().sort((a, b) => String(a.periodoDesde || '').localeCompare(String(b.periodoDesde || '')) || String(a.concepto || '').localeCompare(String(b.concepto || '')));
-    if (!alquiler && !pendientes.length) return;
+    if (!alquiler && !pendientes.length && !siguiendo.has(cid)) return;
     finalizados.push({
       contrato,
       alquiler,
+      seguimiento: siguiendo.get(cid) || [],
       boletas: pendientes,
       totalBoletas: totalesBoletas(pendientes),
     });
@@ -216,7 +219,7 @@ export function resumenFinalizados(finalizados) {
   const ars = alquileresPorMoneda('ARS');
   const usd = alquileresPorMoneda('USD');
   return {
-    cantidad: finalizados.length,
+    cantidad: finalizados.filter((x) => x.alquiler || x.boletas.length).length,
     mesesAlquiler: conAlquiler.reduce((s, x) => s + x.items.length, 0),
     totalAlquiler: [ars || !usd ? money(ars, 'ARS') : null, usd ? money(usd, 'USD') : null].filter(Boolean).join(' + '),
     cantidadBoletas: todasBoletas.length,

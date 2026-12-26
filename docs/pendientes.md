@@ -35,6 +35,7 @@ Nada por ahora.
 
 20. Con datos escritos en una ventana, un clic afuera (salvo sobre el círculo de usuario) la cierra sin preguntar. Es general, no solo de cambiar de usuario: conviene tratarlo aparte. (15/12)
 94. Servicios para pagar: con dos boletas del mismo servicio en un mes, la primera que se carga resuelve el aviso; y se mira hasta 12 meses atrás. (26/12)
+95. Calculadora de boletas: solo en pesos; y "Cargar pago" desde Servicios para pagar no cierra el seguimiento del inquilino que se fue (para eso, "Calcular boleta"). (26/12)
 21. Gastos y arreglos pagados desde una cuenta donde el propietario no tiene plata no se compensan entre cuentas (se empareja al pagarle todo). (13/12)
 22. Un cobro del mes que viene registrado antes de aplicar el aumento conserva el monto con el que se guardó. (13/12)
 23. Si el flujo de aumentos se actualiza después de creado el caso de un mes, ese mes no sale el del día 25. (13/12)

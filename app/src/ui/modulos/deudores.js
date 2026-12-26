@@ -11,6 +11,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { seguimientoHtml, seguimientoPendiente } from './cierre.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
 import { avisoSinBoletas, historialBoletasHtml, historialDeudasCerradasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
 
@@ -30,7 +31,7 @@ export function vista({ d, params }) {
   const hoy = hoyIso();
   const todas = deudas(d.contratos, d.pagos, hoy, d.cargos);
   const boletasTodas = !d.errorBoletas && d.boletasListas ? (d.boletasFinalizados || []) : [];
-  const { vigentes: vigentesTodas, finalizados: finalizadosTodos } = separarDeudores({ deudasAlquiler: todas, contratos: d.contratos, boletas: boletasTodas });
+  const { vigentes: vigentesTodas, finalizados: finalizadosTodos } = separarDeudores({ deudasAlquiler: todas, contratos: d.contratos, boletas: boletasTodas, seguimiento: seguimientoPendiente(d) });
 
   const exacto = numeroExacto(params);
   const buscableContrato = (c) => [c.numero, PR(c.propertyId).direccion, nombreCompleto(P(c.tenantId)), nombreCompleto(P(c.ownerId))];
@@ -40,10 +41,10 @@ export function vista({ d, params }) {
   const finalizadosLista = finalizadosTodos.filter((x) => coincideContrato(x.contrato));
   const otraLista = tab === 'vigentes' ? finalizadosLista : vigentesLista;
 
-  const cuentaFin = d.errorBoletas ? '!' : d.boletasListas ? finalizadosTodos.length : '…';
+  const cuentaFin = d.errorBoletas ? '!' : d.boletasListas && (d.serviciosListos || d.errorServicios) ? finalizadosTodos.length : '…';
   const head = `<div class="page-head">
     <div><h1 class="page-title">Deudores</h1><div class="page-sub">${tab === 'finalizados'
-      ? 'Contratos finalizados con alquileres impagos o boletas pendientes (constancia aparte de la caja).'
+      ? 'Contratos finalizados con alquileres impagos, boletas pendientes (constancia aparte de la caja) o servicios que esperan la última boleta.'
       : 'Alquileres impagos de meses anteriores y los de este mes que ya vencieron. Tocá un mes para ir a cobrarlo.'}</div></div>
     ${tab === 'finalizados' ? `<button class="btn btn-primary" data-accion="nueva-boleta">${icon('plus')}Agregar deuda</button>` : ''}
   </div>`;
@@ -53,7 +54,7 @@ export function vista({ d, params }) {
   </div>`;
 
   // "Sin leer" no se muestra como "no debe nada"
-  if (tab === 'finalizados' && !d.boletasListas && !d.errorBoletas) {
+  if (tab === 'finalizados' && ((!d.boletasListas && !d.errorBoletas) || (!d.serviciosListos && !d.errorServicios))) {
     return `${head}${tabs}<div class="empty-state">Cargando…</div>`;
   }
 
@@ -125,7 +126,7 @@ export function vista({ d, params }) {
   const sinReclamar = !d.boletasListas || d.errorBoletas;
   const admin = esAdmin(perfilEnUso());
   const conAlqGlobal = tieneAlquilerEnBoletas(finalizadosTodos.flatMap((x) => x.boletas));
-  const filas = lista.map(({ contrato: c, alquiler, boletas, totalBoletas }) => {
+  const filas = lista.map(({ contrato: c, alquiler, boletas, totalBoletas, seguimiento }) => {
     const t = P(c.tenantId);
     const finTexto = c.finalizadoEl ? `Finalizó el ${fdate(c.finalizadoEl)}` : 'Contrato finalizado';
     const conAlqFila = tieneAlquilerEnBoletas(boletas);
@@ -137,6 +138,10 @@ export function vista({ d, params }) {
       <div class="cell-sub" style="margin-bottom:4px;">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div>
       <div class="boletas-lista">${listaBoletasPendientesHtml(boletas)}</div>
     </div>` : '';
+    const bloqueSeguimiento = seguimiento.length ? `<div class="deuda-grupo">
+      <div class="cell-sub" style="margin-bottom:4px;">Últimas boletas (entregó el ${fdate(c.entrega.fecha)})</div>
+      ${seguimientoHtml(c, seguimiento)}
+    </div>` : '';
     const totAlquiler = alquiler ? `<div><div class="cell-sub">Alquiler</div><div class="cell-title tnum">${money(alquiler.saldo, alquiler.moneda)}</div><div class="cell-sub">${alquiler.items.length} ${alquiler.items.length === 1 ? 'mes' : 'meses'}</div></div>` : '';
     const totBol = boletas.length ? `<div${alquiler ? ' style="margin-top:8px;"' : ''}><div class="cell-sub">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div><div class="cell-title tnum">${totalBoletas.texto}</div><div class="cell-sub">${boletas.length} ${conAlqFila ? (boletas.length === 1 ? 'deuda' : 'deudas') : (boletas.length === 1 ? 'boleta' : 'boletas')}</div></div>` : '';
     const adelantos = alquiler ? lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && alquiler.items.some((x) => x.periodo === a.periodo))) : '';
@@ -144,12 +149,12 @@ export function vista({ d, params }) {
       <td class="cell-title tnum">${linkContrato(d, c)}</td>
       <td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)} · ${esc(finTexto)}</div></td>
       <td>${linkPersona(d, c.tenantId)}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${adelantos}</td>
-      <td>${bloqueAlquiler}${bloqueBoletas}</td>
-      <td class="num">${totAlquiler}${totBol}</td>
+      <td>${bloqueAlquiler}${bloqueBoletas}${bloqueSeguimiento}</td>
+      <td class="num">${totAlquiler}${totBol}${alquiler || boletas.length ? '' : '<span class="cell-sub">Sin deuda</span>'}</td>
       <td class="row-actions"><div class="deudores-fin-acc">
         ${admin ? `<button class="btn btn-sm" data-accion="corregir-deuda" data-id="${esc(c.id)}">Corregir deuda</button>` : ''}
         <button class="btn btn-sm" data-accion="nueva-boleta" data-contrato="${esc(c.id)}">${icon('plus')}Agregar deuda</button>
-        <button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}"${sinReclamar ? ' disabled title="No se pueden reclamar sin leer las boletas"' : ''}>${icon('phone')}Reclamar</button>
+        ${alquiler || boletas.length ? `<button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}"${sinReclamar ? ' disabled title="No se pueden reclamar sin leer las boletas"' : ''}>${icon('phone')}Reclamar</button>` : ''}
       </div></td>
     </tr>`;
   }).join('');
@@ -172,6 +177,7 @@ export function vista({ d, params }) {
     ${tabs}
     ${d.errorCargos ? avisoSinCargos() : ''}
     ${d.errorBoletas ? avisoSinBoletas() : ''}
+    ${d.errorServicios ? `<div class="note-banner" id="avisoSinSeguimiento" style="margin-bottom:12px;">${icon('alert')}<div>No se pudo leer qué boletas se esperan de los que se fueron: puede faltar alguno en la lista. Revisá la conexión y volvé a entrar.</div></div>` : ''}
     ${sinAdelantosLeidos(d)}
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-value tnum"${d.errorBoletas ? '' : ` style="color:var(--${res.cantidad ? 'danger' : 'ok'}-600);"`}>${d.errorBoletas ? '—' : res.cantidad}</div><div class="stat-label">Ex inquilinos con deuda</div></div>

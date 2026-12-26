@@ -2,9 +2,10 @@
 import { coincide } from '../../domain/busqueda.js';
 import { compararTexto, nombreCompleto } from '../../domain/consultas.js';
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
+import { todoParaPagar } from '../../domain/cierre.js';
 import { diaArgentina } from '../../domain/hoy.js';
 import {
-  armarNoVino, campoNumero, conServicio, DIA_POR_DEFECTO, eleccionDe, faltanConfigurar, nombreServicio, numeroDeCuenta, PAGA_SERVICIO, servicioDe, serviciosDe, serviciosParaPagar, textoVence, TIPOS_FIJOS,
+  armarNoVino, campoNumero, conServicio, DIA_POR_DEFECTO, eleccionDe, faltanConfigurar, nombreServicio, numeroDeCuenta, PAGA_SERVICIO, servicioDe, serviciosDe, textoVence, TIPOS_FIJOS,
 } from '../../domain/servicios.js';
 import { actualizar, anularNoVino, datos, guardarNoVino } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar, lupa } from '../base.js';
@@ -16,16 +17,17 @@ const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicio
 const NO_SE_LEYO = 'No se pudieron leer los servicios para pagar. Revisá la conexión y volvé a entrar.';
 
 // null: todavía no se leyó (nunca se dice "falta pagar" sin saber lo que ya se pagó)
-export const paraPagar = (d) => (d.serviciosListos && d.listo ? serviciosParaPagar({ propiedades: d.propiedades, gastos: d.gastosServicios, noVino: d.serviciosNoVino }, hoyIso()) : null);
+export const paraPagar = (d) => (d.serviciosListos && d.listo ? todoParaPagar({ propiedades: d.propiedades, contratos: d.contratos, gastos: d.gastosServicios, noVino: d.serviciosNoVino, boletasServicios: d.boletasServicios }, hoyIso()) : null);
 
 function filaAviso(d, x) {
   const hoy = hoyIso();
   const dir = d.propiedades.find((p) => p.id === x.propertyId)?.direccion || '';
   const datosBoton = `data-clave="${esc(x.clave)}" data-periodo="${x.periodo}"`;
   return `<div class="srv-fila" data-servicio="${esc(x.clave)}" data-mes="${x.periodo}">
-    <div class="srv-que"><b>${linkPropiedad(d, x.propertyId)}</b><span>${esc(x.nombre)} · ${x.nro ? `N° de cuenta ${esc(x.nro)}` : 'sin N° de cuenta cargado'}</span></div>
+    <div class="srv-que"><b>${linkPropiedad(d, x.propertyId)}</b><span>${esc(x.nombre)} · ${x.nro ? `N° de cuenta ${esc(x.nro)}` : 'sin N° de cuenta cargado'}${x.desocupada ? ' · desocupada: a cargo del propietario' : ''}</span></div>
     <span class="badge badge-${x.atrasado ? 'danger' : 'warn'}">${esc(textoVence(x, hoy))}</span>
     <div class="srv-botones"><button class="btn btn-sm btn-primary" data-accion="servicio-pagar" ${datosBoton} aria-label="Cargar pago de ${esc(x.nombre)}, ${esc(dir)}">Cargar pago</button>
+      ${x.desocupada ? `<button class="btn btn-sm" data-accion="calcular-boleta" data-propiedad="${esc(x.propertyId)}" data-servicio="${esc(x.clave.slice(x.propertyId.length + 1))}">Calcular boleta</button>` : ''}
       <button class="btn btn-sm" data-accion="servicio-no-vino" ${datosBoton}>${x.periodo === hoy.slice(0, 7) ? 'Este mes no vino' : `No vino en ${esc(periodoLabel(x.periodo).toLowerCase())}`}</button></div></div>`;
 }
 

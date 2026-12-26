@@ -120,7 +120,7 @@ const leerCampos = (ahora, perfil) => ({
   obs: campo('gaObs'), usuario: perfil, fechaArranque: ahora.caja?.fechaArranque, hoy: hoyIso(),
 });
 
-// `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio }.
+// `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio, monto, obs, boleta { id, data } }.
 export function gastoModal(d, perfil, previo = {}) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:12px;">Nuevo gasto</div>
@@ -157,12 +157,16 @@ export function gastoModal(d, perfil, previo = {}) {
   });
   quien.addEventListener('change', refrescarQuien);
   if (previo.tipo) box.querySelector('#gaTipo').value = previo.tipo;
+  if (previo.monto) box.querySelector('#gaMonto').value = previo.monto;
+  if (previo.obs) box.querySelector('#gaObs').value = previo.obs;
   if (previo.detalle) box.querySelector('#gaDetalle').value = previo.detalle;
   if (previo.propertyId) { elegida.dispatchEvent(new Event('change')); box.querySelector('#gaMonto').focus(); } else refrescarQuien();
-  // el mes del aviso vale solo mientras sea el mismo servicio de la misma propiedad
-  const mesDelServicio = () => (previo.periodoServicio && elegida.value === previo.propertyId
-    && mismoServicio({ tipo: campo('gaTipo'), nombre: campo('gaDetalle') }, { tipo: previo.tipo, nombre: previo.detalle }) ? previo.periodoServicio : undefined);
-  const refrescarMes = () => { const nota = box.querySelector('#gaMesServicio'); if (nota) nota.hidden = !mesDelServicio(); };
+  // el mes del aviso (y la boleta de la calculadora) valen solo mientras sea el mismo servicio de la misma propiedad
+  const esElPrevio = () => elegida.value === previo.propertyId && mismoServicio({ tipo: campo('gaTipo'), nombre: campo('gaDetalle') }, { tipo: previo.tipo, nombre: previo.detalle });
+  const mesDelServicio = () => (previo.periodoServicio && esElPrevio() ? previo.periodoServicio : undefined);
+  const nota = box.querySelector('#gaMesServicio');
+  // la ventana se reutiliza: de esta, solo mientras siga abierta
+  const refrescarMes = () => { if (nota?.isConnected) nota.hidden = !mesDelServicio(); };
   box.addEventListener('input', refrescarMes);
   box.addEventListener('change', refrescarMes);
   const gastoId = nuevoId('serviciosPagados');
@@ -170,15 +174,16 @@ export function gastoModal(d, perfil, previo = {}) {
   const boton = box.querySelector('#gaGuardar');
   boton.onclick = async () => {
     const ahora = datos();
+    if (previo.boleta && (!esElPrevio() || campo('gaQuien') !== 'propietario')) { aviso('Este gasto es el de la boleta que calculaste: no cambies la propiedad, el servicio ni quién paga. Si te equivocaste, cerrá la ventana y empezá de nuevo.'); return; }
     let armado;
     try {
       armado = armarGasto({
         ...leerCampos(ahora, perfil), gastoId, movimientoId, propiedad: propiedadDe(ahora, campo('gaPropiedad')), monto: numero('gaMonto'),
-        aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'), periodoServicio: mesDelServicio(),
+        aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'), periodoServicio: mesDelServicio(), boletaServicioId: previo.boleta?.id,
       });
     } catch (e) { aviso(e.message); return; }
     boton.disabled = true;
-    if (await intentar(() => guardarGasto({ gastoId, movimientoId, ...armado }), 'Gasto guardado')) cerrarModal();
+    if (await intentar(() => guardarGasto({ gastoId, movimientoId, ...armado, boleta: previo.boleta }), 'Gasto guardado')) cerrarModal();
     else boton.disabled = false;
   };
 }

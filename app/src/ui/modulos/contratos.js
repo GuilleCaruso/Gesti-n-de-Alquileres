@@ -1,7 +1,7 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
 import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, deudas, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
+import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { textoPrimerMesFirma } from '../../domain/entrada.js';
 import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/caratula.js';
@@ -18,6 +18,7 @@ import { imprimirNotaAumento } from './aumentos.js';
 import { camposGarantia } from './caratula.js';
 import { botonHistorial } from './historial-alquiler.js';
 import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.js';
+import { entregaFichaHtml } from './cierre.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -135,6 +136,7 @@ export function fichaContratoHtml(d, c) {
       ${hist.map((h, i) => `<tr><td class="tnum">${fdate(h.fecha)}</td><td class="num tnum">${money(h.anterior, c.moneda)}</td><td class="num tnum">${money(h.nuevo, c.moneda)}</td><td>${esc(h.indice)}</td>
         <td class="row-actions">${h.renovacion ? '' : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="page-sub">Todavía no hay aumentos registrados en este contrato.</div>'}
+    ${entregaFichaHtml(d, c)}
     ${boletasFichaHtml(d, c)}`;
 }
 
@@ -389,17 +391,6 @@ export function contratoModal(d, id, propiedadId, borrador) {
 export const acciones = {
   'nuevo-contrato': ({ d, ds }) => contratoModal(d, null, ds.propiedad),
   'editar-contrato': ({ d, ds }) => contratoModal(d, ds.id),
-  'finalizar-contrato': ({ d, ds }) => {
-    const c = d.contratos.find((x) => x.id === ds.id);
-    // sin los cobros y los cargos no se sabe si queda deuda: no se finaliza a ciegas
-    if (!d.pagosListos || d.errorPagos || !d.cargosListos || d.errorCargos) { aviso('Todavía no se pudieron leer los cobros y los gastos: no se sabe si el contrato tiene deuda. Revisá la conexión e intentá de nuevo.'); return; }
-    const hoy = hoyIso();
-    const impagos = deudas([{ ...c, estado: 'Finalizado', finalizadoEl: hoy }], d.pagos, hoy, d.cargos)[0]?.items.length || 0;
-    const deuda = !impagos ? '' : impagos === 1 ? ' Este contrato tiene 1 mes impago; va a seguir en Deudores.' : ` Este contrato tiene ${impagos} meses impagos; van a seguir en Deudores.`;
-    confirmar(`¿Finalizar el contrato N° ${c.numero || ''}? La propiedad queda disponible. El contrato y sus cobros quedan en el historial.${deuda}`, () =>
-      intentar(() => actualizar('contratos', c.id, { estado: 'Finalizado', finalizadoEl: hoy }), 'Contrato finalizado',
-        () => intentar(() => actualizar('contratos', c.id, { estado: 'Activo' }), 'Contrato reactivado')));
-  },
   'borrar-contrato': async ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
     if (!esAdmin(perfilEnUso())) return;

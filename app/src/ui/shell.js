@@ -22,6 +22,7 @@ import * as cobranzas from './modulos/cobranzas.js';
 import * as importar from './modulos/importar.js';
 import * as deudores from './modulos/deudores.js';
 import * as boletasFinalizados from './modulos/boletas-finalizados.js';
+import * as cierre from './modulos/cierre.js';
 import * as caratula from './modulos/caratula.js';
 import * as historialAlquiler from './modulos/historial-alquiler.js';
 import * as caja from './modulos/caja.js';
@@ -36,7 +37,7 @@ import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel
 
 const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
-const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, historialAlquiler, caratula].map((m) => m.acciones || {}));
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, historialAlquiler, caratula].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;
@@ -122,7 +123,7 @@ export function montarShell(root, perfil) {
     // en Aumentos, para decir quién avisó
     if (conPanel || seccion === 'deudores' || seccion === 'aumentos' || seccion === 'servicios' || (seccion === 'propiedades' && !!id)) verCaruEquipo(true);
     else if (seccion !== 'carmencita') verCaruEquipo(false);
-    if (conPanel || ['inicio', 'carmencita', 'servicios'].includes(seccion)) verServicios();
+    if (conPanel || ['inicio', 'carmencita', 'servicios', 'deudores'].includes(seccion) || (seccion === 'propiedades' && !!id)) verServicios();
     verBoletasFinalizados(seccion === 'deudores' || (seccion === 'propiedades' && !!id));
     verCaruCasos(conPanel || seccion === 'carmencita');
     verAvisosAumento(seccion === 'aumentos' ? corteAvisos(hoyIso()) : null);

@@ -72,7 +72,7 @@ try {
   await emp.fill('#srvDia_pro02_Gas', '31');
   await emp.press('#srvDia_pro02_Gas', 'Tab');
   await quieta(emp);
-  ok('un día fuera de 1 a 28 no se guarda', (await guardado('pro02')).includes('"dia":20') && (await texto(emp, '#toast')).includes('1 al 28'));
+  ok('un día fuera de 1 a 28 no se guarda', (await esperar(emp, '#toast', (x) => x.includes('1 al 28'))).includes('1 al 28') && (await guardado('pro02')).includes('"dia":20'));
   await emp.selectOption('#srv_pro02_Luz', 'no');
   g = await cuandoSeVea(() => guardado('pro02'), (x) => x.includes('Luz'));
   ok('"No tiene"', g.includes('{"tipo":"Luz","tiene":false}'));
