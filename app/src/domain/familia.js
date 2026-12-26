@@ -13,7 +13,7 @@ import { DIA_POR_DEFECTO, diaValido, parejo } from './servicios.js';
 
 export const TIPOS_FAMILIAR = [['dueno', 'Dueño'], ['corriente', 'Cuenta corriente']];
 export const MEDIO_CC = 'Cuenta corriente';
-// Un saldo muy viejo o muy grande no entra: las reglas y Firestore tienen un tope por documento.
+// Grupos y gastos fijos van dentro del documento de la persona: con un tope.
 export const MAX_GRUPOS = 40;
 
 const centavos = (n) => Math.round((n || 0) * 100);

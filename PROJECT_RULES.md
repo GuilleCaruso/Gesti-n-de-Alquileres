@@ -23,8 +23,8 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 ## 3. Seguridad y permisos
 
 13. Roles: **Administrador** y **Empleado**.
-14. El Empleado **no puede ver**: caja grande, total general de cajas y bancos, total de honorarios del mes, ni el resumen del administrador.
-15. El Empleado **no puede** registrar pagos desde efectivo (caja chica o grande), salvo **gastos de propiedades y arreglos**, que sí puede pagar desde las cuentas de efectivo que ve (la caja chica), nunca desde una solo del administrador. Cobra en efectivo o transferencia; para todo lo demás paga y transfiere desde bancos o Mercado Pago.
+14. El Empleado **no puede ver**: caja grande, total general de cajas y bancos, total de honorarios del mes, ni el resumen del administrador. Para pedir un pago de un dueño en "Cuentas de la familia" ve de las cuentas solo del administrador únicamente el nombre y la moneda, nunca el saldo ni los movimientos. (Cambiada por Mariano el 26/12/2026.)
+15. El Empleado **no puede** registrar pagos desde efectivo (caja chica o grande), salvo **gastos de propiedades, arreglos y cuentas de la familia**, que sí puede pagar desde las cuentas de efectivo que ve (la caja chica), nunca desde una solo del administrador. Para un gasto de un dueño desde una de esas, carga un pedido: no mueve plata hasta que el administrador lo aprueba. Cobra en efectivo o transferencia; para todo lo demás paga y transfiere desde bancos o Mercado Pago. (Cambiada por Mariano el 26/12/2026.)
 16. Los permisos se aplican en la base de datos (políticas de seguridad por fila), no solo escondiendo pantallas.
 17. Nunca subir al repositorio contraseñas, claves secretas ni datos personales reales (DNI, teléfonos) de clientes.
 
@@ -36,7 +36,7 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 21. Recibos sin duplicado. Recibos del mes por el importe completo, dos por hoja A4.
 22. Arreglos: Pendiente → En curso → Arreglado → A pagar → Pagado al técnico. "Arreglado" = el trabajo está terminado; no mueve plata ni le suma nada a nadie. "A pagar" = arreglado y falta pagarle al técnico. Recién al registrar ese pago (con la fecha en que se pagó) sale la plata de la cuenta y entra en la cuenta del dueño o del inquilino. Si paga el propietario, se descuenta en la liquidación del mes si todavía no se le pagó; si ya se le pagó, en la del mes siguiente, y pasa a "Liquidado" cuando esa liquidación se marca pagada. Si paga el inquilino, se suma al alquiler del mes elegido y pasa a "Cobrado al inquilino" cuando paga ese mes. (Cambiada por Mariano el 23/12/2026; antes "Arreglado" quería decir terminado y ya pagado.)
 23. No se administran propiedades en venta.
-24. No se cargan gastos de la oficina en Caja.
+24. No se cargan gastos de la oficina en Caja. Los de "Cuentas de la familia" son gastos personales, no de la oficina: van sin propiedad y no tocan la plata de ningún propietario. (Cambiada por Mariano el 26/12/2026.)
 
 ## 5. Forma de trabajar
 

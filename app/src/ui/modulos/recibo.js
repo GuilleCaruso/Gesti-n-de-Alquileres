@@ -22,7 +22,7 @@ export function reciboHtml(d, p, opc) {
   const tramo = tramoProporcional(c, p);
   const desde = new Date(y, m - 1, tramo ? tramo.desde : 1).toLocaleDateString('es-AR');
   const hasta = (tramo ? new Date(y, m - 1, tramo.hasta) : new Date(y, m, 0)).toLocaleDateString('es-AR');
-  const { monto, previo, fecha: fechaCobro, operacion } = datosRecibo(p, opc);
+  const { monto, previo, fecha: fechaCobro, operacion, cuentaCorriente } = datosRecibo(p, opc);
   const total = pagoTotal(p);
   const { saldo, parcial } = saldoRecibo(total, previo, monto);
   const $ = (n) => money(n, p.moneda);
@@ -47,7 +47,8 @@ export function reciboHtml(d, p, opc) {
         <div class="receipt-row"><span class="rl" style="white-space:normal;">${esc(letras.charAt(0).toUpperCase() + letras.slice(1))} ${nombreMoneda(p.moneda)}</span></div>
         <div class="receipt-row"><span class="rl">Por alquiler de</span><span class="rv">${esc(pr.direccion)}, ${esc(pr.localidad)}</span></div>
         <div class="receipt-row"><span class="rl">Correspondiente a</span><span class="rv">${periodoLabel(p.periodo)} (del ${desde} al ${hasta})${textoMesContrato(mesDelContrato(c, p.periodo)) ? ` · <b>${textoMesContrato(mesDelContrato(c, p.periodo)).replace(/^mes/, 'Mes')} del contrato</b>` : ''}</span></div>${operacion ? `
-        <div class="receipt-row"><span class="rl">Medio de pago</span><span class="rv">Transferencia – Op. N° ${esc(operacion)}</span></div>` : ''}
+        <div class="receipt-row"><span class="rl">Medio de pago</span><span class="rv">Transferencia – Op. N° ${esc(operacion)}</span></div>` : cuentaCorriente ? `
+        <div class="receipt-row"><span class="rl">Medio de pago</span><span class="rv">Cuenta corriente</span></div>` : ''}
         <div class="receipt-breakdown">${desglose}
         </div>${p.cargos ? `
         <div class="receipt-mini receipt-cargos">${p.cargos.map((x) => `<div class="tnum">${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div class="tnum"><b>Total del mes ${$(total)}</b></div></div>` : ''}
@@ -159,7 +160,7 @@ export function recibosDelMesModal(d, periodo) {
     const paginas = [];
     if (box.querySelector('#rcPlanilla').checked) paginas.push(planillaHtml(d, lista, pend, periodo));
     for (let i = 0; i < lista.length; i += 2) {
-      const entero = (p) => reciboHtml(d, p, { monto: pagoTotal(p), previo: 0 });
+      const entero = (p) => reciboHtml(d, p, { monto: pagoTotal(p), previo: 0, cuentaCorriente: p.estado === 'Pagado' && (p.cobros || []).length > 0 && p.cobros.every((x) => x.cuentaCorriente) });
       paginas.push(entero(lista[i]) + (lista[i + 1] ? CORTE + entero(lista[i + 1]) : ''));
     }
     cerrarModal();

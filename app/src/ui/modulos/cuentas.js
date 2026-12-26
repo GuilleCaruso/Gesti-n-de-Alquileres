@@ -1,7 +1,7 @@
 // Configuración → Cuentas (solo el administrador): alta y edición, fecha de arranque y saldo inicial.
 import { esc, fdate, money } from '../../domain/formato.js';
 import { armarCuenta, armarSaldoInicial, cambioBloqueado, MONEDAS, ordenarCuentas, saldoInicialVigente, TIPOS_CUENTA } from '../../domain/caja.js';
-import { hayMovimientos, anularMovimiento, crearMovimiento, datos, guardar, guardarFechaArranque, tieneMovimientos, verMovimientos } from '../../services/datos.js';
+import { hayMovimientos, anularMovimiento, crearMovimiento, datos, guardarCuenta, guardarFechaArranque, tieneMovimientos, verMovimientos } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, numero, perfilEnUso, tildado } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -78,7 +78,7 @@ function cuentaModal(d, id) {
       if (motivo) { aviso(motivo); boton.disabled = false; return; }
     }
     const nueva = id ? cuenta : { ...cuenta, orden: d.cuentas.length + 1 };
-    const ok = await intentar(() => guardar('cuentas', id, nueva), id ? 'Cuenta actualizada' : 'Cuenta creada');
+    const ok = await intentar(() => guardarCuenta(id, nueva), id ? 'Cuenta actualizada' : 'Cuenta creada');
     if (ok) cerrarModal(); else boton.disabled = false;
   };
 }

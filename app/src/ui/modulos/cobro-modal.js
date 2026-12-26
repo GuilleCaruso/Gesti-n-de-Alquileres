@@ -23,6 +23,12 @@ export const faltanCargos = (d) => {
   return true;
 };
 
+// Cómo estaba el mes, para deshacer el cobro. Uno vacío que quedó de otra moneda no cuenta.
+export function previoDe(guardado, contrato) {
+  const g = guardado && ((guardado.pagado || 0) > 0 || (guardado.cobros || []).length > 0 || !guardado.moneda || guardado.moneda === (contrato.moneda || 'ARS')) ? guardado : null;
+  return g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+}
+
 const textoSinCuenta = (medio, moneda) => `No hay ninguna cuenta activa en ${nombreMoneda(moneda)} para cobrar ${medio === 'Efectivo' ? 'en efectivo' : 'por transferencia'}. La tiene que cargar el administrador en Configuración → Cuentas.`;
 
 export function cobrarModal(d, perfil, p) {
@@ -172,8 +178,7 @@ export function cobrarModal(d, perfil, p) {
     const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(operacion ? { operacion } : {}) }];
     const pagado = montoPagado({ cobros });
     const completo = Math.round(pagado * 100) >= Math.round(nuevoTotal * 100);
-    const g = guardado && ((guardado.pagado || 0) > 0 || (guardado.cobros || []).length > 0 || !guardado.moneda || guardado.moneda === (c.moneda || 'ARS')) ? guardado : null;
-    const prev = g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+    const prev = previoDe(guardado, c);
     const aCargos = parteDeCargos({ monto, base, cargos: aCobrarCargos, pagadoYa, cobros: p.cobros });
     if (aCargos) cobros.at(-1).cargos = aCargos;
     const registro = {

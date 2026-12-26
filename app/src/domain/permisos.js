@@ -40,6 +40,7 @@ export const SECCIONES = [
   { key: 'servicios', label: 'Servicios', icon: 'bolt' },
   { key: 'arreglos', label: 'Arreglos', icon: 'arreglos' },
   { key: 'caja', label: 'Caja y bancos', icon: 'bank' },
+  { key: 'familia', label: 'Cuentas de la familia', icon: 'personas' },
 ];
 
 // Secciones del bloque "Sistema": Usuarios solo para el administrador.
@@ -51,7 +52,7 @@ export const seccionesSistema = (usuario) =>
 export const GRUPOS = [
   { key: 'cobranza', label: 'Cobranza', secciones: ['cobranzas', 'deudores', 'aumentos'] },
   { key: 'administracion', label: 'Administración', secciones: ['entrada', 'contratos', 'propiedades', 'personas'] },
-  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'servicios', 'arreglos', 'caja'] },
+  { key: 'propietarios', label: 'Propietarios', secciones: ['propietarios', 'gastos', 'servicios', 'arreglos', 'caja', 'familia'] },
   { key: 'sistema', label: 'Sistema', icon: 'configuracion', secciones: ['importar', 'usuarios', 'configuracion'] },
 ];
 

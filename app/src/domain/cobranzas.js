@@ -44,11 +44,11 @@ export function errorDeMonto({ monto, alquiler, soloCargos, cantidadCobros, sald
 // Qué certifica un recibo. Sin `opc`, es el último cobro registrado (o el mes entero si no hay cobros).
 // `opc.monto` = lo que certifica este recibo; `opc.previo` = lo pagado antes en el mismo mes.
 export function datosRecibo(p, opc) {
-  if (opc) return { monto: opc.monto, previo: opc.previo || 0, operacion: opc.operacion };
+  if (opc) return { monto: opc.monto, previo: opc.previo || 0, operacion: opc.operacion, ...(opc.cuentaCorriente ? { cuentaCorriente: true } : {}) };
   const cobros = p.cobros || [];
   if (!cobros.length) return { monto: pagoTotal(p), previo: 0 };
   const ultimo = cobros[cobros.length - 1];
-  return { monto: ultimo.monto, previo: cobros.slice(0, -1).reduce((s, x) => s + (x.monto || 0), 0), fecha: ultimo.fecha, operacion: ultimo.operacion };
+  return { monto: ultimo.monto, previo: cobros.slice(0, -1).reduce((s, x) => s + (x.monto || 0), 0), fecha: ultimo.fecha, operacion: ultimo.operacion, ...(ultimo.cuentaCorriente ? { cuentaCorriente: true } : {}) };
 }
 
 export function saldoRecibo(total, previo, monto) {

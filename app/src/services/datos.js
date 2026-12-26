@@ -9,6 +9,7 @@ import { esAdmin } from '../domain/permisos.js';
 import { boletaDeLaDeuda, entregaDeCaso, idDeuda } from '../domain/cierre.js';
 import { primerPeriodo } from '../domain/servicios.js';
 import { hoyArgentina } from '../domain/hoy.js';
+import { espejoReservadas, idMarca, marcaDelFijo } from '../domain/familia.js';
 
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
 // Sin los cobros del servidor no se puede saber quién debe: las pantallas esperan `pagosListos`.
@@ -51,6 +52,12 @@ let bajaAvisos = null;
 const serviciosVacios = () => ({ gastosServicios: null, serviciosNoVino: null, boletasServicios: null, serviciosListos: false, errorServicios: false });
 Object.assign(estado, serviciosVacios());
 let bajasServicios = [];
+// Cuentas de la familia: quiénes tienen, los pedidos sin aprobar y los nombres de las cuentas reservadas se leen siempre (son
+// pocos y los usan Inicio, Caja, Cobranzas y Servicios); los renglones y lo importado, solo en su pantalla.
+const familiaVacia = () => ({ familiares: [], pedidosFamilia: [], reservadas: {}, familiaLista: false, errorFamilia: false });
+const renglonesVacios = () => ({ familiaRenglones: null, familiaImportaciones: null, errorFamiliaRenglones: false });
+Object.assign(estado, familiaVacia(), renglonesVacios());
+let bajasFamilia = [];
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
@@ -157,6 +164,17 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     Object.assign(estado, { adelantos: docs(snap), adelantosListos: true, errorAdelantos: false });
     avisar();
   }, (err) => { console.error('Error al leer los adelantos', err); estado.errorAdelantos = true; avisar(); }));
+  const llegaronFamilia = new Set();
+  const escucharFamilia = (nombre, q, leer) => onSnapshot(q, (snap) => {
+    llegaronFamilia.add(nombre);
+    Object.assign(estado, { [nombre]: leer(snap), familiaLista: llegaronFamilia.size === 3 });
+    avisar();
+  }, (err) => { console.error('Error al leer las cuentas de la familia', err); estado.errorFamilia = true; avisar(); });
+  bajas.push(
+    escucharFamilia('familiares', collection(db, 'familiares'), docs),
+    escucharFamilia('pedidosFamilia', query(collection(db, 'familiaRenglones'), where('reservado', '==', false), where('estado', '==', 'pendiente')), docs),
+    escucharFamilia('reservadas', doc(db, 'config', 'cuentasReservadas'), (s) => (s.exists() ? s.data().cuentas || {} : {})),
+  );
   bajas.push(onSnapshot(doc(db, 'config', 'caru'), (s) => {
     Object.assign(estado, { caruConfig: s.exists() ? s.data() : null, caruConfigListo: true });
     avisar();
@@ -341,6 +359,26 @@ function soltarServicios() {
   Object.assign(estado, serviciosVacios());
 }
 
+export function verFamilia(si) {
+  if (si === !!bajasFamilia.length) return;
+  bajasFamilia.forEach((baja) => baja());
+  bajasFamilia = [];
+  Object.assign(estado, renglonesVacios());
+  if (!si) return;
+  // lo que venga de la memoria antes que del servidor puede estar incompleto: el saldo estaría mal
+  const escuchar = (nombre, q) => onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado[nombre]) return;
+    estado[nombre] = snap.docs.map((x) => ({ id: x.id, ...x.data({ serverTimestamps: 'estimate' }) }));
+    avisar();
+  }, (err) => { console.error('Error al leer los renglones de la familia', err); estado.errorFamiliaRenglones = true; avisar(); });
+  // al empleado, sin lo que salió de una cuenta reservada (así lo exigen las reglas)
+  const renglones = collection(db, 'familiaRenglones');
+  bajasFamilia = [
+    escuchar('familiaRenglones', esAdmin(usuario) ? renglones : query(renglones, where('reservado', '==', false))),
+    escuchar('familiaImportaciones', collection(db, 'familiaImportaciones')),
+  ];
+}
+
 // "Este mes no vino": no se borra; al deshacerlo queda anulado, con quién y cuándo.
 export async function guardarNoVino(marca) {
   const ref = doc(collection(db, 'serviciosNoVino'));
@@ -467,7 +505,8 @@ export function detenerDatos() {
   verBoletasFinalizados(false);
   verAvisosAumento(null);
   soltarServicios();
-  Object.assign(estado, adelantosVacios());
+  verFamilia(false);
+  Object.assign(estado, adelantosVacios(), familiaVacia());
   soltarCargos();
   soltarTareas();
   verCaruEquipo(false);
@@ -516,7 +555,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'familiares', 'familiaRenglones', 'familiaImportaciones', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   const [listas, caruEventos, caruNotas] = await Promise.all([Promise.all(nombres.map(leer)), hijos('eventos', 'casoId'), hijos('notas', 'leadId')]);
@@ -561,12 +600,14 @@ export async function anularMovimientos(ids, motivo) {
 }
 
 // Un cobro y sus movimientos se escriben en un solo lote: o se guarda todo o no se guarda nada.
-// `nuevos`: [{id, data}] a crear; `anular`: ids de movimientos a anular.
-export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], motivo }) {
+// `nuevos`: [{id, data}] a crear; `anular`: ids de movimientos a anular. Si van a una cuenta corriente, también su renglón
+// (tiene el mismo id): `renglon`, al crear, y `renglones`, los ids a anular.
+export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], renglones = [], motivo }) {
   const lote = writeBatch(db);
   lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
-  nuevos.forEach((n) => crearEnLote(lote, n));
+  nuevos.forEach((n) => { crearEnLote(lote, n); if (n.renglon) crearRenglonEnLote(lote, n.id, n.renglon); });
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
+  renglones.forEach((id) => lote.update(doc(db, 'familiaRenglones', id), marcaAnulado(motivo)));
   await lote.commit();
   olvidarAnteriores(pagoId);
 }
@@ -575,10 +616,12 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], mot
 // Cada gasto y su movimiento se cargan, y se anulan, en un solo lote. Los de un pago de complejo van todos en el mismo.
 export async function guardarGastos(lista) {
   const lote = writeBatch(db);
-  lista.forEach(({ gastoId, gasto, movimientoId, movimiento, boleta }) => {
+  lista.forEach(({ gastoId, gasto, movimientoId, movimiento, boleta, renglon }) => {
     lote.set(doc(db, 'serviciosPagados', gastoId), { ...gasto, ...firma(), creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
     if (boleta) crearBoletaServicio(lote, boleta.id, { ...boleta.data, gastoId });
     crearEnLote(lote, { id: movimientoId, data: movimiento });
+    // pagado desde el banco de alguien de la familia
+    if (renglon) crearRenglonEnLote(lote, movimientoId, renglon);
   });
   await lote.commit();
 }
@@ -590,10 +633,76 @@ export async function anularGastos(gastos, motivo) {
     lote.update(doc(db, 'serviciosPagados', g.id), marcaAnulado(motivo));
     lote.update(doc(db, 'movimientos', g.movimientoId), marcaAnulado(motivo));
     if (g.boletaServicioId) lote.update(doc(db, 'boletasServicios', g.boletaServicioId), quienYCuando());
+    if (g.pagadoPor) lote.update(doc(db, 'familiaRenglones', g.movimientoId), marcaAnulado(motivo));
   });
   await lote.commit();
 }
 export const anularGasto = (gasto, motivo) => anularGastos([gasto], motivo);
+
+// ---------- cuentas de la familia ----------
+// El renglón tiene el id de su movimiento: nacen y se anulan en el mismo lote.
+const crearRenglonEnLote = (lote, id, data) => lote.set(doc(db, 'familiaRenglones', id), { ...data, creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+// Lo único que el empleado sabe de las cuentas solo del administrador: nombre, moneda y si están activas.
+const espejarEnLote = (lote, cuentas) => lote.set(doc(db, 'config', 'cuentasReservadas'), { cuentas: espejoReservadas(cuentas), ...firma() });
+// Una cuenta y el espejo de las reservadas, juntos.
+export async function guardarCuenta(id, data) {
+  const ref = id ? doc(db, 'cuentas', id) : doc(collection(db, 'cuentas'));
+  const lote = writeBatch(db);
+  lote.set(ref, { ...data, ...firma(), ...(id ? {} : { creadoPor: usuario.uid, creadoEn: serverTimestamp() }) }, { merge: true });
+  espejarEnLote(lote, [...estado.cuentas.filter((c) => c.id !== ref.id), { ...estado.cuentas.find((c) => c.id === ref.id), ...data, id: ref.id }]);
+  await lote.commit();
+}
+export async function crearFamiliar(personaId, tipo) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'familiares', personaId), { tipo, activo: true, grupos: [], fijos: [], ...firma(), creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+  espejarEnLote(lote, estado.cuentas);
+  await lote.commit();
+}
+
+// `movimiento`: null si no mueve la caja (o es un pedido). Un gasto fijo pagado deja la marca del mes; un pedido, recién al aprobarse.
+const marcarFijo = (lote, id, renglon) => { if (renglon.fijoId) lote.set(doc(db, 'serviciosNoVino', idMarca(id)), { ...marcaDelFijo(renglon), por: usuario.uid, en: serverTimestamp() }); };
+export async function guardarCarga(id, { renglon, movimiento }) {
+  const lote = writeBatch(db);
+  crearRenglonEnLote(lote, id, renglon);
+  if (movimiento) crearEnLote(lote, { id, data: movimiento });
+  if (renglon.estado !== 'pendiente') marcarFijo(lote, id, renglon);
+  await lote.commit();
+}
+export async function anularRenglon(r, conMovimiento, motivo) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'familiaRenglones', r.id), marcaAnulado(motivo));
+  if (conMovimiento) lote.update(doc(db, 'movimientos', r.id), marcaAnulado(motivo));
+  if (r.fijoId) lote.update(doc(db, 'serviciosNoVino', idMarca(r.id)), quienYCuando());
+  await lote.commit();
+}
+const resuelto = (motivo) => ({ resuelto: { por: usuario.uid, en: serverTimestamp(), ...(motivo ? { motivo } : {}) } });
+export async function aprobarPedido(r, { cambios, movimiento }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'familiaRenglones', r.id), { ...cambios, ...resuelto() });
+  crearEnLote(lote, { id: r.id, data: movimiento });
+  marcarFijo(lote, r.id, r);
+  await lote.commit();
+}
+export const cerrarPedido = (id, como, motivo) => updateDoc(doc(db, 'familiaRenglones', id), { estado: como, ...resuelto(motivo) });
+
+// "Solo informativo" a deuda y al revés: se agrega un cambio, con quién y cuándo.
+export function convertirRenglon(r, a) {
+  const importado = r.importado && estado.familiaImportaciones.find((x) => x.id === r.importacionId);
+  const n = Object.keys((importado || r).cambios || {}).length + 1;
+  const cambio = { [`cambios.${n}`]: { a, por: usuario.uid, en: serverTimestamp(), ...(importado ? { fila: r.fila } : {}) } };
+  return importado ? updateDoc(doc(db, 'familiaImportaciones', r.importacionId), cambio) : updateDoc(doc(db, 'familiaRenglones', r.id), { tipo: a, ...cambio });
+}
+
+// Las de una persona, del servidor (Cobranzas no las tiene cargadas).
+export const importacionesDe = async (personaId) => docs(await getDocsFromServer(query(collection(db, 'familiaImportaciones'), where('personaId', '==', personaId))));
+// Con los grupos nuevos de la planilla, todo junto. Si ya existe ese id, las reglas la rechazan.
+export async function guardarImportacion(id, data, grupos) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'familiaImportaciones', id), { ...data, cambios: {}, creadoPor: usuario.uid, creadoEn: serverTimestamp() });
+  if (grupos) lote.update(doc(db, 'familiares', data.personaId), { grupos, ...firma() });
+  await lote.commit();
+}
+export const anularImportacion = (id) => updateDoc(doc(db, 'familiaImportaciones', id), marcaAnulado('Importación deshecha'));
 
 // Las liquidaciones que incluyen alguno de esos movimientos (hasta 30). Se pregunta al servidor y solo trae esas.
 export const liquidacionesCon = async (movimientoIds) =>
@@ -811,6 +920,7 @@ export async function historialDeContrato(id) {
 // ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:
 // si no tiene gastos, se leen todos los movimientos (se hace muy de vez en cuando).
 export async function personaConHistoria(personaId) {
+  if (await leerDelServidor('familiares', personaId)) return true;
   if (await hayAlguno('serviciosPagados', 'ownerId', personaId) || await hayAlguno('arreglos', 'ownerId', personaId)) return true;
   return figuraEnMovimientos(docs(await getDocsFromServer(collection(db, 'movimientos'))), personaId);
 }

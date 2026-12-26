@@ -6,6 +6,7 @@ import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/nego
 import { conCargos } from '../../domain/cargos.js';
 import { cantidadPorCobrar, resumenCobros } from '../../domain/cobranzas.js';
 import { COBROS_POR_MES } from '../../domain/caja.js';
+import { familiarDelContrato } from '../../domain/familia.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { leerCargos } from '../../services/datos.js';
 import { crearCobros } from '../../services/cobros.js';
@@ -52,7 +53,7 @@ export function vista({ d, params }) {
     const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null, p.cargos ? 'reintegros ' + $(sumaCargos(p)) : null].filter(Boolean).join(' + ');
     // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo.
     // Lo mismo uno que llegó al máximo de pagos sin completarse.
-    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES || (p.cobros || []).some((x) => x.adelanto)) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
+    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES || (p.cobros || []).some((x) => x.adelanto || x.cuentaCorriente)) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub" style="color:var(--warn-600);">${icon('alert')} actualización pendiente</div>` : '';
     const tramo = c ? tramoProporcional(c, p) : null;
     return `<tr>
@@ -65,7 +66,7 @@ export function vista({ d, params }) {
       <td class="tnum">${fdate(p.fechaPago)}${p.medio ? `<div class="cell-sub">${esc(p.medio)}</div>` : ''}</td>
       <td class="row-actions">${p.estado === 'Pagado'
         ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button><button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>`
-        : `${p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button>` : ''}${p.deudaCerrada ? '' : `<button class="btn btn-sm btn-primary" data-accion="cobrar" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${p.estado === 'Parcial' ? 'Seguir cobrando' : 'Cobrar'}</button>`}${deshacerParcial}`}</td>
+        : `${p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${icon('printer')}Recibo</button>` : ''}${p.deudaCerrada ? '' : `<button class="btn btn-sm btn-primary" data-accion="cobrar" data-id="${esc(p.id)}" data-p="${esc(periodo)}">${p.estado === 'Parcial' ? 'Seguir cobrando' : 'Cobrar'}</button>${familiarDelContrato(d.familiares, c) ? `<button class="btn btn-sm" data-accion="cargar-a-cuenta" data-id="${esc(p.id)}" data-p="${esc(periodo)}">Cargar a su cuenta corriente</button>` : ''}`}${deshacerParcial}`}</td>
     </tr>`;
   }).join('');
   return `
@@ -109,7 +110,7 @@ export function cobrosContratoHtml(d, c) {
 }
 
 // Busca el cobro por id (guardado o "a cobrar" armado desde el contrato), con sus cargos.
-function cobroPorId(d, id, periodo) {
+export function cobroPorId(d, id, periodo) {
   const delMes = cobrosDelMes(d.contratos, d.pagos, periodo, hoyIso(), d.cargos).find((x) => x.id === id);
   if (delMes) return delMes;
   const guardado = d.pagos.find((x) => x.id === id);

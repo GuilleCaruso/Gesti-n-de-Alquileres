@@ -3,6 +3,7 @@ import { coincide } from '../../domain/busqueda.js';
 import { compararTexto, nombreCompleto } from '../../domain/consultas.js';
 import { esc, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { todoParaPagar } from '../../domain/cierre.js';
+import { esMarcaDePago, familiarDe } from '../../domain/familia.js';
 import { diaArgentina } from '../../domain/hoy.js';
 import {
   armarNoVino, campoNumero, conServicio, DIA_POR_DEFECTO, eleccionDe, faltanConfigurar, nombreServicio, numeroDeCuenta, PAGA_SERVICIO, servicioDe, serviciosDe, textoVence, TIPOS_FIJOS,
@@ -11,17 +12,31 @@ import { actualizar, anularNoVino, datos, guardarNoVino } from '../../services/d
 import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar, lupa } from '../base.js';
 import { linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { cargaModal } from './familia.js';
 import { gastoModal } from './gastos.js';
 
+const avisoFamilia = (d) => (d.errorFamilia ? `<div class="note-banner">${icon('alert')}<div>No se pudieron leer los gastos fijos de las cuentas de la familia: acá pueden faltar. Revisá la conexión y volvé a entrar.</div></div>` : '');
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
 const NO_SE_LEYO = 'No se pudieron leer los servicios para pagar. Revisá la conexión y volvé a entrar.';
 
-// null: todavía no se leyó (nunca se dice "falta pagar" sin saber lo que ya se pagó)
-export const paraPagar = (d) => (d.serviciosListos && d.listo ? todoParaPagar({ propiedades: d.propiedades, contratos: d.contratos, gastos: d.gastosServicios, noVino: d.serviciosNoVino, boletasServicios: d.boletasServicios }, hoyIso()) : null);
+// null: todavía no se leyó (nunca se dice "falta pagar" sin saber lo que ya se pagó). Los gastos fijos de la familia, recién
+// con sus pedidos leídos: si no, se ofrecería pagar de nuevo algo ya pedido.
+export const paraPagar = (d) => (d.serviciosListos && d.listo ? todoParaPagar({ propiedades: d.propiedades, contratos: d.contratos, gastos: d.gastosServicios, noVino: d.serviciosNoVino, boletasServicios: d.boletasServicios, familiares: d.familiaLista && !d.errorFamilia ? d.familiares : [] }, hoyIso()) : null);
+
+// Un gasto fijo de las cuentas de la familia. Con el pago ya pedido, no se ofrece pagarlo otra vez.
+function filaFamilia(d, x, hoy) {
+  const pedido = d.pedidosFamilia.some((r) => r.fijoId === x.fijoId && r.periodoFijo === x.periodo);
+  const de = `data-clave="${esc(x.clave)}" data-periodo="${x.periodo}"`;
+  return `<div class="srv-fila" data-servicio="${esc(x.clave)}" data-mes="${x.periodo}">
+    <div class="srv-que"><b><a data-nav="/familia/${esc(x.personaId)}" style="cursor:pointer;">${esc(nombreCompleto(d.personas.find((p) => p.id === x.personaId)))}</a></b><span>${esc(x.nombre)} · cuentas de la familia</span></div>
+    <span class="badge badge-${x.atrasado ? 'danger' : 'warn'}">${esc(textoVence(x, hoy))}</span>
+    <div class="srv-botones">${pedido ? '<span class="badge badge-warn">Pendiente de aprobar</span>' : `<button class="btn btn-sm btn-primary" data-accion="servicio-pagar" ${de}>Cargar pago</button><button class="btn btn-sm" data-accion="servicio-no-vino" ${de}>${x.periodo === hoy.slice(0, 7) ? 'Este mes no vino' : `No vino en ${esc(periodoLabel(x.periodo).toLowerCase())}`}</button>`}</div></div>`;
+}
 
 function filaAviso(d, x) {
   const hoy = hoyIso();
   const dir = d.propiedades.find((p) => p.id === x.propertyId)?.direccion || '';
+  if (x.personaId) return filaFamilia(d, x, hoy);
   const datosBoton = `data-clave="${esc(x.clave)}" data-periodo="${x.periodo}"`;
   return `<div class="srv-fila" data-servicio="${esc(x.clave)}" data-mes="${x.periodo}">
     <div class="srv-que"><b>${linkPropiedad(d, x.propertyId)}</b><span>${esc(x.nombre)} · ${x.nro ? `N° de cuenta ${esc(x.nro)}` : 'sin N° de cuenta cargado'}${x.desocupada ? ' · desocupada: a cargo del propietario' : ''}</span></div>
@@ -36,8 +51,8 @@ const EN_TARJETA = 5;
 export function avisoServicios(d, id) {
   if (d.errorServicios) return `<div class="note-banner" id="${id}">${icon('alert')}<div>${NO_SE_LEYO}</div></div>`;
   const lista = paraPagar(d);
-  if (!lista?.length) return '';
-  return `<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab" data-nav="/servicios"><h2 class="section-title">Servicios para pagar (${lista.length})</h2></div>
+  if (!lista?.length) return avisoFamilia(d);
+  return `${avisoFamilia(d)}<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab" data-nav="/servicios"><h2 class="section-title">Servicios para pagar (${lista.length})</h2></div>
     ${lista.slice(0, EN_TARJETA).map((x) => filaAviso(d, x)).join('')}
     ${lista.length > EN_TARJETA ? `<button class="ini-link" data-nav="/servicios">Ver los ${lista.length} →</button>` : ''}</section>`;
 }
@@ -50,9 +65,9 @@ function vistaParaPagar(d) {
   const lista = paraPagar(d);
   if (!lista) return '<div class="empty-state">Cargando…</div>';
   const quien = (uid) => d.equipo.find((u) => u.uid === uid)?.nombre || '—';
-  const marcas = d.serviciosNoVino.filter((x) => !x.anulado).sort((a, b) => b.periodo.localeCompare(a.periodo));
+  const marcas = d.serviciosNoVino.filter((x) => !x.anulado && !esMarcaDePago(x)).sort((a, b) => b.periodo.localeCompare(a.periodo));
   const configurado = d.propiedades.some((p) => serviciosDe(p).length);
-  return `<div class="card card-pad" id="serviciosLista">${lista.length ? lista.map((x) => filaAviso(d, x)).join('')
+  return `${avisoFamilia(d)}<div class="card card-pad" id="serviciosLista">${lista.length ? lista.map((x) => filaAviso(d, x)).join('')
     : vacio('No hay servicios para pagar', configurado ? 'Cada uno aparece desde el día elegido y sigue hasta que se carga el pago.' : 'Todavía no se configuró ninguno: entrá en <b>Configurar</b> y elegí quién paga cada servicio.')}</div>
     ${marcas.length ? `<div class="section-title" style="margin:20px 0 10px;">Marcados como que no vinieron</div><div class="card card-pad" id="serviciosNoVinieron">${marcas.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${x.propertyId ? linkPropiedad(d, x.propertyId) : esc(x.nombre)}</b><span>${x.propertyId ? esc(x.nombre) + ' · ' : ''}${esc(periodoLabel(x.periodo).toLowerCase())} · lo marcó ${esc(quien(x.por))}${x.en ? ' el ' + isoATexto(diaArgentina(x.en)) : ''}</span></div>
       <button class="btn btn-sm" data-accion="servicio-si-vino" data-id="${esc(x.id)}">Deshacer</button></div>`).join('')}</div>` : ''}`;
@@ -195,6 +210,12 @@ export const acciones = {
     const x = avisoTocado(ds);
     if (!x) return;
     if (!d.caja?.fechaArranque) { aviso('Falta cargar la fecha de arranque de la caja en Configuración'); return; }
+    if (x.personaId) {
+      const f = familiarDe(d.familiares, x.personaId);
+      if (d.pedidosFamilia.some((r) => r.fijoId === x.fijoId && r.periodoFijo === x.periodo)) aviso('Ese pago ya está pedido: falta que lo apruebe el administrador');
+      else cargaModal(perfil, f, { concepto: x.nombre, grupo: f.fijos.find((y) => y.id === x.fijoId)?.grupo, fijo: { fijoId: x.fijoId, periodoFijo: x.periodo } });
+      return;
+    }
     gastoModal(d, perfil, { propertyId: x.propertyId, tipo: x.tipo, detalle: x.tipo === 'Otro' ? x.nombre : '', periodoServicio: x.periodo });
   },
   'servicio-no-vino': async ({ ds }) => {

@@ -1,7 +1,8 @@
 // Gastos de propiedades (los paga el propietario o se le cargan al inquilino): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
-import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, isoATexto, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
 import { agruparGastos, armarGasto, armarGastosComplejo, cuentasDeGasto, detalleDelGrupo, faltaRepartir, gastosDelMes, mesesParaCargo, partesIguales, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, textoFalta, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
+import { cuentaDeSuBanco, gastoDesdeSuBanco } from '../../domain/familia.js';
 import { mesConCobros } from '../../domain/cargos.js';
 import { mismoServicio } from '../../domain/servicios.js';
 import { compararTexto, contratoVigente, idPago, nombreCompleto } from '../../domain/consultas.js';
@@ -23,6 +24,8 @@ export const propietario = (d, ownerId) => {
   const p = d.personas.find((x) => x.id === ownerId);
   return p ? nombreCompleto(p) : 'Propietario sin datos';
 };
+const suBanco = (d, personaId) => `Banco de ${nombreCompleto(d.personas.find((x) => x.id === personaId)) || 'la familia'}`;
+const pagadoDesde = (d, perfil, g) => (g.pagadoPor ? suBanco(d, g.pagadoPor) : nombreCuenta(d, perfil, g.cuentaId));
 // una cuenta reservada al administrador no se le nombra al empleado
 export const nombreCuenta = (d, perfil, id) => cuentasVisibles(d.cuentas, perfil).find((c) => c.id === id)?.nombre || 'otra cuenta';
 
@@ -46,7 +49,7 @@ function fila(d, perfil, g) {
     <td class="tnum">${fdate(g.fecha)}</td>
     <td><div class="cell-title">${linkPropiedad(d, g.propertyId, direccion(d, g.propertyId))}</div><div class="cell-sub">${linkPropietario(d, g.ownerId, propietario(d, g.ownerId))}</div></td>
     <td>${esc(g.tipo)}${g.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${sub ? `<div class="cell-sub">${esc(sub)}</div>` : ''}</td>
-    <td>${esc(nombreCuenta(d, perfil, g.cuentaId))}</td>
+    <td>${esc(pagadoDesde(d, perfil, g))}</td>
     <td class="num tnum" ${g.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${exacto(g.monto, g.moneda)}</td>
     <td style="text-align:right;">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : ''}</td>
   </tr>`;
@@ -106,12 +109,15 @@ export const montar = () => verGastos(true);
 const opcion = ([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`;
 
 // Los campos comunes a "Nuevo gasto" y a "Pagar servicios de complejo"
-function camposGasto(d, perfil, { monto = 'Monto', detalle = 'Opcional' } = {}) {
+// `pagador`: { familiar }, si lo pagó desde su banco alguien con cuenta corriente: no se elige una cuenta nuestra.
+function camposGasto(d, perfil, { monto = 'Monto', detalle = 'Opcional', pagador } = {}) {
+  const cuentas = pagador ? ['ARS', 'USD'].map((m) => [m, `${suBanco(d, pagador.familiar.id)} (${m === 'USD' ? 'dólares' : 'pesos'})`])
+    : [['', 'Elegí la cuenta'], ...cuentasDeGasto(d.cuentas, perfil).map((c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '')])];
   return `<div class="field"><label for="gaTipo">Tipo</label><select id="gaTipo">${[['', 'Elegí el tipo'], ...TIPOS_GASTO.map((t) => [t, t])].map(opcion).join('')}</select></div>
       <div class="field"><label for="gaDetalle">Detalle</label><input id="gaDetalle" placeholder="${esc(detalle)}"></div>
       <div class="field"><label for="gaMonto">${monto} (sin puntos de miles)</label><input type="number" id="gaMonto" min="0" step="0.01" style="text-align:right;"></div>
       <div class="field"><label for="gaFecha">Fecha</label>${inputFecha('gaFecha', hoyIso())}</div>
-      <div class="field"><label for="gaCuenta">Pagado desde</label><select id="gaCuenta">${[['', 'Elegí la cuenta'], ...cuentasDeGasto(d.cuentas, perfil).map((c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '')])].map(opcion).join('')}</select></div>`;
+      <div class="field"><label for="gaCuenta">Pagado desde</label><select id="gaCuenta">${cuentas.map(opcion).join('')}</select></div>`;
 }
 const campoObs = '<div class="field" style="margin-top:12px;"><label for="gaObs">Observaciones</label><input id="gaObs" placeholder="Opcional"></div>';
 // lo que se lee igual en las dos ventanas
@@ -120,7 +126,7 @@ const leerCampos = (ahora, perfil) => ({
   obs: campo('gaObs'), usuario: perfil, fechaArranque: ahora.caja?.fechaArranque, hoy: hoyIso(),
 });
 
-// `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio, monto, obs, boleta { id, data } }.
+// `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio, monto, fecha, obs, boleta { id, data }, pagador { familiar, grupo } }.
 export function gastoModal(d, perfil, previo = {}) {
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:12px;">Nuevo gasto</div>
@@ -128,7 +134,7 @@ export function gastoModal(d, perfil, previo = {}) {
     ${previo.periodoServicio ? `<div class="page-sub" id="gaMesServicio" style="margin-bottom:12px;">Corresponde a ${esc(periodoLabel(previo.periodoServicio).toLowerCase())}.</div>` : ''}
     <div class="page-sub" id="gaAviso" style="display:none; margin-bottom:12px; color:var(--danger-600);">Esta propiedad no tiene propietario cargado: el gasto queda como "Sin asignar".</div>
     <div class="form-grid">
-      ${camposGasto(d, perfil)}
+      ${camposGasto(d, perfil, { pagador: previo.pagador })}
       <div class="field"><label for="gaQuien">¿Quién paga?</label><select id="gaQuien">${QUIEN_PAGA.map(opcion).join('')}</select><span class="cell-sub" id="gaQuienNota"></span></div>
       <div class="field" id="gaMesFila" style="display:none;"><label for="gaMes">Se le suma al alquiler de</label><select id="gaMes"></select></div>
     </div>
@@ -158,6 +164,7 @@ export function gastoModal(d, perfil, previo = {}) {
   quien.addEventListener('change', refrescarQuien);
   if (previo.tipo) box.querySelector('#gaTipo').value = previo.tipo;
   if (previo.monto) box.querySelector('#gaMonto').value = previo.monto;
+  if (previo.fecha) box.querySelector('#gaFecha').value = isoATexto(previo.fecha);
   if (previo.obs) box.querySelector('#gaObs').value = previo.obs;
   if (previo.detalle) box.querySelector('#gaDetalle').value = previo.detalle;
   if (previo.propertyId) { elegida.dispatchEvent(new Event('change')); box.querySelector('#gaMonto').focus(); } else refrescarQuien();
@@ -177,10 +184,12 @@ export function gastoModal(d, perfil, previo = {}) {
     if (previo.boleta && (!esElPrevio() || campo('gaQuien') !== 'propietario')) { aviso('Este gasto es el de la boleta que calculaste: no cambies la propiedad, el servicio ni quién paga. Si te equivocaste, cerrá la ventana y empezá de nuevo.'); return; }
     let armado;
     try {
+      const { pagador } = previo;
       armado = armarGasto({
-        ...leerCampos(ahora, perfil), gastoId, movimientoId, propiedad: propiedadDe(ahora, campo('gaPropiedad')), monto: numero('gaMonto'),
+        ...leerCampos(ahora, perfil), ...(pagador ? { cuenta: cuentaDeSuBanco(ahora.cuentas, campo('gaCuenta')) } : {}), gastoId, movimientoId, propiedad: propiedadDe(ahora, campo('gaPropiedad')), monto: numero('gaMonto'),
         aCargo: campo('gaQuien'), periodoCargo: campo('gaMes'), periodoServicio: mesDelServicio(), boletaServicioId: previo.boleta?.id,
       });
+      if (pagador) armado = gastoDesdeSuBanco({ armado, gastoId, ...pagador });
     } catch (e) { aviso(e.message); return; }
     boton.disabled = true;
     if (await intentar(() => guardarGasto({ gastoId, movimientoId, ...armado, boleta: previo.boleta }), 'Gasto guardado')) cerrarModal();
@@ -269,10 +278,10 @@ export async function frenadoPorCobros(g, aCargo = g.aCargo) {
   return false;
 }
 
-async function anular(d, perfil, id) {
-  const g = d.gastos?.find((x) => x.id === id);
+// También desde la cuenta corriente de quien lo pagó con su banco.
+export async function anularGastoSuelto(d, perfil, g) {
   if (!g || !puedeAnularGasto(g, d.cuentas, perfil) || await frenadoPorCobros(g)) return;
-  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''} Queda registrado como anulado.`,
+  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? ${g.pagadoPor ? `También se saca de la cuenta corriente de ${nombreCompleto(d.personas.find((x) => x.id === g.pagadoPor)) || 'quien lo pagó'}.` : `La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.`}${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''} Queda registrado como anulado.`,
     async () => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'); });
 }
 
@@ -299,5 +308,5 @@ export const acciones = {
   'pagar-complejo': ({ d, perfil }) => { if (d.caja?.fechaArranque) complejoModal(d, perfil); },
   'anular-complejo': ({ d, perfil, ds }) => anularComplejo(d, perfil, ds.id),
   'nuevo-gasto': ({ d, perfil }) => { if (d.caja?.fechaArranque) gastoModal(d, perfil); },
-  'anular-gasto': ({ d, perfil, ds }) => anular(d, perfil, ds.id),
+  'anular-gasto': ({ d, perfil, ds }) => anularGastoSuelto(d, perfil, d.gastos?.find((x) => x.id === ds.id)),
 };
