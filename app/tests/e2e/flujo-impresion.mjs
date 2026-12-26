@@ -57,7 +57,7 @@ async function documento(pg, partes) {
 const limpiar = (pg) => pg.evaluate(() => { document.getElementById('printArea').innerHTML = ''; });
 const hayImpresion = (pg) => pg.waitForSelector('#printArea .doc-page', { state: 'attached' });
 
-const app = await arrancar({ puerto: 5232, bloquearFuentes: true });
+const app = await arrancar({ puerto: 5232 });
 try {
   const pg = await app.nueva('admin');
 

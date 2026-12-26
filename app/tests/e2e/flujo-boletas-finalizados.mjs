@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador } from './navegador.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
 
@@ -29,7 +29,7 @@ try {
   await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
   await crearUsuario('laura@test.com', 'clave-emp-1', 'empBoletas1');
 
-  b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  b = await abrirNavegador();
   const errores = [];
   const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1366, height: 768 } });
   await ctx.addInitScript(() => {

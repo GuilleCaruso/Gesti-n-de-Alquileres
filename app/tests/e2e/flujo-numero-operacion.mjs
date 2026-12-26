@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador } from './navegador.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
 
@@ -34,7 +34,7 @@ try {
   for (let i = 0; i < 60; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
 
-  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const b = await abrirNavegador();
   const errores = [];
   const ctx = await b.newContext({ timezoneId: ZONA, viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   await ctx.addInitScript(() => { window.print = () => {}; });

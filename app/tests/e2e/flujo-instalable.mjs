@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { opcionesNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 
@@ -33,7 +34,7 @@ try {
   }
 
   // ---------- el chequeo de Chrome (en una ventana de incógnito no deja instalar: perfil guardado en disco) ----------
-  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'caruso-perfil-')), { timezoneId: ZONA, viewport: { width: 1366, height: 768 }, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'caruso-perfil-')), { timezoneId: ZONA, viewport: { width: 1366, height: 768 }, ...opcionesNavegador() });
   const pg = ctx.pages()[0] || await ctx.newPage();
   const errores = [];
   pg.on('pageerror', (e) => errores.push(e.message));

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { abrirMenuUsuario, irPorMenu } from './menu.mjs';
 
@@ -33,7 +33,7 @@ try {
   await crearUsuario('guillermo@test.com', 'clave-admin-1', 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2');
   const uidEmp = await crearUsuario('laura@test.com', 'clave-emp-1');
 
-  const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const b = await abrirNavegador();
   const errores = [];
   const nueva = async () => { const ctx = await b.newContext({ timezoneId: ZONA }); const pg = await ctx.newPage(); pg.on('pageerror', (e) => errores.push(e.message)); await pg.goto(URL); return pg; };
   const login = async (pg, email, clave) => { await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn'); };
