@@ -39,6 +39,7 @@ Nada por ahora.
 96. Cuentas de la familia: un técnico pagado desde el banco de alguien de la familia se carga como gasto "Otro", y un gasto de complejo pagado así va de a una propiedad. Lo que se cobra de deuda que vino de la planilla no pasa solo a honorarios. (26/12)
 97. Cuentas de la familia: las lecturas de las reglas por lote (tope 20) están calculadas, no medidas; si un cobro a cuenta corriente diera "sin permiso" en la base real, mirar eso primero. (26/12)
 98. Cuentas de la familia: en "Pagó algo de una propiedad desde su banco", si la fecha escrita no es válida, "Nuevo gasto" abre con la de hoy sin avisar. (26/12)
+99. Finalizar contrato: el empleado puede deshacerlo hasta 10 minutos después; más tarde lo reactiva el administrador. El día en que se publicó, una ventana abierta con la versión anterior no puede deshacer hasta recargar. (26/12)
 21. Gastos y arreglos pagados desde una cuenta donde el propietario no tiene plata no se compensan entre cuentas (se empareja al pagarle todo). (13/12)
 22. Un cobro del mes que viene registrado antes de aplicar el aumento conserva el monto con el que se guardó. (13/12)
 23. Si el flujo de aumentos se actualiza después de creado el caso de un mes, ese mes no sale el del día 25. (13/12)
@@ -119,6 +120,7 @@ Nada por ahora.
 87. Propietarios, vista del empleado: si una liquidación del mes incluye movimientos de cuentas solo del administrador, "Pagados con faltantes" y "Pagado" le quedan en "Cargando…". (19/12)
 86. Un cobro parcial que no supera los honorarios fijos, en un mes ya adelantado, aparece en la liquidación siguiente con neto $ 0. (16/12)
 92. Arreglos: que no se anule el pago de uno que está en una liquidación vigente lo controla la app (pregunta al abrir y al confirmar), no la base; igual que en los servicios de complejo. La base tampoco verifica que `fechaPago` sea la fecha del movimiento. (23/12)
+100. Reactivar contrato: que la propiedad no tenga otro contrato activo ni haya deudas o boletas de servicios pendientes lo controla la app (al abrir y al confirmar, contra el servidor), no la base. (26/12)
 
 ## Para volver atrás una versión
 
