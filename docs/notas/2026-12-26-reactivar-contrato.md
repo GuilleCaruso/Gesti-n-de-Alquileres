@@ -43,6 +43,8 @@
 
 - Que no haya otro contrato activo, deudas o boletas lo controla la app, no la base.
 - Al publicar, una ventana abierta con la versión anterior finaliza sin firma: ahí el Deshacer del empleado falla hasta recargar. Lo resuelve el administrador con "Reactivar contrato".
+- La base deja borrar `finalizadoFirma` de un finalizado (la app no lo hace). No da ningún permiso: solo se pierde ese Deshacer.
+- En un finalizado importado, sin `finalizadoEl` ni entrega, no se sabe cuándo se cerró: solo frenan las boletas de servicios que nombran a ese contrato.
 
 ## Pruebas
 
@@ -51,7 +53,7 @@
 
 ## Arquitecto
 
-ARQ
+APROBADO (una revisión, plan y diff juntos). Pidió sumar a la nota los dos últimos límites.
 
 ## /ponytail-debt
 
