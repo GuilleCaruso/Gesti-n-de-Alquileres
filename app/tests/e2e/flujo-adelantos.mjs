@@ -52,7 +52,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoAdelantos1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -79,7 +79,7 @@ try {
   }, { fecha: ARRANQUE, anterior: ANTERIOR, anio: hoy.getFullYear() });
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   const ficha = async () => { await ir(admin, `#/propietarios/${ids.ana}`); await admin.waitForSelector('#fichaSaldo'); };
   const cerrar = () => admin.click('#modalOverlay.show [data-cerrar]');
@@ -128,7 +128,7 @@ try {
 
   // ---------- el inquilino paga ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   const cobrar = async (carpeta, monto, operacion) => {
     await ir(emp, `#/cobranzas?p=${ANTERIOR}&q=${carpeta}`);
     await emp.locator(`#view tr:has-text("Calle") [data-accion="cobrar"]`).first().click();

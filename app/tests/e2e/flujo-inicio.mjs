@@ -1,4 +1,4 @@
-// Prueba de punta a punta de la nuevo Inicio (administrador y empleado).
+// Prueba de punta a punta del Inicio (administrador y empleado).
 // Corre contra los emuladores (auth + firestore): npm run test:e2e
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -51,7 +51,7 @@ try {
   const movimientos = (pg) => pg.evaluate(async () => { const m = await import('/src/services/datos.js'); const d = m.datos(); return { de: d.movimientosDe, n: d.movimientos ? d.movimientos.length : null }; });
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoInicio1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -106,31 +106,28 @@ try {
   await admin.waitForSelector('#inicioCajaTotal');
 
   // ---------- administrador ----------
-  const casa = admin.locator('.ini-head .casa');
-  ok('la casa de fondo se ve en la computadora', await casa.isVisible());
-  ok('el saludo y el mes', (await texto(admin, '.ini-head')).includes('Hola, guillermo') || (await texto(admin, '.ini-head')).includes('Hola,'));
+  ok('sin saludo grande, dibujo ni accesos rápidos', (await admin.locator('#view svg.casa, .ini-rapido, .ini-head').count()) === 0 && !(await admin.innerText('#view')).includes('Hola'));
   const tiles = await texto(admin, '.stat-grid');
-  ok('las 4 tarjetas de siempre: ' + tiles, ['Alquileres cobrados este mes', 'Inquilinos con deuda', 'Falta cobrar este mes', 'Aumentos pendientes'].every((t) => tiles.includes(t)) && tiles.includes('por cobrar'));
+  ok('las 4 tarjetas de siempre: ' + tiles, ['Alquileres cobrados', 'Inquilinos con deuda', 'Falta cobrar este mes', 'Aumentos pendientes'].every((t) => tiles.includes(t)) && tiles.includes('por cobrar') && tiles.includes('1 debe 2 meses o más'));
   const atencion = await texto(admin, '#inicioAtencion');
-  ok('atención inmediata: el deudor, el arreglo urgente y el contrato por terminar: ' + atencion, /Juan Perez/.test(atencion) && /Debe [23] meses · \$/.test(atencion) && atencion.includes('Olor a gas') && atencion.includes('Contrato N° 4587') && atencion.includes('En 12 días'));
+  ok('atención inmediata: solo el deudor, con meses y monto: ' + atencion, /Juan Perez/.test(atencion) && /Debe [23] meses, \$/.test(atencion) && !atencion.includes('Olor a gas') && !atencion.includes('4587'));
   const filasAtencion = await admin.locator('#inicioAtencion .ini-fila').count();
-  ok('máximo 5 filas', filasAtencion >= 3 && filasAtencion <= 5);
-  ok('lo más atrasado va primero', (await admin.locator('#inicioAtencion .ini-fila').first().innerText()).includes('Juan Perez'));
+  ok('una fila por deudor', filasAtencion === 1);
   await admin.locator('#inicioAtencion .ini-fila:has-text("Juan Perez")').click();
   await admin.waitForSelector('#filtroDeudores');
   ok('el deudor lleva a Deudores filtrado por su contrato', (await admin.inputValue('#filtroDeudores')) === '101' && (await admin.locator('#view tbody tr').count()) === 1 && (await texto(admin, '#view tbody')).includes('Casa A 100'));
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioAtencion .ini-fila');
-  await admin.locator('#inicioAtencion .ini-fila:has-text("Contrato N° 4587")').click();
+  ok('el contrato por terminar se avisa arriba: ' + await texto(admin, '#avisoContratos'), (await texto(admin, '#avisoContratos')).startsWith('1 contrato termina en los próximos 60 días'));
+  await admin.click('#avisoContratos a');
   await admin.waitForSelector('#filtroContratos');
-  ok('el contrato lleva a Contratos filtrado por su N°', (await admin.inputValue('#filtroContratos')) === '4587' && (await texto(admin, '#view tbody')).includes('Casa B 200') && (await admin.locator('#view tbody tr').count()) === 1);
+  ok('y lleva a Contratos, con los que terminan', (await admin.evaluate(() => location.hash)) === '#/contratos?filtro=porvencer' && (await texto(admin, '#view tbody')).includes('Casa B 200') && (await admin.locator('#view tbody tr').count()) === 1);
   await ir(admin, '#/inicio');
-  await admin.waitForSelector('#inicioArreglos .ini-arreglo');
-  ok('la tarjeta de Arreglos: urgente primero, con etapa y días', (await admin.locator('#inicioArreglos .ini-arreglo').first().innerText()).includes('Olor a gas') && (await texto(admin, '#inicioArreglos')).includes('1 urgente'));
-  const grafico = await admin.locator('#inicioGrafico .ini-barra').evaluateAll((els) => els.map((e) => e.getAttribute('title')));
-  ok('el gráfico tiene 6 meses, solo el anterior tiene lo cobrado: ' + grafico.join(' | '), grafico.length === 6 && grafico[4].includes('$ 400.000') && grafico.filter((t) => !t.includes('$ 0')).length === 1);
-  ok('el mes actual dice "hasta hoy"', (await texto(admin, '#inicioGrafico')).includes('hasta hoy') && (await texto(admin, '#inicioGrafico .ini-meses')).includes('(hoy)'));
-  ok('accesos rápidos del administrador', (await admin.locator('.ini-rapido').allInnerTexts()).join() === 'Cobranzas,Gastos,Arreglos,Contratos');
+  await admin.waitForSelector('#inicioArreglos .ini-fila');
+  ok('la tarjeta de Arreglos: urgente primero, con etapa y días', (await admin.locator('#inicioArreglos .ini-fila').first().innerText()).includes('Olor a gas') && (await texto(admin, '#inicioArreglos')).includes('1 urgente'));
+  const grafico = await admin.locator('#inicioGrafico .ini-mes').evaluateAll((els) => els.map((e) => e.getAttribute('title')));
+  ok('el gráfico empieza en el primer mes con cobros: ' + grafico.join(' | '), grafico.length === 2 && grafico[0].includes('$ 400.000') && grafico[1].endsWith('$ 0'));
+  ok('dice "hasta hoy" y marca el mes actual', (await texto(admin, '#inicioGrafico')).includes('hasta hoy') && (await admin.locator('#inicioGrafico .ini-mes').last().getAttribute('class')).includes('actual'));
 
   // ---------- caja y bancos ----------
   const totalInicio = () => texto(admin, '#inicioCajaTotal');
@@ -144,9 +141,9 @@ try {
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioCajaSel');
   await admin.selectOption('#inicioCajaSel', 'efectivo');
-  ok('Efectivo: solo la caja chica', (await totalInicio()) === '$ 50.000' && (await admin.locator('#inicioCaja .ini-cuentas .ini-linea').count()) === 1);
+  ok('Efectivo: solo la caja chica', (await totalInicio()) === '$ 50.000' && (await admin.locator('#inicioCaja .ini-cuentas:not(.ini-resumen) .ini-linea').count()) === 1);
   await admin.selectOption('#inicioCajaSel', 'bancos');
-  ok('Bancos y billeteras: banco, billetera y dólares, sin sumar monedas: ' + await totalInicio(), (await totalInicio()) === '$ 520.000 + US$ 700' && (await admin.locator('#inicioCaja .ini-cuentas .ini-linea').count()) === 3);
+  ok('Bancos y billeteras: banco, billetera y dólares, sin sumar monedas: ' + await totalInicio(), (await totalInicio()) === '$ 520.000 + US$ 700' && (await admin.locator('#inicioCaja .ini-cuentas:not(.ini-resumen) .ini-linea').count()) === 3);
   await admin.selectOption('#inicioCajaSel', { label: 'Banco Uno' });
   ok('una cuenta: su saldo', (await totalInicio()) === '$ 500.000');
   await admin.reload();
@@ -154,11 +151,11 @@ try {
   ok('la selección se recuerda al recargar', (await admin.inputValue('#inicioCajaSel')) === 'cuenta:' + ids.banco && (await totalInicio()) === '$ 500.000');
   await admin.locator('#inicioCaja .ini-link[data-nav^="/caja/"]').click();
   await admin.waitForSelector('#cajaSaldo');
-  ok('"Ver en Caja y bancos" abre la cuenta elegida y el saldo coincide', (await texto(admin, '#cajaSaldo .stat-value')) === '$ 500.000' && (await admin.evaluate(() => location.hash)) === '#/caja/' + ids.banco);
+  ok('"Ver detalle" abre la cuenta elegida y el saldo coincide', (await texto(admin, '#cajaSaldo .stat-value')) === '$ 500.000' && (await admin.evaluate(() => location.hash)) === '#/caja/' + ids.banco);
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioCajaSel');
   await admin.selectOption('#inicioCajaSel', 'todas');
-  ok('"Resumen del mes" lleva a Caja y bancos', await admin.locator('#inicioCaja [data-nav="/caja"]').count() === 2);
+  ok('con Todas, "Ver detalle" lleva a Caja y bancos', await admin.locator('#inicioCaja .ini-link[data-nav="/caja"]').count() === 1);
   await admin.screenshot({ path: SHOTS + '/inicio-admin-claro.png', fullPage: true });
   // los movimientos se leen una vez y se conservan mientras dure la sesión
   await ir(admin, '#/cobranzas');
@@ -174,36 +171,35 @@ try {
   await admin.setViewportSize({ width: 390, height: 800 });
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#inicioCajaSel');
-  ok('en el celular la casa se oculta y no hay scroll de costado', !(await casa.isVisible()) && (await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)));
+  ok('en el celular no hay scroll de costado', await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await admin.screenshot({ path: SHOTS + '/inicio-admin-celular.png', fullPage: true });
 
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
-  await emp.waitForSelector('#inicioArreglos .ini-arreglo');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
+  await emp.waitForSelector('#inicioArreglos .ini-fila');
   const todo = await texto(emp, '.content');
   ok('el empleado no ve ningún monto: ' + todo.slice(0, 300), !todo.includes('$') && !todo.includes('US$'));
-  ok('ni la caja, ni el gráfico, ni el aviso de copia', (await emp.locator('#inicioCaja, #inicioGrafico, #inicioPorPagar').count()) === 0 && !todo.includes('copia de seguridad') && !todo.includes('Caja sin configurar'));
+  ok('ni la caja, ni el gráfico, ni el aviso de copia', (await emp.locator('#inicioCaja, #inicioGrafico, #inicioPorPagar').count()) === 0 && !/copia de seguridad/i.test(todo) && !todo.includes('Caja sin configurar'));
   const tilesEmp = await texto(emp, '.stat-grid');
   ok('la tercera tarjeta es "Arreglos abiertos": ' + tilesEmp, tilesEmp.includes('Arreglos abiertos') && tilesEmp.includes('2') && tilesEmp.includes('1 urgente') && !tilesEmp.includes('Falta cobrar'));
-  ok('la tarjeta de Arreglos va primero', await emp.evaluate(() => document.querySelector('.ini-grid').firstElementChild.id === 'inicioArreglos'));
-  const deudores = await texto(emp, '#inicioDeudores');
+  ok('Atención inmediata y Arreglos, en ese orden', await emp.evaluate(() => [...document.querySelector('.ini-doble').children].map((x) => x.id).join() === 'inicioAtencion,inicioArreglos'));
+  const deudores = await texto(emp, '#inicioAtencion');
   ok('inquilinos con deuda: meses, sin plata: ' + deudores, /Juan Perez/.test(deudores) && /Debe [23] meses/.test(deudores) && !deudores.includes('$'));
   const terminar = await texto(emp, '#inicioPorTerminar');
-  ok('contratos por terminar: fin de contrato, no día de pago: ' + terminar, terminar.includes('N° 4587 · Casa B 200') && terminar.includes('Termina el') && terminar.includes('En 12 días'));
-  ok('accesos rápidos del empleado', (await emp.locator('.ini-rapido').allInnerTexts()).join() === 'Cobranzas,Gastos,Arreglos,Propietarios');
+  ok('contratos por terminar: fin de contrato, no día de pago: ' + terminar, terminar.includes('Casa B 200 N° 4587.') && terminar.includes('Termina el') && terminar.includes('En 12 días'));
   ok('el empleado no lee los movimientos en Inicio', (await movimientos(emp)).n === null);
   await ir(emp, '#/caja');
   await emp.waitForSelector('#view table');
   await ir(emp, '#/inicio');
-  await emp.waitForSelector('#inicioArreglos .ini-arreglo');
+  await emp.waitForSelector('#inicioArreglos .ini-fila');
   ok('ni al volver de Caja y bancos', (await movimientos(emp)).n === null);
   await emp.screenshot({ path: SHOTS + '/inicio-empleado-claro.png', fullPage: true });
   await cambiarTema(emp);
   await emp.screenshot({ path: SHOTS + '/inicio-empleado-oscuro.png', fullPage: true });
   await emp.setViewportSize({ width: 390, height: 800 });
   await ir(emp, '#/inicio');
-  await emp.waitForSelector('#inicioArreglos .ini-arreglo');
+  await emp.waitForSelector('#inicioArreglos .ini-fila');
   ok('el empleado en el celular: sin scroll de costado', await emp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await emp.screenshot({ path: SHOTS + '/inicio-empleado-celular.png', fullPage: true });
 

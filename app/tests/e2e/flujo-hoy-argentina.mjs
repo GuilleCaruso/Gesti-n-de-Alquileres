@@ -35,7 +35,7 @@ try {
   const reloj = await pg.evaluate(() => ({ iso: new Date().toISOString(), dia: new Date().getDate(), zona: Intl.DateTimeFormat().resolvedOptions().timeZone }));
   ok('la prueba parte de la PC en Madrid, ya en el 01/01/2027: ' + JSON.stringify(reloj), reloj.zona === 'Europe/Madrid' && reloj.dia === 1 && reloj.iso.startsWith('2027-01-01'));
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
 
   await pg.evaluate(async () => {
     const m = await import('/src/services/datos.js');

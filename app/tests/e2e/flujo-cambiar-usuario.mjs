@@ -38,12 +38,12 @@ try {
     };
   });
   await pg.reload();
-  await pg.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await pg.waitForSelector('#inicioTitulo:has-text("Laura")');
   const texto = (sel) => pg.locator(sel).innerText();
   const capa = () => pg.locator('#capaSalida').count();
   const entrar = async (u) => {
     await pg.fill('#loginEmail', u.email); await pg.fill('#loginClave', u.clave); await pg.click('#loginBtn');
-    await pg.waitForSelector('.page-title:has-text("Hola")');
+    await pg.waitForSelector('#inicioTitulo');
   };
   const cambiar = async () => { await abrirMenuUsuario(pg); await pg.click('#cambiarBtn'); };
   const lista = () => pg.$$eval('.reciente', (bs) => bs.map((b) => [...b.children].map((x) => x.textContent).join(' / ')));
@@ -103,7 +103,7 @@ try {
 
   // ---------- entra Nicolás ----------
   await entrar(NICO);
-  ok('entra el segundo empleado', (await texto('.page-title')).includes('Nicolás'));
+  ok('entra el segundo empleado', (await texto('#inicioTitulo')).includes('Nicolás'));
   await pg.click('#caruBtn');
   await pg.waitForSelector('#caruPanel.show [data-car-tab="hoy"][aria-selected="true"]');
   await cuandoSeVea(() => texto('#caruPanel'), (t) => !t.includes('Cargando'));
@@ -120,7 +120,7 @@ try {
   // ---------- vuelve Laura: dos clics y la contraseña ----------
   await pg.click('.reciente >> nth=1');
   await pg.keyboard.type(LAURA.clave); await pg.keyboard.press('Enter');
-  await pg.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await pg.waitForSelector('#inicioTitulo:has-text("Laura")');
   ok('con el mail de la lista alcanza la contraseña', true);
   await abrirMenuUsuario(pg); await pg.click('#salirBtn'); await pg.waitForSelector('#loginEmail');
   await pg.click('[data-quitar="laura@test.com"]');
@@ -155,7 +155,7 @@ try {
   await otra.goto(`http://127.0.0.1:${PUERTO}/#/personas?q=Juan`);
   const segunda = await otra.context().newPage();
   await segunda.goto(`http://127.0.0.1:${PUERTO}/`);
-  await segunda.waitForSelector('.page-title:has-text("Hola")');
+  await segunda.waitForSelector('#inicioTitulo');
   await abrirMenuUsuario(segunda); await segunda.click('#salirBtn');
   await otra.waitForSelector('#loginEmail');
   ok('si se sale en otra pestaña, esta también queda limpia', (await otra.evaluate(() => location.hash)) === '');
@@ -174,7 +174,7 @@ try {
   await otra.screenshot({ path: (process.env.SHOTS || tmpdir()) + '/ingreso-celular.png', fullPage: true });
   await otra.click('.reciente >> nth=0');
   await otra.fill('#loginEmail', LAURA.email); await otra.fill('#loginClave', LAURA.clave); await otra.click('#loginBtn');
-  await otra.waitForSelector('.page-title:has-text("Hola")');
+  await otra.waitForSelector('#inicioTitulo');
   await abrirMenuUsuario(otra);
   ok('en el celular el menú tiene "Cambiar de usuario" y entra en la pantalla', await otra.locator('#cambiarBtn').isVisible() && (await ancho()) <= 375);
   await otra.click('#cambiarBtn'); await otra.waitForSelector('#loginEmail');

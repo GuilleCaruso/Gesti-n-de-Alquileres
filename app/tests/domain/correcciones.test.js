@@ -1,7 +1,7 @@
 // Correcciones de la revisión general: una prueba por punto (el número es el del informe).
 import { describe, expect, test } from 'vitest';
 import { pendienteActualizacion } from '../../src/domain/negocio.js';
-import { atencionInmediata, contratosPorTerminar, deudoresSinMontos } from '../../src/domain/inicio.js';
+import { atencionInmediata, contratosPorTerminar } from '../../src/domain/inicio.js';
 import { numeroALetras } from '../../src/domain/formato.js';
 import { cobradoPorMes } from '../../src/domain/inicio.js';
 import { compararDeuda } from '../../src/domain/consultas.js';
@@ -125,10 +125,10 @@ describe('B8 · desde Inicio se llega al contrato exacto', () => {
   const deudas = [{ contrato, moneda: 'ARS', saldo: 10, items: [{ periodo: '2026-11' }] }];
   const base = { personas: [], propiedades: [], hoy: '2026-12-10' };
   test('los enlaces llevan el N° exacto', () => {
-    const atencion = atencionInmediata({ ...base, deudas, arreglos: [], contratos: [contrato] }).map((x) => x.nav);
+    const atencion = atencionInmediata({ ...base, deudas, conMontos: true }).map((x) => x.nav);
     expect(atencion).toContain('/deudores?q=1&n=1');
-    expect(atencion).toContain('/contratos?filtro=porvencer&q=1&n=1');
-    expect(deudoresSinMontos({ ...base, deudas })[0].nav).toBe('/deudores?q=1&n=1');
+    // el empleado, sin montos, va al mismo lugar
+    expect(atencionInmediata({ ...base, deudas, conMontos: false })[0].nav).toBe('/deudores?q=1&n=1');
     expect(contratosPorTerminar({ ...base, contratos: [contrato] })[0].nav).toBe('/contratos?filtro=porvencer&q=1&n=1');
   });
 });

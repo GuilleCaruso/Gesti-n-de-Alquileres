@@ -50,7 +50,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoCargos1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -97,7 +97,7 @@ try {
   // se vuelve a entrar: escribiendo apenas se abre la app, el emulador a veces deja a ese oyente con la foto anterior
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   // ---------- frenos de borrado ----------
   await ir(admin, `#/propiedades/${ids.casaVieja}?tab=contrato`);
@@ -123,7 +123,7 @@ try {
 
   // ---------- gasto de luz a cargo del inquilino (lo carga el empleado) ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   const nuevoGasto = async (pg, propiedad, { tipo, monto, paga }) => {
     await ir(pg, '#/gastos');
     await pg.click('[data-accion="nuevo-gasto"]');

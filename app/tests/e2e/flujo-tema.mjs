@@ -53,7 +53,7 @@ try {
   const luz = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return (r + g + b) / 3; };
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1', { colorScheme: 'dark' });
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoTema1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -102,7 +102,7 @@ try {
   }, { fecha: ARRANQUE, periodo: PERIODO, anio: hoy.getFullYear() });
   await ir(admin, "#/inicio");
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   // ---------- el buscador global encuentra un DNI escrito sin puntos ----------
   // los resultados se calculan al escribir, una sola vez: se escribe recién cuando las personas ya llegaron
@@ -190,7 +190,7 @@ try {
   await pantallas(admin, 'admin');
   await ir(admin, '#/inicio');
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   ok('el empleado también tiene el botón', (await emp.locator('#temaBtn').count()) === 1);
   await cambiarTema(emp);
   ok('y funciona', (await tema(emp)) === 'dark');

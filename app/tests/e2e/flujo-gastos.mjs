@@ -56,7 +56,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoGastos1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -126,7 +126,7 @@ try {
 
   // ---------- el empleado carga un gasto de luz en una propiedad sin inquilino ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await irPorMenu(emp, '/gastos');
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay gastos")');
   await abrirAlta(emp);

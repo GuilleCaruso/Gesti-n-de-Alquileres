@@ -57,7 +57,7 @@ try {
   const texto = (pg, sel) => pg.locator(sel).innerText();
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoCorr1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -134,7 +134,7 @@ try {
 
   // ---------- M4: un rechazo de la base no se disfraza de falta de conexión ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola")');
+  await emp.waitForSelector('#inicioTitulo');
   await emp.evaluate(async () => {
     const { intentar } = await import('/src/ui/base.js');
     const m = await import('/src/services/datos.js');
@@ -177,7 +177,7 @@ try {
   // ---------- M8: qué es "cobrado" en cada pantalla ----------
   await ir(admin, '#/');
   await admin.waitForSelector('#inicioGrafico');
-  ok('M8: Inicio aclara que es por fecha de pago', (await texto(admin, '#inicioGrafico h2')).includes('por fecha de pago'));
+  ok('M8: Inicio aclara que es por fecha de pago', (await texto(admin, '#inicioGrafico .ini-titulo')).includes('por fecha de pago'));
   await ir(admin, '#/cobranzas');
   await admin.waitForSelector('#view .stat-grid');
   ok('M8: Cobranzas aclara que es por mes de alquiler', (await texto(admin, '#view .stat-grid')).toLowerCase().includes('cobrado de este mes de alquiler'));
@@ -224,7 +224,7 @@ try {
     const perfil = (rol) => ({ rol, activo: true, nombre: 'X', uid: 'x' });
     return vistaInicio(perfil('admin'), d) + vistaInicio(perfil('empleado'), d);
   });
-  ok('B6: no dice "meses anteriores"', !/meses anteriores/i.test(textosDeuda) && textosDeuda.includes('Alquileres vencidos sin pagar') && textosDeuda.includes('Nadie tiene alquileres vencidos'));
+  ok('B6: no dice "meses anteriores"', !/meses anteriores/i.test(textosDeuda) && textosDeuda.includes('Inquilinos con deuda') && textosDeuda.includes('Nadie tiene alquileres vencidos'));
 
   // ---------- B7: un contrato ya vencido "venció", no "termina" ----------
   await admin.evaluate(async ({ ownerId, tenantId, fin, anio }) => {

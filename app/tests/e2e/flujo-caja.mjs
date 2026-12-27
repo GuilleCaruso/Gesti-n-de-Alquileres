@@ -51,7 +51,7 @@ try {
   const texto = (pg, sel) => pg.locator(sel).innerText();
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoCaja1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -144,7 +144,7 @@ try {
 
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await irPorMenu(emp, '/caja');
   await emp.waitForSelector('#view tr:has-text("Banco de prueba")');
   const vistaEmp = await texto(emp, '#view');

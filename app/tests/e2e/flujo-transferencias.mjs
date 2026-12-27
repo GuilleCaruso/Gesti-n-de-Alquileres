@@ -51,7 +51,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoTransf1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -184,7 +184,7 @@ try {
 
   // ---------- empleado ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await ir(emp, '#/caja');
   await emp.waitForSelector('#view tr:has-text("Banco A")');
   ok('el empleado no tiene retiro de honorarios', (await emp.locator('[data-accion="retirar-honorarios"]').count()) === 0);

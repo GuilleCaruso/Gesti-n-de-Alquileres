@@ -57,7 +57,7 @@ try {
   const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   const alta = async (uid, nombre) => {
     await ir(admin, '#/usuarios');
     await admin.fill('#nuUid', uid); await admin.fill('#nuNombre', nombre);
@@ -90,7 +90,7 @@ try {
   await admin.screenshot({ path: SHOTS + '/carmencita-grupos.png', fullPage: true });
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola")');
+  await emp.waitForSelector('#inicioTitulo');
   ok('la empleada lee los grupos', (await grupos(emp)).administracion.miembros.join() === 'empleadaCaru1');
   const equipo = await enApp(emp, async () => (await (await import('/src/services/usuarios.js')).listarUsuarios()).map((u) => u.nombre));
   ok('la empleada lee los perfiles del equipo: ' + equipo.join(', '), equipo.includes('Laura') && equipo.includes('Pedro') && equipo.length === 3);
@@ -351,7 +351,7 @@ try {
     await emp.reload();
     const x = await cuandoSeVea(async () => { const r = await fetch('http://127.0.0.1:8080/v1/projects/demo-caruso/databases/(default)/documents/config/caru', { headers: { Authorization: 'Bearer owner' } }); return (await r.json()).fields.ultimaCorrida.stringValue; }, (v) => v === dia());
     await admin.goto(BASE);
-    await admin.waitForSelector('.page-title:has-text("Hola")');
+    await admin.waitForSelector('#inicioTitulo');
     return x;
   };
   ok('la empleada corre el motor y anota el día', (await atrasar()) === dia());

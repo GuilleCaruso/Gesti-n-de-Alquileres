@@ -39,7 +39,7 @@ try {
     pg.on('pageerror', (e) => errores.push(e.message));
     await pg.goto(BASE);
     await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
-    await pg.waitForSelector('.page-title:has-text("Hola")');
+    await pg.waitForSelector('#inicioTitulo');
     return pg;
   };
   const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };

@@ -48,7 +48,7 @@ try {
   pg.on('pageerror', (e) => errores.push(e.message));
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
   const ir = async (ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const texto = async (sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
   const hasta = (sel, que) => cuandoSeVea(() => texto(sel), (t) => t.includes(que));

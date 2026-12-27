@@ -67,7 +67,7 @@ Nada por ahora.
 42. Diferencia del redondeo (va a honorarios): si ningún cobro de la liquidación dejó honorarios, se ve en el total pero en ninguna línea de propiedad. Si después se deshace un cobro, el ajuste queda y lo absorbe la liquidación siguiente (o se va al anularla). (14/12)
 43. Liquidaciones emitidas con "Redondeo" y "A pagar" a la vista (antes de que la diferencia pasara a honorarios): dejaron en el saldo del propietario unos pesos a favor o en contra, que entran como "Saldo anterior" en la siguiente. Una que redondeó a $ 0 sigue "Emitida" sin nada que pagar. No se migran. (14/12)
 44. En esas mismas, si quedan "Incluida en la N° X", el "falta" se muestra contra el importe redondeado; a la siguiente pasa el neto menos lo pagado. (14/12)
-45. El aviso de Inicio también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
+45. "Para confirmar", en Inicio, también muestra liquidaciones viejas que se pagaron por fuera de la app: se van registrando el pago (o anulándolas). (14/12)
 46. El administrador ahora lee además las liquidaciones al entrar en Inicio: suma al cupo diario de Firestore. (14/12)
 
 89. Servicios de complejo: hasta 5 propiedades por pago (más, en varios pagos). Es un margen calculado sobre el límite de Firebase de 20 lecturas por lote, `getAfter()` incluido; no se midió en un proyecto real. Reemplaza la prueba manual en caruso-pruebas, por decisión de Mariano. (23/12)

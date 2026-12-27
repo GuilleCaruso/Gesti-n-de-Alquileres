@@ -48,7 +48,7 @@ try {
 
   // ---------- el botón de Configuración ----------
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
   await pg.evaluate(() => { location.hash = '#/configuracion'; });
   await pg.waitForSelector('#cfgInstalacion > *');
   // el navegador de las pruebas puede ofrecerlo solo o no: se simula el ofrecimiento para ver el botón
