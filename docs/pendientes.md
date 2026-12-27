@@ -33,7 +33,8 @@ Nada por ahora.
 
 ## Límites que pueden verse en el uso normal
 
-20. Con datos escritos en una ventana, un clic afuera (salvo sobre el círculo de usuario) la cierra sin preguntar. Es general, no solo de cambiar de usuario: conviene tratarlo aparte. (15/12)
+103. Si un guardado tarda y mientras tanto se cierra su ventana y se abre otra, al terminar puede cerrar la segunda. Es de antes; ahora la pregunta avisa que se está guardando. (26/12)
+104. Usuarios → grupo Administración: si llega un dato mientras se eligen los miembros, las tildes sin guardar se pierden. (26/12)
 94. Servicios para pagar: con dos boletas del mismo servicio en un mes, la primera que se carga resuelve el aviso; y se mira hasta 12 meses atrás. (26/12)
 95. Calculadora de boletas: solo en pesos; y "Cargar pago" desde Servicios para pagar no cierra el seguimiento del inquilino que se fue (para eso, "Calcular boleta"). (26/12)
 96. Cuentas de la familia: un técnico pagado desde el banco de alguien de la familia se carga como gasto "Otro", y un gasto de complejo pagado así va de a una propiedad. Lo que se cobra de deuda que vino de la planilla no pasa solo a honorarios. (26/12)

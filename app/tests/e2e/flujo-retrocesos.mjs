@@ -57,6 +57,14 @@ async function recorrido(quien, ancho) {
   await atras(pg);
   ok(t('y Atrás la cierra'), !(await abierta(pg)) && (await lugar(pg)) === n2);
 
+  // termina de guardar mientras se pregunta: se cierran la pregunta y la ventana, y no queda nada colgado
+  await pg.click('[data-accion="nueva-persona"]'); await espera(pg);
+  await pg.fill('#peNombre', 'Tarda en guardar');
+  await atras(pg);
+  const preguntaba = await pregunta(pg);
+  await pg.evaluate(async () => (await import('/src/ui/base.js')).cerrarModal()); await espera(pg);
+  ok(t('si termina de guardar mientras se pregunta, se cierra todo'), preguntaba === 1 && !(await abierta(pg)) && (await pregunta(pg)) === 0 && (await lugar(pg)) === n2 && (await hash(pg)) === '#/personas');
+
   // desde una ventana se pasa a otra pantalla: la ventana no queda en el medio
   await pg.evaluate(async () => { const b = await import('/src/ui/base.js'); b.abrirModal('<div class="section-title">Prueba</div><button data-cerrar data-nav="/gastos" id="irme">Ir</button>'); }); await espera(pg);
   await pg.click('#irme'); await quieta(pg);
@@ -125,6 +133,17 @@ async function recorrido(quien, ancho) {
   ok(t('una ventana cerrada no se alcanza con el teclado'), await pg.evaluate(() => getComputedStyle(document.getElementById('modalOverlay')).visibility === 'hidden'
     && getComputedStyle(document.getElementById('caruFondo')).visibility === 'hidden'));
 
+  // ---- cobrar: la ventana del cobro y la del recibo usan una sola entrada, y al cerrar no queda ninguna
+  const contrato = quien === 'administrador' ? 'con04' : 'con05';
+  await ir(pg, '#/cobranzas');
+  const nCobro = await lugar(pg);
+  await pg.click(`#view [data-accion="cobrar"][data-id^="${contrato}"]`); await espera(pg);
+  await pg.selectOption('#coMedio', 'Efectivo'); await pg.click('#coOk');
+  await pg.waitForSelector('#modalOverlay.show:not(:has(#coOk)) [data-cerrar]'); await espera(pg);
+  ok(t('el recibo que se abre al cobrar usa la misma entrada'), (await lugar(pg)) === nCobro + 1);
+  await atras(pg);
+  ok(t('y Atrás lo cierra y se queda en Cobranzas'), !(await abierta(pg)) && (await hash(pg)) === '#/cobranzas' && (await lugar(pg)) === nCobro);
+
   // ---- 4. volver a donde se estaba
   await ir(pg, '#/cobranzas?p=2026-11&q=nogales');
   await pg.locator('#view a[data-nav^="/propiedades/pro03"]').first().click(); await quieta(pg);
@@ -174,6 +193,9 @@ async function recorrido(quien, ancho) {
   await atras(pg);
   ok(t('Entrada con cambios: Atrás pregunta una vez y no se va'), (await pg.locator('#capaSalidaEntrada').count()) === 1 && (await hash(pg)).startsWith('#/entrada/nueva') && (await lugar(pg)) === nEnt);
   await pg.click('#entSalirQuedar'); await espera(pg);
+  await pg.evaluate(async () => (await import('/src/ui/base.js')).confirmar('¿Seguro?', () => {})); await espera(pg);
+  await atras(pg);
+  ok(t('Entrada con una ventana abierta: Atrás cierra la ventana y no pregunta por la entrada'), !(await abierta(pg)) && (await pg.locator('#capaSalidaEntrada').count()) === 0 && (await pg.inputValue('#entP1Dir')) === 'Calle de Prueba 1' && (await lugar(pg)) === nEnt);
   ok(t('Entrada: "Quedarse" deja todo igual'), (await pg.locator('#entWizard').count()) === 1 && (await lugar(pg)) === nEnt);
   await atras(pg); await pg.click('#entSalirDescartar'); await quieta(pg);
   ok(t('Entrada: descartar va a la pantalla anterior'), (await hash(pg)) === '#/gastos' && (await pg.locator('#capaSalidaEntrada').count()) === 0);
