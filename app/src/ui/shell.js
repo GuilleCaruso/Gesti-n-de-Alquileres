@@ -9,7 +9,7 @@ import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
 import { alcanzables, cerrarCapa, enterEnFila, escucharToques, fijarPerfil, modalAbierto, hoyIso, pedirCerrar, periodoActual, recordarFoco, tabAdentro, teclaEnCapa, ventanaConDatos } from './base.js';
 import { cambiarDireccion, direccionActual, iniciarHistorial, navegar, reponerPosicion, volverA } from './historial.js';
-import { esPropietario, leerRuta as leerHash, nombrePantalla } from '../domain/rutas.js';
+import { esPropietario, leerRuta as leerHash, mismaPantalla, nombrePantalla } from '../domain/rutas.js';
 import { icon } from './icons.js';
 import { montarBotonTema } from './tema.js';
 import { lupa } from './piezas.js';
@@ -318,13 +318,15 @@ export function montarShell(root, perfil) {
   root.querySelector('#cambiarBtn').addEventListener('click', () => pedirSalir('Cambiar de usuario'));
   root.querySelector('#salirBtn').addEventListener('click', () => pedirSalir('Salir'));
 
+  let enPantalla = location.hash;
   iniciarHistorial({
     pantalla(cambia) {
       cerrarCapa();
       entrada.cerrarCapaSalidaEntrada();
       menus.cerrar();
       render(true);
-      if (cambia) entrar(document.getElementById('view'));
+      if (cambia && !mismaPantalla(enPantalla, location.hash)) entrar(document.getElementById('view'));
+      enPantalla = location.hash;
     },
     frenar: (hash) => (entrada.debePreguntarSalidaEntrada(hash) ? entrada.confirmarSalidaEntrada : null),
   });

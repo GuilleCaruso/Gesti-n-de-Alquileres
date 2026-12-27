@@ -31,6 +31,7 @@ const anotar = (pg) => pg.evaluate(() => {
 });
 
 try {
+  await escribir('arreglos/arr90', { propertyId: 'pro03', ownerId: 'per01', contractId: null, descripcion: 'Seña $ 1.000 y $ a confirmar', especialista: '', urgente: false, etapa: 'Pendiente', costo: 0, moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: '2026-12-05', obs: '', historial: [] });
   await escribir('familiares/per12', { tipo: 'corriente', activo: true, grupos: [], fijos: [] });
   for (const [quien, ancho] of [['admin', 1280], ['laura', 390]]) {
     const t = (n) => `${quien} ${ancho}: ${n}`;
@@ -44,6 +45,20 @@ try {
     ok(t('… la dirección de la propiedad'), (await titulo('#/propiedades/pro02')).includes(DIRECCION_LARGA));
     ok(t('… y el nombre de la persona'), (await titulo('#/propietarios/per01')).includes('Ana Ejemplo'));
 
+    // ---------- un "$" suelto en un texto no traba la pantalla ----------
+    // un texto que se cambia por otro igual volvería a avisar sin fin y congelaría la página
+    const responde = (hacer) => Promise.race([(async () => { await hacer(); return pg.evaluate(() => true); })().catch(() => false), new Promise((r) => setTimeout(r, 8000, false))]);
+    const pagina = await responde(async () => {
+      if (ancho < 600) await pg.click('#lupaBtn');
+      for (const texto of ['$ ', '$ hola', 'pagó $ 1.000 y $ a confirmar']) { await pg.fill('#buscadorGlobal', texto); await pg.waitForTimeout(150); }
+      await pg.fill('#buscadorGlobal', ''); await pg.keyboard.press('Escape');
+    });
+    ok(t('escribir "$ " en el buscador no traba la app'), pagina);
+    if (!pagina) throw new Error('La página quedó trabada');
+    await ir(pg, '#/arreglos?t=pendientes');
+    const sena = pg.locator('#view tr', { hasText: 'Seña' }).first();
+    ok(t('un texto guardado con "$" con y sin número se lee entero'), (await sena.innerText()).includes('Seña $ 1.000 y $ a confirmar') && (await sena.locator('.monto', { hasText: '$ 1.000' }).count()) === 1);
+
     // ---------- entrada de la pantalla ----------
     const entradas = () => pg.evaluate(() => window.entradas);
     let antes = await entradas();
@@ -55,6 +70,11 @@ try {
     await pg.fill('#filtroPersonas', 'ana');
     await quieta(pg);
     ok(t('ni los datos que llegan ni un filtro la mueven'), await entradas() === antes);
+    await ir(pg, '#/aumentos');
+    antes = await entradas();
+    await pg.click('[data-nav="/aumentos?ver=todos"], .pill:has-text("Todos los contratos")');
+    await quieta(pg);
+    ok(t('ni una pestaña que suma un paso al historial'), await entradas() === antes);
     const dura = await pg.evaluate(() => { const v = document.getElementById('view'); v.classList.add('entra'); const s = getComputedStyle(v).animationDuration; v.classList.remove('entra'); return parseFloat(s); });
     ok(t(`la entrada es corta (${dura} s)`), dura > 0 && dura <= 0.2);
     await pg.emulateMedia({ reducedMotion: 'reduce' });

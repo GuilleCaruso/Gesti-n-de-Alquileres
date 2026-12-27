@@ -8,7 +8,8 @@ function montos(raiz) {
   const camino = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
   const textos = [];
   for (let t = raiz.nodeType === Node.TEXT_NODE ? raiz : camino.nextNode(); t; t = t === raiz ? null : camino.nextNode()) {
-    if (t.data.includes('$ ') && t.parentElement && !t.parentElement.closest(FUERA)) textos.push(t);
+    // solo lo que tiene un monto de verdad: cambiar un texto por otro igual volvería a avisar sin fin
+    if (MONTO.test(t.data) && t.parentElement && !t.parentElement.closest(FUERA)) textos.push(t);
   }
   // primero se mide todo y después se cambia: intercalado, cada cambio obligaría a medir de nuevo
   const enFila = textos.map((t) => /flex|grid/.test(getComputedStyle(t.parentElement).display));
