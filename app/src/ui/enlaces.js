@@ -6,7 +6,7 @@ import { numeroTexto } from '../domain/liquidaciones.js';
 import { LEIDOS, nombrePantalla, rutaCuenta, rutaMovimiento } from '../domain/rutas.js';
 import { datos, leer } from '../services/datos.js';
 import { aviso, modalAbierto } from './base.js';
-import { deDonde, navegar } from './historial.js';
+import { deDonde, direccionActual, navegar } from './historial.js';
 import { icon } from './icons.js';
 
 const enlace = (existe, atributos, texto) => (existe ? `<a class="enlace-ficha" ${atributos}>${esc(texto)}</a>` : esc(texto));
@@ -34,14 +34,14 @@ export const linkLiquidacion = (l) => enlace(l, `href="#" data-accion="ver-liqui
 export const acciones = {
   'ver-origen': async ({ ds }) => {
     const [coleccion, ruta] = LEIDOS[ds.que];
-    const antes = location.hash;
+    const antes = direccionActual();
     let x;
     try { x = await leer(coleccion, ds.id); } catch (e) {
       console.error(e);
       aviso('No se pudo abrir. Revisá la conexión e intentá de nuevo.');
       return;
     }
-    if (location.hash !== antes || modalAbierto()) return; // mientras se leía, se fue a otro lado
+    if (direccionActual() !== antes || modalAbierto()) return; // mientras se leía, se fue a otro lado
     const destino = x && ruta(datos(), x);
     if (destino) navegar(destino); else aviso('No se encontró lo que lo generó');
   },

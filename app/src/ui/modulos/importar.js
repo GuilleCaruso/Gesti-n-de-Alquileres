@@ -8,7 +8,7 @@ import { actualizarLote, guardarLote, historiasContratosDelServidor, nuevoId } f
 import { aviso, confirmar, hoyIso } from '../base.js';
 import { readSheet } from 'read-excel-file/browser';
 import { icon } from '../icons.js';
-import { navegar, redibujar } from '../historial.js';
+import { direccionActual, navegar, redibujar } from '../historial.js';
 
 // estado de la pantalla mientras se importa (no va a la base hasta confirmar)
 let archivo = null; // {nombre, encabezados, filas}
@@ -40,7 +40,7 @@ async function cargarHistoriaMoneda(ids, clave) {
     if (seq !== revSeq) return;
     revMoneda = { clave, estado: 'error', historia: null };
   }
-  if (location.hash.startsWith('#/importar')) refrescar();
+  if (direccionActual().startsWith('#/importar')) refrescar();
 }
 
 function resultado(d) {

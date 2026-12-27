@@ -18,7 +18,7 @@ import { fecha, inputFecha } from '../campos.js';
 import { linkLiquidacion } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { nombreCuenta } from './gastos.js';
-import { cambiarDireccion } from '../historial.js';
+import { cambiarDireccion, direccionActual } from '../historial.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
 export const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
@@ -365,7 +365,7 @@ const anular = (perfil, id) => conConfirmacion(
 export function abrirDesdeEnlace({ d, perfil, params }) {
   const numero = params?.get('liq');
   if (!numero || !d.liquidaciones || !d.movimientos || !d.listo) return;
-  cambiarDireccion(location.hash.split('?')[0]);
+  cambiarDireccion(direccionActual().split('?')[0]);
   const l = buscar(d, numero);
   if (!l) { aviso('No se encontró esa liquidación'); return; }
   if (l.estado === 'Anulada') aviso('Esa liquidación está anulada');

@@ -87,6 +87,8 @@ try {
     await admin.fill('#siMonto', monto);
     await admin.click('#siOk');
     await fila.locator('[data-accion="anular-saldo"]').waitFor();
+    // la fila cambia antes de que termine de guardarse: recién ahí se cierra la ventana
+    await admin.waitForFunction(() => !document.getElementById('modalOverlay').classList.contains('show'));
   };
   await cargarSaldo(filaBanco, '1500000');
   ok('carga el saldo inicial: ' + (await filaBanco.innerText()).replace(/\s+/g, ' '), (await filaBanco.innerText()).includes('$ 1.500.000') && (await filaBanco.locator('[data-accion="saldo-inicial"]').count()) === 0);

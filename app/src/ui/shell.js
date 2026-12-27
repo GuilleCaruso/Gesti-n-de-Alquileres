@@ -8,7 +8,7 @@ import { pedirSalir } from './salida.js';
 import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
 import { alcanzables, cerrarCapa, enterEnFila, fijarPerfil, modalAbierto, hoyIso, lupa, pedirCerrar, periodoActual, recordarFoco, tabAdentro, teclaEnCapa, ventanaConDatos } from './base.js';
-import { cambiarDireccion, iniciarHistorial, navegar, reponerPosicion, volverA } from './historial.js';
+import { cambiarDireccion, direccionActual, iniciarHistorial, navegar, reponerPosicion, volverA } from './historial.js';
 import { esPropietario, leerRuta as leerHash } from '../domain/rutas.js';
 import { icon } from './icons.js';
 import { montarBotonTema } from './tema.js';
@@ -98,7 +98,7 @@ export function montarShell(root, perfil) {
     root.querySelector('#lupaBtn').setAttribute('aria-expanded', String(si));
   };
 
-  const leerRuta = () => leerHash(location.hash);
+  const leerRuta = () => leerHash(direccionActual());
 
   let leyoInicio = false;
   function render(volverArriba) {
@@ -176,12 +176,10 @@ export function montarShell(root, perfil) {
     render();
   }
 
-  // Ir a otra pantalla a pedido del usuario: si la entrada que se está cargando tiene cambios, pregunta primero.
   const ir = (destino) => {
     ocultarResultados();
     buscando(false);
-    if (entrada.debePreguntarSalidaEntrada('#' + destino)) entrada.confirmarSalidaEntrada(() => navegar(destino));
-    else navegar(destino);
+    navegar(destino);
   };
 
   // ---------- clics ----------

@@ -23,7 +23,7 @@
 
 ## Cómo está hecho
 
-- `ui/historial.js`: cada entrada del historial guarda su lugar y cuántas ventanas tapan la pantalla. Una ventana usa una sola entrada, aunque la reemplace otra; al cerrarla se saca. Es el único lugar que toca el historial: para ir a otra pantalla se usa `navegar()`, y para cambiar filtros, `cambiarDireccion()`.
+- `ui/historial.js`: cada entrada del historial guarda su lugar y cuántas ventanas tapan la pantalla. Una ventana usa una sola entrada, aunque la reemplace otra; al cerrarla se saca. Es el único lugar que toca el historial: para ir a otra pantalla se usa `navegar()`, y para cambiar filtros, `cambiarDireccion()`. `navegar()` pregunta siempre antes de irse si hay algo sin guardar (una ventana o el asistente de Entrada), también cuando la app navega sola después de esperar al servidor. La pantalla se dibuja según `direccionActual()`, no según la barra del navegador: mientras se vuelve de un Atrás para preguntar, esa muestra otra cosa.
 - `domain/rutas.js`: a dónde lleva cada titular y cada movimiento, y cómo se llama cada pantalla. Devuelve vacío si el usuario no puede verlo, y entonces queda el texto sin link.
 - `ui/base.js`: `ventanaConDatos()` dice si se escribió algo. Un campo que solo cambia lo que se ve (las opciones de "Imprimir recibos") lleva `data-sin-datos`.
 

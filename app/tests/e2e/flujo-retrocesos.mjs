@@ -102,14 +102,15 @@ async function recorrido(quien, ancho) {
   await escribirAlgo();
   await atras(pg); await atras(pg);
   ok(t('dos Atrás seguidos con datos no los tiran'), await sigue());
-  if (await pregunta(pg)) await pg.click('#capaSalir');
-  await espera(pg);
-  if (await abierta(pg)) { await pg.keyboard.press('Escape'); await pg.click('#capaSalir').catch(() => {}); await espera(pg); }
+  if (!(await pregunta(pg))) await pg.keyboard.press('Escape');
+  await pg.click('#capaSalir'); await espera(pg);
+  ok(t('y al descartar se sigue en una pantalla de la app, sin la ventana'), !(await abierta(pg)) && !(await pregunta(pg)));
+  await ir(pg, '#/personas');
   // una dirección escrita a mano, con datos en la ventana
   await escribirAlgo();
   await pg.evaluate(() => { location.hash = '#/gastos'; }); await espera(pg);
   ok(t('una dirección escrita a mano también pregunta'), (await pregunta(pg)) === 1 && await sigue());
-  await pg.click('#capaSalir').catch(() => {}); await quieta(pg);
+  await pg.click('#capaSalir'); await quieta(pg);
   ok(t('y al descartar va'), (await hash(pg)) === '#/gastos' && !(await abierta(pg)));
   await ir(pg, '#/personas');
   // o justo después de cerrar una ventana, cuando su entrada todavía se está sacando
@@ -197,8 +198,44 @@ async function recorrido(quien, ancho) {
   await atras(pg);
   ok(t('Entrada con una ventana abierta: Atrás cierra la ventana y no pregunta por la entrada'), !(await abierta(pg)) && (await pg.locator('#capaSalidaEntrada').count()) === 0 && (await pg.inputValue('#entP1Dir')) === 'Calle de Prueba 1' && (await lugar(pg)) === nEnt);
   ok(t('Entrada: "Quedarse" deja todo igual'), (await pg.locator('#entWizard').count()) === 1 && (await lugar(pg)) === nEnt);
+  const enEntrada = async () => (await pg.locator('#entWizard').count()) === 1 && (await pg.inputValue('#entP1Dir')) === 'Calle de Prueba 1' && (await hash(pg)).startsWith('#/entrada/nueva');
+  // un dato que llega en vivo mientras se vuelve de Atrás: no dibuja la otra pantalla ni borra lo escrito
+  await pg.evaluate(async () => {
+    const g = history.go.bind(history);
+    history.go = (n) => setTimeout(() => { history.go = g; g(n); }, 500);
+    g(-1);
+  });
+  await pg.waitForTimeout(200);
+  await escribir('config/indices', { ICL: 7.5, IPC: 6, prueba: quien });
+  await pg.waitForTimeout(700);
+  ok(t('Entrada: un dato en vivo mientras se vuelve de Atrás no borra lo escrito'), await enEntrada() && (await pg.locator('#capaSalidaEntrada').count()) === 1);
+  await pg.click('#entSalirQuedar'); await espera(pg);
+  // una navegación que llega tarde (después de esperar al servidor) también pregunta
+  await pg.evaluate(async () => (await import('/src/ui/historial.js')).navegar('/personas')); await espera(pg);
+  ok(t('Entrada: una navegación de la app también pregunta'), await enEntrada() && (await pg.locator('#capaSalidaEntrada').count()) === 1);
+  await pg.click('#entSalirQuedar'); await espera(pg);
   await atras(pg); await pg.click('#entSalirDescartar'); await quieta(pg);
   ok(t('Entrada: descartar va a la pantalla anterior'), (await hash(pg)) === '#/gastos' && (await pg.locator('#capaSalidaEntrada').count()) === 0);
+
+  // entrando directo por un link, "Volver a Entrada" pregunta una vez
+  const p3 = await pg.context().newPage();
+  p3.setDefaultTimeout(8000);
+  await p3.goto(pg.url().split('#')[0] + '#/entrada/nueva'); await p3.waitForSelector('#entP1Dir'); await quieta(p3);
+  await p3.fill('#entP1Dir', 'Calle de Prueba 2'); await espera(p3);
+  await p3.click('#view .back-link'); await espera(p3);
+  ok(t('Entrada directa: "Volver a Entrada" pregunta'), (await p3.locator('#capaSalidaEntrada').count()) === 1);
+  await p3.click('#entSalirQuedar'); await espera(p3);
+  ok(t('Entrada directa: "Quedarse" conserva lo escrito'), (await p3.inputValue('#entP1Dir')) === 'Calle de Prueba 2');
+  await p3.click('#view .back-link'); await p3.click('#entSalirDescartar'); await quieta(p3);
+  ok(t('Entrada directa: descartar va a la lista, sin preguntar de nuevo'), (await hash(p3)) === '#/entrada' && (await p3.locator('#capaSalidaEntrada').count()) === 0);
+  await p3.click('[data-accion="nueva-entrada"], [data-nav="/entrada/nueva"]'); await p3.waitForSelector('#entP1Dir');
+  await p3.close();
+  // una ventana con datos y una navegación de la app
+  await ir(pg, '#/personas'); await escribirAlgo();
+  await pg.evaluate(async () => (await import('/src/ui/historial.js')).navegar('/gastos')); await espera(pg);
+  ok(t('una navegación de la app no se lleva una ventana con datos sin preguntar'), (await pregunta(pg)) === 1 && await sigue());
+  await pg.click('#capaSalir'); await quieta(pg);
+  ok(t('y al descartar va, preguntando una sola vez'), (await hash(pg)) === '#/gastos' && !(await abierta(pg)) && !(await pregunta(pg)));
 
   // ---- panel de Carmencita: Atrás lo cierra
   await pg.click('#caruBtn'); await espera(pg);

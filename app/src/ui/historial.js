@@ -38,6 +38,9 @@ function viajar(delta, n, hash, despues) {
 }
 const alLlegar = (f) => { const antes = viaje.despues; viaje.despues = () => { antes?.(); f(); }; };
 
+// La de la pantalla dibujada. No es siempre la del navegador: mientras se vuelve de un Atrás para preguntar, esa es otra.
+export const direccionActual = () => actual?.hash || direccion();
+
 // Cambia la dirección de la pantalla en la que se está (filtros, pestañas, mes) sin sumar un paso.
 export function cambiarDireccion(hash) {
   actual.hash = hash;
@@ -81,11 +84,24 @@ export function reponerPosicion() {
 // Vuelve a dibujar la pantalla en la que se está (la importación, al elegir un archivo o una columna).
 export const redibujar = () => app.pantalla();
 
-// Ir a otra pantalla. Lo que esté abierto se cierra y su entrada pasa a ser la de la pantalla nueva.
+// Lo que hay que preguntar antes de cerrar `tapadas` y, si cambia la pantalla, de irse a `hash`. Cada una mira al
+// momento de preguntar: mientras tanto pudo terminar de guardarse.
+const preguntasDe = (tapadas, hash) => [
+  ...[...tapadas].reverse().filter((c) => c.preguntar?.()).slice(0, 1).map((c) => (seguir) => { const p = c.preguntar(); if (p) p(seguir); else seguir(); }),
+  hash && app.frenar(hash),
+].filter(Boolean);
+const preguntar = (preguntas, seguir) => preguntas.reduceRight((sigue, p) => () => p(sigue), seguir)();
+
+// Ir a otra pantalla. Si hay algo sin guardar, pregunta primero.
 export function navegar(destino) {
   const hash = destino.startsWith('#') ? destino : '#' + destino;
   if (viaje) { alLlegar(() => navegar(hash)); return; }
-  if (actual.capa > 1) { cerrar(abiertas(), true); viajar(1 - actual.capa, actual.n - actual.capa + 1, actual.hash, () => navegar(hash)); return; }
+  preguntar(preguntasDe(abiertas(), hash !== actual.hash && hash), () => irA(hash));
+}
+// Lo que esté abierto se cierra y su entrada pasa a ser la de la pantalla nueva.
+function irA(hash) {
+  if (viaje) { alLlegar(() => irA(hash)); return; }
+  if (actual.capa > 1) { cerrar(abiertas(), true); viajar(1 - actual.capa, actual.n - actual.capa + 1, actual.hash, () => irA(hash)); return; }
   if (hash === actual.hash) { cerrar(abiertas(), false); ajustar(); return; }
   guardarPosicion();
   const tapando = actual.capa > 0;
@@ -131,14 +147,13 @@ function alMoverse() {
   }
   const delta = llegada.n - actual.n;
   const cambia = lugar(llegada) !== lugar(actual);
-  const tapada = abiertas().slice(cambia ? 0 : llegada.capa).reverse().map((c) => c.preguntar?.()).find(Boolean);
-  const preguntas = [tapada, cambia && app.frenar(llegada.hash)].filter(Boolean);
+  const preguntas = preguntasDe(abiertas().slice(cambia ? 0 : llegada.capa), cambia && llegada.hash);
   if (!preguntas.length) { mover(llegada, cambia); return; }
   const seguir = () => {
     const antes = actual;
     viajar(delta, llegada.n, llegada.hash, () => { const { ...destino } = actual; actual = antes; mover(destino, cambia); });
   };
-  viajar(-delta, actual.n, actual.hash, preguntas.reduceRight((sigue, preguntar) => () => preguntar(sigue), seguir));
+  viajar(-delta, actual.n, actual.hash, () => preguntar(preguntas, seguir));
 }
 function mover(llegada, cambia) {
   if (cambia) guardarPosicion();
