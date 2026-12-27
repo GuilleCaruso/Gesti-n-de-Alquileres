@@ -8,6 +8,7 @@ import { abrirNavegador, esTipografiaBloqueada } from './navegador.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
 import { abrirMenuUsuario, cambiarTema } from './menu.mjs';
+import { guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -46,7 +47,7 @@ try {
     await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const tema = (pg) => pg.evaluate(() => document.documentElement.getAttribute('data-theme'));
   const fondo = (pg, sel) => pg.evaluate((s) => getComputedStyle(document.querySelector(s)).backgroundColor, sel);
   const luz = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return (r + g + b) / 3; };

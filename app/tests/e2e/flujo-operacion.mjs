@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
-import { cancelarYDescartar } from './ventanas.mjs';
+import { cancelarYDescartar, guardada } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -39,7 +39,7 @@ try {
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => errores.push(e.message));
   const impresiones = () => pg.evaluate(() => window.__impresiones);
-  const ir = async (ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(300); };
+  const ir = async (ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(300); };
 
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');

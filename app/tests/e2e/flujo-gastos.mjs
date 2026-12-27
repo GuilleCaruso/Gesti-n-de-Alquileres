@@ -10,6 +10,7 @@ import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { irPorMenu } from './menu.mjs';
+import { guardada } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -51,7 +52,7 @@ try {
     await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');

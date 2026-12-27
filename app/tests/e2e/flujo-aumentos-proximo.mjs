@@ -8,6 +8,7 @@ import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { fdate } from '../../src/domain/formato.js';
+import { guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -48,7 +49,7 @@ try {
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
   await pg.waitForSelector('.page-title:has-text("Hola")');
-  const ir = async (ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const texto = async (sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
   const hasta = (sel, que) => cuandoSeVea(() => texto(sel), (t) => t.includes(que));
 
