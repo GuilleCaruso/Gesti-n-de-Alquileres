@@ -149,9 +149,9 @@ export function recibosDelMesModal(d, periodo) {
       <div class="task-row"><span class="task-dot" style="background:var(--warn-600)"></span><div class="task-text"><b>${pend.length}</b> con actualización pendiente${pend.length ? `<div class="task-sub">Saldrían con el alquiler anterior: ${pend.map((p) => esc(PR(C(p.contractId).propertyId).direccion)).join(' · ')}</div>` : ''}</div>${pend.length ? '<button class="btn btn-sm" data-cerrar data-nav="/aumentos">Ir a Aumentos</button>' : ''}</div>
     </div>
     ${pend.length ? `<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="todos" checked> Todos (${cobros.length})</label>
-      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="listos"> Solo los listos (${listos})</label></div>` : ''}
-    <label style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"><input type="checkbox" id="rcPlanilla" checked> Incluir planilla de control (primera hoja)</label>
+      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="todos" data-sin-datos checked> Todos (${cobros.length})</label>
+      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="listos" data-sin-datos> Solo los listos (${listos})</label></div>` : ''}
+    <label style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"><input type="checkbox" id="rcPlanilla" data-sin-datos checked> Incluir planilla de control (primera hoja)</label>
     ${botonesModal('Imprimir', 'rcOk')}`, true);
   box.querySelector('#rcOk').onclick = () => {
     const sel = box.querySelector('input[name="rcAlcance"]:checked');

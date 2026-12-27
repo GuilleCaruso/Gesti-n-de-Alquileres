@@ -1,7 +1,7 @@
 // Consultas puras sobre los datos cargados (personas, propiedades, contratos, pagos).
 // No leen la base: reciben los arrays y devuelven resultados. Se prueban en tests/domain.
 
-import { coincide, palabras, primeroLoMejor } from './busqueda.js';
+import { coincide, coincidePorComienzo, palabras, primeroLoMejor } from './busqueda.js';
 import { nextPeriodo, prevPeriodo } from './formato.js';
 import { mesArgentina } from './hoy.js';
 import { conCargos, mesesConCargos } from './cargos.js';
@@ -320,8 +320,9 @@ export function alquilerVigente(contrato, hoyIso) {
 }
 
 // Buscador global: dirección, localidad, tipo, ID, N° de contrato, propietario e inquilino; y personas por nombre o DNI.
+// `primeroPersonas`: lo escrito es el nombre de alguien (por comienzo de palabra), y esa persona va antes que sus propiedades.
 export function buscar(q, { personas, propiedades, contratos }) {
-  if (!palabras(q).length) return { propiedades: [], personas: [] };
+  if (!palabras(q).length) return { propiedades: [], personas: [], primeroPersonas: false };
   const P = (id) => personas.find((p) => p.id === id);
   const dePropiedad = (pr) => {
     const c = contratoVigente(contratos, pr.id);
@@ -329,7 +330,10 @@ export function buscar(q, { personas, propiedades, contratos }) {
   };
   const dePersona = (p) => [nombreCompleto(p), p.dni, p.telefono];
   const mejores = (lista, de) => primeroLoMejor(q, lista.filter((x) => coincide(q, ...de(x))), de).slice(0, 8);
-  return { propiedades: mejores(propiedades, dePropiedad), personas: mejores(personas, dePersona) };
+  return {
+    propiedades: mejores(propiedades, dePropiedad), personas: mejores(personas, dePersona),
+    primeroPersonas: personas.some((p) => coincidePorComienzo([nombreCompleto(p)], q)),
+  };
 }
 
 // ---------- deudores ----------

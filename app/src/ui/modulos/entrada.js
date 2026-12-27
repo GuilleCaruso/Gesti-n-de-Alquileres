@@ -35,8 +35,10 @@ import {
 import { datos } from '../../services/datos.js';
 import { abrirModal, aviso, cerrarModal, hoyIso, lupa, perfilEnUso } from '../base.js';
 import { ponerFecha, prepararCampos } from '../campos.js';
+import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { avisoDniHtml, badgeEstadoEntrada, tablaDiffHtml, vistaAsistenteHtml } from './entrada-pasos.js';
+import { cambiarDireccion, navegar } from '../historial.js';
 
 let actual = null;
 let persistirActivo = null;
@@ -219,12 +221,12 @@ export function vista({ d, perfil, id, params }) {
     return vistaAsistenteHtml(actual, null, d, perfil);
   }
 
-  if (d.errorEntradas) return `<button class="back-link" data-nav="/entrada">${icon('back')}Volver a Entrada</button><div class="empty-state">No se pudo leer la entrada. Revisá la conexión e intentá de nuevo.</div>`;
-  if (!d.entradas) return `<button class="back-link" data-nav="/entrada">${icon('back')}Volver a Entrada</button><div class="empty-state">Cargando…</div>`;
+  if (d.errorEntradas) return `${botonVolver(d, '/entrada')}<div class="empty-state">No se pudo leer la entrada. Revisá la conexión e intentá de nuevo.</div>`;
+  if (!d.entradas) return `${botonVolver(d, '/entrada')}<div class="empty-state">Cargando…</div>`;
   const docSrv = d.entradas.find((x) => x.id === id);
   if (!docSrv) {
     actual = null;
-    return `<button class="back-link" data-nav="/entrada">${icon('back')}Volver a Entrada</button><div class="empty-state">Entrada no encontrada</div>`;
+    return `${botonVolver(d, '/entrada')}<div class="empty-state">Entrada no encontrada</div>`;
   }
 
   if (!actual || actual.id !== id) {
@@ -304,7 +306,7 @@ function mensajeErrorEntrada(err) {
 }
 
 function sincronizarUrl(id, paso) {
-  history.replaceState(null, '', `#/entrada/${id}?paso=${paso}`);
+  cambiarDireccion(`#/entrada/${id}?paso=${paso}`);
 }
 
 export function montar({ d, perfil, id }) {
@@ -634,7 +636,7 @@ export function montar({ d, perfil, id }) {
     if (actual.guardando || actual.conflicto) return;
     if (actual.id === 'nueva') {
       actual = null;
-      location.hash = '#/entrada';
+      navegar('/entrada');
       return;
     }
     const box = abrirModal(`

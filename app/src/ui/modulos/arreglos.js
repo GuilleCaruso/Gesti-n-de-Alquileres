@@ -8,7 +8,8 @@ import { esAdmin } from '../../domain/permisos.js';
 import { actualizar, anularArreglo, anularPagoArreglo, borrar, cambiarArreglo, datos, guardar, guardarPagoArreglo, nuevoId, restaurarArreglo, verArreglos, verLiquidaciones } from '../../services/datos.js';
 import { abrirModal, aviso, avisoSinCargos, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual, perfilEnUso, tildado } from '../base.js';
 import { comboPropiedad, fecha, inputFecha } from '../campos.js';
-import { linkPropiedad, linkPropietario } from '../enlaces.js';
+import { rutaCobros, rutaLiquidacion } from '../../domain/rutas.js';
+import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { direccion, filtro, frenadoPorCobros, frenadoPorLiquidacion, nombreCuenta, propiedadDe, propietario } from './gastos.js';
 
@@ -29,12 +30,14 @@ function botonesDe(d, perfil, a, tab) {
 
 function fila(d, perfil, a, tab) {
   const arreglado = a.etapa === 'Arreglado';
-  const sub = [a.especialista, quienPaga(a), pagadoAlTecnico(a) ? `pagado el ${fdate(fechaDePago(a))} desde ${nombreCuenta(d, perfil, a.cuentaId)}` : '', a.obs, a.tuvoPago && a.anulado ? `Motivo: ${a.anulado.motivo}` : ''].filter(Boolean).join(' · ');
-  const estado = arreglado && !a.anulado ? `<div class="cell-sub">${esc(estadoArreglo(a, { liquidaciones: d.liquidaciones, pagos: d.pagos, cargos: d.cargos }))}</div>` : '';
+  const sub = [esc(a.especialista), quienPaga(a), pagadoAlTecnico(a) ? `pagado el ${fdate(fechaDePago(a))} desde ${linkCuenta(d, a.cuentaId, perfil, nombreCuenta(d, perfil, a.cuentaId))}` : '', esc(a.obs), a.tuvoPago && a.anulado ? `Motivo: ${esc(a.anulado.motivo)}` : ''].filter(Boolean).join(' · ');
+  const liquidacion = liquidacionDelPago(a, d.liquidaciones);
+  const suya = a.pagaQuien === 'inquilino' ? a.movimientoId && rutaCobros(d, a.contractId, a.periodoCargo) : liquidacion && rutaLiquidacion(d, liquidacion.ownerId, liquidacion.id);
+  const estado = arreglado && !a.anulado ? `<div class="cell-sub">${linkRuta(suya, estadoArreglo(a, { liquidaciones: d.liquidaciones, pagos: d.pagos, cargos: d.cargos }))}</div>` : '';
   return `<tr>
     <td class="tnum">${arreglado || !a.anulado ? fdate(arreglado ? a.fechaArreglado : a.fechaAviso) : '—'}</td>
     <td><div class="cell-title">${linkPropiedad(d, a.propertyId, direccion(d, a.propertyId))}</div><div class="cell-sub">${linkPropietario(d, a.ownerId, propietario(d, a.ownerId))}</div></td>
-    <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${esc(sub)}</div>${estado}${!arreglado && !a.anulado ? boton('car-seguir', a, 'Seguir con Carmencita') : ''}</td>
+    <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${sub}</div>${estado}${!arreglado && !a.anulado ? boton('car-seguir', a, 'Seguir con Carmencita') : ''}</td>
     <td class="num tnum" ${a.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${a.costo ? exacto(a.costo, a.moneda) : '—'}</td>
     <td style="text-align:right;">${botonesDe(d, perfil, a, tab)}</td>
   </tr>`;

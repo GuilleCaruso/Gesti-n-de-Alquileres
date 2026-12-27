@@ -4,15 +4,18 @@ import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
 import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verFamilia, verGastos, verLiquidaciones, verMovimientos, verServicios } from '../services/datos.js';
-import { cerrarCapa, pedirSalir, teclaEnCapa } from './salida.js';
+import { pedirSalir } from './salida.js';
 import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
-import { cerrarModal, fijarPerfil, modalAbierto, hoyIso, lupa, periodoActual, ventanaConDatos } from './base.js';
+import { alcanzables, cerrarCapa, enterEnFila, fijarPerfil, modalAbierto, hoyIso, lupa, pedirCerrar, periodoActual, recordarFoco, tabAdentro, teclaEnCapa, ventanaConDatos } from './base.js';
+import { cambiarDireccion, direccionActual, iniciarHistorial, navegar, reponerPosicion, volverA } from './historial.js';
+import { esPropietario, leerRuta as leerHash } from '../domain/rutas.js';
 import { icon } from './icons.js';
 import { montarBotonTema } from './tema.js';
 import { barraGrupos, crearMenus, marcarSeccion, menuUsuario } from './menu.js';
 import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
 import { montarInicio, vistaInicio } from './inicio.js';
+import * as enlaces from './enlaces.js';
 import * as personas from './modulos/personas.js';
 import * as propiedades from './modulos/propiedades.js';
 import * as contratos from './modulos/contratos.js';
@@ -39,7 +42,7 @@ import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel
 
 const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja, familia };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
-const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, reactivar, historialAlquiler, caratula].map((m) => m.acciones || {}));
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, reactivar, historialAlquiler, caratula, enlaces].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;
@@ -58,7 +61,7 @@ export function montarShell(root, perfil) {
     <div class="shell">
       <header class="topbar">
         <div class="barra-marca"><button type="button" class="barra-btn barra-volver" id="volverBtn" title="Volver" aria-label="Volver">${icon('back')}</button><button type="button" class="barra-logo" data-nav="/inicio" title="Inicio" aria-label="Inicio"><img src="/logo-caruso.png" alt="Caruso Propiedades"></button>${esPruebas ? '<span class="aviso-pruebas" id="avisoPruebas">PRUEBAS<span class="aviso-largo"> · datos de mentira</span></span>' : ''}</div>
-        <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off"><div class="search-results" id="resultados"></div></div>
+        <div class="search-wrap">${lupa}<input class="search-input" id="buscadorGlobal" placeholder="Buscar dirección, propietario, inquilino, N° de contrato..." autocomplete="off" role="combobox" aria-label="Buscar" aria-autocomplete="list" aria-controls="resultados" aria-expanded="false"><div class="search-results" id="resultados" role="listbox" aria-label="Resultados"></div></div>
         <div class="topbar-right"><button type="button" class="barra-btn" id="lupaBtn" title="Buscar" aria-label="Buscar" aria-expanded="false" aria-controls="buscadorGlobal">${icon('search')}</button>${barraGrupos(perfil, sinLugar.matches)}${botonCarmencita()}${menuUsuario(perfil)}</div>
       </header>
       <div class="content"><div class="content-inner" id="view"></div></div>
@@ -95,11 +98,7 @@ export function montarShell(root, perfil) {
     root.querySelector('#lupaBtn').setAttribute('aria-expanded', String(si));
   };
 
-  const leerRuta = () => {
-    const [ruta, qs] = location.hash.slice(2).split('?');
-    const [seccion, id] = (ruta || 'inicio').split('/');
-    return { seccion: seccion || 'inicio', id, params: new URLSearchParams(qs || '') };
-  };
+  const leerRuta = () => leerHash(direccionActual());
 
   let leyoInicio = false;
   function render(volverArriba) {
@@ -143,9 +142,9 @@ export function montarShell(root, perfil) {
     const ctx = { d, perfil, id, params, fichasEnPanel };
     // conservar el foco, el cursor y lo seleccionado si se está escribiendo en un filtro
     const activo = document.activeElement;
-    const activoId = activo && activo.id && document.getElementById('view').contains(activo) ? activo.id : null;
-    const cursor = activoId && typeof activo.selectionStart === 'number' ? [activo.selectionStart, activo.selectionEnd] : null;
     const view = document.getElementById('view');
+    const foco = recordarFoco(view);
+    const cursor = foco && activo.id && typeof activo.selectionStart === 'number' ? [activo.selectionStart, activo.selectionEnd] : null;
     // conservar lo que el usuario escribió en campos editables (ej.: montos en Aumentos) si la pantalla se redibuja
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
     if (seccion === 'inicio') { view.innerHTML = vistaInicio(perfil, d); montarInicio(() => render()); }
@@ -159,11 +158,13 @@ export function montarShell(root, perfil) {
     actualizarVolver();
     panel.pintar(datos());
     editados.forEach(([i, v]) => { const el = document.getElementById(i); if (el) el.value = v; });
-    if (activoId) {
-      const el = document.getElementById(activoId);
+    alcanzables(view);
+    if (foco && !volverArriba) {
+      const el = foco();
       if (el) { el.focus({ preventScroll: true }); if (cursor != null && el.setSelectionRange) try { el.setSelectionRange(...cursor); } catch { /* inputs sin cursor */ } }
     }
     if (volverArriba) window.scrollTo(0, 0);
+    reponerPosicion();
   }
 
   // cambia un parámetro de la ruta actual sin sumar historial (filtros, pestañas, mes)
@@ -171,9 +172,15 @@ export function montarShell(root, perfil) {
     const { seccion, id, params } = leerRuta();
     if (valor) params.set(clave, valor); else params.delete(clave);
     const qs = params.toString();
-    history.replaceState(null, '', `#/${seccion}${id ? '/' + id : ''}${qs ? '?' + qs : ''}`);
+    cambiarDireccion(`#/${seccion}${id ? '/' + id : ''}${qs ? '?' + qs : ''}`);
     render();
   }
+
+  const ir = (destino) => {
+    ocultarResultados();
+    buscando(false);
+    navegar(destino);
+  };
 
   // ---------- clics ----------
   document.onclick = (e) => {
@@ -182,14 +189,7 @@ export function montarShell(root, perfil) {
       menus.cerrar();
       ocultarResultados();
       buscando(false);
-      if (entrada.hayEntradaSinGuardar()) {
-        entrada.confirmarSalidaEntrada(() => {
-          permitiendoSalidaEntrada = true;
-          history.back();
-        });
-      } else {
-        history.back();
-      }
+      history.back();
       return;
     }
     if (e.target.closest('#lupaBtn')) { menus.cerrar(); buscando(true); buscador.focus(); return; }
@@ -199,14 +199,26 @@ export function montarShell(root, perfil) {
       // la ventana tapa la barra: tocar el círculo de usuario con datos escritos pregunta, en vez de cerrarla y perderlos
       const sobreElCirculo = document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.id === 'usuarioBtn');
       if (sobreElCirculo && ventanaConDatos()) pedirSalir('Cambiar de usuario');
-      else cerrarModal();
+      else pedirCerrar();
       return;
     }
     if (e.target.id === 'caruFondo' || e.target.closest('#caruCerrar')) { panel.cerrar(); return; }
     if (e.target.closest('#caruBtn')) { if (panel.abierto()) panel.cerrar(); else panel.abrir(); return; }
-    if (e.target.closest('[data-cerrar]')) cerrarModal();
-    const acc = e.target.closest('[data-accion]');
-    if (acc && ACCIONES[acc.dataset.accion]) { e.preventDefault(); ACCIONES[acc.dataset.accion]({ d: datos(), perfil, ds: acc.dataset, el: acc }); return; }
+    const nav = e.target.closest('[data-nav]');
+    // un link adentro de una fila que hace otra cosa vale por sí solo
+    let acc = e.target.closest('[data-accion]');
+    if (nav && acc && acc !== nav && acc.contains(nav)) acc = null;
+    const cierra = e.target.closest('[data-cerrar]');
+    if (acc && ACCIONES[acc.dataset.accion]) {
+      e.preventDefault();
+      const hacer = () => ACCIONES[acc.dataset.accion]({ d: datos(), perfil, ds: acc.dataset, el: acc });
+      if (cierra) pedirCerrar(hacer); else hacer();
+      return;
+    }
+    if (nav && nav.closest('#modalOverlay')) { e.preventDefault(); pedirCerrar(() => ir(nav.dataset.nav)); return; }
+    if (cierra) { pedirCerrar(); return; }
+    const vuelve = e.target.closest('[data-volver]');
+    if (vuelve) { volverA(vuelve.dataset.volver); return; }
     // Carmencita: las pestañas y "Todas" del panel, y abrir las tareas de una tarjeta (en el panel o en la pantalla)
     const tab = e.target.closest('[data-car-tab]');
     if (tab) { panel.pestana(tab.dataset.carTab); return; }
@@ -216,17 +228,11 @@ export function montarShell(root, perfil) {
     if (grupo) { if (grupo.closest('#caruPanel')) panel.verGrupo(grupo.dataset.carGrupo); else setParam('g', grupo.dataset.carGrupo); return; }
     const par = e.target.closest('[data-param]');
     if (par) { setParam(par.dataset.param, par.dataset.valor); return; }
-    const nav = e.target.closest('[data-nav]');
     // un acceso del panel lo cierra aunque ya se esté en esa pantalla
     if (nav) {
       e.preventDefault();
-      const destino = '#' + nav.dataset.nav;
       if (nav.closest('#caruPanel')) panel.cerrar({ foco: false });
-      ocultarResultados();
-      buscando(false);
-      const navegar = () => { location.hash = destino; };
-      if (entrada.debePreguntarSalidaEntrada(destino)) entrada.confirmarSalidaEntrada(navegar);
-      else navegar();
+      ir(nav.dataset.nav);
     }
   };
   document.oninput = (e) => {
@@ -239,61 +245,73 @@ export function montarShell(root, perfil) {
   document.onkeydown = (e) => {
     if (teclaEnCapa(e) || entrada.teclaEnCapaSalidaEntrada(e)) return;
     if (e.key === 'Escape') {
-      if (modalAbierto()) cerrarModal(); else if (!menus.teclado(e)) panel.cerrar();
+      if (modalAbierto()) pedirCerrar(); else if (!menus.teclado(e)) panel.cerrar();
       ocultarResultados();
       if (e.target.id === 'buscadorGlobal') buscando(false);
-    } else if (e.key === 'Tab' && panel.abierto() && !modalAbierto()) panel.tab(e);
+    } else if (e.key === 'Tab' && modalAbierto()) tabAdentro(e, document.querySelector('#modalOverlay .modal-box'));
+    else if (e.key === 'Tab' && panel.abierto()) panel.tab(e);
+    else if (enterEnFila(e)) { /* la fila ya se abrió */ }
     else if (!modalAbierto()) menus.teclado(e);
   };
 
   // ---------- buscador global ----------
   const buscador = root.querySelector('#buscadorGlobal');
   const resultados = root.querySelector('#resultados');
-  function ocultarResultados() { resultados.classList.remove('show'); }
-  buscador.addEventListener('input', () => {
+  function mostrarResultados(si) { resultados.classList.toggle('show', si); buscador.setAttribute('aria-expanded', String(si)); if (!si) elegir(null); }
+  function ocultarResultados() { mostrarResultados(false); }
+  const elegido = () => resultados.querySelector('[aria-selected="true"]');
+  function elegir(el) {
+    elegido()?.removeAttribute('aria-selected');
+    if (!el) { buscador.removeAttribute('aria-activedescendant'); return; }
+    el.setAttribute('aria-selected', 'true');
+    buscador.setAttribute('aria-activedescendant', el.id);
+    el.scrollIntoView({ block: 'nearest' });
+  }
+  const opcion = (attrs, titulo, sub, i) => `<div class="search-result" role="option" id="resultado${i}" ${attrs}><div class="search-result-title">${titulo}</div><div class="search-result-sub">${sub}</div></div>`;
+  function buscarYMostrar() {
     const d = datos();
     const r = buscar(buscador.value, d);
     if (!buscador.value.trim()) { ocultarResultados(); return; }
     const P = (id) => d.personas.find((x) => x.id === id);
-    resultados.innerHTML = (!r.propiedades.length && !r.personas.length) ? `<div class="search-empty">Sin resultados para "${esc(buscador.value)}"</div>` : `
-      ${r.propiedades.length ? `<div class="search-group-label">Propiedades</div>${r.propiedades.map((pr) => { const c = contratoVigente(d.contratos, pr.id); return `<div class="search-result" data-nav="/propiedades/${esc(pr.id)}"><div class="search-result-title">${esc(pr.direccion)}</div><div class="search-result-sub">${esc(pr.localidad)} · ${c ? 'N° ' + esc(c.numero || '—') + ' · ' + esc(nombreCompleto(P(c.tenantId))) : 'sin contrato'}</div></div>`; }).join('')}` : ''}
-      ${r.personas.length ? `<div class="search-group-label">Personas</div>${r.personas.map((p) => `<div class="search-result" data-accion="ver-persona" data-id="${esc(p.id)}"><div class="search-result-title">${esc(nombreCompleto(p))}</div><div class="search-result-sub">${esc((p.roles || []).join(' · '))}${p.dni ? ' · DNI ' + esc(p.dni) : ''}</div></div>`).join('')}` : ''}`;
-    resultados.classList.add('show');
+    let i = 0;
+    const grupos = [
+      ['Propiedades', r.propiedades.map((pr) => { const c = contratoVigente(d.contratos, pr.id); return opcion(`data-nav="/propiedades/${esc(pr.id)}"`, esc(pr.direccion), `${esc(pr.localidad)} · ${c ? 'N° ' + esc(c.numero || '—') + ' · ' + esc(nombreCompleto(P(c.tenantId))) : 'sin contrato'}`, i++); })],
+      ['Personas', r.personas.map((p) => opcion(esPropietario(d, p) ? `data-nav="/propietarios/${esc(p.id)}"` : `data-accion="ver-persona" data-id="${esc(p.id)}"`, esc(nombreCompleto(p)), `${esc((p.roles || []).join(' · '))}${p.dni ? ' · DNI ' + esc(p.dni) : ''}`, i++))],
+    ];
+    if (r.primeroPersonas) grupos.reverse();
+    resultados.innerHTML = grupos.filter(([, filas]) => filas.length).map(([titulo, filas]) => `<div class="search-group-label" role="presentation">${titulo}</div>${filas.join('')}`).join('')
+      || `<div class="search-empty">Sin resultados para "${esc(buscador.value)}"</div>`;
+    elegir(null);
+    mostrarResultados(true);
+  }
+  buscador.addEventListener('input', buscarYMostrar);
+  // las flechas eligen sin salir del campo; Enter abre el elegido (o el primero); Escape lo cierra (document.onkeydown)
+  buscador.addEventListener('keydown', (e) => {
+    const paso = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (paso && !resultados.classList.contains('show')) { e.preventDefault(); buscarYMostrar(); return; }
+    const filas = [...resultados.querySelectorAll('.search-result')];
+    if (!filas.length || !resultados.classList.contains('show')) return;
+    if (paso) { e.preventDefault(); elegir(filas.at((filas.indexOf(elegido()) + (paso < 0 && !elegido() ? 0 : paso)) % filas.length)); }
+    if (e.key === 'Enter') { e.preventDefault(); (elegido() || filas[0]).click(); }
   });
-  resultados.addEventListener('click', () => { buscador.value = ''; setTimeout(ocultarResultados, 0); });
+  buscador.addEventListener('blur', ocultarResultados);
+  // al tocar un resultado el foco sigue en el buscador: si no, la lista se cerraría antes del clic
+  resultados.addEventListener('mousedown', (e) => e.preventDefault());
+  resultados.addEventListener('click', (e) => { if (!e.target.closest('.search-result')) return; buscador.value = ''; setTimeout(ocultarResultados, 0); });
 
   montarBotonTema(root.querySelector('#temaBtn'));
   root.querySelector('#cambiarBtn').addEventListener('click', () => pedirSalir('Cambiar de usuario'));
   root.querySelector('#salirBtn').addEventListener('click', () => pedirSalir('Salir'));
 
-  let permitiendoSalidaEntrada = false;
-  window.onhashchange = () => {
-    const destino = location.hash || '#/inicio';
-    if (!permitiendoSalidaEntrada && entrada.debePreguntarSalidaEntrada(destino)) {
-      const volver = entrada.rutaEntradaActual();
-      if (volver) history.replaceState(null, '', volver);
-      entrada.confirmarSalidaEntrada(() => {
-        permitiendoSalidaEntrada = true;
-        const igual = location.hash === destino;
-        location.hash = destino;
-        if (igual) {
-          permitiendoSalidaEntrada = false;
-          cerrarCapa();
-          entrada.cerrarCapaSalidaEntrada();
-          menus.cerrar();
-          panel.cerrar({ foco: false, dibujar: false });
-          render(true);
-        }
-      });
-      return;
-    }
-    permitiendoSalidaEntrada = false;
-    cerrarCapa();
-    entrada.cerrarCapaSalidaEntrada();
-    menus.cerrar();
-    panel.cerrar({ foco: false, dibujar: false });
-    render(true);
-  };
+  iniciarHistorial({
+    pantalla() {
+      cerrarCapa();
+      entrada.cerrarCapaSalidaEntrada();
+      menus.cerrar();
+      render(true);
+    },
+    frenar: (hash) => (entrada.debePreguntarSalidaEntrada(hash) ? entrada.confirmarSalidaEntrada : null),
+  });
   // los datos llegan en vivo: se vuelve a dibujar la pantalla (sin tocar ventanas abiertas)
   let pendiente = false;
   if (bajaCambios) bajaCambios();

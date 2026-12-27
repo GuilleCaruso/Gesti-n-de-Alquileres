@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -163,7 +164,7 @@ try {
   await pg.click('#coOk');
   await pg.waitForSelector('#coDup:visible');
   ok('también avisa por un cobro viejo', (await texto('#coDup')).includes(`contrato N° 11, Marzo ${hoy.getFullYear() - 2}`));
-  await pg.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(pg);
 
   // ---------- 40 caracteres: campos apilados, número entero a la vista y guardado completo ----------
   const CAMPOS = ['#coMedio', '#coCuenta', '#coOperacion'];
@@ -189,7 +190,7 @@ try {
     ok(`${donde}: 40 caracteres se ven enteros`, await entero());
     await pg.locator('#coOperacion').scrollIntoViewIfNeeded();
     await pg.screenshot({ path: `${SHOTS}/operacion-40-${tema}-${width}.png` });
-    await pg.click('#modalOverlay.show [data-cerrar]');
+    await cancelarYDescartar(pg);
   }
   await pg.setViewportSize({ width: 1280, height: 900 });
   await pg.evaluate(() => { delete document.documentElement.dataset.theme; });

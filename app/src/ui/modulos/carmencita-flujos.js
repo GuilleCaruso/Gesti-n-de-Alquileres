@@ -9,7 +9,11 @@ import {
 import { guardarFlujo } from '../../services/caru.js';
 import { datos } from '../../services/datos.js';
 import { aviso, confirmar, intentar } from '../base.js';
+import { botonVolver, textoVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { volverA } from '../historial.js';
+
+const FLUJOS = '/carmencita?t=flujos';
 
 const ARRANQUE = { manual: 'A mano', recurrente: 'Solo, según el día', renovacion: 'A 60 días del fin de contrato, o desde el contrato', reparacion: 'Desde un arreglo' };
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -192,7 +196,7 @@ function editor(d, b) {
     ${r?.frecuencia === 'semanal' ? lista2('fe_dia', 'dia', 'El día', DIAS.map((n, i) => [i + 1, n]), r.dia) : entrada('fe_dia', 'dia', 'El día del mes (1 a 28)', r?.dia, { tipo: 'number', extra: 'min="1" max="28"' })}`;
   const quien = responsableActual(f) || r?.responsable || ADMIN;
   const errores = b.errores.length ? `<div class="note-banner" id="feErrores" style="margin-bottom:12px;">${icon('alert')}<div><b>No se guardó:</b><ul>${b.errores.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div></div>` : '';
-  return `<button class="back-link" data-accion="fe-cancelar">${icon('back')}Volver a los flujos</button>
+  return `<button class="back-link" data-accion="fe-cancelar">${icon('back')}${esc(textoVolver(d, FLUJOS))}</button>
     <h2 class="section-title car-titulo">${b.id === 'nuevo' ? 'Nuevo flujo' : `Editar "${esc(f.nombre)}"`}</h2>
     ${fijo ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div>Este flujo arranca desde la app: acá solo se editan sus pasos.</div></div>` : ''}
     <div class="card card-pad" style="margin-bottom:14px;">
@@ -220,7 +224,7 @@ export function vistaFlujos(d, params) {
   actual = null;
   if (!id) return lista(d);
   const b = borradorDe(d, id);
-  if (!b) return `<button class="back-link" data-nav="/carmencita?t=flujos">${icon('back')}Volver a los flujos</button><div class="empty-state">Ese flujo no existe.</div>`;
+  if (!b) return `${botonVolver(d, FLUJOS)}<div class="empty-state">Ese flujo no existe.</div>`;
   actual = b;
   return `<div id="carEditor">${editor(d, b)}</div>`;
 }
@@ -314,7 +318,7 @@ export function montarEditor() {
 
 // ---------- botones ----------
 const cambiar = (hacer) => ({ ds }) => { if (!actual) return; hacer(ds); repintar(); };
-const volver = () => { location.hash = '#/carmencita?t=flujos'; };
+const volver = () => volverA(FLUJOS);
 
 function cancelar() {
   const b = actual;

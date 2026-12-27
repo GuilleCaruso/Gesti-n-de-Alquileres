@@ -8,7 +8,9 @@ import { agregarNota, flujosDelServidor, reactivarFicha } from '../../services/c
 import { listarUsuarios } from '../../services/usuarios.js';
 import { datos } from '../../services/datos.js';
 import { aviso, campo, confirmar, docFoot, docHead, hoyIso, imprimir } from '../base.js';
+import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { navegar } from '../historial.js';
 
 const ESTADOS = [['activo', 'Activos', 'badge-info', 'Activo'], ['inactivo', 'Inactivos', 'badge-neutral', 'Inactivo'], ['convertido', 'Convertidos', 'badge-ok', 'Convertido']];
 const ORIGEN = { tasacion: 'Tasación', manual: 'A mano' };
@@ -33,7 +35,7 @@ function lista(d, params) {
 }
 
 function ficha(d, id) {
-  const volver = `<button class="back-link" data-nav="/carmencita?t=ventas">${icon('back')}Volver a Ventas</button>`;
+  const volver = botonVolver(d, '/carmencita?t=ventas');
   const f = d.caruLeads.find((x) => x.id === id);
   if (!f) return volver + vacio('Esa ficha no existe');
   const x = d.caruFicha;
@@ -123,7 +125,7 @@ function reactivar({ perfil, ds }) {
       const r = await reactivarFicha({ leadId: f.id, caso, tarea });
       if (!r.creado) { aviso('Esa ficha ya está activa'); return; }
       aviso('Tasación arrancada');
-      location.hash = `#/carmencita/${r.casoId}`;
+      navegar(`/carmencita/${r.casoId}`);
     } catch (e) {
       console.error(e);
       aviso(e.code ? 'No se pudo reactivar. Revisá la conexión y probá de nuevo.' : e.message);

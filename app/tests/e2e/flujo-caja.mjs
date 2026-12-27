@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { irPorMenu } from './menu.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -86,6 +87,8 @@ try {
     await admin.fill('#siMonto', monto);
     await admin.click('#siOk');
     await fila.locator('[data-accion="anular-saldo"]').waitFor();
+    // la fila cambia antes de que termine de guardarse: recién ahí se cierra la ventana
+    await admin.waitForFunction(() => !document.getElementById('modalOverlay').classList.contains('show'));
   };
   await cargarSaldo(filaBanco, '1500000');
   ok('carga el saldo inicial: ' + (await filaBanco.innerText()).replace(/\s+/g, ' '), (await filaBanco.innerText()).includes('$ 1.500.000') && (await filaBanco.locator('[data-accion="saldo-inicial"]').count()) === 0);
@@ -96,7 +99,7 @@ try {
   await admin.click('#cuOk');
   await admin.waitForSelector('#toast:has-text("No se puede cambiar la moneda")');
   ok('no deja cambiar la moneda de una cuenta con movimientos', true);
-  await admin.click('[data-cerrar]');
+  await cancelarYDescartar(admin);
 
   // ---------- Caja y bancos (administrador) ----------
   await ir(admin, '#/');

@@ -10,7 +10,8 @@ import {
 } from '../../domain/servicios.js';
 import { actualizar, anularNoVino, datos, guardarNoVino } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar, lupa } from '../base.js';
-import { linkPropiedad, linkPropietario } from '../enlaces.js';
+import { rutaCuentaCorriente } from '../../domain/rutas.js';
+import { linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { cargaModal } from './familia.js';
 import { gastoModal } from './gastos.js';
@@ -28,7 +29,7 @@ function filaFamilia(d, x, hoy) {
   const pedido = d.pedidosFamilia.some((r) => r.fijoId === x.fijoId && r.periodoFijo === x.periodo);
   const de = `data-clave="${esc(x.clave)}" data-periodo="${x.periodo}"`;
   return `<div class="srv-fila" data-servicio="${esc(x.clave)}" data-mes="${x.periodo}">
-    <div class="srv-que"><b><a data-nav="/familia/${esc(x.personaId)}" style="cursor:pointer;">${esc(nombreCompleto(d.personas.find((p) => p.id === x.personaId)))}</a></b><span>${esc(x.nombre)} · cuentas de la familia</span></div>
+    <div class="srv-que"><b>${linkRuta(rutaCuentaCorriente(d, x.personaId), nombreCompleto(d.personas.find((p) => p.id === x.personaId)))}</b><span>${esc(x.nombre)} · cuentas de la familia</span></div>
     <span class="badge badge-${x.atrasado ? 'danger' : 'warn'}">${esc(textoVence(x, hoy))}</span>
     <div class="srv-botones">${pedido ? '<span class="badge badge-warn">Pendiente de aprobar</span>' : `<button class="btn btn-sm btn-primary" data-accion="servicio-pagar" ${de}>Cargar pago</button><button class="btn btn-sm" data-accion="servicio-no-vino" ${de}>${x.periodo === hoy.slice(0, 7) ? 'Este mes no vino' : `No vino en ${esc(periodoLabel(x.periodo).toLowerCase())}`}</button>`}</div></div>`;
 }

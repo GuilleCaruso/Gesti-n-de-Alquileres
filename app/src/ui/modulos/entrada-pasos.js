@@ -20,6 +20,7 @@ import {
 } from '../../domain/entrada.js';
 import { comboPersona, comboPropiedad, inputFecha } from '../campos.js';
 import { textoGarantia } from '../../domain/caratula.js';
+import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { camposGarantia } from './caratula.js';
 import { metodoLabel, TIPOS_AUMENTO } from './contratos.js';
@@ -434,7 +435,7 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
 
   return `
     <div id="entWizard">
-      <button type="button" class="back-link" data-nav="/entrada">${icon('back')}Volver a Entrada</button>
+      ${botonVolver(d, '/entrada')}
       <div class="page-head" style="margin-bottom:12px;">
         <div>
           <h1 class="page-title">${esc(titulo)}</h1>

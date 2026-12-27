@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -334,7 +335,7 @@ try {
   await admin.click('#carFechaOk');
   await aviso(admin, 'no se puede adelantar');
   ok('la fecha no se puede adelantar', config(await base()).fechaArranque === dia());
-  await admin.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(admin);
   await ir(emp, '#/carmencita');
   // Hoy es un calendario: la renovación es una tarjeta (puede caer en los días o en las atrasadas)
   const renov = await base();
@@ -455,6 +456,8 @@ try {
   await admin.waitForSelector('#fe_nombre');
   ok('en renovación no se cambian el nombre ni el arranque', (await admin.isDisabled('#fe_nombre')) && (await admin.isDisabled('#fe_arranque')) && (await admin.isDisabled('#fe_activo')));
   await admin.click('[data-accion="fe-cancelar"].btn');
+  await admin.waitForSelector('.car-nuevo'); // cancelar vuelve a la pantalla de la que se vino
+  await ir(admin, '#/carmencita?t=flujos');
   await admin.waitForSelector('#carFlujos');
 
   // una lista larga de puntos se puede recorrer entera (el campo tiene 5 renglones y barra)

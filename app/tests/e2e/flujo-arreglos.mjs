@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cancelarYDescartar, cerrarVentana } from './ventanas.mjs';
 import { irPorMenu } from './menu.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -61,7 +62,7 @@ try {
   await admin.waitForSelector('td:has-text("Laura")');
 
   const base = () => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leerTodo())); });
-  const cerrar = () => admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
+  const cerrar = () => cerrarVentana(admin);
 
   // ---------- datos de mentira ----------
   const ids = await admin.evaluate(async ({ anio }) => {
@@ -141,7 +142,7 @@ try {
   await emp.fill('#arPropiedadBuscar', 'tres');
   await emp.press('#arPropiedadBuscar', 'Enter');
   ok('sin contrato activo no se le puede cargar a un inquilino', await emp.locator('#arQuien option[value="inquilino"]').isDisabled());
-  await emp.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(emp);
   await alta(emp, { propiedad: 'tres', que: 'Persiana trabada' });
   await alta(emp, { propiedad: 'tres', que: 'Pérdida de gas', urgente: true });
   const primera = await texto(emp, '#arreglosLista tbody tr:first-child');
@@ -241,7 +242,7 @@ try {
   await emp.waitForSelector('#modalOverlay.show .receipt-box');
   await emp.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/arreglos?t=arreglados');
-  await fila(emp, 'Vidrio roto').locator('.cell-sub:text-is("Cobrado al inquilino")').waitFor();
+  await fila(emp, 'Vidrio roto').locator('.cell-sub a:text-is("Cobrado al inquilino")').waitFor();
   ok('cobrado el mes, el arreglo figura Cobrado al inquilino', true);
   await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').click();
   await emp.waitForSelector('#toast:has-text("Primero deshacé los cobros")');
@@ -284,7 +285,7 @@ try {
   ok('entra en la liquidación del propietario', (await texto(admin, '#lqVista')).includes('Arreglo – Pérdida de gas') && (await texto(admin, '#lqVista')).includes('$ -8.000'));
   await admin.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/arreglos?t=arreglados');
-  await fila(emp, 'Pérdida de gas').locator('.cell-sub:text-is("En la liquidación N° 0001, pendiente de pago")').waitFor();
+  await fila(emp, 'Pérdida de gas').locator('.cell-sub a:text-is("En la liquidación N° 0001, pendiente de pago")').waitFor();
   ok('ya en una liquidación dice en cuál y no ofrece "Anular pago"', (await fila(emp, 'Pérdida de gas').locator('button').count()) === 0
     && (await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').count()) === 1);
   // el control sigue estando: una pantalla abierta de antes, con el botón todavía a la vista, no anula nada

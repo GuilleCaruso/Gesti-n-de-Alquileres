@@ -57,7 +57,7 @@ export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'his
       ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-pago-boleta" data-id="${esc(b.id)}">Deshacer</button>`
       : '';
     return `<tr>
-      ${conContrato ? `<td><div class="cell-title">N° ${esc(c.numero || '—')} · ${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${linkPersona(d, c.tenantId)}</div></td>` : ''}
+      ${conContrato ? `<td><div class="cell-title">${linkContrato(d, c, `N° ${c.numero || '—'}`)} · ${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${linkPersona(d, c.tenantId)}</div></td>` : ''}
       <td><div class="cell-title">${esc(b.concepto)}${b.detalle ? ` <span class="cell-sub">(${esc(b.detalle)})</span>` : ''}</div><div class="cell-sub">${esc(etiquetaPeriodoBoleta(b))}</div></td>
       <td class="num tnum">${exacto(b.monto, b.moneda)}</td>
       <td>${badge}<div class="cell-sub" style="margin-top:2px;">${info}</div></td>

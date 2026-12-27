@@ -1,6 +1,6 @@
 // Cierre de contrato: entrega de llaves (con lo cargado en Carmencita), seguimiento en "Ya se fueron", calculadora de
 // boletas para los tres casos y servicios de la propiedad desocupada. Reloj fijo: 15/12/2026.
-import { arrancar, cuandoSeVea, escribir, ir, ok, quieta } from './semilla.mjs';
+import { cancelarYDescartar, arrancar, cuandoSeVea, escribir, ir, ok, quieta } from './semilla.mjs';
 
 const app = await arrancar({ puerto: 5244 });
 try {
@@ -77,7 +77,7 @@ try {
   await cargar(emp, boletaGas);
   await emp.click('#cbGuardar');
   ok('la misma boleta no se carga dos veces', (await esperar(emp, '#cbAviso', (x) => x.includes('Ya está'))).includes('Ya está cargada'));
-  await emp.click('#modalOverlay [data-cerrar]');
+  await cancelarYDescartar(emp);
   await emp.click(`${fila} [data-accion="pagar-boleta"]`);
   await emp.click('#boPagarOk');
   t = await esperar(emp, fila, (x) => !x.includes('gas'));

@@ -7,6 +7,7 @@ import { TRATAMIENTOS } from '../../domain/entrada.js';
 import { borrar, guardar, personaConHistoria } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, lupa, perfilEnUso } from '../base.js';
+import { esPropietario, rutaCuentaCorriente, rutaPropietario } from '../../domain/rutas.js';
 import { icon } from '../icons.js';
 
 export const ROLES = ['Propietario', 'Inquilino', 'Garante', 'Contacto'];
@@ -92,7 +93,11 @@ function relacionesHtml(d, id) {
   const garantiza = d.contratos.filter((c) => c.estado === 'Activo' && garantesDe(c).includes(id));
   const PR = (pid) => d.propiedades.find((x) => x.id === pid);
   const fila = (pr, extra) => `<div class="task-row"><div class="task-text">${esc(pr.direccion)}<div class="task-sub">${esc(pr.localidad)}${extra ? ' · ' + extra : ''}</div></div><button class="btn btn-sm" data-cerrar data-nav="/propiedades/${esc(pr.id)}">Ver</button></div>`;
+  const acceso = (titulo, ruta) => (ruta ? `<div class="task-row"><div class="task-text">${titulo}</div><button class="btn btn-sm" data-cerrar data-nav="${esc(ruta)}">Ver</button></div>` : '');
+  const persona = d.personas.find((p) => p.id === id);
+  const fichas = acceso('Ficha de propietario', persona && esPropietario(d, persona) && rutaPropietario(d, id)) + acceso('Cuenta de la familia', rutaCuentaCorriente(d, id));
   const bloques = [
+    fichas && `<div id="peFichas">${fichas}</div>`,
     comoDueno.length ? `<div class="kv-label" style="margin:12px 0 4px;">Propietario de</div>${comoDueno.map((pr) => fila(pr, contratoVigente(d.contratos, pr.id) ? 'alquilada' : 'disponible')).join('')}` : '',
     alquila.length ? `<div class="kv-label" style="margin:12px 0 4px;">Alquila</div>${alquila.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
     garantiza.length ? `<div class="kv-label" style="margin:12px 0 4px;">Garante de</div>${garantiza.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',

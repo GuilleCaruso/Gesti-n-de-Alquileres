@@ -9,6 +9,7 @@ import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 
 export { cuandoSeVea } from './esperas.mjs';
+export { cancelarYDescartar, cerrarVentana } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const AUTH = 'http://127.0.0.1:9099';
@@ -20,12 +21,6 @@ export const AHORA = new Date('2026-12-15T12:00:00-03:00');
 export const HOY = '2026-12-15';
 
 export const ok = (n, c) => { console.log((c ? 'OK    ' : 'FALLA ') + n); if (!c) process.exitCode = 1; };
-// Falla conocida: hoy no pasa y se sabe. La suite queda en verde; el día que pase, avisa (en rojo) para sacar la marca.
-export const conocida = (n, c, motivo) => {
-  if (!c) { console.log(`CONOCIDA ${n} — ${motivo}`); return; }
-  console.log(`FALLA ${n} — ya se arregló: sacá la marca de falla conocida`);
-  process.exitCode = 1;
-};
 
 // ---------- datos ficticios ----------
 export const OPERACION_LARGA = 'ABCDEFGHIJ1234567890KLMNOPQRST0987654321'; // 40 caracteres
@@ -226,6 +221,3 @@ export async function quieta(pg) {
   }
   throw new Error('La pantalla no terminó de cargar: ' + await pg.evaluate(() => location.hash));
 }
-
-// se cierra sin pasar por la app: las pruebas no dependen de cómo se cierre una ventana
-export const cerrarVentana = (pg) => pg.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));

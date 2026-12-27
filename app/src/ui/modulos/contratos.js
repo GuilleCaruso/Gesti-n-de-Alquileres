@@ -8,9 +8,11 @@ import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/car
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, marcarConDatos, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
-import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
+import { familiarDe } from '../../domain/familia.js';
+import { rutaCuentaCorriente } from '../../domain/rutas.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { badgeEstado } from './propiedades.js';
@@ -20,6 +22,7 @@ import { botonHistorial } from './historial-alquiler.js';
 import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.js';
 import { entregaFichaHtml } from './cierre.js';
 import { botonReactivar, reactivadoTexto } from './reactivar.js';
+import { navegar } from '../historial.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -96,6 +99,7 @@ export function fichaContratoHtml(d, c) {
   const persona = (id) => linkPersona(d, id);
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
   const hist = [...(c.historial || [])].reverse();
+  const corrientes = [c.tenantId, c.tenantId2].map((id) => familiarDe(d.familiares, id)).filter((f) => f?.tipo === 'corriente');
   const garIds = garantesDe(c);
   const garantesHtml = garIds.length ? garIds.map((id) => { const g = textoGarantia(garantiaDe(c, id)); return persona(id) + (g ? ` (${esc(g)})` : ''); }).join(' · ') : '—';
   const pagoDias = c.diaPagoDesde ? `Del ${esc(c.diaPagoDesde)} al ${esc(c.diaVencimiento || 10)} de cada mes` : esc(c.diaVencimiento || 10);
@@ -117,6 +121,7 @@ export function fichaContratoHtml(d, c) {
     <div class="kv-grid">
       ${kv('N° de contrato', esc(c.numero || '—'))}${kv('Estado', badgeEstado(c.estado))}
       ${kv('Inquilino', persona(c.tenantId))}${kv('Inquilino 2', persona(c.tenantId2))}
+      ${corrientes.length ? kv('Cuenta corriente', corrientes.map((f) => linkRuta(rutaCuentaCorriente(d, f.id), `Cuenta de ${nombreCompleto(d.personas.find((p) => p.id === f.id))}`)).join(' · ')) : ''}
       ${kv(garIds.length > 1 ? 'Garantes' : 'Garante', garantesHtml)}${kv('Propietario', linkPropietario(d, c.ownerId))}
       ${c.destino ? kv('Destino', esc(c.destino)) : ''}${c.plazoMeses ? kv('Plazo', `${esc(c.plazoMeses)} meses`) : ''}
       ${kv('Inicio', fdate(c.inicio))}${kv('Fin', fdate(c.fin))}
@@ -313,10 +318,12 @@ export function contratoModal(d, id, propiedadId, borrador) {
           }
           setTimeout(() => contratoModal(d, id, propiedadId, sig), 300);
         }, b.dataset.rol);
+        siSeCancela(() => contratoModal(d, id, propiedadId, borr));
       };
     });
   }
   conectarBotonesPersona(box);
+  if (borrador) marcarConDatos();
   if (garantesExtras.length) repintarExtras();
 
   const guardarBtn = box.querySelector('#ctGuardar');
@@ -387,7 +394,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
         if (p && !(p.roles || []).includes(rol)) await guardar('personas', pid, { roles: [...(p.roles || []), rol] });
       }
     }, id ? 'Contrato actualizado' : 'Contrato creado', antes && (() => intentar(() => actualizar('contratos', id, antes), 'Renovación deshecha')));
-    if (ok) { cerrarModal(); if (!id) location.hash = `#/propiedades/${x.propertyId}?tab=contrato`; }
+    if (ok) { cerrarModal(); if (!id) navegar(`/propiedades/${x.propertyId}?tab=contrato`); }
     else guardarBtn.disabled = false;
   };
 }
@@ -418,7 +425,7 @@ export const acciones = {
     confirmar(`¿Borrar el contrato N° ${c.numero || ''}${pr ? ' de ' + pr.direccion : ''}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = c;
       const ok = await intentar(() => borrar('contratos', c.id), 'Contrato borrado', () => intentar(() => restaurarContrato(c.id, copia), 'Contrato recuperado'));
-      if (ok && pr) location.hash = `#/propiedades/${pr.id}`;
+      if (ok && pr) navegar(`/propiedades/${pr.id}`);
     });
   },
   'deshacer-aumento': ({ d, ds }) => {

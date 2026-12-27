@@ -11,7 +11,8 @@ import { esAdmin } from '../../domain/permisos.js';
 import { leerCargos } from '../../services/datos.js';
 import { crearCobros } from '../../services/cobros.js';
 import { aviso, avisoSinCargos, confirmar, esperaPagos, hoyIso, intentar, lupa, ordenElegido, periodoActual, selectorOrden, perfilEnUso } from '../base.js';
-import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
+import { rutaCobros } from '../../domain/rutas.js';
+import { linkContrato, linkPersona, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { verRecibo, recibosDelMesModal } from './recibo.js';
@@ -103,7 +104,7 @@ export function cobrosContratoHtml(d, c) {
   const hoy = hoyIso();
   const lista = cobrosDeFicha(c, d.pagos, hoy, d.cargos);
   return `<div class="table-wrap"><table><thead><tr><th>Mes</th><th class="num">Importe</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody>
-    ${lista.map((p) => `<tr><td>${periodoLabel(p.periodo)}</td><td class="num tnum">${money(pagoTotal(p), c.moneda)}${p.estado === 'Parcial' && p.deudaCerrada ? '<div class="cell-sub">saldo cerrado</div>' : ''}</td><td>${badgeEstado(estadoCobro(p, hoy))}</td><td class="tnum">${fdate(p.fechaPago)}</td>
+    ${lista.map((p) => `<tr><td>${linkRuta(rutaCobros(d, c.id, p.periodo), periodoLabel(p.periodo))}</td><td class="num tnum">${money(pagoTotal(p), c.moneda)}${p.estado === 'Parcial' && p.deudaCerrada ? '<div class="cell-sub">saldo cerrado</div>' : ''}</td><td>${badgeEstado(estadoCobro(p, hoy))}</td><td class="tnum">${fdate(p.fechaPago)}</td>
       <td class="row-actions">${p.estado === 'Pagado' || p.estado === 'Parcial' ? `<button class="btn btn-sm" data-accion="ver-recibo" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">${icon('printer')}Recibo</button>` : ''}
       ${p.estado !== 'Pagado' && !p.deudaCerrada ? `<button class="btn btn-sm btn-primary" data-accion="cobrar" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">Cobrar</button>` : ''}</td></tr>`).join('')}
   </tbody></table></div><div class="page-sub" style="margin-top:8px;">Últimos 12 meses del contrato.</div>`;

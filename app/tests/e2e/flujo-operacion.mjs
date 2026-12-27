@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -230,7 +231,7 @@ try {
   // ---------- buscador y ficha ----------
   await pg.fill('#buscadorGlobal', 'molina');
   await pg.waitForSelector('#resultados.show');
-  await pg.click('#resultados .search-result >> nth=0');
+  await pg.click('#resultados .search-result:has-text("Sarmiento 340")'); // la persona va primero, y después su propiedad
   await pg.waitForSelector('.ficha-title:has-text("Sarmiento 340")');
   ok('buscador global encuentra la propiedad por el inquilino', true);
   await pg.click('.tab-btn:has-text("Cobros")');
@@ -245,7 +246,7 @@ try {
   ok(`buscar personas por descarte: ${opcionesAntes} → ${await pg.locator('.combo-lista.show .combo-op').count()} con "perez" (sin tilde)`, opcionesAntes > 1 && (await pg.locator('.combo-lista.show .combo-op').count()) === 1);
   await pg.keyboard.press('Enter');
   ok('Enter elige a Pérez, Carlos', (await pg.inputValue('#prOwnerBuscar')) === 'Pérez, Carlos' && (await pg.inputValue('#prOwner')) !== '');
-  await pg.click('[data-cerrar]');
+  await cancelarYDescartar(pg);
 
   // ---------- borrar lo cargado por error (administrador) ----------
   await ir('#/personas');

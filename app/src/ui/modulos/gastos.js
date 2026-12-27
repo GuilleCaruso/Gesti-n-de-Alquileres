@@ -11,7 +11,8 @@ import { liquidacionVigente, propiedadesDe } from '../../domain/propietarios.js'
 import { anularGasto, anularGastos, datos, guardarGasto, guardarGastos, leerDelServidor, liquidacionesCon, nuevoId, verGastos } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual } from '../base.js';
 import { comboPersona, comboPropiedad, fecha, inputFecha } from '../campos.js';
-import { linkPropiedad, linkPropietario } from '../enlaces.js';
+import { rutaCobros, rutaCuentaCorriente } from '../../domain/rutas.js';
+import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -26,6 +27,7 @@ export const propietario = (d, ownerId) => {
 };
 const suBanco = (d, personaId) => `Banco de ${nombreCompleto(d.personas.find((x) => x.id === personaId)) || 'la familia'}`;
 const pagadoDesde = (d, perfil, g) => (g.pagadoPor ? suBanco(d, g.pagadoPor) : nombreCuenta(d, perfil, g.cuentaId));
+const linkPagadoDesde = (d, perfil, g) => (g.pagadoPor ? linkRuta(rutaCuentaCorriente(d, g.pagadoPor), pagadoDesde(d, perfil, g)) : linkCuenta(d, g.cuentaId, perfil, pagadoDesde(d, perfil, g)));
 // una cuenta reservada al administrador no se le nombra al empleado
 export const nombreCuenta = (d, perfil, id) => cuentasVisibles(d.cuentas, perfil).find((c) => c.id === id)?.nombre || 'otra cuenta';
 
@@ -43,13 +45,13 @@ export function filtro(id, parametro, titulo, todos, valores, elegido, texto) {
 }
 
 function fila(d, perfil, g) {
-  const cargo = g.aCargo === 'inquilino' ? `a cargo del inquilino – ${periodoLabel(g.periodoCargo)}` : '';
-  const sub = [g.detalle, g.obs, cargo].filter(Boolean).join(' · ');
+  const cargo = g.aCargo === 'inquilino' ? linkRuta(rutaCobros(d, g.contractId, g.periodoCargo), `a cargo del inquilino – ${periodoLabel(g.periodoCargo)}`) : '';
+  const sub = [esc(g.detalle), esc(g.obs), cargo].filter(Boolean).join(' · ');
   return `<tr>
     <td class="tnum">${fdate(g.fecha)}</td>
     <td><div class="cell-title">${linkPropiedad(d, g.propertyId, direccion(d, g.propertyId))}</div><div class="cell-sub">${linkPropietario(d, g.ownerId, propietario(d, g.ownerId))}</div></td>
-    <td>${esc(g.tipo)}${g.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${sub ? `<div class="cell-sub">${esc(sub)}</div>` : ''}</td>
-    <td>${esc(pagadoDesde(d, perfil, g))}</td>
+    <td>${esc(g.tipo)}${g.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${sub ? `<div class="cell-sub">${sub}</div>` : ''}</td>
+    <td>${linkPagadoDesde(d, perfil, g)}</td>
     <td class="num tnum" ${g.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${exacto(g.monto, g.moneda)}</td>
     <td style="text-align:right;">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : ''}</td>
   </tr>`;
@@ -67,7 +69,7 @@ function filaComplejo(d, perfil, partes) {
     <td><div class="cell-title">${esc(detalleDelGrupo(g))}</div><div class="cell-sub">${linkPropietario(d, g.ownerId, propietario(d, g.ownerId))}</div></td>
     <td>${esc(g.tipo)} – servicios de complejo · ${cuantas}${anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${g.obs ? `<div class="cell-sub">${esc(g.obs)}</div>` : ''}
       <details><summary class="cell-sub" style="cursor:pointer;">Ver el detalle</summary>${partes.map((x) => `<div class="cell-sub" data-parte style="display:flex; justify-content:space-between; gap:12px;"><span>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</span><span class="tnum">${exacto(x.monto, x.moneda)}</span></div>`).join('')}</details></td>
-    <td>${esc(nombreCuenta(d, perfil, g.cuentaId))}</td>
+    <td>${linkPagadoDesde(d, perfil, g)}</td>
     <td class="num tnum" ${tachado}>${exacto(sumaDe(partes), g.moneda)}</td>
     <td style="text-align:right;">${puedeAnularGrupo(d, perfil, todas) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-complejo" data-id="${esc(g.grupoComplejo)}">Anular</button>` : ''}</td>
   </tr>`;

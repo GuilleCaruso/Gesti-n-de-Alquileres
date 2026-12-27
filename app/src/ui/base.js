@@ -5,6 +5,7 @@ import { normalizarCelular } from '../domain/recibo-whatsapp.js';
 import { mensajeAlGuardar } from '../domain/errores.js';
 import { icon } from './icons.js';
 import { prepararCampos } from './campos.js';
+import { ajustar, registrarCapa } from './historial.js';
 
 export const INMOBILIARIA = { nombre: 'Caruso Propiedades', localidad: 'Paso del Rey, Moreno', telefono: '11 3449-8819', email: 'info@carusopropiedades.com' };
 export const LOGO = '/logo-caruso.png';
@@ -32,38 +33,172 @@ export const selectorOrden = (opciones, actual) => `
     <select data-filtro="orden" id="ordenLista">${opciones.map(([k, l]) => `<option value="${k}" ${k === actual ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </label>`;
 
+// ---------- foco y teclado ----------
+// Lo que se toca con el mouse también se abre con el teclado: las filas y los títulos que llevan a algún lado no son botones.
+const TOCABLE = '[data-nav], [data-accion], [data-param]';
+const NATIVO = 'button, a[href], input, select, textarea, summary';
+export function alcanzables(raiz) {
+  raiz.querySelectorAll(TOCABLE).forEach((el) => {
+    if (el.matches(NATIVO)) return;
+    el.tabIndex = 0;
+    if (el.tagName !== 'TR') el.setAttribute('role', el.dataset.nav ? 'link' : 'button');
+  });
+}
+// Enter sobre una fila (no sobre un botón o un link de adentro): lo mismo que tocarla.
+export function enterEnFila(e) {
+  if (e.key !== 'Enter' || !e.target.matches?.(TOCABLE) || e.target.matches(NATIVO)) return false;
+  e.preventDefault();
+  e.target.click();
+  return true;
+}
+
+// Cómo volver a encontrar un control después de redibujar: por su id o por lo que hace, y cuál de los iguales era.
+const MARCAS = ['accion', 'id', 'valor', 'nav', 'param', 'volver', 'car-tab', 'car-grupo', 'car-ver'];
+export function recordarFoco(raiz) {
+  const el = document.activeElement;
+  if (!el || el === raiz || !raiz.contains(el)) return null;
+  const marca = el.id ? `#${CSS.escape(el.id)}` : MARCAS.filter((k) => el.hasAttribute('data-' + k)).map((k) => `[data-${k}="${CSS.escape(el.getAttribute('data-' + k))}"]`).join('');
+  if (!marca) return () => (el.isConnected ? el : null);
+  const lugar = [...raiz.querySelectorAll(marca)].indexOf(el);
+  return () => { const iguales = raiz.querySelectorAll(marca); return el.isConnected ? el : iguales[lugar] || iguales[0] || null; };
+}
+
+// Tab da la vuelta adentro de lo que está abierto.
+const ENFOCABLES = 'button, a[href], a[data-nav], input, select, textarea, summary, [tabindex="0"]';
+export function tabAdentro(e, raiz) {
+  const lista = [...raiz.querySelectorAll(ENFOCABLES)].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length
+    // de un grupo de opciones, Tab entra solo en la elegida
+    && !(el.type === 'radio' && !el.checked && [...raiz.querySelectorAll('input[type=radio]:checked')].some((r) => r.name === el.name)));
+  if (!lista.length) { e.preventDefault(); return; }
+  const i = lista.indexOf(document.activeElement);
+  const sigue = e.shiftKey ? (i <= 0 ? lista.length - 1 : null) : (i === -1 || i === lista.length - 1 ? 0 : null);
+  if (sigue === null) return;
+  e.preventDefault();
+  lista[sigue].focus();
+}
+
 // ---------- ventanas emergentes ----------
-// ¿Se escribió o eligió algo en la ventana abierta? Lo que la app completa sola no cuenta.
+// ¿Se escribió o eligió algo en la ventana abierta? Lo que la app completa sola no cuenta, ni lo que solo cambia lo que
+// se ve (marcado con data-sin-datos).
 let escrito = false;
+let alCancelar = null; // qué hacer si se cancela esta ventana (volver a la que la abrió)
+let vuelveA = null; // dónde estaba el foco
+let guardando = 0;
 const escuchadas = new WeakSet();
 function anotarEscritura(box) {
   if (escuchadas.has(box)) return;
   escuchadas.add(box);
-  const anotar = () => { escrito = true; };
+  const anotar = (e) => { if (!e.target.closest('[data-sin-datos]')) escrito = true; };
   box.addEventListener('input', anotar);
   box.addEventListener('change', anotar);
   // elegir de un selector con búsqueda sin escribir antes
-  box.addEventListener('mousedown', (e) => { if (e.target.closest('.combo-op')) anotar(); }, true);
+  box.addEventListener('mousedown', (e) => { if (e.target.closest('.combo-op')) anotar(e); }, true);
 }
 export const ventanaConDatos = () => modalAbierto() && escrito;
+// La ventana que se acaba de abrir ya trae algo escrito (un borrador, o el segundo paso de un formulario).
+export const marcarConDatos = () => { escrito = true; };
+export const siSeCancela = (f) => { alCancelar = f; };
 
 export function abrirModal(html, ancho) {
   const m = document.getElementById('modalOverlay');
   const box = m.querySelector('.modal-box');
+  // si reemplaza a otra, el foco vuelve a donde estaba antes de la primera
+  if (!modalAbierto()) vuelveA = recordarFoco(document.body);
+  cerrarCapa();
   box.innerHTML = html;
   escrito = false;
+  alCancelar = null;
   anotarEscritura(box);
+  alcanzables(box);
   box.classList.toggle('wide', !!ancho);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', box.querySelector('.section-title, h1, h2, h3')?.textContent.trim() || 'Ventana');
+  box.tabIndex = -1;
   m.classList.add('show');
   prepararCampos(box);
   const primero = box.querySelector('input:not([disabled]):not([type=hidden]):not(.fecha-oculta), select:not([disabled]), textarea');
-  if (primero) primero.focus();
+  (primero || box).focus();
+  ajustar();
   return box;
 }
-export const cerrarModal = () => document.getElementById('modalOverlay').classList.remove('show');
+export function cerrarModal({ foco = true } = {}) {
+  if (!modalAbierto()) return;
+  const m = document.getElementById('modalOverlay');
+  const adentro = m.contains(document.activeElement) || document.activeElement === document.body || !!document.querySelector('.capa-salida')?.contains(document.activeElement);
+  cerrarCapa();
+  m.classList.remove('show');
+  escrito = false;
+  if (foco && adentro) vuelveA?.()?.focus({ preventScroll: true });
+  if (m.contains(document.activeElement)) document.activeElement.blur();
+  vuelveA = null;
+  ajustar();
+}
 export const modalAbierto = () => document.getElementById('modalOverlay').classList.contains('show');
 
+const cancelar = () => { const f = alCancelar; cerrarModal(); f?.(); };
+const preguntarDescartar = (seguir) => preguntarEnCapa({
+  id: 'capaDescartar', titulo: '¿Descartar lo que escribiste?',
+  motivos: [guardando ? 'Se está guardando: aunque la cierres ahora, puede quedar guardado.' : 'Tenés datos sin guardar en esta ventana.'],
+  no: 'Seguir editando', si: 'Descartar', claseSi: 'btn-danger', alSi: seguir,
+});
+// Cerrar a pedido del usuario (Escape, clic afuera, Cancelar o un link): con datos escritos, pregunta primero.
+export function pedirCerrar(despues) {
+  const seguir = despues ? () => { cerrarModal(); despues(); } : cancelar;
+  if (ventanaConDatos()) preguntarDescartar(seguir); else seguir();
+}
+registrarCapa({
+  orden: 2, abierta: () => modalAbierto(),
+  cerrar: (cambiaPantalla) => (cambiaPantalla ? cerrarModal({ foco: false }) : cancelar()),
+  preguntar: () => (ventanaConDatos() ? preguntarDescartar : null),
+});
+
+// ---------- preguntas encima de todo ----------
+// Una capa propia: confirmar() usa la misma ventana y borraría lo escrito.
+let focoAntes = null;
+export function preguntarEnCapa({ id, titulo, motivos, no, si, claseSi = 'btn-primary', alSi }) {
+  cerrarCapa();
+  focoAntes = document.activeElement;
+  const capa = document.createElement('div');
+  capa.className = 'modal-overlay capa-salida show';
+  capa.id = id;
+  capa.innerHTML = `<div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="capaTitulo">
+    <div class="section-title" id="capaTitulo" style="margin-bottom:10px;">${esc(titulo)}</div>
+    ${motivos.map((m) => `<div style="margin-bottom:12px;">${esc(m)}</div>`).join('')}
+    <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:18px;">
+      <button type="button" class="btn" id="capaSeguir">${esc(no)}</button>
+      <button type="button" class="btn ${claseSi}" id="capaSalir">${esc(si)}</button>
+    </div></div>`;
+  document.body.appendChild(capa);
+  capa.querySelector('#capaSeguir').onclick = (e) => { e.stopPropagation(); cerrarCapa(); };
+  capa.querySelector('#capaSalir').onclick = (e) => { e.stopPropagation(); cerrarCapa(); alSi(); };
+  capa.querySelector('#capaSeguir').focus();
+}
+
+export function cerrarCapa() {
+  const capa = document.querySelector('.capa-salida:not(#capaSalidaEntrada)');
+  if (!capa) return false;
+  capa.remove();
+  // con una ventana abierta, el foco vuelve adentro de ella
+  const ventana = modalAbierto() ? document.querySelector('#modalOverlay .modal-box') : null;
+  const destino = !ventana || ventana.contains(focoAntes) ? focoAntes : ventana.querySelector('input:not([type=hidden]):not(.fecha-oculta), select, textarea, button');
+  destino?.focus?.({ preventScroll: true });
+  return true;
+}
+
+// Mientras se pregunta, el teclado queda en la pregunta: Esc es quedarse.
+export function teclaEnCapa(e) {
+  if (!document.getElementById('capaSeguir')) return false;
+  if (e.key === 'Escape') cerrarCapa();
+  else if (e.key === 'Tab') {
+    e.preventDefault();
+    document.getElementById(document.activeElement.id === 'capaSeguir' ? 'capaSalir' : 'capaSeguir').focus();
+  }
+  return true;
+}
+
 export function confirmar(mensaje, alConfirmar) {
+  const conDatos = ventanaConDatos(); // si tapa un formulario a medio llenar, cancelar también lo descarta
   const box = abrirModal(`
     <div class="section-title" style="margin-bottom:10px;">Confirmar</div>
     <div style="margin-bottom:18px;">${esc(mensaje)}</div>
@@ -71,6 +206,7 @@ export function confirmar(mensaje, alConfirmar) {
       <button class="btn" data-cerrar>Cancelar</button>
       <button class="btn btn-primary" id="confirmarBtn">Confirmar</button>
     </div>`);
+  if (conDatos) marcarConDatos();
   box.querySelector('#confirmarBtn').onclick = () => { cerrarModal(); alConfirmar(); };
 }
 
@@ -88,6 +224,7 @@ export const botonesModal = (textoOk, idOk) => `
 
 // Ejecuta una escritura mostrando un error claro si falla (sin conexión, sin permiso).
 export async function intentar(fn, mensajeOk, deshacer) {
+  guardando++;
   try {
     await fn();
     if (mensajeOk) aviso(mensajeOk, deshacer);
@@ -96,6 +233,8 @@ export async function intentar(fn, mensajeOk, deshacer) {
     console.error(e);
     aviso(mensajeAlGuardar(e));
     return false;
+  } finally {
+    guardando--;
   }
 }
 

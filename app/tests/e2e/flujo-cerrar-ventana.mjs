@@ -1,5 +1,5 @@
-// Cerrar una ventana con datos escritos (Esc y clic afuera). Hoy se pierde lo escrito sin avisar.
-import { arrancar, ir, cerrarVentana, ok, conocida } from './semilla.mjs';
+// Cerrar una ventana con datos escritos (Esc y clic afuera): pregunta antes de descartar. Lo demás, en flujo-retrocesos.mjs.
+import { arrancar, ir, cerrarVentana, ok } from './semilla.mjs';
 
 const app = await arrancar({ puerto: 5233 });
 try {
@@ -18,12 +18,12 @@ try {
 
   await escribir();
   await pg.keyboard.press('Escape');
-  conocida('con datos escritos, Esc no los tira', await sigue(), 'se corrige en el rediseño');
+  ok('con datos escritos, Esc no los tira', await sigue());
 
   await cerrarVentana(pg);
   await escribir();
   await pg.mouse.click(5, 5);
-  conocida('con datos escritos, un clic afuera no los tira', await sigue(), 'se corrige en el rediseño');
+  ok('con datos escritos, un clic afuera no los tira', await sigue());
 
   ok('sin errores en la página: ' + JSON.stringify(app.errores), app.errores.length === 0);
 } finally {
