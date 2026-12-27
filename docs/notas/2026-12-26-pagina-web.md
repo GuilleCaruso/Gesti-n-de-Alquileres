@@ -25,5 +25,6 @@ Se revisó el sitio el 26/12/2026: no manda `X-Frame-Options` ni `Content-Securi
 ## Pruebas
 
 - Nueva: `flujo-pagina-web.mjs` (administrador en 1280 px y empleado en 390 px), con un sitio inventado: no sale a internet. El sitio real se miró a mano en los dos tamaños.
+- Cambiadas: en las pruebas con navegación propia, `ir` espera a que se cierre la ventana que se está guardando (`guardada`, en `ventanas.mjs`). Desde la etapa 1, irse antes pregunta si se descarta y no cambia de pantalla; por eso `flujo-mes` falló una vez en GitHub.
 
 `/ponytail-debt`: sin atajos pendientes en el código.
