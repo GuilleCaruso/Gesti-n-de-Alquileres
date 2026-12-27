@@ -47,6 +47,8 @@ vi.mock('../../src/ui/base.js', () => ({
     return String(mocks.valores[id] ?? '').trim();
   },
   cerrarModal: mocks.cerrarModal,
+  marcarConDatos: vi.fn(),
+  siSeCancela: vi.fn(),
   confirmar: mocks.confirmar,
   docFoot: () => '',
   docHead: () => '',

@@ -23,7 +23,15 @@ describe('buscador global: dirección escrita de distintas formas', () => {
     expect(buscar('nunez jose', { personas, propiedades, contratos: [] }).personas.map((p) => p.id)).toEqual(['p1']);
   });
   test('solo signos no devuelve nada', () => {
-    expect(buscar(' , - ', { personas, propiedades, contratos: [] })).toEqual({ propiedades: [], personas: [] });
+    expect(buscar(' , - ', { personas, propiedades, contratos: [] })).toEqual({ propiedades: [], personas: [], primeroPersonas: false });
+  });
+  test('si lo escrito es el nombre de una persona, las personas van primero', () => {
+    const d = { personas: [...personas, { id: 'p2', nombre: 'Rosa', apellido: 'Lilas', roles: ['Inquilino'] }], propiedades, contratos: [] };
+    expect(['nunez', 'jose nu', 'Núñez, José', 'lilas'].map((q) => buscar(q, d).primeroPersonas)).toEqual([true, true, true, true]);
+    // por el medio del nombre, por el DNI o por la dirección, el orden es el de siempre
+    expect(['une', '36774123', 'robles', 'las lilas 640'].map((q) => buscar(q, d).primeroPersonas)).toEqual([false, false, false, false]);
+    // y no deja de traer nada: las propiedades del dueño siguen estando
+    expect(buscar('nunez', d).propiedades.map((p) => p.id)).toEqual(['lilas', 'otra']);
   });
 });
 
