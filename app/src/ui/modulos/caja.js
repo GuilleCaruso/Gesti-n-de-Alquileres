@@ -6,6 +6,8 @@ import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { verMovimientos } from '../../services/datos.js';
 import { periodoActual } from '../base.js';
+import { botonVolver, linkCuenta, linkMovimiento, linkRuta } from '../enlaces.js';
+import { rutaTitular } from '../../domain/rutas.js';
 import { icon } from '../icons.js';
 import { acciones as accionesOperaciones, nombreTitular } from './caja-operaciones.js';
 import { adelantosDe, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
@@ -36,7 +38,7 @@ function compensaciones(d, perfil) {
   const lista = compensacionEntreCuentas(visibles, d.movimientos);
   if (!lista.length) return '';
   return `<div class="section-title" style="margin-bottom:8px;">Compensación entre cuentas</div>
-    <div class="table-wrap" id="cajaCompensacion" style="margin-bottom:16px;"><table><tbody>${lista.map((x) => `<tr><td>${esc(nombre(x.de))} → ${esc(nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
+    <div class="table-wrap" id="cajaCompensacion" style="margin-bottom:16px;"><table><tbody>${lista.map((x) => `<tr><td>${linkCuenta(d, x.de, perfil, nombre(x.de))} → ${linkCuenta(d, x.a, perfil, nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // Lo que la inmobiliaria adelantó de alquileres sin cobrar (solo administrador).
@@ -105,17 +107,17 @@ function detalle(d, perfil, c, periodo, pedido) {
   const movs = filtro ? delMes.filter((m) => (m.reparto || []).some((r) => r.titular === filtro)) : delMes;
   const filaMov = (m) => `<tr>
       <td class="tnum">${fdate(m.fecha)}</td>
-      <td>${esc(textoMovimiento(d, perfil, m))}${m.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}</td>
+      <td>${linkMovimiento(d, m, perfil, textoMovimiento(d, perfil, m))}${m.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}</td>
       <td class="num" ${m.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${monto(filtro ? parte(m, filtro) : m.tipo === 'egreso' ? -m.monto : m.monto, c.moneda)}</td>
       <td style="text-align:right;">${anulables(m, d.movimientos, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-movimiento" data-id="${esc(m.id)}">Anular</button>` : ''}</td>
     </tr>`;
   return `
-    <button class="btn btn-sm btn-ghost" data-nav="/caja">${icon('back')}Caja y bancos</button>
+    ${botonVolver(d, '/caja')}
     ${encabezado(esc(c.nombre), `${esc(tipoCuenta(c.tipo))}${c.activa ? '' : ' · desactivada'}`, botones(d, perfil, c))}
     <div class="stat-grid"><div class="stat-tile" id="cajaSaldo"><div class="stat-value tnum">${money(saldoCuenta(d.movimientos, c.id), c.moneda)}</div><div class="stat-label">Saldo</div></div></div>
     <div class="section-title" style="margin-bottom:8px;">Saldo por titular</div>
     <div class="table-wrap" id="cajaTitulares" style="margin-bottom:22px;">${filas.length
-      ? `<table><thead><tr><th>Titular</th><th class="num">Monto</th></tr></thead><tbody>${filas.map((f) => `<tr><td>${esc(titular(f.titular))}</td><td class="num">${monto(f.monto, c.moneda)}</td></tr>`).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Titular</th><th class="num">Monto</th></tr></thead><tbody>${filas.map((f) => `<tr><td>${linkRuta(rutaTitular(d, f.titular), titular(f.titular))}</td><td class="num">${monto(f.monto, c.moneda)}</td></tr>`).join('')}</tbody></table>`
       : vacio('No hay saldos para mostrar')}</div>
     <div class="section-title" style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Movimientos de
       <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
@@ -135,7 +137,7 @@ export function vista({ d, perfil, id, params }) {
   if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return encabezado('Caja y bancos', '') + '<div class="empty-state">Cargando…</div>';
   if (!id) return lista(d, perfil, params.get('p') || periodoActual());
   const c = cuentasVisibles(d.cuentas, perfil).find((x) => x.id === id);
-  if (!c) return encabezado('Caja y bancos', '') + vacio('No se encontró la cuenta', '<a data-nav="/caja" style="text-decoration:underline; cursor:pointer;">Volver a la lista</a>');
+  if (!c) return botonVolver(d, '/caja') + encabezado('Caja y bancos', '') + vacio('No se encontró la cuenta');
   return detalle(d, perfil, c, params.get('p') || periodoActual(), params.get('t'));
 }
 

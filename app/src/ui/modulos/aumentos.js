@@ -11,7 +11,7 @@ import { aumentosParaAvisar, idAviso, mensajeAumento } from '../../domain/avisos
 import { esAdmin } from '../../domain/permisos.js';
 import { actualizar, actualizarLote, borrar, guardarIndices, registrarAvisoAumento } from '../../services/datos.js';
 import { abrirModal, aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
-import { linkPersona, linkPropiedad } from '../enlaces.js';
+import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
 
@@ -189,7 +189,7 @@ export function vista({ d, params }) {
   if (manuales) lista = lista.filter((c) => aMano.includes(c));
   if (proximo) lista = lista.filter((c) => delProximo.porAplicar.includes(c));
   const enVista = proximo ? delProximo.porAplicar : pendientes;
-  const contrato = (c) => `<td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">N° ${esc(c.numero || '—')} · ${linkPersona(d, c.tenantId)}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>`;
+  const contrato = (c) => `<td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${linkContrato(d, c, `N° ${c.numero || '—'}`)} · ${linkPersona(d, c.tenantId)}${textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) ? ' · ' + textoMesContrato(mesDelContrato(c, hoy.slice(0, 7))) : ''}</div></td>`;
   const filas = lista.map((c) => {
     const dias = diasHasta(c.proxAct);
     const sinIndice = faltaIndice(c, d.indices);

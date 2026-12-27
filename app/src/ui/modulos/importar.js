@@ -8,6 +8,7 @@ import { actualizarLote, guardarLote, historiasContratosDelServidor, nuevoId } f
 import { aviso, confirmar, hoyIso } from '../base.js';
 import { readSheet } from 'read-excel-file/browser';
 import { icon } from '../icons.js';
+import { navegar, redibujar } from '../historial.js';
 
 // estado de la pantalla mientras se importa (no va a la base hasta confirmar)
 let archivo = null; // {nombre, encabezados, filas}
@@ -48,7 +49,7 @@ function resultado(d) {
   return armarImportacion({ filas: archivo.filas, mapeo, formatoNombre, existentes: d, generarId: (col) => `${col}-previa-${++n}`, hoy: hoyIso(), frecuenciaDefecto, incluirVencidos });
 }
 
-const refrescar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+const refrescar = redibujar;
 const pestanas = () => `<div class="pill-row" style="margin-bottom:16px;">
   <button class="pill ${modo === 'nuevos' ? 'active' : ''}" data-accion="importar-modo" data-modo="nuevos">Contratos nuevos (desde Arcomercial)</button>
   <button class="pill ${modo === 'actualizar' ? 'active' : ''}" data-accion="importar-modo" data-modo="actualizar">Actualizar contratos ya cargados</button></div>`;
@@ -250,17 +251,17 @@ export function montar({ d } = {}) {
     if (!encabezados.length || !filas.length) { aviso('El archivo está vacío'); return; }
     archivo = { nombre: f.name, encabezados, filas };
     mapeo = adivinarMapeo(encabezados);
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    refrescar();
   };
   document.querySelectorAll('[data-mapeo]').forEach((sel) => {
-    sel.onchange = () => { mapeo[sel.dataset.mapeo] = sel.value === '' ? undefined : Number(sel.value); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+    sel.onchange = () => { mapeo[sel.dataset.mapeo] = sel.value === '' ? undefined : Number(sel.value); refrescar(); };
   });
   const venc = document.getElementById('impVencidos');
-  if (venc) venc.onchange = () => { incluirVencidos = venc.checked; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  if (venc) venc.onchange = () => { incluirVencidos = venc.checked; refrescar(); };
   const frec = document.getElementById('impFrec');
-  if (frec) frec.onchange = () => { frecuenciaDefecto = Number(frec.value); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  if (frec) frec.onchange = () => { frecuenciaDefecto = Number(frec.value); refrescar(); };
   const fmt = document.getElementById('impFormato');
-  if (fmt) fmt.onchange = () => { formatoNombre = fmt.value; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+  if (fmt) fmt.onchange = () => { formatoNombre = fmt.value; refrescar(); };
 }
 
 export const acciones = {
@@ -359,7 +360,7 @@ export const acciones = {
         await guardarLote(items);
         archivo = null; mapeo = {};
         aviso(`Listo: ${r.contratos.length} contratos importados`);
-        location.hash = '#/contratos';
+        navegar('/contratos');
       } catch (e) {
         console.error(e);
         aviso('Falló la importación. Revisá la conexión; lo ya guardado queda cargado.');

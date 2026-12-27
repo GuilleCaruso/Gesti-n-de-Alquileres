@@ -24,6 +24,9 @@ import { faltanCargos, notaAlquiler, previoDe } from './cobro-modal.js';
 import { importarModal } from './familia-importar.js';
 import { anularGastoSuelto, gastoModal } from './gastos.js';
 import { verRecibo } from './recibo.js';
+import { rutaCuentaCorriente } from '../../domain/rutas.js';
+import { botonVolver, linkContrato, linkCuenta, linkLeyendo, linkPropiedad, linkRuta } from '../enlaces.js';
+import { navegar } from '../historial.js';
 
 const { registrarCobro, deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar });
 const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
@@ -34,11 +37,11 @@ const activoDe = (d, id) => { const f = familiarDe(d.familiares, id); if (f?.act
 const sinArranque = (d) => { if (d.caja?.fechaArranque) return false; aviso('Falta cargar la fecha de arranque de la caja en Configuración'); return true; };
 
 // ---------- pedidos para pagar desde una cuenta reservada ----------
-function filaPedido(d, perfil, r) {
+function filaPedido(d, perfil, r, conNombre) {
   const quienPidio = d.equipo.find((u) => u.uid === r.creadoPor)?.nombre;
   const cuenta = d.reservadas[r.cuentaId]?.nombre || d.cuentas.find((c) => c.id === r.cuentaId)?.nombre || 'cuenta del administrador';
   return `<div class="srv-fila" data-pedido="${esc(r.id)}">
-    <div class="srv-que"><b>${esc(quien(d, r.personaId))} · ${exacto(r.monto, r.moneda)}</b><span>${esc(r.concepto)} · ${fdate(r.fecha)} · desde ${esc(cuenta)}${quienPidio ? ` · lo pidió ${esc(quienPidio)}` : ''}</span></div>
+    <div class="srv-que"><b>${conNombre ? linkRuta(rutaCuentaCorriente(d, r.personaId), quien(d, r.personaId)) : esc(quien(d, r.personaId))} · ${exacto(r.monto, r.moneda)}</b><span>${esc(r.concepto)} · ${fdate(r.fecha)} · desde ${esc(cuenta)}${quienPidio ? ` · lo pidió ${esc(quienPidio)}` : ''}</span></div>
     <div class="srv-botones">${esAdmin(perfil) ? `<button class="btn btn-sm btn-primary" data-accion="pedido-aprobar" data-id="${esc(r.id)}">Aprobar</button><button class="btn btn-sm" data-accion="pedido-rechazar" data-id="${esc(r.id)}">Rechazar</button>` : '<span class="badge badge-warn">Pendiente de aprobar</span>'}
       ${puedeCancelar(r, perfil) ? `<button class="btn btn-sm" data-accion="pedido-cancelar" data-id="${esc(r.id)}">Cancelar pedido</button>` : ''}</div></div>`;
 }
@@ -47,7 +50,7 @@ export function avisoPedidos(d, perfil, id, personaId) {
   if (d.errorFamilia) return `<div class="note-banner" id="${id}">${icon('alert')}<div>No se pudieron leer los pedidos de pago de la familia. Revisá la conexión y volvé a entrar.</div></div>`;
   const lista = pedidosPendientes(d.pedidosFamilia).filter((r) => !personaId || r.personaId === personaId);
   if (!lista.length) return '';
-  return `<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab"><h2 class="section-title">Pagos para aprobar (${lista.length})</h2></div>${lista.map((r) => filaPedido(d, perfil, r)).join('')}</section>`;
+  return `<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab"><h2 class="section-title">Pagos para aprobar (${lista.length})</h2></div>${lista.map((r) => filaPedido(d, perfil, r, !personaId)).join('')}</section>`;
 }
 // Junto a la caja: lo pedido todavía no salió de ninguna cuenta.
 export function textoPorAprobar(d) {
@@ -87,12 +90,14 @@ const noSuma = (r) => r.anulado || r.yaImportado || (r.estado && r.estado !== 'a
 function filaRenglon(d, perfil, f, r) {
   const signo = TIPOS_RENGLON[r.tipo].signo;
   const pasaA = conversionDe(r, perfil);
-  const sub = [TIPOS_RENGLON[r.tipo].texto, r.contractId && r.periodo ? `N° ${d.contratos.find((c) => c.id === r.contractId)?.numero || '—'}, ${periodoLabel(r.periodo).toLowerCase()}` : '', r.importado ? 'importado' : ''].filter(Boolean).join(' · ');
+  const contrato = d.contratos.find((c) => c.id === r.contractId);
+  const concepto = r.gastoId ? linkLeyendo('propiedadDelGasto', r.gastoId, r.concepto) : contrato ? linkPropiedad(d, contrato.propertyId, r.concepto) : esc(r.concepto);
+  const sub = [TIPOS_RENGLON[r.tipo].texto, r.contractId && r.periodo ? `${linkContrato(d, contrato, `N° ${contrato?.numero || '—'}`)}, ${periodoLabel(r.periodo).toLowerCase()}` : '', r.importado ? 'importado' : ''].filter(Boolean).join(' · ');
   return `<tr>
     <td class="tnum">${r.fecha ? fdate(r.fecha) : '<span class="cell-sub">sin fecha</span>'}</td>
-    <td><div class="cell-title">${esc(r.concepto)}</div><div class="cell-sub">${esc(esDueno(f) ? r.importado ? 'importado' : '' : sub)}</div>${estadoFila(r)}</td>
+    <td><div class="cell-title">${concepto}</div><div class="cell-sub">${esDueno(f) ? r.importado ? 'importado' : '' : sub}</div>${estadoFila(r)}</td>
     <td>${esc(r.grupo ? nombreGrupo(f, r.grupo) : '')}</td>
-    <td>${esc(nombreCuentaDe(d, r))}</td>
+    <td>${linkCuenta(d, r.cuentaId, perfil, nombreCuentaDe(d, r))}</td>
     <td class="num tnum" ${noSuma(r) ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${signo < 0 ? '− ' : ''}${exacto(r.monto, r.moneda)}${signo === 0 && !esDueno(f) ? '<div class="cell-sub">no suma</div>' : ''}</td>
     <td class="row-actions">${puedeCancelar(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="pedido-cancelar" data-id="${esc(r.id)}">Cancelar pedido</button>` : ''}
       ${pasaA ? `<button class="btn btn-sm btn-ghost" data-accion="familia-convertir" data-id="${esc(r.id)}" data-persona="${esc(f.id)}">${pasaA === 'informativo' ? 'Pasar a informativo' : 'Pasar a deuda'}</button>` : ''}
@@ -103,8 +108,8 @@ function alquileres(d, f) {
   if (esperaPagos(d) || !d.cargosListos) return '';
   const meses = alquileresPorCargar(f.id, d, hoyIso());
   if (!meses.length) return '';
-  return `<div class="section-title" style="margin-bottom:8px;">Alquileres sin cobrar</div><div class="card card-pad" id="familiaAlquileres" style="margin-bottom:20px;">${meses.map(({ contrato, cobro }) => `<div class="srv-fila"><div class="srv-que"><b>${esc(d.propiedades.find((p) => p.id === contrato.propertyId)?.direccion || 'sin dirección')}</b>
-    <span>${periodoLabel(cobro.periodo)} · N° ${esc(contrato.numero || '—')} · falta ${exacto(totalesDe(cobro).saldo, cobro.moneda)}</span></div>
+  return `<div class="section-title" style="margin-bottom:8px;">Alquileres sin cobrar</div><div class="card card-pad" id="familiaAlquileres" style="margin-bottom:20px;">${meses.map(({ contrato, cobro }) => `<div class="srv-fila"><div class="srv-que"><b>${linkPropiedad(d, contrato.propertyId)}</b>
+    <span>${periodoLabel(cobro.periodo)} · ${linkContrato(d, contrato, `N° ${contrato.numero || '—'}`)} · falta ${exacto(totalesDe(cobro).saldo, cobro.moneda)}</span></div>
     ${f.activo ? `<button class="btn btn-sm btn-primary" data-accion="cargar-a-cuenta" data-id="${esc(cobro.id)}" data-p="${cobro.periodo}">Cargar a su cuenta corriente</button>` : ''}</div>`).join('')}</div>`;
 }
 
@@ -125,7 +130,7 @@ function detalle(d, perfil, f, params) {
   const cc = !esDueno(f);
   const saldos = ['ARS', 'USD'].filter((m) => m === 'ARS' || todos.some((r) => r.moneda === m)).map((m) => `<div class="stat-tile" id="familiaSaldo${m}"><div class="stat-value tnum">${textoSaldo(s[m], m)}</div><div class="stat-label">Saldo en ${m === 'USD' ? 'dólares' : 'pesos'}</div></div>`).join('');
   const boton = (accion, texto) => `<button class="btn" data-accion="${accion}" data-id="${esc(f.id)}">${texto}</button>`;
-  return `<button class="btn btn-sm btn-ghost" data-nav="/familia">${icon('back')}Cuentas de la familia</button>
+  return `${botonVolver(d, '/familia')}
     ${encabezado(esc(quien(d, f.id)), `${tipoTexto(f)}${f.activo ? '' : ' · inactiva'}`, `${f.activo ? `<button class="btn btn-primary" data-accion="familia-cargar" data-id="${esc(f.id)}">${icon('plus')}Cargar gasto</button>${boton('familia-grupos', 'Grupos')}${boton('familia-fijos', 'Gastos fijos')}` : ''}
       ${esAdmin(perfil) ? `${cc && f.activo ? boton('familia-importar', 'Importar planilla') : ''}${boton('familia-activa', f.activo ? 'Desactivar' : 'Activar')}` : ''}`)}
     ${avisoPedidos(d, perfil, 'familiaPedidos', f.id)}
@@ -147,7 +152,7 @@ export function vista({ d, perfil, id, params }) {
   if (!d.listo || !d.familiaLista || !d.cuentasListas || !d.familiaRenglones || !d.familiaImportaciones) return encabezado('Cuentas de la familia', '') + '<div class="empty-state">Cargando…</div>';
   if (!id) return lista(d, perfil);
   const f = familiarDe(d.familiares, id);
-  return f ? detalle(d, perfil, f, params) : encabezado('Cuentas de la familia', '') + vacio('No se encontró la cuenta', '<a data-nav="/familia" style="text-decoration:underline; cursor:pointer;">Volver a la lista</a>');
+  return f ? detalle(d, perfil, f, params) : botonVolver(d, '/familia') + encabezado('Cuentas de la familia', '') + vacio('No se encontró la cuenta');
 }
 export const montar = () => verFamilia(true);
 
@@ -308,7 +313,7 @@ function altaModal(d) {
     if (!tipo) { aviso('Elegí el tipo de cuenta'); return; }
     if (!datos().cuentasListas) { aviso('Todavía no se pudieron leer las cuentas. Intentá de nuevo.'); return; }
     boton.disabled = true;
-    if (await intentar(() => crearFamiliar(persona, tipo), 'Persona agregada')) { cerrarModal(); location.hash = `#/familia/${persona}`; } else boton.disabled = false;
+    if (await intentar(() => crearFamiliar(persona, tipo), 'Persona agregada')) { cerrarModal(); navegar(`/familia/${persona}`); } else boton.disabled = false;
   };
 }
 

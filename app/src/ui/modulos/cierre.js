@@ -15,6 +15,7 @@ import {
 } from '../../services/datos.js';
 import { abrirModal, abrirWhatsApp, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, perfilEnUso } from '../base.js';
 import { fecha, inputFecha, ponerFecha } from '../campos.js';
+import { linkLeyendo, linkPersona, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { gastoModal } from './gastos.js';
 
@@ -162,9 +163,9 @@ export function boletasServiciosHtml(d, pr) {
     <button class="btn btn-sm" data-accion="calcular-boleta" data-propiedad="${esc(pr.id)}">Calcular boleta</button>
     ${d.errorServicios ? '<div class="page-sub" style="margin-top:8px;">No se pudieron leer las boletas repartidas. Revisá la conexión y volvé a entrar.</div>' : ''}
     ${lista.length ? `<details class="boletas-hist" style="margin-top:10px;"><summary>Boletas calculadas (${lista.length})</summary>${lista.slice(0, EN_FICHA).map((b) => `<div class="srv-fila"><div class="srv-que"><b>${esc(textoBoletaServicio(b))}: ${exacto(b.total, 'ARS')}</b>
-      <span>La paga: ${esc(QUIENES[b.quien])}${b.quien === 'propietario' ? '' : `, ${esc(inquilino(d, contratoDe(d, b.quien === 'nuevo' ? b.contratoNuevoId : b.contractId)))}`} · la cargó ${esc(quien(d, b.creadoPor))} el ${cuando(b.creadoEn)}</span></div>
+      <span>La paga: ${esc(QUIENES[b.quien])}${b.quien === 'propietario' ? '' : `, ${linkPersona(d, contratoDe(d, b.quien === 'nuevo' ? b.contratoNuevoId : b.contractId)?.tenantId)}`} · la cargó ${esc(quien(d, b.creadoPor))} el ${cuando(b.creadoEn)}</span></div>
       <div class="srv-botones">${b.quien === 'nuevo' ? `<button class="btn btn-sm" data-accion="whatsapp-boleta" data-id="${esc(b.id)}">${icon('phone')}Avisar</button><button class="btn btn-sm btn-ghost" data-accion="anular-boleta-servicio" data-id="${esc(b.id)}">Anular</button>`
-        : `<span class="cell-sub">Se anula desde ${b.quien === 'propietario' ? 'Gastos' : 'Deudores'}</span>`}</div></div>`).join('')}${lista.length > EN_FICHA ? `<div class="cell-sub">Se muestran las últimas ${EN_FICHA}.</div>` : ''}</details>` : ''}</div>`;
+        : `<span class="cell-sub">Se anula desde ${b.quien === 'propietario' ? linkLeyendo('gasto', b.gastoId, 'Gastos') : linkRuta(`/deudores?tab=finalizados&q=${encodeURIComponent(contratoDe(d, b.contractId)?.numero || '')}`, 'Deudores')}</span>`}</div></div>`).join('')}${lista.length > EN_FICHA ? `<div class="cell-sub">Se muestran las últimas ${EN_FICHA}.</div>` : ''}</details>` : ''}</div>`;
 }
 
 // ---------- calculadora ----------

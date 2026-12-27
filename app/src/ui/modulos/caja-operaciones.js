@@ -5,7 +5,7 @@ import { anulables, armarRetiroHonorarios, armarTransferencia, cuentasDestino, c
 import { nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { anularMovimientos, datos, guardarMovimientos, nuevoId } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, numero } from '../base.js';
 
 export const nombreTitular = (d, t) => textoTitular(t, d.personas, nombreCompleto, 'Propietario sin datos');
 
@@ -20,6 +20,7 @@ function resumen({ idResumen, texto, boton, idBoton, armar, guardar, mensajeOk }
     <div class="section-title" style="margin-bottom:10px;">Confirmar</div>
     <div id="${idResumen}" style="margin-bottom:6px;">${esc(texto(armado))}</div>
     ${botonesModal(boton, idBoton)}`);
+  marcarConDatos();
   const ok = box.querySelector('#' + idBoton);
   ok.onclick = async () => {
     let ahora;

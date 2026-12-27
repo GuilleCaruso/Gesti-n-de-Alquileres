@@ -14,6 +14,7 @@ import { cuentasVisibles, esAdmin } from '../domain/permisos.js';
 import { pendienteActualizacion } from '../domain/negocio.js';
 import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, honorariosDelMes, porPagarAPropietarios, SELECCIONES_CAJA, seleccionCajaValida, textoMillones } from '../domain/inicio.js';
 import { avisoSinCargos, esperaPagos, hoyIso, periodoActual } from './base.js';
+import { linkCuenta, linkPropietario, linkRuta } from './enlaces.js';
 import { icon } from './icons.js';
 import { avisoPedidos, textoPorAprobar } from './modulos/familia.js';
 import { avisoServicios } from './modulos/servicios.js';
@@ -64,10 +65,10 @@ function tarjetaCaja(d, perfil, hoy) {
   return marco(`
     <label class="ini-sel"><span class="cell-sub">Mostrar</span><select id="inicioCajaSel">${opciones}</select></label>
     ${r.cuentas.length ? `<div class="ini-total tnum" id="inicioCajaTotal">${enMonedas(r.total)}</div>
-      <div class="ini-cuentas">${r.cuentas.map((c) => `<div class="ini-linea"><span>${esc(c.nombre)}</span><b class="tnum" ${c.saldo < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(c.saldo, c.moneda)}</b></div>`).join('')}</div>`
+      <div class="ini-cuentas">${r.cuentas.map((c) => `<div class="ini-linea"><span>${linkCuenta(d, c.id, perfil, c.nombre)}</span><b class="tnum" ${c.saldo < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(c.saldo, c.moneda)}</b></div>`).join('')}</div>`
       : `<div class="ini-total" id="inicioCajaTotal">Sin cuentas</div>`}
-    ${textoPorAprobar(d) ? `<div class="ini-linea" id="inicioPorAprobar"><span>${textoPorAprobar(d)}</span></div>` : ''}
-    <div class="ini-linea"><span>Por pagar a propietarios</span><b class="tnum" id="inicioPorPagar">${enMonedas(porPagar)}</b></div>
+    ${textoPorAprobar(d) ? `<div class="ini-linea" id="inicioPorAprobar"><span>${linkRuta('/familia', textoPorAprobar(d))}</span></div>` : ''}
+    <div class="ini-linea"><span>${linkRuta('/propietarios', 'Por pagar a propietarios')}</span><b class="tnum" id="inicioPorPagar">${enMonedas(porPagar)}</b></div>
     <div class="ini-linea"><span>Honorarios del mes</span><b class="tnum" id="inicioHonorarios">${enMonedas(hon)}</b></div>
     <div class="ini-links"><button class="ini-link" data-nav="${abre}">Ver en Caja y bancos →</button><button class="ini-link" data-nav="/caja">Resumen del mes</button></div>`);
 }
@@ -105,7 +106,7 @@ function avisoSinPagar(d, listaDeudas, hoy) {
       : '';
     return `<div class="aviso-liq-fila" data-liquidacion="${esc(l.id)}">
       <div class="aviso-liq-linea">
-        <span>Liquidación emitida a <b>${esc(quien)}</b> el ${l.fecha.slice(8, 10)}/${l.fecha.slice(5, 7)}${parcial ? `: falta pagarle ${debe}` : ''}. ¿Se le pagó?</span>
+        <span>Liquidación emitida a <b>${linkPropietario(d, l.ownerId, quien)}</b> el ${l.fecha.slice(8, 10)}/${l.fecha.slice(5, 7)}${parcial ? `: falta pagarle ${debe}` : ''}. ¿Se le pagó?</span>
         <button class="btn btn-sm btn-primary" data-accion="pagar-liquidacion" data-id="${esc(l.id)}" aria-label="Sí, registrar pago de la ${numeroTexto(l.numero)}">Sí, registrar pago</button>
         <button class="btn btn-sm" data-accion="todavia-no">Todavía no</button>
       </div>

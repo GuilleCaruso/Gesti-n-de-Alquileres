@@ -25,7 +25,9 @@ import { listarUsuarios } from '../../services/usuarios.js';
 import { datos, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, periodoActual } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
+import { botonVolver, linkContrato, linkPropiedad, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { navegar } from '../historial.js';
 
 const TANDA = 30;
 const fallo = (e) => { console.error(e); aviso(e?.code ? mensajeAlGuardar(e) : e.message); };
@@ -226,8 +228,16 @@ function queDice(d, caso, e) {
   return e.tipo;
 }
 
+// el contrato, la propiedad y la venta de los que habla el caso
+function deQueEs(d, caso) {
+  const c = contratoDe(d, caso);
+  const propertyId = c?.propertyId || d.arreglosAbiertos?.find((a) => a.id === caso.arregloId)?.propertyId;
+  const lead = d.caruLeads?.find((l) => (l.casos || []).includes(caso.id));
+  return [c && linkContrato(d, c, `N° ${c.numero || '—'}`), propertyId && linkPropiedad(d, propertyId), lead && linkRuta(`/carmencita?t=ventas&l=${lead.id}`, `Ficha de ${lead.direccion}`)].filter(Boolean);
+}
+
 function vistaCaso(d, perfil, id) {
-  const volver = `<button class="back-link" data-nav="/carmencita?t=casos">${icon('back')}Volver a los casos</button>`;
+  const volver = botonVolver(d, '/carmencita?t=casos');
   const c = d.caruCaso;
   if (c?.error || d.errorEquipo) return volver + vacio('No se pudo abrir el caso', 'Revisá la conexión, o es un caso que ve solo el administrador.');
   if (!c || c.id !== id || c.caso === undefined || !c.tareas || !c.eventos || !d.equipoListo) return volver + CARGANDO;
@@ -245,7 +255,7 @@ function vistaCaso(d, perfil, id) {
   };
   const filas = eventos.map((e) => `<div class="car-evento"><span class="cell-sub tnum">${fechaHora(e.en)} · ${esc(nombreDe(d, e.por))}</span><span>${esc(queDice(d, caso, e))}</span>${deshacible(e) ? boton('car-deshacer', e.tareaId, 'Deshacer', 'btn-ghost') : ''}</div>`).join('');
   return `${volver}
-    <div class="page-head"><div><h1 class="page-title">${esc(caso.titulo)}</h1><div class="page-sub">${estadoDe(caso)}</div></div>
+    <div class="page-head"><div><h1 class="page-title">${esc(caso.titulo)}</h1><div class="page-sub">${[estadoDe(caso), ...deQueEs(d, caso)].join(' · ')}</div></div>
       ${esAdmin(perfil) && caso.estado === 'abierto' ? boton('car-cancelar', caso.id, 'Cancelar caso', 'btn-ghost btn-danger') : ''}</div>
     <section id="carPendientes">${pendientes.map((t) => tarjeta(d, perfil, t, caso, { enCaso: true })).join('')}</section>
     <h2 class="section-title car-titulo">Lo que pasó</h2>
@@ -561,7 +571,7 @@ function fechaModal({ d, perfil }) {
 }
 
 // ---------- arrancar ----------
-const irAlCaso = (casoId) => { location.hash = `#/carmencita/${casoId}`; };
+const irAlCaso = (casoId) => { navegar(`/carmencita/${casoId}`); };
 
 // Pide confirmación y crea el caso. Con id fijo, si ya existe va directo.
 function arrancar({ casoId, caso, tarea }) {

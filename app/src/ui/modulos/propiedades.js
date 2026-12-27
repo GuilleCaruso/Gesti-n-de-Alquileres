@@ -6,9 +6,9 @@ import { TIPOS_PROPIEDAD } from '../../domain/entrada.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
 import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, numero, ordenElegido, selectorOrden, perfilEnUso, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, marcarConDatos, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
-import { linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
+import { botonVolver, linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { personaModal } from './personas.js';
 import { alquilerHtml, fichaContratoHtml } from './contratos.js';
@@ -16,6 +16,7 @@ import { cobrosContratoHtml } from './cobranzas.js';
 import { botonHistorial } from './historial-alquiler.js';
 import { serviciosFichaHtml } from './servicios.js';
 import { boletasServiciosHtml } from './cierre.js';
+import { navegar } from '../historial.js';
 
 const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
@@ -73,7 +74,7 @@ export function vista({ d, params }) {
 
 export function vistaFicha({ d, id, params }) {
   const pr = d.propiedades.find((x) => x.id === id);
-  if (!pr) return `<div class="empty-state">${icon('propiedades')}<div class="empty-state-title">${d.listo ? 'Propiedad no encontrada' : 'Cargando…'}</div></div>`;
+  if (!pr) return `${d.listo ? botonVolver(d, '/propiedades') : ''}<div class="empty-state">${icon('propiedades')}<div class="empty-state-title">${d.listo ? 'Propiedad no encontrada' : 'Cargando…'}</div></div>`;
   const tab = params.get('tab') || 'info';
   const P = (pid) => d.personas.find((x) => x.id === pid);
   const owner = P(pr.ownerId);
@@ -128,7 +129,7 @@ export function vistaFicha({ d, id, params }) {
   }
   const tabs = [['info', 'Información'], ['contrato', 'Contrato'], ['cobros', 'Cobros y recibos']];
   return `
-    <button class="back-link" data-nav="/propiedades">${icon('back')}Volver a propiedades</button>
+    ${botonVolver(d, '/propiedades')}
     <div class="ficha-head">
       <div><div class="ficha-id">PROPIEDAD</div><div class="ficha-title">${esc(pr.tipo)} — ${esc(pr.direccion)}</div>
         <div class="ficha-meta">${esc(pr.localidad)} · ${badgeEstado(estado)}</div></div>
@@ -180,7 +181,9 @@ export function propiedadModal(d, id, alGuardar) {
   // propietario nuevo sin perder lo cargado: se guarda un borrador y se vuelve a abrir
   box.querySelector('#prNuevoOwner').onclick = () => {
     const borrador = leer();
-    personaModal(d, null, (nuevoOwner) => { propiedadModal(d, id, alGuardar); setTimeout(() => rellenar({ ...borrador, ownerId: nuevoOwner }), 0); }, 'Propietario');
+    const seguir = (ownerId) => { propiedadModal(d, id, alGuardar); marcarConDatos(); setTimeout(() => rellenar({ ...borrador, ownerId }), 0); };
+    personaModal(d, null, seguir, 'Propietario');
+    siSeCancela(() => seguir(borrador.ownerId));
   };
   function leer() {
     return {
@@ -215,7 +218,7 @@ export function propiedadModal(d, id, alGuardar) {
       nuevoId = await guardar('propiedades', id, datosPr);
       if (owner && !(owner.roles || []).includes('Propietario')) await guardar('personas', owner.id, { roles: [...(owner.roles || []), 'Propietario'] });
     }, id ? 'Propiedad actualizada' : 'Propiedad creada');
-    if (ok) { cerrarModal(); if (alGuardar) alGuardar(nuevoId); else if (!id) location.hash = '#/propiedades/' + nuevoId; }
+    if (ok) { cerrarModal(); if (alGuardar) alGuardar(nuevoId); else if (!id) navegar('/propiedades/' + nuevoId); }
     else guardarBtn.disabled = false;
   };
 }
@@ -240,7 +243,7 @@ export const acciones = {
     confirmar(`¿Borrar la propiedad ${pr.direccion}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = pr;
       const ok = await intentar(() => borrar('propiedades', pr.id), 'Propiedad borrada', () => intentar(() => guardar('propiedades', pr.id, copia), 'Propiedad recuperada'));
-      if (ok) location.hash = '#/propiedades';
+      if (ok) navegar('/propiedades');
     });
   },
 };

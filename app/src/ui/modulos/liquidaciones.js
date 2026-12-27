@@ -15,8 +15,10 @@ import { anularLiquidacion, datos, deshacerPago, emitirLiquidacion, leer, nuevoI
 import { listarUsuarios } from '../../services/usuarios.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot, docHead, hoyIso, imprimir, intentar } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
+import { linkLiquidacion } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { nombreCuenta } from './gastos.js';
+import { cambiarDireccion } from '../historial.js';
 
 const MONEDAS = [['ARS', 'En pesos'], ['USD', 'En dólares']];
 export const importes = (l) => MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => exacto(aPagar(l, m), m)).join(' · ') || exacto(0, 'ARS');
@@ -29,7 +31,7 @@ export function listaLiquidaciones(d, perfil, ownerId) {
   const lista = delPropietario(d, ownerId);
   if (!lista.length) return '<div class="empty-state">Todavía no hay liquidaciones</div>';
   return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map((l) => `<tr>
-    <td>${esc(numeroTexto(l.numero))}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(textoEstado(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
+    <td>${linkLiquidacion(l)}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(textoEstado(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
     <td style="text-align:right;">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
       puedePagar(l, d.liquidaciones, perfil) ? accion('pagar-liquidacion', l, 'Registrar pago') : ''}${
       puedeDeshacerPago(l, d.liquidaciones, perfil) ? accion('deshacer-pago', l, 'Deshacer pago') : ''}${
@@ -363,7 +365,7 @@ const anular = (perfil, id) => conConfirmacion(
 export function abrirDesdeEnlace({ d, perfil, params }) {
   const numero = params?.get('liq');
   if (!numero || !d.liquidaciones || !d.movimientos || !d.listo) return;
-  history.replaceState(null, '', location.hash.split('?')[0]);
+  cambiarDireccion(location.hash.split('?')[0]);
   const l = buscar(d, numero);
   if (!l) { aviso('No se encontró esa liquidación'); return; }
   if (l.estado === 'Anulada') aviso('Esa liquidación está anulada');
