@@ -51,7 +51,7 @@ try {
     await pg.fill('#loginEmail', email);
     await pg.fill('#loginClave', clave);
     await pg.click('#loginBtn');
-    await pg.waitForSelector('.page-title:has-text("Hola")');
+    await pg.waitForSelector('#inicioTitulo');
     return pg;
   };
   const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(350); };
@@ -221,9 +221,7 @@ try {
   await ir(admin, '#/inicio');
   await cuandoSeVea(() => admin.locator('#avisoEntradas').count(), (n) => n === 1);
   ok('Inicio avisa al administrador cuántas entradas hay para confirmar', (await texto(admin, '#avisoEntradas')).includes('1 entrada para confirmar'));
-  await admin.click('#avisoEntradas a');
-  await admin.waitForSelector('td:has-text("Los Ceibos 742")');
-  await admin.click('tr:has-text("Los Ceibos 742")');
+  await admin.click('#avisoEntradas .ini-confirma:has-text("Los Ceibos 742") button');
   await admin.waitForSelector('#entDevolverBtn');
 
   await admin.click('#entDevolverBtn');

@@ -39,7 +39,7 @@ try {
 
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
 
   const guardar = (coleccion, datos) => pg.evaluate(async ([col, x]) => { const m = await import('/src/services/datos.js'); return m.guardar(col, null, x); }, [coleccion, datos]);
   const dato = (coleccion, id) => pg.evaluate(async ([col, i]) => { const m = await import('/src/services/datos.js'); return m.datos()[col].find((x) => x.id === i); }, [coleccion, id]);

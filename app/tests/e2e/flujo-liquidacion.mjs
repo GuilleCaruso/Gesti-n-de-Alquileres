@@ -49,7 +49,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoLiquida1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -91,10 +91,10 @@ try {
   }, { fecha: ARRANQUE, periodo: PERIODO, anio: hoy.getFullYear() });
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   const abrirFicha = async (pg, id) => {
     await ir(pg, `#/propietarios/${id}`);
     await pg.waitForSelector('#fichaSaldo');

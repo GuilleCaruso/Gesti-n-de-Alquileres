@@ -46,7 +46,7 @@ try {
 
   // administrador: primera vez → se crea su perfil
   await login(pg, 'guillermo@test.com', 'clave-admin-1');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
   ok('el administrador entra la primera vez sin tocar la base a mano', true);
   ok('el administrador ve "Usuarios" en el menú', await pg.locator('[data-nav="/usuarios"]').count() === 1);
   await pg.screenshot({ path: SHOTS + '/inicio-admin.png' });
@@ -67,11 +67,11 @@ try {
   ok('el administrador da acceso desde Usuarios', true);
   await admin.screenshot({ path: SHOTS + '/usuarios.png' });
 
-  await emp.reload(); await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.reload(); await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   ok('el empleado entra después de recibir acceso', true);
   ok('el empleado NO ve "Usuarios" en el menú', await emp.locator('[data-nav="/usuarios"]').count() === 0);
   await emp.goto(URL + '#/usuarios'); await emp.waitForTimeout(400);
-  ok('el empleado entrando por link a #/usuarios vuelve a Inicio', await emp.locator('.page-title:has-text("Hola")').count() === 1);
+  ok('el empleado entrando por link a #/usuarios vuelve a Inicio', await emp.locator('#inicioTitulo').count() === 1);
   ok('el empleado NO ve "Importar datos"', await emp.locator('[data-nav="/importar"]').count() === 0);
   ok('el empleado ve Cobranzas y Aumentos', await emp.locator('.nav-item[data-nav="/cobranzas"]').count() === 1 && await emp.locator('.nav-item[data-nav="/aumentos"]').count() === 1);
   await emp.goto(URL + '#/'); await emp.waitForSelector('.stat-tile');

@@ -46,7 +46,7 @@ try {
 
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
 
   await pg.evaluate(async ({ anio, arranque }) => {
     const m = await import('/src/services/datos.js');

@@ -51,11 +51,11 @@ try {
   const reentrar = async (pg) => {
     await ir(pg, '#/inicio');
     await pg.reload();
-    await pg.waitForSelector('.page-title:has-text("Hola")');
+    await pg.waitForSelector('#inicioTitulo');
   };
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoArreglos1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -133,7 +133,7 @@ try {
 
   // ---------- alta y etapas (el empleado) ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await irPorMenu(emp, '/arreglos');
   await emp.waitForSelector('#view .empty-state-title:has-text("No hay arreglos pendientes")');
   await emp.click('[data-accion="nuevo-arreglo"]');

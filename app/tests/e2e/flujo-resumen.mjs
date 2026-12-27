@@ -55,14 +55,14 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoResumen1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
   await admin.waitForSelector('td:has-text("Laura")');
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await emp.waitForSelector('#inicioArreglos:has-text("Sin arreglos pendientes")');
   ok('sin arreglos abiertos, Inicio dice "Sin arreglos pendientes"', true);
 
@@ -115,7 +115,7 @@ try {
 
   // ---------- Inicio: tarjeta de Arreglos (empleado) ----------
   await emp.waitForSelector('#inicioArreglos:has-text("Pérdida de gas")');
-  await emp.waitForSelector('#inicioArreglos:has-text("1 pendiente ·")'); // el tercero pasó a Arreglado y sale de la tarjeta
+  await emp.waitForSelector('#inicioArreglos:has-text("1 pendiente,")'); // el tercero pasó a Arreglado y sale de la tarjeta
   const tarjeta = await texto(emp, '#inicioArreglos');
   ok('cuenta pendientes, en curso y urgentes: ' + tarjeta, tarjeta.includes('1 pendiente') && tarjeta.includes('1 en curso') && tarjeta.includes('1 urgente'));
   const orden = await emp.locator('#inicioArreglos [data-nav*="pr="]').allInnerTexts();

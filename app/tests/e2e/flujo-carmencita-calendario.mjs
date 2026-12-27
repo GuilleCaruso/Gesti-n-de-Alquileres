@@ -64,7 +64,7 @@ try {
   await escribir('caruLeads/lead1', { direccion: 'Pasaje Ficha 10', contacto: { nombre: 'Persona de Prueba', telefono: '11 0000-0000' }, origen: 'tasacion', estado: 'activo', motivo: 'venta', casos: [] });
   await escribir('config/caru', { fechaArranque: '2026-12-13' });
   await admin.reload();
-  await admin.waitForSelector('.page-title');
+  await admin.waitForSelector('#inicioTitulo');
   const creados = await cuandoSeVea(() => admin.evaluate(async () => (await (await import('/src/services/datos.js')).leerTodo()).caruCasos.map((c) => c.id).filter((c) => c.startsWith('re')).sort().join()), (x) => x.split(',').length === 5);
   ok('el motor crea deudores, avisos y las tres renovaciones: ' + creados, creados === 'rec_avisos_2026-W51,rec_deudores_2026-12,renov_con09_2027-01-22,renov_con10_2027-01-22,renov_con11_2027-01-22');
 

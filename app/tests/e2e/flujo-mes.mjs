@@ -71,7 +71,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoMes001'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -103,10 +103,10 @@ try {
   }, hoy.getFullYear());
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
 
   // ---------- Inicio sin fecha de arranque ----------
   await admin.waitForSelector('#avisoCaja');

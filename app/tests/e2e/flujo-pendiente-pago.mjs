@@ -51,7 +51,7 @@ try {
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoPendiente1'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -87,7 +87,7 @@ try {
   }, { fecha: ARRANQUE, periodo: PERIODO, anterior: ANTERIOR, anio: hoy.getFullYear() });
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   const ficha = async (pg, id) => { await ir(pg, `#/propietarios/${id}`); await pg.waitForSelector('#fichaSaldo'); };
   const cerrar = () => admin.click('#modalOverlay.show [data-cerrar]');
@@ -129,14 +129,14 @@ try {
 
   // ---------- el aviso en Inicio ----------
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
   await emp.waitForSelector('#inicioArreglos:has-text("Sin arreglos")');
   ok('el empleado no ve el aviso', (await emp.locator('#avisoSinPagar').count()) === 0 && (await emp.locator('[data-accion="resumen-liquidacion"]').count()) === 0);
   await ir(admin, '#/inicio');
   await admin.waitForSelector('#avisoSinPagar');
   const hoyCorto = `${dos(hoy.getDate())}/${dos(hoy.getMonth() + 1)}`;
   const aviso = await texto(admin, '#avisoSinPagar');
-  ok('avisa la emitida sin pagar y no la anulada: ' + aviso, aviso.includes(`Liquidación emitida a Beto Ficticio el ${hoyCorto}. ¿Se le pagó?`) && !aviso.includes('Ana'));
+  ok('avisa la emitida sin pagar y no la anulada: ' + aviso, aviso.includes(`Beto Ficticio Emitida el ${hoyCorto}.`) && aviso.includes('falta registrar el pago') && !aviso.includes('Ana'));
   ok('el aviso muestra la línea corta del resumen', aviso.includes('Se le paga el alquiler, ya cobrado'));
   await admin.screenshot({ path: SHOTS + '/pp-inicio.png' });
   await admin.click('#avisoSinPagar [data-accion="todavia-no"]');

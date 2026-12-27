@@ -43,7 +43,7 @@ try {
 
   await pg.goto(BASE);
   await pg.fill('#loginEmail', 'guillermo@test.com'); await pg.fill('#loginClave', 'clave-admin-1'); await pg.click('#loginBtn');
-  await pg.waitForSelector('.page-title:has-text("Hola")');
+  await pg.waitForSelector('#inicioTitulo');
   ok('ingreso del administrador', true);
 
   // ---------- importar ----------
@@ -417,7 +417,7 @@ try {
   await pg.waitForTimeout(600);
   ok('la ficha avisa que el contrato está vencido', (await pg.locator('.note-banner').first().innerText()).includes('Contrato vencido el 1/10/2026'));
   await ir('#/');
-  ok('Inicio avisa los contratos vencidos y por vencer', (await pg.locator('#view').innerText()).includes('contrato(s) vencido(s)'));
+  ok('Inicio avisa los contratos vencidos y por vencer', /contratos? vencidos?\s+sin renovar ni finalizar/.test(await pg.locator('#avisoContratos').innerText()));
   await pg.click('#view [data-nav="/contratos?filtro=porvencer"]');
   await pg.waitForSelector('.pill.active:has-text("Vencidos y por vencer")');
   ok('lista de vencidos y por vencer con el 0149 primero', (await pg.locator('#view tbody tr').first().innerText()).includes('0149') && (await pg.locator('#view tbody tr').first().innerText()).includes('Vencido'));
@@ -490,7 +490,7 @@ try {
 
   // ---------- copia de seguridad ----------
   await ir('#/');
-  ok('Inicio recuerda hacer la copia de seguridad', (await pg.locator('#view').innerText()).includes('copia de seguridad'));
+  ok('Inicio recuerda hacer la copia de seguridad', (await pg.locator('#view').innerText()).includes('Copia de seguridad:'));
   await ir('#/configuracion');
   const bajadas = [];
   pg.on('download', (dl) => bajadas.push(dl));
@@ -506,7 +506,7 @@ try {
   await pg.waitForTimeout(300);
   ok('queda anotada la fecha de la última copia', (await pg.locator('#view').innerText()).includes('Última copia en esta computadora'));
   await ir('#/');
-  ok('con la copia hecha, Inicio deja de recordarla', !(await pg.locator('#view').innerText()).includes('copia de seguridad'));
+  ok('con la copia hecha, Inicio deja de recordarla', !/copia de seguridad/i.test(await pg.locator('#view').innerText()));
 
   ok('sin errores en la página: ' + JSON.stringify(errores), errores.length === 0);
   await b.close();

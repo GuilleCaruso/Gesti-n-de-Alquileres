@@ -49,7 +49,7 @@ try {
   const hasta = (pg, sel, que) => cuandoSeVea(() => texto(pg, sel), (t) => t.includes(que));
 
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
   await ir(admin, '#/usuarios');
   await admin.fill('#nuUid', 'empleadoComp01'); await admin.fill('#nuNombre', 'Laura');
   await admin.click('#nuGuardar');
@@ -70,10 +70,10 @@ try {
   }, { fecha: ARRANQUE, periodo: PERIODO });
   await ir(admin, '#/inicio');
   await admin.reload();
-  await admin.waitForSelector('.page-title:has-text("Hola")');
+  await admin.waitForSelector('#inicioTitulo');
 
   const emp = await nueva('laura@test.com', 'clave-emp-1');
-  await emp.waitForSelector('.page-title:has-text("Hola, Laura")');
+  await emp.waitForSelector('#inicioTitulo:has-text("Laura")');
 
   // ---------- emitir y pagar todo desde el Banco B ----------
   await ir(admin, `#/propietarios/${ids.ana}`);

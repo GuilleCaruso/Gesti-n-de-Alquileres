@@ -201,7 +201,7 @@ export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }
     await pg.goto(base);
     const [email, clave] = quien === 'admin' ? ['guillermo@test.com', 'clave-admin-1'] : ['laura@test.com', 'clave-emp-1'];
     await pg.fill('#loginEmail', email); await pg.fill('#loginClave', clave); await pg.click('#loginBtn');
-    await pg.waitForSelector('.page-title:has-text("Hola")');
+    await pg.waitForSelector('#inicioTitulo');
     return pg;
   };
   return { nueva, errores, cerrar };
