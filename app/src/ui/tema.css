@@ -29,9 +29,12 @@
   --car-pizarra:#435166; --car-pizarra-bg:#E6EAF1;
 
   /* Inicio */
-  --accent:#004E3F; --house:#004E3F;
+  --accent:#004E3F;
   --danger-bg:#FDF1EF; --danger-border:#F6D3CE;
   --bar:#004E3F; --bar-soft:#9CC3B5;
+  --ini-ok-bg:#EFFAF4; --ini-ok-border:#BFE3CF;
+  --ini-warn-bg:#FFFAEC; --ini-warn-border:#F3E2B5; --ini-warn-chip:#FFE9C2;
+  --ini-info-bg:#EDF2FC; --ini-info-border:#CFDDF5;
 
   --foco:#C2621A;
   --overlay:rgba(10,20,15,.45);
@@ -58,9 +61,12 @@
   --car-marron:#D8B89D; --car-marron-bg:#36281D;
   --car-pizarra:#B7C4D9; --car-pizarra-bg:#252F3D;
 
-  --accent:#5FC795; --house:#8FD3B1;
+  --accent:#5FC795;
   --danger-bg:#2A1715; --danger-border:#4A2420;
   --bar:#5FC795; --bar-soft:#2F5E47;
+  --ini-ok-bg:#14261E; --ini-ok-border:#24523C;
+  --ini-warn-bg:#241D10; --ini-warn-border:#4D3C1A; --ini-warn-chip:#43310F;
+  --ini-info-bg:#182233; --ini-info-border:#2C405F;
 
   --foco:#F5AE6B;
   --overlay:rgba(0,0,0,.6);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, deudoresSinMontos, diasDeAtraso, honorariosDelMes, iniciales, porPagarAPropietarios, seleccionCajaValida, textoMillones } from '../../src/domain/inicio.js';
+import { atencionInmediata, cajaElegida, cobradoPorMes, contratosPorTerminar, diasDeAtraso, honorariosDelMes, iniciales, porcentajeCobrado, porPagarAPropietarios, seleccionCajaValida, textoMillones, tonoPorDias } from '../../src/domain/inicio.js';
 import { saldoCuenta, totalesPorMoneda } from '../../src/domain/caja.js';
 import { saldoPropietario } from '../../src/domain/propietarios.js';
 
@@ -20,46 +20,46 @@ describe('atraso de una deuda', () => {
 });
 
 describe('atención inmediata', () => {
-  const c1 = contrato('c1', 'p1', 'a'); const c2 = contrato('c2', 'p2', 'b'); const c3 = contrato('c3', 'p3', 'c');
-  const deudas = [deuda(c1, ['2026-10', '2026-11'], 122900), deuda(c2, ['2026-12'], 120000), deuda(c3, ['2026-11'], 50000)];
-  const arreglos = [{ id: 'r1', propertyId: 'a', descripcion: 'Olor a gas', etapa: 'Pendiente', urgente: true, fechaAviso: HOY }, { id: 'r2', propertyId: 'b', descripcion: 'Persiana', etapa: 'En curso', urgente: false, fechaAviso: '2026-11-01' }];
-  const contratos = [contrato('k1', 'p1', 'a', { numero: '4587', fin: '2026-12-18' }), contrato('k2', 'p2', 'b', { numero: '3980', fin: '2026-11-30' }), contrato('k3', 'p3', 'c', { numero: '9', fin: '2028-01-01' })];
-  const lista = (extra = {}) => atencionInmediata({ deudas, arreglos, contratos, personas, propiedades, hoy: HOY, conMontos: true, ...extra });
+  const c = (n, extra) => contrato('c' + n, 'p' + n, 'abc'[n - 1], extra);
+  const deudas = [deuda(c(2, { diaVencimiento: 1 }), ['2026-12'], 120000), deuda(c(3), ['2026-11'], 50000), deuda(c(1), ['2026-10', '2026-11'], 122900)];
+  const lista = (extra = {}) => atencionInmediata({ deudas, personas, propiedades, hoy: HOY, conMontos: true, ...extra });
 
-  it('rojos primero (más días arriba) y después ámbar, sin los arreglos no urgentes ni contratos lejanos (el sexto, que no entra, es el que todavía no venció)', () => {
-    const l = lista();
-    expect(l.map((x) => x.tipo + ':' + x.id)).toEqual(['deuda:c1', 'contrato:k2', 'arreglo:r1', 'contrato:k1', 'deuda:c3']);
-    expect(l.map((x) => x.tono)).toEqual(['rojo', 'rojo', 'rojo', 'ambar', 'ambar']);
+  it('del más al menos atrasado, con el color según cuánto se demora', () => {
+    expect(lista().map((x) => [x.id, x.chip, x.tono])).toEqual([['c1', '57 días', 'rojo'], ['c3', '26 días', 'ambar'], ['c2', '5 días', 'gris']]);
   });
-  it('máximo 5 y con enlace a cada uno', () => {
+  it('dos meses o más es rojo aunque haya pocos días', () => {
+    expect(lista({ deudas: [deuda(c(1, { diaVencimiento: 28 }), ['2026-11', '2026-12'])] })[0]).toMatchObject({ chip: '8 días', tono: 'rojo' });
+  });
+  it('a igualdad de días, primero el que debe más meses y después por id', () => {
+    const iguales = [deuda(c(3), ['2026-11']), deuda(c(2), ['2026-11']), deuda(c(1), ['2026-11', '2026-12'])];
+    expect(lista({ deudas: iguales }).map((x) => x.id)).toEqual(['c1', 'c2', 'c3']);
+  });
+  it('máximo 5, y no cambia la lista que recibe', () => {
+    const muchas = Array.from({ length: 20 }, (_, i) => deuda(contrato('k' + i, 'p1', 'a'), ['2026-11']));
+    expect(lista({ deudas: muchas })).toHaveLength(5);
+    expect(muchas[0].contrato.id).toBe('k0');
     expect(lista({ max: 2 })).toHaveLength(2);
-    expect(lista().every((x) => x.nav.startsWith('/'))).toBe(true);
-    expect(lista().find((x) => x.tipo === 'arreglo').nav).toBe('/arreglos?t=pendientes&pr=a');
   });
-  it('el texto de cada uno', () => {
-    const l = lista();
-    expect(l[0]).toMatchObject({ titulo: 'Juan Pérez', detalle: 'Debe 2 meses · $ 245.800', ini: 'JP' });
-    expect(l[1]).toMatchObject({ titulo: 'Contrato N° 3980', chip: 'Vencido' });
-    expect(l[2]).toMatchObject({ chip: 'Hoy', ini: '!' });
-    expect(l[3].chip).toBe('En 12 días');
+  it('el texto, las iniciales y el enlace', () => {
+    expect(lista()[0]).toMatchObject({ nombre: 'Juan Pérez', detalle: 'Debe 2 meses, $ 245.800', ini: 'JP', nav: '/deudores?q=C1&n=C1' });
+    expect(lista({ deudas: [deuda(c(1, { moneda: 'USD' }), ['2026-11'], 300)] })[0].detalle).toBe('Debe 1 mes, US$ 300');
   });
-  it('sin montos para el empleado', () => {
-    const t = JSON.stringify(lista({ conMontos: false }));
-    expect(t).not.toMatch(/\$/);
-    expect(lista({ conMontos: false })[0].detalle).toBe('Debe 2 meses');
+  it('sin montos para el empleado: la dirección en su lugar', () => {
+    const l = lista({ conMontos: false });
+    expect(JSON.stringify(l)).not.toMatch(/\$|245|122/);
+    expect(l[0].detalle).toBe('Debe 2 meses, Belgrano 310');
   });
-  it('sin nada, lista vacía', () => {
-    expect(atencionInmediata({ deudas: [], arreglos: [], contratos: [], personas, propiedades, hoy: HOY, conMontos: true })).toEqual([]);
-  });
+  it('sin nada, lista vacía', () => { expect(lista({ deudas: [] })).toEqual([]); });
+  it('colores por días', () => { expect([0, 6, 7, 29, 30].map(tonoPorDias)).toEqual(['gris', 'gris', 'ambar', 'ambar', 'rojo']); });
+});
+
+describe('porcentaje cobrado', () => {
+  it('con un decimal', () => { expect(porcentajeCobrado(177, 185)).toBe(95.7); expect(porcentajeCobrado(199, 200)).toBe(99.5); });
+  it('nunca 100 si falta alguno', () => { expect(porcentajeCobrado(1999, 2000)).toBe(99.9); expect(porcentajeCobrado(8, 8)).toBe(100); });
+  it('sin alquileres o sin cobros, 0', () => { expect(porcentajeCobrado(0, 0)).toBe(0); expect(porcentajeCobrado(0, 8)).toBe(0); });
 });
 
 describe('listas del empleado', () => {
-  it('inquilinos con deuda: meses, sin plata', () => {
-    const c1 = contrato('c1', 'p1', 'a');
-    const l = deudoresSinMontos({ deudas: [deuda(c1, ['2026-11'], 999999)], personas, propiedades, hoy: HOY });
-    expect(l[0]).toMatchObject({ nombre: 'Juan Pérez', detalle: 'Debe 1 mes · Belgrano 310', chip: 'Hace 26 días' });
-    expect(JSON.stringify(l)).not.toMatch(/999|\$/);
-  });
   it('contratos por terminar: por fecha de fin, el más cercano primero', () => {
     const l = contratosPorTerminar({ contratos: [contrato('k1', 'p1', 'a', { numero: '1', fin: '2026-12-18' }), contrato('k2', 'p2', 'b', { numero: '2', fin: '2026-11-30' }), contrato('k3', 'p3', 'c', { fin: '2030-01-01' })], propiedades, hoy: HOY });
     expect(l.map((x) => [x.numero, x.chip, x.fin])).toEqual([['2', 'Vencido', '30/11/2026'], ['1', 'En 12 días', '18/12/2026']]);
@@ -79,13 +79,19 @@ describe('cobrado por mes', () => {
   it('seis meses, el actual al final y marcado', () => {
     expect(r.meses.map((m) => m.periodo)).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
     expect(r.meses.map((m) => m.actual)).toEqual([false, false, false, false, false, true]);
-    expect(r.meses[0].etiqueta).toBe('Jul');
+    expect(r.meses[0].nombre).toBe('Julio');
   });
   it('suma cada cobro en el mes de su fecha, en pesos', () => {
     expect(r.meses.map((m) => m.pesos)).toEqual([70000, 0, 0, 0, 250000, 100000]);
   });
   it('los dólares no se suman a los pesos pero se avisan', () => { expect(r.hayDolares).toBe(true); expect(cobradoPorMes([], HOY).hayDolares).toBe(false); });
-  it('cruza el cambio de año', () => { expect(cobradoPorMes([], '2027-02-10').meses.map((m) => m.periodo)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02']); });
+  it('cruza el cambio de año', () => { expect(cobradoPorMes([{ cobros: [{ monto: 1, fecha: '2026-01-05' }] }], '2027-02-10').meses.map((m) => m.periodo)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02']); });
+  it('sin los meses anteriores al primer cobro en pesos; los de $ 0 del medio quedan', () => {
+    const desde = (cobros) => cobradoPorMes([{ moneda: 'ARS', cobros }], HOY).meses.map((m) => [m.nombre, m.pesos]);
+    expect(desde([{ monto: 10, fecha: '2026-10-05' }, { monto: 20, fecha: '2026-12-01' }])).toEqual([['Octubre', 10], ['Noviembre', 0], ['Diciembre', 20]]);
+    expect(desde([])).toEqual([['Diciembre', 0]]);
+    expect(cobradoPorMes([{ moneda: 'USD', cobros: [{ monto: 5, fecha: '2026-09-01' }] }], HOY)).toMatchObject({ meses: [{ nombre: 'Diciembre' }], hayDolares: true });
+  });
   it('textos en millones', () => { expect(textoMillones(98500000)).toBe('98,5 M'); expect(textoMillones(41000000)).toBe('41 M'); expect(textoMillones(250000)).toBe('250 mil'); expect(textoMillones(0)).toBe('0'); });
 });
 

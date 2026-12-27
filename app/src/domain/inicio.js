@@ -23,52 +23,31 @@ export function diasDeAtraso(deuda, hoy) {
   return diasDesde(`${periodo}-${dos(dia)}`, hoy);
 }
 
+const textoDias = (d) => (d === 0 ? 'Hoy' : d === 1 ? '1 día' : `${d} días`);
 export const textoHaceDias = (d) => (d === 0 ? 'Hoy' : d === 1 ? 'Hace 1 día' : `Hace ${d} días`);
 const textoEn = (d) => (d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `En ${d} días`);
 export const iniciales = (nombre) => String(nombre || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
 const meses = (n) => `${n} ${n === 1 ? 'mes' : 'meses'}`;
 
-// Deudores con más atraso, arreglos urgentes y contratos vencidos o por terminar, del más al menos urgente.
-// Rojo (primero): debe 2 meses o más / atraso de 30 días o más, arreglo urgente, contrato vencido. Ámbar: el resto.
-// Dentro de cada color, por días: de atraso (deuda), desde el aviso (arreglo), vencido (contrato) o cerca del fin (contrato por terminar).
-// A igualdad: deuda, arreglo, contrato; y por id.
-export function atencionInmediata({ deudas, arreglos, contratos, personas, propiedades, hoy, conMontos, max = 5 }) {
-  const persona = (id) => personas.find((p) => p.id === id);
-  const direccion = (id) => propiedades.find((p) => p.id === id)?.direccion || 'Propiedad sin dirección';
-  const items = [];
-  (deudas || []).forEach((d) => {
-    const atraso = diasDeAtraso(d, hoy);
-    const nombre = nombreCompleto(persona(d.contrato.tenantId));
-    const monto = conMontos ? ` · ${money(d.saldo, d.moneda)}` : '';
-    items.push({ tipo: 'deuda', id: d.contrato.id, rojo: d.items.length >= 2 || atraso >= 30, puntos: atraso, orden: 0, ini: iniciales(nombre), titulo: nombre,
-      detalle: `Debe ${meses(d.items.length)}${monto}`, chip: textoHaceDias(atraso), nav: `/deudores?${alContrato(d.contrato)}` });
-  });
-  (arreglos || []).filter((a) => a.urgente && !a.anulado).forEach((a) => {
-    const dias = diasDesde(a.fechaAviso, hoy);
-    items.push({ tipo: 'arreglo', id: a.id, rojo: true, puntos: dias, orden: 1, ini: '!', titulo: `${String(a.descripcion || 'Arreglo urgente').slice(0, 60)} – ${direccion(a.propertyId)}`,
-      detalle: `Arreglo urgente · ${String(a.etapa || '').toLowerCase()}`, chip: textoHaceDias(dias), nav: `/arreglos?t=${a.etapa === 'En curso' ? 'encurso' : 'pendientes'}&pr=${encodeURIComponent(a.propertyId || '')}` });
-  });
-  contratosPorVencer(contratos || [], hoy).forEach((c) => {
-    const vencido = contratoVencido(c, hoy);
-    const dias = diasParaVencer(c, hoy);
-    items.push({ tipo: 'contrato', id: c.id, rojo: vencido, puntos: vencido ? -dias : 60 - dias, orden: 2, ini: 'C', titulo: `Contrato N° ${c.numero || '—'}`,
-      detalle: `${vencido ? 'Venció' : 'Termina'} el ${c.fin.split('-').reverse().join('/')} · renovar o finalizar`, chip: vencido ? 'Vencido' : textoEn(dias), nav: `/contratos?filtro=porvencer&${alContrato(c)}` });
-  });
-  return items
-    .sort((a, b) => Number(b.rojo) - Number(a.rojo) || b.puntos - a.puntos || a.orden - b.orden || String(a.id).localeCompare(String(b.id)))
+// El color dice cuánto se demora algo: gris reciente, ámbar desde una semana, rojo desde 30 días.
+export const tonoPorDias = (dias) => (dias >= 30 ? 'rojo' : dias >= 7 ? 'ambar' : 'gris');
+
+// Los inquilinos que más tardan en pagar, del más al menos atrasado (a igualdad, el que debe más meses; y por id).
+// Con `conMontos` dice cuánto debe; sin él (el empleado), la dirección en su lugar.
+export function atencionInmediata({ deudas, personas, propiedades, hoy, conMontos, max = 5 }) {
+  return (deudas || []).map((d) => ({ d, dias: diasDeAtraso(d, hoy) }))
+    .sort((a, b) => b.dias - a.dias || b.d.items.length - a.d.items.length || String(a.d.contrato.id).localeCompare(String(b.d.contrato.id)))
     .slice(0, max)
-    .map(({ puntos, orden, ...resto }) => ({ ...resto, tono: resto.rojo ? 'rojo' : 'ambar' }));
+    .map(({ d, dias }) => {
+      const nombre = nombreCompleto(personas.find((p) => p.id === d.contrato.tenantId));
+      const dato = conMontos ? money(d.saldo, d.moneda) : propiedades.find((p) => p.id === d.contrato.propertyId)?.direccion || 'Propiedad sin dirección';
+      return { id: d.contrato.id, ini: iniciales(nombre), nombre, detalle: `Debe ${meses(d.items.length)}, ${dato}`, nav: `/deudores?${alContrato(d.contrato)}`,
+        chip: textoDias(dias), tono: d.items.length >= 2 ? 'rojo' : tonoPorDias(dias) };
+    });
 }
 
-// Inquilinos con deuda para el empleado: meses adeudados y hace cuánto, sin ninguna plata.
-export function deudoresSinMontos({ deudas, personas, propiedades, hoy, max = 4 }) {
-  return (deudas || []).slice(0, max).map((d) => {
-    const atraso = diasDeAtraso(d, hoy);
-    const nombre = nombreCompleto(personas.find((p) => p.id === d.contrato.tenantId));
-    const dir = propiedades.find((p) => p.id === d.contrato.propertyId)?.direccion || 'Propiedad sin dirección';
-    return { id: d.contrato.id, ini: iniciales(nombre), nombre, detalle: `Debe ${meses(d.items.length)} · ${dir}`, nav: `/deudores?${alContrato(d.contrato)}`, chip: textoHaceDias(atraso), tono: d.items.length >= 2 || atraso >= 30 ? 'rojo' : 'ambar' };
-  });
-}
+// Qué parte está cobrada, con un decimal. Nunca 100 si falta alguno.
+export const porcentajeCobrado = (pagados, total) => (!total ? 0 : pagados >= total ? 100 : Math.min(99.9, Math.round((pagados / total) * 1000) / 10));
 
 // Contratos que terminan (o ya vencieron) para "Contratos por terminar": por fecha de fin, no por día de pago.
 export function contratosPorTerminar({ contratos, propiedades, hoy, max = 3 }) {
@@ -79,17 +58,24 @@ export function contratosPorTerminar({ contratos, propiedades, hoy, max = 3 }) {
 
 // ---------- Cobrado por mes ----------
 // Suma de los cobros (cada cobro, por su fecha) de los últimos `cantidad` meses, el actual incluido ("hasta hoy").
+// Los meses anteriores al primer cobro en pesos no van (el actual, siempre).
 // Pesos y dólares nunca se suman: el gráfico es en pesos y se avisa si hubo dólares.
 export function cobradoPorMes(pagos, hoy, cantidad = 6, contratos = []) {
   const [y, m] = hoy.slice(0, 7).split('-').map(Number);
   const periodos = Array.from({ length: cantidad }, (_, i) => { const t = y * 12 + (m - 1) - (cantidad - 1 - i); return `${Math.floor(t / 12)}-${dos((t % 12) + 1)}`; });
   const por = Object.fromEntries(periodos.map((p) => [p, { ARS: 0, USD: 0 }]));
+  let primero = periodos.at(-1);
   (pagos || []).forEach((p) => {
     const cobros = Array.isArray(p.cobros) && p.cobros.length ? p.cobros : (p.pagado > 0 && p.fechaPago ? [{ monto: p.pagado, fecha: p.fechaPago }] : []);
-    cobros.forEach((c) => { const mes = String(c.fecha || '').slice(0, 7); if (por[mes]) por[mes][moneda(p.moneda || contratos.find((x) => x.id === p.contractId)?.moneda)] += centavos(c.monto); });
+    cobros.forEach((c) => {
+      const mes = String(c.fecha || '').slice(0, 7);
+      const mon = moneda(p.moneda || contratos.find((x) => x.id === p.contractId)?.moneda);
+      if (por[mes]) por[mes][mon] += centavos(c.monto);
+      if (mes && mon === 'ARS' && c.monto > 0 && mes < primero) primero = mes;
+    });
   });
   return {
-    meses: periodos.map((periodo) => ({ periodo, etiqueta: periodoLabel(periodo).split(' ')[0].slice(0, 3).replace(/^./, (c) => c.toUpperCase()), pesos: por[periodo].ARS / 100, actual: periodo === hoy.slice(0, 7) })),
+    meses: periodos.filter((p) => p >= primero).map((periodo) => ({ periodo, nombre: periodoLabel(periodo).split(' ')[0], pesos: por[periodo].ARS / 100, actual: periodo === hoy.slice(0, 7) })),
     hayDolares: periodos.some((p) => por[p].USD > 0),
   };
 }
@@ -103,7 +89,7 @@ export function textoMillones(pesos) {
 
 // ---------- Caja y bancos ----------
 // Selección: 'todas', 'efectivo', 'bancos' (bancos y billeteras) o 'cuenta:<id>'.
-export const SELECCIONES_CAJA = [['todas', 'Todas'], ['efectivo', 'Efectivo'], ['bancos', 'Bancos y billeteras']];
+export const SELECCIONES_CAJA = [['todas', 'Todas las cuentas'], ['efectivo', 'Efectivo'], ['bancos', 'Bancos y billeteras']];
 export const seleccionCajaValida = (sel, cuentas) => (SELECCIONES_CAJA.some(([k]) => k === sel) || (String(sel).startsWith('cuenta:') && cuentas.some((c) => 'cuenta:' + c.id === sel)) ? sel : 'todas');
 
 // Las cuentas de la selección con su saldo y el total por moneda. Son las mismas funciones y la misma lista que usa Caja y bancos.

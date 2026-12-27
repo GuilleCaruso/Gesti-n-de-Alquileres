@@ -50,14 +50,15 @@ function filaAviso(d, x) {
 
 // La tarjeta de Inicio y de Hoy. Sin nada para pagar no aparece.
 const EN_TARJETA = 5;
-export function avisoServicios(d, id) {
-  if (d.errorServicios) return `<div class="note-banner" id="${id}">${icon('alert')}<div>${NO_SE_LEYO}</div></div>`;
+export function tarjetaServicios(d, id) {
   const lista = paraPagar(d);
-  if (!lista?.length) return avisoFamilia(d);
-  return `${avisoFamilia(d)}<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab" data-nav="/servicios"><h2 class="section-title">Servicios para pagar (${lista.length})</h2></div>
+  if (!lista?.length) return '';
+  return `<section class="card card-pad srv-tarjeta" id="${id}"><div class="ini-cab" data-nav="/servicios"><h2 class="section-title">Servicios para pagar (${lista.length})</h2></div>
     ${lista.slice(0, EN_TARJETA).map((x) => filaAviso(d, x)).join('')}
     ${lista.length > EN_TARJETA ? `<button class="ini-link" data-nav="/servicios">Ver los ${lista.length} →</button>` : ''}</section>`;
 }
+// Con sus avisos de error (Inicio los junta arriba con los demás).
+export const avisoServicios = (d, id) => (d.errorServicios ? `<div class="note-banner" id="${id}">${icon('alert')}<div>${NO_SE_LEYO}</div></div>` : avisoFamilia(d) + tarjetaServicios(d, id));
 
 // ---------- pantalla ----------
 const pestanas = (t) => `<div class="pill-row mb-16">${[['', 'Para pagar'], ['configurar', 'Configurar']].map(([k, l]) => `<button class="pill ${t === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}</button>`).join('')}</div>`;

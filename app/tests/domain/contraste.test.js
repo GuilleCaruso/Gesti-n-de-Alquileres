@@ -28,6 +28,9 @@ const PARES = [
   ['--on-primary', '--saffron-500'], ['--on-primary', '--saffron-600'],
   ['--on-pine', '--pine-900'], ['--on-pine', '--pine-800'], ['--on-pine', '--pine-700'],
   ['--orange-on-pine', '--pine-900'],
+  // Inicio
+  ['--ink-900', '--ini-ok-bg'], ['--accent', '--ini-ok-bg'], ['--ink-600', '--ini-ok-bg'], ['--ink-900', '--ini-warn-bg'], ['--ink-600', '--ini-warn-bg'], ['--warn-600', '--ini-warn-bg'], ['--warn-600', '--ini-warn-chip'],
+  ['--info-600', '--ini-info-bg'], ['--surface', '--info-600'], ['--accent', '--paper-50'],
 ];
 
 describe.each([['claro', claro], ['oscuro', oscuro]])('contraste en el tema %s', (nombre, v) => {

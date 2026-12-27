@@ -38,7 +38,7 @@ const activoDe = (d, id) => { const f = familiarDe(d.familiares, id); if (f?.act
 const sinArranque = (d) => { if (d.caja?.fechaArranque) return false; aviso('Falta cargar la fecha de arranque de la caja en Configuración'); return true; };
 
 // ---------- pedidos para pagar desde una cuenta reservada ----------
-function filaPedido(d, perfil, r, conNombre) {
+export function filaPedido(d, perfil, r, conNombre) {
   const quienPidio = d.equipo.find((u) => u.uid === r.creadoPor)?.nombre;
   const cuenta = d.reservadas[r.cuentaId]?.nombre || d.cuentas.find((c) => c.id === r.cuentaId)?.nombre || 'cuenta del administrador';
   return `<div class="srv-fila" data-pedido="${esc(r.id)}">
@@ -46,7 +46,7 @@ function filaPedido(d, perfil, r, conNombre) {
     <div class="srv-botones">${esAdmin(perfil) ? `<button class="btn btn-sm btn-primary" data-accion="pedido-aprobar" data-id="${esc(r.id)}">Aprobar</button><button class="btn btn-sm" data-accion="pedido-rechazar" data-id="${esc(r.id)}">Rechazar</button>` : '<span class="badge badge-warn">Pendiente de aprobar</span>'}
       ${puedeCancelar(r, perfil) ? `<button class="btn btn-sm" data-accion="pedido-cancelar" data-id="${esc(r.id)}">Cancelar pedido</button>` : ''}</div></div>`;
 }
-// En Inicio (administrador) y en la pantalla de las cuentas. Sin pedidos no aparece.
+// En la pantalla de las cuentas (Inicio arma su propio grupo con las mismas filas). Sin pedidos no aparece.
 export function avisoPedidos(d, perfil, id, personaId) {
   if (d.errorFamilia) return `<div class="note-banner" id="${id}">${icon('alert')}<div>No se pudieron leer los pedidos de pago de la familia. Revisá la conexión y volvé a entrar.</div></div>`;
   const lista = pedidosPendientes(d.pedidosFamilia).filter((r) => !personaId || r.personaId === personaId);

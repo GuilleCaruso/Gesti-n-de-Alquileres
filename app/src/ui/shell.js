@@ -159,7 +159,7 @@ export function montarShell(root, perfil) {
     const cursor = foco && activo.id && typeof activo.selectionStart === 'number' ? [activo.selectionStart, activo.selectionEnd] : null;
     // conservar lo que el usuario escribió en campos editables (ej.: montos en Aumentos) si la pantalla se redibuja
     const editados = [...view.querySelectorAll('input[id]:not([data-filtro])')].filter((i) => i.type !== 'file' && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
-    if (seccion === 'inicio') { view.innerHTML = vistaInicio(perfil, d); montarInicio(() => render()); }
+    if (seccion === 'inicio') { view.innerHTML = vistaInicio(perfil, d, params); montarInicio(() => render()); }
     else if (seccion === 'usuarios') { view.innerHTML = vistaUsuarios(); montarUsuarios(perfil, () => render()); }
     else if (seccion === 'configuracion') { view.innerHTML = vistaConfiguracion(perfil, d); montarConfiguracion(perfil, () => render()); }
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
