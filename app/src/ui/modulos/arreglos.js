@@ -1,6 +1,6 @@
 // Arreglos: Pendiente → En curso → Arreglado (el trabajo está hecho, no mueve plata). El pago al técnico se registra
 // aparte, desde "A pagar": el pago y su movimiento de caja se guardan y se anulan juntos.
-import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
 import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, estadoArreglo, ETAPAS_ABIERTAS, faltaPagar, fechaDePago, liquidacionDelPago, marcarArreglado, motivoDeAnulacion, pagadoAlTecnico, sePuedeAnular, sePuedeBorrar } from '../../domain/arreglos.js';
 import { contratoVigente } from '../../domain/consultas.js';
 import { cuentasDeGasto, mesesParaCargo, QUIEN_PAGA, SIN_PROPIETARIO } from '../../domain/gastos.js';
@@ -12,10 +12,11 @@ import { rutaCobros, rutaLiquidacion } from '../../domain/rutas.js';
 import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { direccion, filtro, frenadoPorCobros, frenadoPorLiquidacion, nombreCuenta, propiedadDe, propietario } from './gastos.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const PESTANAS = [['pendientes', 'Pendientes', 'Pendiente'], ['encurso', 'En curso', 'En curso'], ['arreglados', 'Arreglados', 'Arreglado'], ['apagar', 'A pagar', '']];
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('arreglos')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const encabezado = (boton = '') => `<div class="page-head"><div><h1 class="page-title">Arreglos</h1><div class="page-sub">Pedidos de arreglo de las propiedades.</div></div>${boton}</div>`;
+const vacio = (...que) => vacia('arreglos', ...que);
+const cabecera = (boton) => encabezado('Arreglos', 'Pedidos de arreglo de las propiedades.', boton);
 const quienPaga = (a) => (a.pagaQuien === 'inquilino' ? 'Paga el inquilino' : 'Paga el propietario');
 const boton = (accion, a, texto) => `<button class="btn btn-sm btn-ghost" data-accion="${accion}" data-id="${esc(a.id)}">${texto}</button>`;
 
@@ -38,14 +39,14 @@ function fila(d, perfil, a, tab) {
     <td class="tnum">${arreglado || !a.anulado ? fdate(arreglado ? a.fechaArreglado : a.fechaAviso) : '—'}</td>
     <td><div class="cell-title">${linkPropiedad(d, a.propertyId, direccion(d, a.propertyId))}</div><div class="cell-sub">${linkPropietario(d, a.ownerId, propietario(d, a.ownerId))}</div></td>
     <td>${esc(a.descripcion)}${a.urgente && !arreglado ? ' <span class="badge badge-danger">urgente</span>' : ''}${a.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}<div class="cell-sub">${sub}</div>${estado}${!arreglado && !a.anulado ? boton('car-seguir', a, 'Seguir con Carmencita') : ''}</td>
-    <td class="num tnum" ${a.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${a.costo ? exacto(a.costo, a.moneda) : '—'}</td>
-    <td style="text-align:right;">${botonesDe(d, perfil, a, tab)}</td>
+    <td class="num tnum${a.anulado ? ' anulado' : ''}">${a.costo ? exacto(a.costo, a.moneda) : '—'}</td>
+    <td class="row-actions">${botonesDe(d, perfil, a, tab)}</td>
   </tr>`;
 }
 
 export function vista({ d, perfil, params }) {
-  if (d.errorArreglos || d.errorCuentas || d.errorCaja || d.errorLiquidaciones) return encabezado() + vacio('No se pudieron leer los arreglos', 'Revisá la conexión y volvé a entrar.');
-  if (!d.arreglos || !d.liquidaciones || !d.listo || !d.cuentasListas || !d.cajaLista || (!d.cargosListos && !d.errorCargos)) return encabezado() + '<div class="empty-state">Cargando…</div>';
+  if (d.errorArreglos || d.errorCuentas || d.errorCaja || d.errorLiquidaciones) return cabecera() + noSeLeyo('No se pudieron leer los arreglos');
+  if (!d.arreglos || !d.liquidaciones || !d.listo || !d.cuentasListas || !d.cajaLista || (!d.cargosListos && !d.errorCargos)) return cabecera() + CARGANDO;
   const [tab, , etapa] = PESTANAS.find(([k]) => k === params.get('t')) || PESTANAS[0];
   const periodo = params.get('p') || periodoActual();
   const propertyId = params.get('pr') || '';
@@ -57,23 +58,21 @@ export function vista({ d, perfil, params }) {
     const n = e === 'Arreglado' ? '' : ` (${(k === 'apagar' ? arreglosAPagar(d.arreglos) : arreglosPorEtapa(d.arreglos, e)).length})`;
     return `<button class="pill ${tab === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}${n}</button>`;
   }).join('');
-  const mes = etapa !== 'Arreglado' ? '' : `<div class="section-title" style="margin-bottom:12px; display:flex; align-items:center; gap:8px;">Arreglados en
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
+  const mes = etapa !== 'Arreglado' ? '' : `<div class="section-title fila al-centro mb-12">Arreglados en
+      ${elegirMes(periodo)}
     </div>`;
   const nada = tab === 'apagar' ? 'No falta pagar ningún arreglo' : etapa === 'Arreglado' ? 'No hay arreglos terminados en ' + periodoLabel(periodo) : 'No hay arreglos ' + (etapa === 'Pendiente' ? 'pendientes' : 'en curso');
-  return `${encabezado(`<button class="btn btn-primary" data-accion="nuevo-arreglo">${icon('plus')}Nuevo arreglo</button>`)}
+  return `${cabecera(`<button class="btn btn-primary" data-accion="nuevo-arreglo">${icon('plus')}Nuevo arreglo</button>`)}
     ${d.errorCargos ? avisoSinCargos() : ''}
-    <div class="pill-row" style="margin-bottom:14px;">${pills}</div>
+    <div class="pill-row mb-14">${pills}</div>
     ${mes}
-    <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
+    <div class="filtros">
       ${filtro('arreglosPropiedad', 'pr', 'Propiedad', 'Todas', todos.map((a) => a.propertyId), propertyId, (id) => direccion(d, id))}
       ${filtro('arreglosPropietario', 'due', 'Propietario', 'Todos', todos.map((a) => a.ownerId || SIN_PROPIETARIO), ownerId, (id) => propietario(d, id))}
     </div>
     <div class="table-wrap" id="arreglosLista">${lista.length
       ? `<table><thead><tr><th>${ETAPAS_ABIERTAS.includes(etapa) ? 'Aviso' : 'Arreglado'}</th><th>Propiedad</th><th>Arreglo</th><th class="num">Costo</th><th></th></tr></thead><tbody>${lista.map((a) => fila(d, perfil, a, tab)).join('')}</tbody></table>`
-      : vacio(nada)}</div>`;
+      : vacio(nada, tab === 'apagar' || etapa === 'Arreglado' ? 'Aparecen acá cuando un arreglo se marca como terminado.' : 'Cargá uno con <b>Nuevo arreglo</b>.')}</div>`;
 }
 
 export const montar = () => { verArreglos(true); verLiquidaciones(true); };
@@ -84,7 +83,7 @@ const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
 
 const campoQuien = (elegido) => `<div class="field"><label for="arQuien">¿Quién paga?</label><select id="arQuien">${opciones(QUIEN_PAGA, elegido)}</select><span class="cell-sub" id="arQuienNota"></span></div>`;
 const campoMoneda = (elegida) => `<div class="field"><label for="arMoneda">Moneda</label><select id="arMoneda">${opciones(MONEDAS, elegida)}</select></div>`;
-const campoCosto = (valor) => `<div class="field"><label for="arCosto">Costo (sin puntos de miles)</label><input type="number" id="arCosto" min="0" step="0.01" value="${esc(valor || '')}" style="text-align:right;"></div>`;
+const campoCosto = (valor) => `<div class="field"><label for="arCosto">Costo (sin puntos de miles)</label><input type="number" id="arCosto" min="0" step="0.01" value="${esc(valor || '')}" class="der"></div>`;
 const campoFechaArreglado = (valor) => `<div class="field"><label for="arFecha">Fecha en que se arregló</label>${inputFecha('arFecha', valor)}</div>`;
 const campoEspecialista = (valor) => `<div class="field"><label for="arEspecialista">Especialista</label><input id="arEspecialista" value="${esc(valor || '')}" placeholder="Quién lo hace"></div>`;
 
@@ -114,9 +113,9 @@ function arregloModal(d, perfil, anterior) {
   const a = anterior || { etapa: 'Pendiente', moneda: 'ARS', pagaQuien: 'propietario', fechaAviso: hoyIso() };
   const hecho = a.etapa === 'Arreglado';
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">${anterior ? 'Editar arreglo' : 'Nuevo arreglo'}</div>
-    <div class="field" style="margin-bottom:12px;"><label for="arPropiedadBuscar">Propiedad</label>${comboPropiedad('arPropiedad', d.propiedades, d.personas, a.propertyId)}</div>
-    <div class="field" style="margin-bottom:12px;"><label for="arDescripcion">Qué hay que arreglar</label><input id="arDescripcion" value="${esc(a.descripcion || '')}"></div>
+    <div class="section-title mb-12">${anterior ? 'Editar arreglo' : 'Nuevo arreglo'}</div>
+    <div class="field mb-12"><label for="arPropiedadBuscar">Propiedad</label>${comboPropiedad('arPropiedad', d.propiedades, d.personas, a.propertyId)}</div>
+    <div class="field mb-12"><label for="arDescripcion">Qué hay que arreglar</label><input id="arDescripcion" value="${esc(a.descripcion || '')}"></div>
     <div class="form-grid">
       ${campoEspecialista(a.especialista)}
       <div class="field"><label for="arAviso">Fecha de aviso</label>${inputFecha('arAviso', a.fechaAviso)}</div>
@@ -126,8 +125,8 @@ function arregloModal(d, perfil, anterior) {
       ${campoCosto(a.costo)}
       ${campoMoneda(a.moneda)}
     </div>
-    <label style="display:flex; gap:8px; align-items:center; margin-top:12px;"><input type="checkbox" id="arUrgente" ${a.urgente ? 'checked' : ''}> Urgente</label>
-    <div class="field" style="margin-top:12px;"><label for="arObs">Observaciones</label><input id="arObs" value="${esc(a.obs || '')}" placeholder="Opcional"></div>
+    <label class="mt-12 fila al-centro"><input type="checkbox" id="arUrgente" ${a.urgente ? 'checked' : ''}> Urgente</label>
+    <div class="field mt-12"><label for="arObs">Observaciones</label><input id="arObs" value="${esc(a.obs || '')}" placeholder="Opcional"></div>
     ${botonesModal('Guardar', 'arGuardar')}`, true);
   const elegida = box.querySelector('#arPropiedad');
   elegida.addEventListener('change', prepararQuien(box, () => elegida.value));
@@ -154,8 +153,8 @@ const volverA = (a, claves) => cambiarArreglo(a.id, Object.fromEntries(claves.fi
 
 function listoModal(d, perfil, a) {
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:6px;">Arreglo terminado</div>
-    <div class="page-sub" style="margin-bottom:12px;">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}. Queda en "A pagar" hasta registrar el pago al técnico.</div>
+    <div class="section-title mb-6">Arreglo terminado</div>
+    <div class="page-sub mb-12">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}. Queda en "A pagar" hasta registrar el pago al técnico.</div>
     <div class="form-grid">
       ${campoFechaArreglado(hoyIso())}
       ${campoEspecialista(a.especialista)}
@@ -180,8 +179,8 @@ function listoModal(d, perfil, a) {
 function pagoModal(d, perfil, a) {
   const cuentas = cuentasDeGasto(d.cuentas, perfil);
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:6px;">Registrar pago al técnico</div>
-    <div class="page-sub" style="margin-bottom:12px;">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}</div>
+    <div class="section-title mb-6">Registrar pago al técnico</div>
+    <div class="page-sub mb-12">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}</div>
     <div class="form-grid">
       <div class="field"><label for="arFechaPago">Fecha de pago</label>${inputFecha('arFechaPago', hoyIso())}</div>
       ${campoEspecialista(a.especialista)}
@@ -243,8 +242,8 @@ function anularModal({ d, ds }) {
   const a = buscarArreglo(d, ds.id);
   if (!esAdmin(perfilEnUso()) || !a || !sePuedeAnular(a)) return;
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:6px;">Anular arreglo</div>
-    <div class="page-sub" style="margin-bottom:12px;">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}. No mueve plata: su pago ya está anulado. Queda en "Arreglados" como anulado y no se puede volver a cambiar.</div>
+    <div class="section-title mb-6">Anular arreglo</div>
+    <div class="page-sub mb-12">${esc(a.descripcion)} – ${esc(direccion(d, a.propertyId))}. No mueve plata: su pago ya está anulado. Queda en "Arreglados" como anulado y no se puede volver a cambiar.</div>
     <div class="field"><label for="arMotivo">Motivo de la anulación</label><input id="arMotivo" placeholder="Ej. Cargado por error"></div>
     ${botonesModal('Anular arreglo', 'arAnular')}`);
   const ok = box.querySelector('#arAnular');

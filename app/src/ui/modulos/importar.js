@@ -9,6 +9,7 @@ import { aviso, confirmar, hoyIso } from '../base.js';
 import { readSheet } from 'read-excel-file/browser';
 import { icon } from '../icons.js';
 import { direccionActual, navegar, redibujar } from '../historial.js';
+import { encabezado } from '../piezas.js';
 
 // estado de la pantalla mientras se importa (no va a la base hasta confirmar)
 let archivo = null; // {nombre, encabezados, filas}
@@ -50,7 +51,7 @@ function resultado(d) {
 }
 
 const refrescar = redibujar;
-const pestanas = () => `<div class="pill-row" style="margin-bottom:16px;">
+const pestanas = () => `<div class="pill-row mb-16">
   <button class="pill ${modo === 'nuevos' ? 'active' : ''}" data-accion="importar-modo" data-modo="nuevos">Contratos nuevos (desde Arcomercial)</button>
   <button class="pill ${modo === 'actualizar' ? 'active' : ''}" data-accion="importar-modo" data-modo="actualizar">Actualizar contratos ya cargados</button></div>`;
 
@@ -60,10 +61,10 @@ export function vista(ctx) {
 
 function vistaActualizar({ d }) {
   const paso1 = `
-    <div class="card card-pad" style="margin-bottom:16px;">
-      <div class="section-title" style="margin-bottom:6px;">1. Planilla con los datos a corregir</div>
-      <div class="page-sub" style="margin-bottom:12px;">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado, Sin aumento) y, si querés, <b>cada cuántos meses</b>, <b>moneda</b> y <b>honorarios</b> (tipo: porcentaje o fijo; y valor, en la moneda del contrato). Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
-      <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+    <div class="card card-pad mb-16">
+      <div class="section-title mb-6">1. Planilla con los datos a corregir</div>
+      <div class="page-sub mb-12">Una fila por contrato, con su <b>N° de carpeta</b> y lo que quieras corregir: <b>monto actual</b>, <b>última actualización</b> (fecha del último aumento), <b>tipo de aumento</b> (ICL, IPC, 8%, Personalizado, Sin aumento) y, si querés, <b>cada cuántos meses</b>, <b>moneda</b> y <b>honorarios</b> (tipo: porcentaje o fijo; y valor, en la moneda del contrato). Lo que dejes vacío no se toca. El próximo aumento se calcula como última actualización + frecuencia.</div>
+      <div class="al-centro fila aire envuelve">
         <button class="btn" data-accion="importar-planilla">${icon('doc')}Descargar planilla con mis contratos</button>
         <input type="file" id="actArchivo" accept=".xlsx,.csv,.txt">
         ${archivoAct ? `<span class="badge badge-ok">${icon('check')}${esc(archivoAct.nombre)} · ${archivoAct.filas.length} filas</span>` : ''}
@@ -73,12 +74,12 @@ function vistaActualizar({ d }) {
   const opciones = (k) => `<option value="">— no está —</option>` + archivoAct.encabezados.map((h, i) => `<option value="${i}" ${mapeoAct[k] === i ? 'selected' : ''}>${esc(h || 'Columna ' + (i + 1))}</option>`).join('');
   const ejemplo = (k) => (mapeoAct[k] != null && archivoAct.filas[0] ? esc(archivoAct.filas[0][mapeoAct[k]] || '') : '');
   const paso2 = `
-    <div class="card card-pad" style="margin-bottom:16px;">
-      <div class="section-title" style="margin-bottom:10px;">2. Revisá qué columna es cada dato</div>
+    <div class="card card-pad mb-16">
+      <div class="section-title mb-10">2. Revisá qué columna es cada dato</div>
       <div class="table-wrap"><table><thead><tr><th>Dato</th><th>Columna del archivo</th><th>Ejemplo (fila 2)</th></tr></thead><tbody>
         ${CAMPOS_ACT.map((c) => `<tr><td class="cell-title">${esc(c.l)}${c.req ? ' *' : ''}</td><td><select data-mapeo-act="${c.k}">${opciones(c.k)}</select></td><td class="cell-sub">${ejemplo(c.k)}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="field" style="max-width:640px; margin-top:14px;"><label for="actSinFecha">Para los contratos de la planilla sin "última actualización"</label>
+      <div class="field mt-14" style="max-width:640px;"><label for="actSinFecha">Para los contratos de la planilla sin "última actualización"</label>
         <select id="actSinFecha">
           <option value="" ${sinFecha === '' ? 'selected' : ''}>Elegí una opción…</option>
           <option value="inicio-mes-aplicado" ${sinFecha === 'inicio-mes-aplicado' ? 'selected' : ''}>Calcular el próximo aumento desde el inicio del contrato — los de ${esc(nombreMesArgentina())} ya están aplicados</option>
@@ -92,33 +93,33 @@ function vistaActualizar({ d }) {
   const claveMon = idsMon.join(',');
   if (idsMon.length) {
     if (revMoneda.clave !== claveMon || revMoneda.estado === 'cargando') {
-      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title" style="margin-bottom:10px;">3. Vista previa de los cambios</div><div class="empty-state">Revisando el historial de los contratos con cambio de moneda…</div></div>`;
+      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title mb-10">3. Vista previa de los cambios</div><div class="empty-state cargando" role="status">Revisando el historial de los contratos con cambio de moneda…</div></div>`;
     }
     if (revMoneda.estado === 'error') {
-      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title" style="margin-bottom:10px;">3. Vista previa de los cambios</div>
-        <div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div>No se pudo revisar el historial de los contratos para cambiar la moneda. Revisá la conexión e intentá de nuevo.</div></div>
-        <div style="display:flex; gap:10px;"><button class="btn" data-accion="importar-cancelar">Cancelar</button><button class="btn btn-primary" data-accion="importar-reintentar-moneda">Reintentar</button></div></div>`;
+      return paso1 + paso2 + `<div class="card card-pad"><div class="section-title mb-10">3. Vista previa de los cambios</div>
+        <div class="note-banner mb-14">${icon('alert')}<div>No se pudo revisar el historial de los contratos para cambiar la moneda. Revisá la conexión e intentá de nuevo.</div></div>
+        <div class="fila"><button class="btn" data-accion="importar-cancelar">Cancelar</button><button class="btn btn-primary" data-accion="importar-reintentar-moneda">Reintentar</button></div></div>`;
     }
   }
   const r = armarActualizacion({ filas: archivoAct.filas, mapeo: mapeoAct, contratos: d.contratos, hoy: hoyIso(), sinFecha: sinFecha || 'no', historia: idsMon.length ? revMoneda.historia : null });
   const flecha = (a, b, fmt = (x) => esc(x ?? '—')) => (a === b ? `<span class="cell-sub">${fmt(a)}</span>` : `<span class="cell-sub" style="text-decoration:line-through;">${fmt(a)}</span> → <b>${fmt(b)}</b>`);
-  const lista = (items, clase) => (items.length ? `<div class="note-banner ${clase}" style="margin-bottom:10px; max-height:220px; overflow-y:auto;">${icon('alert')}<div>${items.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : '');
+  const lista = (items, clase) => (items.length ? `<div class="note-banner mb-10 con-tope ${clase}">${icon('alert')}<div>${items.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : '');
   const paso3 = `
     <div class="card card-pad">
-      <div class="section-title" style="margin-bottom:10px;">3. Vista previa de los cambios</div>
+      <div class="section-title mb-10">3. Vista previa de los cambios</div>
       <div class="stat-grid" style="grid-template-columns:repeat(2,1fr);">
         <div class="stat-tile"><div class="stat-value tnum">${r.cambios.length}</div><div class="stat-label">Contratos que cambian</div></div>
-        <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${r.errores.length ? 'danger' : 'ok'}-600);">${r.errores.length}</div><div class="stat-label">Filas con error (no se aplican)</div></div>
+        <div class="stat-tile"><div class="stat-value tnum t-${r.errores.length ? 'danger' : 'ok'}">${r.errores.length}</div><div class="stat-label">Filas con error (no se aplican)</div></div>
       </div>
       ${lista(r.errores, '')}${lista(r.avisos, 'info')}
-      ${r.cambios.length ? `<div class="table-wrap" style="margin-bottom:14px; max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th><th>Honorarios</th></tr></thead><tbody>
+      ${r.cambios.length ? `<div class="table-wrap mb-14" style="max-height:420px; overflow-y:auto;"><table><thead><tr><th>N°</th><th class="num">Alquiler</th><th>Aumento</th><th>Próximo aumento</th><th>Honorarios</th></tr></thead><tbody>
         ${r.cambios.map(({ numero, resumen: s }) => `<tr><td class="cell-title">${esc(numero)}</td>
           <td class="num tnum">${flecha(money(s.alquiler[0], s.moneda[0]), money(s.alquiler[1], s.moneda[1]))}</td>
           <td>${flecha(s.aumento[0], s.aumento[1])}</td>
           <td class="tnum">${flecha(s.proxAct[0], s.proxAct[1], (x) => (x ? fdate(x) : '—'))}</td>
           <td class="tnum">${flecha(s.honorarios[0], s.honorarios[1])}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="page-sub" style="margin-bottom:14px;">No hay nada para cambiar: los datos de la planilla ya coinciden con lo cargado.</div>'}
-      <div style="display:flex; gap:10px;">
+      </tbody></table></div>` : '<div class="page-sub mb-14">No hay nada para cambiar: los datos de la planilla ya coinciden con lo cargado.</div>'}
+      <div class="fila">
         <button class="btn" data-accion="importar-cancelar" ${aplicandoAct ? 'disabled' : ''}>Cancelar</button>
         <button class="btn btn-primary" data-accion="importar-aplicar" ${r.cambios.length && sinFecha && !aplicandoAct ? '' : 'disabled'}>${icon('check')}Aplicar ${r.cambios.length} cambios</button>
         ${sinFecha ? '' : '<span class="cell-sub" style="align-self:center;">Elegí arriba qué hacer con los que no tienen "última actualización".</span>'}
@@ -130,10 +131,10 @@ function vistaActualizar({ d }) {
 function vistaNuevos({ d }) {
   const r = resultado(d);
   const paso1 = `
-    <div class="card card-pad" style="margin-bottom:16px;">
-      <div class="section-title" style="margin-bottom:6px;">1. Elegí el archivo</div>
-      <div class="page-sub" style="margin-bottom:12px;">El Excel (.xlsx) que exporta Arcomercial, tal cual, o un CSV. Una fila por contrato, con su propiedad, propietario e inquilino. Antes de importar, borrá del Excel los contratos de prueba y los repetidos.</div>
-      <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+    <div class="card card-pad mb-16">
+      <div class="section-title mb-6">1. Elegí el archivo</div>
+      <div class="page-sub mb-12">El Excel (.xlsx) que exporta Arcomercial, tal cual, o un CSV. Una fila por contrato, con su propiedad, propietario e inquilino. Antes de importar, borrá del Excel los contratos de prueba y los repetidos.</div>
+      <div class="al-centro fila aire envuelve">
         <input type="file" id="impArchivo" accept=".xlsx,.csv,.txt">
         ${archivo ? `<span class="badge badge-ok">${icon('check')}${esc(archivo.nombre)} · ${archivo.filas.length} filas</span>` : ''}
       </div>
@@ -142,13 +143,13 @@ function vistaNuevos({ d }) {
   const opciones = (k) => `<option value="">— no está —</option>` + archivo.encabezados.map((h, i) => `<option value="${i}" ${mapeo[k] === i ? 'selected' : ''}>${esc(h || 'Columna ' + (i + 1))}</option>`).join('');
   const ejemplo = (k) => (mapeo[k] != null && archivo.filas[0] ? esc(archivo.filas[0][mapeo[k]] || '') : '');
   const paso2 = `
-    <div class="card card-pad" style="margin-bottom:16px;">
-      <div class="section-title" style="margin-bottom:6px;">2. Revisá qué columna es cada dato</div>
-      <div class="page-sub" style="margin-bottom:12px;">La app propone las columnas por el título. Corregí las que estén mal. Los marcados con * son obligatorios.</div>
-      <div class="field" style="max-width:340px; margin-bottom:14px;"><label for="impFormato">Los nombres sin coma vienen como</label>
+    <div class="card card-pad mb-16">
+      <div class="section-title mb-6">2. Revisá qué columna es cada dato</div>
+      <div class="page-sub mb-12">La app propone las columnas por el título. Corregí las que estén mal. Los marcados con * son obligatorios.</div>
+      <div class="field mb-14 buscador-lista"><label for="impFormato">Los nombres sin coma vienen como</label>
         <select id="impFormato"><option value="apellido-nombre" ${formatoNombre === 'apellido-nombre' ? 'selected' : ''}>Apellido Nombre (Pérez Juan)</option><option value="nombre-apellido" ${formatoNombre === 'nombre-apellido' ? 'selected' : ''}>Nombre Apellido (Juan Pérez)</option></select></div>
-      <label style="display:flex; gap:8px; align-items:center; font-weight:600; margin-bottom:14px;"><input type="checkbox" id="impVencidos" ${incluirVencidos ? 'checked' : ''}> Importar también los contratos vencidos (como historial)</label>
-      ${mapeo.frecuencia == null ? `<div class="field" style="max-width:340px; margin-bottom:14px;"><label for="impFrec">El archivo no dice cada cuántos meses aumentan. Cargarlos cada</label>
+      <label class="fuerte fila al-centro mb-14"><input type="checkbox" id="impVencidos" ${incluirVencidos ? 'checked' : ''}> Importar también los contratos vencidos (como historial)</label>
+      ${mapeo.frecuencia == null ? `<div class="field mb-14 buscador-lista"><label for="impFrec">El archivo no dice cada cuántos meses aumentan. Cargarlos cada</label>
         <select id="impFrec">${[3, 4, 6, 12, 24].map((m) => `<option value="${m}" ${Number(frecuenciaDefecto) === m ? 'selected' : ''}>${m} meses</option>`).join('')}</select>
         <span class="cell-sub">Quedan marcados "Revisar aumento" para confirmarlos uno por uno.</span></div>` : ''}
       <div class="table-wrap"><table><thead><tr><th>Dato</th><th>Columna del archivo</th><th>Ejemplo (fila 2)</th></tr></thead><tbody>
@@ -160,19 +161,19 @@ function vistaNuevos({ d }) {
   const nombreDe = (id) => { const p = todas.find((x) => x.id === id); return p ? `${p.apellido}, ${p.nombre}` : '—'; };
   const paso3 = `
     <div class="card card-pad">
-      <div class="section-title" style="margin-bottom:10px;">3. Vista previa</div>
+      <div class="section-title mb-10">3. Vista previa</div>
       <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);">
         <div class="stat-tile"><div class="stat-value tnum">${nuevosC.length}</div><div class="stat-label">Contratos a importar</div></div>
         <div class="stat-tile"><div class="stat-value tnum">${r.propiedades.length}</div><div class="stat-label">Propiedades nuevas</div></div>
         <div class="stat-tile"><div class="stat-value tnum">${r.personas.length}</div><div class="stat-label">Personas nuevas</div></div>
-        <div class="stat-tile"><div class="stat-value tnum" style="color:var(--${r.errores.length ? 'danger' : 'ok'}-600);">${r.errores.length}</div><div class="stat-label">Filas con error (no se importan)</div></div>
+        <div class="stat-tile"><div class="stat-value tnum t-${r.errores.length ? 'danger' : 'ok'}">${r.errores.length}</div><div class="stat-label">Filas con error (no se importan)</div></div>
       </div>
-      ${r.errores.length ? `<div class="note-banner" style="margin-bottom:10px; max-height:260px; overflow-y:auto;">${icon('alert')}<div>${r.errores.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
-      ${r.avisos.length ? `<div class="note-banner info" style="margin-bottom:10px; max-height:260px; overflow-y:auto;">${icon('alert')}<div>${r.avisos.map((e) => `${e.fila ? 'Fila ' + e.fila + ': ' : ''}${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
-      ${nuevosC.length ? `<div class="table-wrap" style="margin-bottom:14px;"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Inicio</th><th>Fin</th><th class="num">Alquiler</th><th>Aumento</th><th>Próx. act.</th><th>Estado</th></tr></thead><tbody>
+      ${r.errores.length ? `<div class="note-banner mb-10 con-tope">${icon('alert')}<div>${r.errores.map((e) => `Fila ${e.fila}: ${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
+      ${r.avisos.length ? `<div class="note-banner info mb-10 con-tope">${icon('alert')}<div>${r.avisos.map((e) => `${e.fila ? 'Fila ' + e.fila + ': ' : ''}${esc(e.msg)}`).join('<br>')}</div></div>` : ''}
+      ${nuevosC.length ? `<div class="table-wrap mb-14"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Inicio</th><th>Fin</th><th class="num">Alquiler</th><th>Aumento</th><th>Próx. act.</th><th>Estado</th></tr></thead><tbody>
         ${nuevosC.slice(0, 8).map(({ data: c }) => `<tr><td>${esc(c.numero || '—')}</td><td>${esc(nombreDe(c.tenantId))}${c.tenantId2 ? ' y ' + esc(nombreDe(c.tenantId2)) : ''}</td><td>${fdate(c.inicio)}</td><td>${fdate(c.fin)}</td><td class="num">${money(c.alquilerActual, c.moneda)}</td><td>${sinAumento(c) ? 'Sin aumento' : `${esc(c.tipoAumento)}${c.pctFijo ? ' ' + c.pctFijo + '%' : ''} · ${c.frecuencia}m`}</td><td>${fdate(c.proxAct)}</td><td>${esc(c.estado)}</td></tr>`).join('')}
-      </tbody></table></div><div class="page-sub" style="margin-bottom:14px;">Primeros ${Math.min(8, nuevosC.length)} de ${nuevosC.length}. Revisá que montos y fechas se vean bien antes de importar.</div>` : ''}
-      <div style="display:flex; gap:10px;">
+      </tbody></table></div><div class="page-sub mb-14">Primeros ${Math.min(8, nuevosC.length)} de ${nuevosC.length}. Revisá que montos y fechas se vean bien antes de importar.</div>` : ''}
+      <div class="fila">
         <button class="btn" data-accion="importar-cancelar">Cancelar</button>
         <button class="btn btn-primary" data-accion="importar-confirmar" ${nuevosC.length ? '' : 'disabled'}>${icon('check')}Importar ${nuevosC.length} contratos</button>
       </div>
@@ -180,7 +181,7 @@ function vistaNuevos({ d }) {
   return paso1 + paso2 + paso3;
 }
 
-const cabecera = () => `<div class="page-head"><div><h1 class="page-title">Importar datos</h1><div class="page-sub">Carga masiva de contratos, propiedades y personas desde Arcomercial (o cualquier planilla)</div></div></div>`;
+const cabecera = () => encabezado('Importar datos', 'Carga masiva de contratos, propiedades y personas desde Arcomercial (o cualquier planilla)');
 
 async function leerCSV(f) {
   let texto = await f.text();

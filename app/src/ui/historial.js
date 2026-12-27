@@ -81,7 +81,7 @@ const guardarPosicion = () => { posiciones[lugar(actual)] = window.scrollY; };
 function cambioPantalla(y) {
   cerrar(abiertas(), true);
   reponer = null;
-  app.pantalla();
+  app.pantalla(true);
   if (y) { reponer = { y, hasta: performance.now() + 10000 }; reponerPosicion(); }
 }
 // Se llama después de cada dibujo: los datos pueden llegar más tarde que la pantalla.
@@ -173,7 +173,7 @@ function mover(llegada, cambia) {
   ajustar(); // Adelante hacia una ventana que ya se cerró: se sale de esa entrada
 }
 
-// `pantalla()` dibuja la de la dirección actual. `frenar(hash)` devuelve la función que pregunta, si hay algo sin guardar.
+// `pantalla(cambia)` dibuja la de la dirección actual; `cambia`: no es la misma vuelta a dibujar. `frenar(hash)` devuelve la función que pregunta, si hay algo sin guardar.
 export function iniciarHistorial(opciones) {
   app = opciones;
   viaje = null;

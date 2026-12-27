@@ -20,7 +20,7 @@ import { fecha, inputFecha } from '../campos.js';
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 
-export const avisoSinBoletas = () => `<div class="note-banner" id="avisoSinBoletas" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer las boletas de contratos finalizados: los datos pueden estar incompletos y no se puede reclamar. <button class="btn btn-sm" data-accion="reintentar-boletas">Reintentar</button></div></div>`;
+export const avisoSinBoletas = () => `<div class="note-banner mb-12" id="avisoSinBoletas">${icon('alert')}<div>No se pudieron leer las boletas de contratos finalizados: los datos pueden estar incompletos y no se puede reclamar. <button class="btn btn-sm" data-accion="reintentar-boletas">Reintentar</button></div></div>`;
 
 function nombreUsuario(d, uid) {
   if (!uid) return '—';
@@ -60,7 +60,7 @@ export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'his
       ${conContrato ? `<td><div class="cell-title">${linkContrato(d, c, `N° ${c.numero || '—'}`)} · ${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${linkPersona(d, c.tenantId)}</div></td>` : ''}
       <td><div class="cell-title">${esc(b.concepto)}${b.detalle ? ` <span class="cell-sub">(${esc(b.detalle)})</span>` : ''}</div><div class="cell-sub">${esc(etiquetaPeriodoBoleta(b))}</div></td>
       <td class="num tnum">${exacto(b.monto, b.moneda)}</td>
-      <td>${badge}<div class="cell-sub" style="margin-top:2px;">${info}</div></td>
+      <td>${badge}<div class="cell-sub mt-2">${info}</div></td>
       <td class="row-actions">${accion}</td>
     </tr>`;
   }).join('');
@@ -69,7 +69,7 @@ export function historialBoletasHtml(d, boletas, { conContrato = true, id = 'his
     : `Historial de boletas pagadas y anuladas (${boletas.length})`;
   return `<details class="boletas-hist" id="${esc(id)}">
     <summary>${tituloHist}</summary>
-    <div class="table-wrap" style="margin-top:10px;">
+    <div class="table-wrap mt-10">
       <table><thead><tr>${conContrato ? '<th>Contrato</th>' : ''}<th>Concepto y período</th><th class="num">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table>
     </div>
   </details>`;
@@ -94,7 +94,7 @@ export function historialDeudasCerradasHtml(d, contratos, { id = 'historialDeuda
   }).join('');
   return `<details class="boletas-hist" id="${esc(id)}">
     <summary>Deudas cerradas (${ordenados.length})</summary>
-    <div class="table-wrap" style="margin-top:10px;">
+    <div class="table-wrap mt-10">
       <table><thead><tr><th>Contrato</th><th>Inquilino</th><th>Motivo</th><th>Quién y cuándo</th><th></th></tr></thead><tbody>${filas}</tbody></table>
     </div>
   </details>`;
@@ -105,10 +105,10 @@ export function deudaCerradaBannerHtml(d, c) {
   if (!esFinalizado(c) || !c.deudaCerrada) return '';
   const dc = c.deudaCerrada;
   const admin = esAdmin(perfilEnUso());
-  return `<div class="note-banner info" id="fichaDeudaCerrada" style="margin-bottom:14px;">${icon('check')}<div>
+  return `<div class="note-banner info mb-14" id="fichaDeudaCerrada">${icon('check')}<div>
     <b>Deuda calculada cerrada hasta ${esc(periodoLabel(dc.hasta))}.</b> Motivo: ${esc(textoMotivoCierre(dc))}.
-    <div class="cell-sub" style="margin-top:2px;">Por ${esc(nombreUsuario(d, dc.por))} · ${esc(cuandoTexto(dc.en))}</div>
-  </div>${admin ? `<button class="btn btn-sm" style="margin-left:auto;" data-accion="deshacer-cierre-deuda" data-id="${esc(c.id)}">Deshacer</button>` : ''}</div>`;
+    <div class="cell-sub mt-2">Por ${esc(nombreUsuario(d, dc.por))} · ${esc(cuandoTexto(dc.en))}</div>
+  </div>${admin ? `<button class="btn btn-sm al-borde" data-accion="deshacer-cierre-deuda" data-id="${esc(c.id)}">Deshacer</button>` : ''}</div>`;
 }
 
 // Bloque en la ficha de un contrato finalizado: constancia de boletas / otras deudas pendientes + historial plegado.
@@ -119,8 +119,8 @@ export function boletasFichaHtml(d, contrato) {
     : { pendientes: [], historial: [] };
   const conAlq = tieneAlquilerEnBoletas(pendientes);
   const titulo = conAlq ? 'Otras deudas pendientes (constancia)' : 'Boletas pendientes (constancia)';
-  const cab = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-    <div class="kv-label" style="margin:0;">${titulo}</div>
+  const cab = `<div class="mb-8 fila envuelve al-centro separa">
+    <div class="kv-label mt-0 mb-0">${titulo}</div>
     <button class="btn btn-sm btn-primary" data-accion="nueva-boleta" data-contrato="${esc(contrato.id)}">${icon('plus')}Agregar deuda</button>
   </div>`;
   if (d.errorBoletas) return `<div class="divider"></div>${cab}${avisoSinBoletas()}`;
@@ -130,7 +130,7 @@ export function boletasFichaHtml(d, contrato) {
     ${cab}
     ${pendientes.length
       ? `<div class="boletas-lista" id="fichaBoletas">${listaBoletasPendientesHtml(pendientes)}</div>
-         <div class="page-sub" style="margin-top:8px;">${conAlq ? 'Total otras deudas pendientes' : 'Total boletas pendientes'}: <b class="tnum">${tot.texto}</b></div>`
+         <div class="page-sub mt-8">${conAlq ? 'Total otras deudas pendientes' : 'Total boletas pendientes'}: <b class="tnum">${tot.texto}</b></div>`
       : '<div class="page-sub">Sin boletas ni otras deudas pendientes cargadas.</div>'}
     ${historialBoletasHtml(d, historial, { conContrato: false, id: 'fichaHistorialBoletas' })}`;
 }
@@ -150,15 +150,15 @@ export function boletaModal(d, contratoId = '') {
     return `<option value="${esc(c.id)}" ${c.id === contratoId ? 'selected' : ''}>N° ${esc(c.numero || '—')} · ${esc(PR(c.propertyId).direccion)} — ${esc(nombreCompleto(P(c.tenantId)))}${fin}</option>`;
   }).join('');
   const box = abrirModal(`
-    <div class="section-title" id="boTitulo" style="margin-bottom:4px;">Agregar deuda</div>
-    <div class="page-sub" style="margin-bottom:14px;">Queda solo como constancia: no pasa por Caja ni se suma a los alquileres calculados.</div>
-    <div class="form-grid" style="margin-bottom:12px;">
-      <div class="field" style="grid-column:1/-1;"><label for="boContrato">Contrato finalizado</label><select id="boContrato" ${contratoId ? 'disabled' : ''}>${contratoId ? '' : '<option value="">Elegí el contrato…</option>'}${opcionesContrato}</select></div>
+    <div class="section-title mb-4" id="boTitulo">Agregar deuda</div>
+    <div class="page-sub mb-14">Queda solo como constancia: no pasa por Caja ni se suma a los alquileres calculados.</div>
+    <div class="form-grid mb-12">
+      <div class="field field-ancho"><label for="boContrato">Contrato finalizado</label><select id="boContrato" ${contratoId ? 'disabled' : ''}>${contratoId ? '' : '<option value="">Elegí el contrato…</option>'}${opcionesContrato}</select></div>
       <div class="field"><label for="boConcepto">Concepto</label><select id="boConcepto">${CONCEPTOS_BOLETA.map((c) => `<option value="${esc(c)}" ${c === 'Luz' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div class="field"><label for="boMoneda">Moneda</label><select id="boMoneda"><option value="ARS" ${monedaInicial !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${monedaInicial === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
       <div class="field"><label for="boDesde">Período desde</label><input type="month" id="boDesde" value="${periodoActual()}"></div>
       <div class="field"><label for="boHasta">Período hasta (opcional)</label><input type="month" id="boHasta" value=""></div>
-      <div class="field"><label for="boMonto">Importe</label><input type="number" id="boMonto" min="0" step="0.01" style="text-align:right;" placeholder="0"></div>
+      <div class="field"><label for="boMonto">Importe</label><input type="number" id="boMonto" min="0" step="0.01" class="der" placeholder="0"></div>
       <div class="field"><label for="boDetalle" id="boDetalleLabel">Detalle (opcional)</label><input id="boDetalle" placeholder="Ej. N° de factura o aclaración"></div>
     </div>
     <div class="note-banner" id="boDup" style="display:none; margin-bottom:12px;">${icon('alert')}<div id="boDupTexto"></div></div>
@@ -251,9 +251,9 @@ function pagarBoletaModal(d, boleta) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || { direccion: '—' };
   const esAlq = boleta.concepto === 'Alquiler';
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">${esAlq ? 'Marcar deuda como pagada' : 'Marcar boleta como pagada'}</div>
-    <div class="page-sub" style="margin-bottom:14px;">${esc(pr.direccion)} · ${esc(etiquetaBoleta(boleta))} · <b>${exacto(boleta.monto, boleta.moneda)}</b></div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="section-title mb-4">${esAlq ? 'Marcar deuda como pagada' : 'Marcar boleta como pagada'}</div>
+    <div class="page-sub mb-14">${esc(pr.direccion)} · ${esc(etiquetaBoleta(boleta))} · <b>${exacto(boleta.monto, boleta.moneda)}</b></div>
+    <div class="form-grid mb-12">
       <div class="field"><label for="boFechaPago">Fecha de pago</label>${inputFecha('boFechaPago', hoyIso())}</div>
       <div class="field"><label for="boNotaPago">Comprobante / nota (opcional)</label><input id="boNotaPago" placeholder="Ej. Mandó comprobante por WhatsApp"></div>
     </div>
@@ -281,9 +281,9 @@ function anularBoletaModal(d, boleta) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || { direccion: '—' };
   const esAlq = boleta.concepto === 'Alquiler';
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">${esAlq ? 'Anular deuda' : 'Anular boleta'}</div>
-    <div class="page-sub" style="margin-bottom:14px;">${esc(pr.direccion)} · ${esc(etiquetaBoleta(boleta))} · <b>${exacto(boleta.monto, boleta.moneda)}</b>. Queda en el historial y no se puede volver a activar.</div>
-    <div class="field" style="margin-bottom:12px;"><label for="boMotivoAnular">Motivo de la anulación</label><input id="boMotivoAnular" placeholder="Ej. Cargada por error"></div>
+    <div class="section-title mb-4">${esAlq ? 'Anular deuda' : 'Anular boleta'}</div>
+    <div class="page-sub mb-14">${esc(pr.direccion)} · ${esc(etiquetaBoleta(boleta))} · <b>${exacto(boleta.monto, boleta.moneda)}</b>. Queda en el historial y no se puede volver a activar.</div>
+    <div class="field mb-12"><label for="boMotivoAnular">Motivo de la anulación</label><input id="boMotivoAnular" placeholder="Ej. Cargada por error"></div>
     ${botonesModal(esAlq ? 'Anular deuda' : 'Anular boleta', 'boAnularOk')}`);
   const boton = box.querySelector('#boAnularOk');
   boton.onclick = async () => {
@@ -325,10 +325,10 @@ export function corregirDeudaModal(d, contractId) {
 
   const avisosHtml = [
     avisos.adelantos.length
-      ? `<div class="note-banner" id="cdAvisoAdelanto" style="margin-bottom:10px;">${icon('alert')}<div><b>Adelanto sin recuperar:</b> ${avisos.adelantos.map((a) => `${esc(periodoLabel(a.periodo))} (${money(a.monto, a.moneda)})`).join(', ')}. La inmobiliaria ya se lo pagó al propietario y no se va a recuperar.</div></div>`
+      ? `<div class="note-banner mb-10" id="cdAvisoAdelanto">${icon('alert')}<div><b>Adelanto sin recuperar:</b> ${avisos.adelantos.map((a) => `${esc(periodoLabel(a.periodo))} (${money(a.monto, a.moneda)})`).join(', ')}. La inmobiliaria ya se lo pagó al propietario y no se va a recuperar.</div></div>`
       : '',
     avisos.cargos.length
-      ? `<div class="note-banner" id="cdAvisoCargos" style="margin-bottom:10px;">${icon('alert')}<div><b>Cargos al inquilino sin cobrar:</b> ${avisos.cargos.map((x) => `${esc(periodoLabel(x.periodo))}: ${money(x.monto, x.moneda)} (${esc(x.conceptos.join(', '))})`).join('; ')}. Al cerrar la deuda dejan de figurar como deuda calculada.</div></div>`
+      ? `<div class="note-banner mb-10" id="cdAvisoCargos">${icon('alert')}<div><b>Cargos al inquilino sin cobrar:</b> ${avisos.cargos.map((x) => `${esc(periodoLabel(x.periodo))}: ${money(x.monto, x.moneda)} (${esc(x.conceptos.join(', '))})`).join('; ')}. Al cerrar la deuda dejan de figurar como deuda calculada.</div></div>`
       : '',
   ].join('');
 
@@ -337,13 +337,13 @@ export function corregirDeudaModal(d, contractId) {
     : `<div class="cell-sub">No hay meses calculados pendientes (se registra el cierre hasta ${esc(periodoLabel(hasta))}).</div>`;
 
   const resumenBoletasHtml = pendientes.length
-    ? `<div style="margin-top:8px;"><b>${conAlqPend ? 'Otras deudas' : 'Boletas'} pendientes que se anulan:</b><ul>${pendientes.map((b) => `<li>${esc(etiquetaBoleta(b))}: <b class="tnum">${exacto(b.monto, b.moneda)}</b></li>`).join('')}</ul><div class="cell-sub">Total que se anula: <b class="tnum">${totalesBoletas(pendientes).texto}</b></div></div>
-       <div class="cell-sub" style="margin-top:6px; color:var(--danger-600); font-weight:600;">${conAlqPend ? 'Las otras deudas anuladas no se reactivan.' : 'Las boletas anuladas no se reactivan.'}</div>`
-    : `<div class="cell-sub" style="margin-top:6px;">No hay ${labelPend} para anular.</div>`;
+    ? `<div class="mt-8"><b>${conAlqPend ? 'Otras deudas' : 'Boletas'} pendientes que se anulan:</b><ul>${pendientes.map((b) => `<li>${esc(etiquetaBoleta(b))}: <b class="tnum">${exacto(b.monto, b.moneda)}</b></li>`).join('')}</ul><div class="cell-sub">Total que se anula: <b class="tnum">${totalesBoletas(pendientes).texto}</b></div></div>
+       <div class="cell-sub mt-6 t-danger fuerte">${conAlqPend ? 'Las otras deudas anuladas no se reactivan.' : 'Las boletas anuladas no se reactivan.'}</div>`
+    : `<div class="cell-sub mt-6">No hay ${labelPend} para anular.</div>`;
 
   let nextIdx = 0;
   const filaNuevaHtml = (idx) => `<div class="cd-item" data-cd-item="${idx}">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <div class="mb-8 fila al-centro separa">
       <b class="cd-item-titulo">Deuda ${idx + 1}</b>
       <button type="button" class="btn btn-sm btn-ghost btn-danger" data-cd-quitar="${idx}">Quitar</button>
     </div>
@@ -352,28 +352,28 @@ export function corregirDeudaModal(d, contractId) {
       <div class="field"><label for="cdMoneda${idx}">Moneda</label><select id="cdMoneda${idx}"><option value="ARS" ${monedaDef !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${monedaDef === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
       <div class="field"><label for="cdDesde${idx}">Período desde</label><input type="month" id="cdDesde${idx}" value="${hasta}"></div>
       <div class="field"><label for="cdHasta${idx}">Período hasta (opcional)</label><input type="month" id="cdHasta${idx}" value=""></div>
-      <div class="field"><label for="cdMonto${idx}">Importe</label><input type="number" id="cdMonto${idx}" min="0" step="0.01" style="text-align:right;" placeholder="0"></div>
+      <div class="field"><label for="cdMonto${idx}">Importe</label><input type="number" id="cdMonto${idx}" min="0" step="0.01" class="der" placeholder="0"></div>
       <div class="field"><label for="cdDetItem${idx}" data-cd-det-label>Detalle (opcional)</label><input id="cdDetItem${idx}" placeholder="Ej. Saldo acordado o N° de factura"></div>
     </div>
   </div>`;
 
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">Corregir deuda</div>
-    <div class="page-sub" style="margin-bottom:14px;">Contrato N° ${esc(c.numero || '—')} · ${esc(pr.direccion)} — ${esc(inq)}. No crea cobros ni movimientos de caja.</div>
+    <div class="section-title mb-4">Corregir deuda</div>
+    <div class="page-sub mb-14">Contrato N° ${esc(c.numero || '—')} · ${esc(pr.direccion)} — ${esc(inq)}. No crea cobros ni movimientos de caja.</div>
     ${avisosHtml}
-    <div class="cd-opciones" style="margin-bottom:12px;">
+    <div class="cd-opciones mb-12">
       <label class="cd-opt"><input type="radio" name="cdOpcion" id="cdOptNada" value="nada" checked><span><b>Ya no debe nada</b><span class="cell-sub">Cierra los meses calculados y anula ${pendientes.length ? `las ${labelPend}` : 'las boletas pendientes'} con el mismo motivo.</span></span></label>
       <label class="cd-opt"><input type="radio" name="cdOpcion" id="cdOptOtra" value="otra"><span><b>Debe otra cosa</b><span class="cell-sub">Cierra los meses calculados y carga una o más deudas como constancia. ${pendientes.length ? `Las ${labelPend} que ya estaban quedan.` : ''}</span></span></label>
     </div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="form-grid mb-12">
       <div class="field"><label for="cdMotivo">Motivo</label><select id="cdMotivo"><option value="">Elegí el motivo…</option>${MOTIVOS_CIERRE_DEUDA.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}</select></div>
       <div class="field"><label for="cdDetalle" id="cdDetalleLabel">Detalle (opcional)</label><input id="cdDetalle" placeholder="Aclaración opcional"></div>
     </div>
     <div class="cd-resumen" id="cdResumenNada">${resumenMesesHtml}${resumenBoletasHtml}</div>
     <div id="cdPanelOtra" style="display:none;">
-      <div class="cd-resumen" style="margin-bottom:10px;">${resumenMesesHtml}${pendientes.length ? `<div class="cell-sub" style="margin-top:6px;">Las ${pendientes.length} ${labelPend} ya cargadas quedan sin cambios.</div>` : ''}</div>
+      <div class="cd-resumen mb-10">${resumenMesesHtml}${pendientes.length ? `<div class="cell-sub mt-6">Las ${pendientes.length} ${labelPend} ya cargadas quedan sin cambios.</div>` : ''}</div>
       <div id="cdNuevasLista"></div>
-      <button type="button" class="btn btn-sm" id="cdAgregarItem" style="margin-top:8px;">${icon('plus')}Agregar otra deuda</button>
+      <button type="button" class="btn btn-sm mt-8" id="cdAgregarItem">${icon('plus')}Agregar otra deuda</button>
     </div>
     ${botonesModal('Confirmar corrección', 'cdGuardar')}`, true);
 

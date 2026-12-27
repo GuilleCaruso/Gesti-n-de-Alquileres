@@ -1,6 +1,6 @@
 // Propietarios: cuánto hay que pagarle a cada uno, desde qué cuentas, y su ficha (con sus liquidaciones).
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
 import { aLiquidar, clasificarLiquidados, liquidadosDelMes } from '../../domain/propietarios-pestanas.js';
 import { arreglosAPagar, arreglosPorEtapa, ETAPAS_ABIERTAS, fechaDePago, pagadosDelMes } from '../../domain/arreglos.js';
 import { compararTexto, contratosActivos, deudas, estadoPropiedad, nombreCompleto, pagoDelMes } from '../../domain/consultas.js';
@@ -9,7 +9,7 @@ import { inconsistencias, ORDENES_PROPIETARIOS, ordenarPropietarios, propiedades
 import { esAdmin } from '../../domain/permisos.js';
 import { rutaArreglo, rutaGastos } from '../../domain/rutas.js';
 import { verArreglos, verGastos, verLiquidaciones, verMovimientos } from '../../services/datos.js';
-import { avisoSinCargos, esperaPagos, hoyIso, lupa, ordenElegido, periodoActual, selectorOrden } from '../base.js';
+import { avisoSinCargos, esperaPagos, hoyIso, ordenElegido, periodoActual, selectorOrden } from '../base.js';
 import { botonVolver, linkContrato, linkCuenta, linkPersona, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
@@ -17,20 +17,20 @@ import { alquilerHtml } from './contratos.js';
 import { direccion } from './gastos.js';
 import { abrirDesdeEnlace, importes, listaLiquidaciones } from './liquidaciones.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
+import { CARGANDO, SIN_RESULTADOS, buscadorLista, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const encabezado = (sub) => `<div class="page-head"><div><h1 class="page-title">Propietarios</h1><div class="page-sub">${sub}</div></div></div>`;
-const seccion = (titulo, cuerpo, id) => `<div class="section-title" style="margin:22px 0 10px;">${titulo}</div><div class="table-wrap" ${id ? `id="${id}"` : ''}>${cuerpo}</div>`;
+const vacio = (...que) => vacia('personas', ...que);
+const seccion = (titulo, cuerpo, id) => `<div class="section-title mt-22 mb-10">${titulo}</div><div class="table-wrap" ${id ? `id="${id}"` : ''}>${cuerpo}</div>`;
 const tabla = (columnas, filas) => `<table><thead><tr>${columnas.map(([t, num]) => `<th ${num ? 'class="num"' : ''}>${t}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table>`;
-const nada = (texto) => `<div class="empty-state">${texto}</div>`;
+const nada = (texto) => `<div class="empty-state chico">${texto}</div>`;
 const persona = (d, id) => d.personas.find((x) => x.id === id);
 const nombre = (d, id) => (id ? nombreCompleto(persona(d, id)) : 'nadie');
 
 function falta(d, id) {
   if (d.errorMovimientos || d.errorCuentas || d.errorLiquidaciones || (id && (d.errorGastos || d.errorArreglos))) {
-    return vacio('No se pudieron leer los datos de los propietarios', 'Revisá la conexión y volvé a entrar.');
+    return noSeLeyo('No se pudieron leer los datos de los propietarios');
   }
-  if (!d.listo || !d.cuentasListas || !d.movimientos || d.movimientosDe !== 'caja' || !d.liquidaciones || (id && (!d.gastos || !d.arreglos))) return nada('Cargando…');
+  if (!d.listo || !d.cuentasListas || !d.movimientos || d.movimientosDe !== 'caja' || !d.liquidaciones || (id && (!d.gastos || !d.arreglos))) return CARGANDO;
   return '';
 }
 
@@ -86,7 +86,7 @@ function tablaDelMes(d, tab, lista, periodo) {
 // Por qué "Pagados con faltantes" o "Pagado" todavía no se pueden armar.
 function sinClasificar(d, conError) {
   if (d.errorCargos) return avisoSinCargos();
-  return esperaPagos(d) || nada(conError ? 'No se pudo armar el resumen de las liquidaciones. Revisá la conexión y volvé a entrar.' : 'Cargando…');
+  return esperaPagos(d) || (conError ? noSeLeyo('No se pudo armar el resumen de las liquidaciones') : CARGANDO);
 }
 
 function vistaLista(d, params) {
@@ -105,17 +105,14 @@ function vistaLista(d, params) {
       <td class="num tnum">${exacto(saldo.ARS, 'ARS')}</td>
       <td class="num tnum">${exacto(saldo.USD, 'USD')}</td>`));
     cuerpo = lista.length ? tabla([['Propietario'], ['Propiedades'], ['A pagar $', true], ['A pagar US$', true]], filas)
-      : vacio(todos.length ? 'No encontramos propietarios' : 'Todavía no hay propietarios');
+      : (todos.length ? vacio('No encontramos propietarios', SIN_RESULTADOS) : vacio('Todavía no hay propietarios', 'Aparecen al cargarle una propiedad a una persona.'));
   } else if (!delMes[tab]) cuerpo = sinClasificar(d, delMes.conError);
   else cuerpo = tablaDelMes(d, tab, delMes[tab], periodo);
-  const selectorMes = `<div style="display:flex; align-items:center; gap:8px;">
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b id="propietariosMes">${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button></div>`;
-  return `${encabezado(`${lista.length} de ${todos.length} propietarios`)}
+  const selectorMes = `<div id="propietariosMes">${elegirMes(periodo)}</div>`;
+  return `${encabezado('Propietarios', `${lista.length} de ${todos.length} propietarios`)}
     <div class="tabs" id="propietariosPestanas">${PESTANAS.map(([k, l]) => `<button class="tab-btn ${tab === k ? 'active' : ''}" data-param="t" data-valor="${k === 'todos' ? '' : k}">${l} (${cantidad(k)})</button>`).join('')}</div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroPropietarios" placeholder="Buscar por nombre, DNI o teléfono..." value="${esc(q)}"></div>
+    <div class="filtros">
+      ${buscadorLista('filtroPropietarios', 'Buscar por nombre, DNI o teléfono...', params)}
       ${tab === 'todos' ? selectorOrden(ORDENES_PROPIETARIOS, orden) : selectorMes}
     </div>
     <div class="table-wrap" id="propietariosLista">${cuerpo}</div>`;
@@ -132,7 +129,7 @@ function adelantadosDelDueno(d, perfil, id) {
 const saldoTile = (monto, moneda) => `<div class="stat-tile"><div class="stat-value tnum">${exacto(monto, moneda)}</div><div class="stat-label">${monto < 0 ? 'Saldo en ' + (moneda === 'USD' ? 'dólares' : 'pesos') + ' (le debe a la inmobiliaria)' : 'A pagar en ' + (moneda === 'USD' ? 'dólares' : 'pesos')}</div></div>`;
 
 function avisos(d, perfil, id) {
-  return inconsistencias(id, d.contratos, d.propiedades).map(({ contrato, propiedad }) => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>En el contrato ${linkContrato(d, contrato, `N° ${contrato.numero || '—'}`)} (${linkPropiedad(d, propiedad.id)}) figura como propietario <b>${linkPropietario(d, contrato.ownerId, nombre(d, contrato.ownerId))}</b> y en la propiedad <b>${linkPropietario(d, propiedad.ownerId, nombre(d, propiedad.ownerId))}</b>. Los cobros van al del contrato y los gastos al de la propiedad. ${esAdmin(perfil) ? 'Corregilo.' : 'Avisale al administrador.'}</div></div>`).join('');
+  return inconsistencias(id, d.contratos, d.propiedades).map(({ contrato, propiedad }) => `<div class="note-banner mb-12">${icon('alert')}<div>En el contrato ${linkContrato(d, contrato, `N° ${contrato.numero || '—'}`)} (${linkPropiedad(d, propiedad.id)}) figura como propietario <b>${linkPropietario(d, contrato.ownerId, nombre(d, contrato.ownerId))}</b> y en la propiedad <b>${linkPropietario(d, propiedad.ownerId, nombre(d, propiedad.ownerId))}</b>. Los cobros van al del contrato y los gastos al de la propiedad. ${esAdmin(perfil) ? 'Corregilo.' : 'Avisale al administrador.'}</div></div>`).join('');
 }
 
 function gastosYArreglos(d, id, periodo) {
@@ -142,11 +139,9 @@ function gastosYArreglos(d, id, periodo) {
   ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((x) => `<tr>
     <td class="tnum">${fdate(x.fecha)}</td><td>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</td>
     <td>${linkRuta(x.ruta, x.texto)}${x.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${x.paga === 'inquilino' ? '<div class="cell-sub">a cargo del inquilino</div>' : ''}</td>
-    <td class="num tnum" ${x.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${exacto(x.monto, x.moneda)}</td></tr>`);
-  return `<div class="section-title" style="margin:22px 0 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Gastos y arreglos de
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
+    <td class="num tnum${x.anulado ? ' anulado' : ''}">${exacto(x.monto, x.moneda)}</td></tr>`);
+  return `<div class="section-title fila envuelve al-centro mt-22 mb-10">Gastos y arreglos de
+      ${elegirMes(periodo)}
     </div>
     <div class="table-wrap" id="fichaGastos">${filas.length ? tabla([['Fecha'], ['Propiedad'], ['Concepto'], ['Monto', true]], filas) : nada('No hay gastos ni arreglos en ' + periodoLabel(periodo))}</div>`;
 }
@@ -165,7 +160,7 @@ function celdaPago(d, contrato, periodo) {
 
 function vistaFicha(d, perfil, id, params) {
   const p = persona(d, id);
-  if (!p) return botonVolver(d, '/propietarios') + vacio('Propietario no encontrado');
+  if (!p) return botonVolver(d, '/propietarios') + vacio('Propietario no encontrado', 'Buscalo en la lista de propietarios.');
   const periodo = params.get('p') || periodoActual();
   const saldo = saldoPropietario(id, d.movimientos, d.liquidaciones);
   const cuentas = saldoPorCuentas(id, d.movimientos, d.cuentas, perfil, saldo)
@@ -182,10 +177,9 @@ function vistaFicha(d, perfil, id, params) {
     .map((a) => `<tr><td class="tnum">${fdate(a.fechaAviso)}</td><td>${linkPropiedad(d, a.propertyId, direccion(d, a.propertyId))}</td><td>${linkRuta(rutaArreglo(a), a.descripcion)}${a.urgente && a.etapa !== 'Arreglado' ? ' <span class="badge badge-danger">urgente</span>' : ''}</td><td>${a.etapa === 'Arreglado' ? 'Arreglado <span class="badge badge-neutral">a pagar</span>' : esc(a.etapa)}</td></tr>`);
   const contacto = [p.dni && 'DNI ' + p.dni, p.cuit && 'CUIT ' + p.cuit, p.telefono, p.email, p.domicilio].filter(Boolean).join(' · ');
   return `${botonVolver(d, '/propietarios')}
-    <div class="page-head"><div><h1 class="page-title">${esc(nombreCompleto(p))}</h1><div class="page-sub">${esc(contacto || 'Sin datos de contacto')}</div></div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn" data-accion="ver-persona" data-id="${esc(id)}">Datos de la persona</button>
+    ${encabezado(esc(nombreCompleto(p)), esc(contacto || 'Sin datos de contacto'), `<button class="btn" data-accion="ver-persona" data-id="${esc(id)}">Datos de la persona</button>
       <button class="btn" data-accion="previsualizar-liquidacion" data-id="${esc(id)}">Ver sin emitir</button>
-      <button class="btn btn-primary" data-accion="emitir-liquidacion" data-id="${esc(id)}">${icon('printer')}Emitir liquidación</button></div></div>
+      <button class="btn btn-primary" data-accion="emitir-liquidacion" data-id="${esc(id)}">${icon('printer')}Emitir liquidación</button>`)}
     ${avisos(d, perfil, id)}
     ${d.errorCargos ? avisoSinCargos() : ''}
     <div class="stat-grid" id="fichaSaldo">${saldoTile(saldo.ARS, 'ARS')}${saldoTile(saldo.USD, 'USD')}</div>
@@ -200,7 +194,7 @@ function vistaFicha(d, perfil, id, params) {
 
 export function vista({ d, perfil, id, params }) {
   const antes = falta(d, id);
-  if (antes) return encabezado('') + antes;
+  if (antes) return encabezado('Propietarios') + antes;
   return id ? vistaFicha(d, perfil, id, params) : vistaLista(d, params);
 }
 

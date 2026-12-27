@@ -1,6 +1,6 @@
 // Caja y bancos: "Resumen del mes" (solo administrador). Descarga un Excel o imprime la hoja Resumen.
 // El cálculo está en domain/resumen.js; acá solo la tarjeta, la descarga y la impresión.
-import { esc, exacto, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, periodoLabel } from '../../domain/formato.js';
 import { resumenCuentas, hojasResumen } from '../../domain/resumen.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { operacionesPorMovimiento } from '../../domain/operacion.js';
@@ -10,15 +10,14 @@ import { leerUso } from '../../services/caru.js';
 import { hojaDeUso, usoDeCarmencita } from '../../domain/caru-uso.js';
 import { aviso, descargar, docFoot, docHead, hoyIso, imprimir, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
+import { elegirMes } from '../piezas.js';
 
 export const tarjetaResumen = (perfil, periodo) => (!esAdmin(perfil) ? '' : `
-  <div class="card card-pad" id="cajaResumen" style="margin-bottom:16px;">
-    <div class="section-title" style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Resumen del mes
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
+  <div class="card card-pad mb-16" id="cajaResumen">
+    <div class="section-title fila envuelve al-centro mb-8">Resumen del mes
+      ${elegirMes(periodo)}
     </div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+    <div class="fila envuelve al-centro">
       <button class="btn btn-primary" data-accion="resumen-excel" data-periodo="${esc(periodo)}">${icon('doc')}Descargar resumen del mes</button>
       <button class="btn" data-accion="resumen-imprimir" data-periodo="${esc(periodo)}">Imprimir resumen</button>
       <span class="cell-sub">Un Excel con saldos por cuenta, movimientos y plata de cada propietario. No se guarda nada: se calcula de los movimientos.</span>

@@ -3,12 +3,15 @@ import { esc, fdate } from '../domain/formato.js';
 import { hoyArgentina } from '../domain/hoy.js';
 import { normalizarCelular } from '../domain/recibo-whatsapp.js';
 import { mensajeAlGuardar } from '../domain/errores.js';
+import { esPruebas } from '../firebase-config.js';
 import { icon } from './icons.js';
 import { prepararCampos } from './campos.js';
 import { ajustar, registrarCapa } from './historial.js';
+import { CARGANDO, noSeLeyo } from './piezas.js';
 
 export const INMOBILIARIA = { nombre: 'Caruso Propiedades', localidad: 'Paso del Rey, Moreno', telefono: '11 3449-8819', email: 'info@carusopropiedades.com' };
 export const LOGO = '/logo-caruso.png';
+export const TITULO = esPruebas ? 'PRUEBAS · Gestión de alquileres' : 'Gestión de alquileres · Caruso';
 
 // "Hoy" es el día de Argentina, no el de la hora local de la PC (domain/hoy.js).
 export const hoyIso = () => hoyArgentina();
@@ -163,9 +166,9 @@ export function preguntarEnCapa({ id, titulo, motivos, no, si, claseSi = 'btn-pr
   capa.className = 'modal-overlay capa-salida show';
   capa.id = id;
   capa.innerHTML = `<div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="capaTitulo">
-    <div class="section-title" id="capaTitulo" style="margin-bottom:10px;">${esc(titulo)}</div>
-    ${motivos.map((m) => `<div style="margin-bottom:12px;">${esc(m)}</div>`).join('')}
-    <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:18px;">
+    <div class="section-title mb-10" id="capaTitulo">${esc(titulo)}</div>
+    ${motivos.map((m) => `<div class="mb-12">${esc(m)}</div>`).join('')}
+    <div class="mt-18 fila envuelve al-final">
       <button type="button" class="btn" id="capaSeguir">${esc(no)}</button>
       <button type="button" class="btn ${claseSi}" id="capaSalir">${esc(si)}</button>
     </div></div>`;
@@ -200,9 +203,9 @@ export function teclaEnCapa(e) {
 export function confirmar(mensaje, alConfirmar) {
   const conDatos = ventanaConDatos(); // si tapa un formulario a medio llenar, cancelar también lo descarta
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:10px;">Confirmar</div>
-    <div style="margin-bottom:18px;">${esc(mensaje)}</div>
-    <div style="display:flex; gap:10px; justify-content:flex-end;">
+    <div class="section-title mb-10">Confirmar</div>
+    <div class="mb-18">${esc(mensaje)}</div>
+    <div class="envuelve fila al-final">
       <button class="btn" data-cerrar>Cancelar</button>
       <button class="btn btn-primary" id="confirmarBtn">Confirmar</button>
     </div>`);
@@ -217,14 +220,22 @@ export const tildado = (id) => !!document.getElementById(id)?.checked;
 
 // Botones de pie de formulario.
 export const botonesModal = (textoOk, idOk) => `
-  <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;">
+  <div class="mt-16 fila al-final envuelve">
     <button class="btn" data-cerrar>Cancelar</button>
     <button class="btn btn-primary" id="${idOk}">${esc(textoOk)}</button>
   </div>`;
 
 // Ejecuta una escritura mostrando un error claro si falla (sin conexión, sin permiso).
+// Mientras tanto se nota en el botón que se tocó.
+let tocado = null;
+const anotarToque = (e) => { tocado = e.type === 'click' ? e.target.closest?.('.btn') : null; };
+export const escucharToques = () => ['click', 'change'].forEach((t) => document.addEventListener(t, anotarToque, true));
 export async function intentar(fn, mensajeOk, deshacer) {
   guardando++;
+  const boton = tocado;
+  tocado = null;
+  boton?.classList.add('ocupado');
+  boton?.setAttribute('aria-busy', 'true');
   try {
     await fn();
     if (mensajeOk) aviso(mensajeOk, deshacer);
@@ -234,6 +245,8 @@ export async function intentar(fn, mensajeOk, deshacer) {
     aviso(mensajeAlGuardar(e));
     return false;
   } finally {
+    boton?.classList.remove('ocupado');
+    boton?.removeAttribute('aria-busy');
     guardando--;
   }
 }
@@ -263,6 +276,10 @@ export function descargar(blob, nombreArchivo) {
 const HOJA_OFICIO = '<style>@page{size:8.5in 14in; margin:10mm;}</style>';
 export function imprimir(paginas, { oficio = false } = {}) {
   document.getElementById('printArea').innerHTML = `${oficio ? HOJA_OFICIO : ''}<div class="doc">${paginas.map((h) => `<div class="doc-page">${h}</div>`).join('')}</div>`;
+  // el navegador imprime el título arriba de la hoja, y es el nombre del PDF: ahí va el de siempre, no el de la pantalla
+  const enPantalla = document.title;
+  document.title = TITULO;
+  window.addEventListener('afterprint', () => { document.title = enPantalla; }, { once: true });
   // print() en el mismo clic: con demora, algunos navegadores lo bloquean
   window.print();
 }
@@ -296,10 +313,9 @@ export function abrirWhatsApp(telefono, mensaje) {
 }
 
 // Aviso cuando no se pudieron leer los cargos a inquilinos: los montos no serían los reales.
-export const avisoSinCargos = () => `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>No se pudieron leer los cargos a inquilinos (gastos y arreglos): los montos pueden estar incompletos y no se puede cobrar ni imprimir. <button class="btn btn-sm" data-accion="reintentar-cargos">Reintentar</button></div></div>`;
+export const avisoSinCargos = () => `<div class="note-banner mb-12">${icon('alert')}<div>No se pudieron leer los cargos a inquilinos (gastos y arreglos): los montos pueden estar incompletos y no se puede cobrar ni imprimir. <button class="btn btn-sm" data-accion="reintentar-cargos">Reintentar</button></div></div>`;
 
 // Mientras no estén los cobros no se puede mostrar quién debe: se dice qué pasa en su lugar ('' = ya están).
-export const esperaPagos = (d) => (d.errorPagos ? `<div class="empty-state">No se pudieron leer los cobros. Revisá la conexión y volvé a entrar.</div>`
-  : !d.pagosListos ? '<div class="empty-state">Cargando…</div>' : '');
+export const esperaPagos = (d) => (d.errorPagos ? noSeLeyo('No se pudieron leer los cobros')
+  : !d.pagosListos ? CARGANDO : '');
 
-export const lupa = '<svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>';

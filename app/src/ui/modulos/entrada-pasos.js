@@ -37,7 +37,7 @@ export function avisoDniHtml(personas, slot, prefijo, soloLectura) {
   const coincidencia = buscarPersonaPorDni(personas, slot.datos?.dni);
   if (!coincidencia) return '';
   const roles = (coincidencia.roles || []).join(', ') || 'sin rol';
-  return `<div class="note-banner info ent-dni-aviso" style="margin-top:6px;">${icon('alert')}<div style="flex:1;">Ya existe <b>${esc(nombreCompleto(coincidencia))}</b> con ese DNI (${esc(roles)}).</div><button type="button" class="btn btn-sm btn-primary" data-usar-persona="${esc(coincidencia.id)}" data-slot="${esc(prefijo)}">Usar esta persona</button></div>`;
+  return `<div class="note-banner info ent-dni-aviso mt-6">${icon('alert')}<div class="crece">Ya existe <b>${esc(nombreCompleto(coincidencia))}</b> con ese DNI (${esc(roles)}).</div><button type="button" class="btn btn-sm btn-primary" data-usar-persona="${esc(coincidencia.id)}" data-slot="${esc(prefijo)}">Usar esta persona</button></div>`;
 }
 
 function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomicilio, puedeQuitar = false, indice = 0, extra = '' }) {
@@ -49,7 +49,7 @@ function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomi
     <div class="card card-pad ent-bloque" data-persona-bloque="${esc(prefijo)}">
       <div class="ent-bloque-head">
         <div class="section-title">${esc(titulo)}</div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <div class="fila envuelve al-centro">
           ${soloLectura ? `<span class="badge badge-neutral">${slot.modo === 'existente' ? 'Existente' : 'Nueva'}</span>` : `
             <div class="pill-row">
               <button type="button" class="pill ${slot.modo === 'nueva' ? 'active' : ''}" data-modo-persona="${esc(prefijo)}" data-modo="nueva">Nueva</button>
@@ -59,7 +59,7 @@ function bloquePersona({ prefijo, titulo, slot, personas, soloLectura, pedirDomi
         </div>
       </div>
       ${slot.modo === 'existente' ? `
-        <div class="field" style="margin-bottom:12px;">
+        <div class="field mb-12">
           <label for="${esc(prefijo)}SelBuscar">Persona ya cargada</label>
           ${soloLectura
             ? `<input value="${esc(existente ? nombreCompleto(existente) : nombreCompleto(d))}" disabled>`
@@ -114,12 +114,12 @@ function paso1Propiedad(borrador, d, soloLectura) {
           </div>`}
       </div>
       ${pr.modo === 'existente' ? `
-        <div class="field" style="margin-bottom:12px;">
+        <div class="field mb-12">
           <label for="entP1PropBuscar">Propiedad ya cargada</label>
           ${soloLectura
             ? `<input value="${esc(existente ? `${existente.direccion} — ${existente.localidad}` : pd.direccion || '—')}" disabled>`
             : comboPropiedad('entP1Prop', disponibles, d.personas, pr.id)}
-          ${activo ? `<div class="note-banner" style="margin-top:8px;">${icon('alert')}<div>Esta propiedad ya tiene el contrato activo <b>N° ${esc(activo.numero || '—')}</b>. No se puede confirmar un alquiler nuevo sobre ella hasta finalizar el actual.</div></div>` : ''}
+          ${activo ? `<div class="note-banner mt-8">${icon('alert')}<div>Esta propiedad ya tiene el contrato activo <b>N° ${esc(activo.numero || '—')}</b>. No se puede confirmar un alquiler nuevo sobre ella hasta finalizar el actual.</div></div>` : ''}
           ${!soloLectura && pr.id && !activo ? '<span class="cell-sub">Si completás o corregís datos acá, se aplican a la propiedad recién al confirmar.</span>' : ''}
         </div>` : ''}
       ${mostrarCampos ? `
@@ -137,9 +137,9 @@ function paso1Propiedad(borrador, d, soloLectura) {
           <div class="field"><label for="entP1Agua">Cuenta de agua</label><input id="entP1Agua" data-ent-campo="propiedad.nroAgua" value="${esc(pd.nroAgua || '')}" placeholder="Opcional" ${dis}></div>
           <div class="field"><label for="entP1Muni">Partida municipal</label><input id="entP1Muni" data-ent-campo="propiedad.nroMunicipal" value="${esc(pd.nroMunicipal || '')}" placeholder="Opcional" ${dis}></div>
         </div>
-        <div style="display:flex; gap:20px; flex-wrap:wrap; margin:14px 0;">
+        <div class="mb-14 fila aire envuelve mt-14">
           ${[['cochera', 'Cochera'], ['patio', 'Patio'], ['terraza', 'Terraza'], ['balcon', 'Balcón']]
-            .map(([k, l]) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" id="entP1_${k}" data-ent-campo="propiedad.${k}" ${pd[k] ? 'checked' : ''} ${dis}> ${l}</label>`).join('')}
+            .map(([k, l]) => `<label class="fuerte fila al-centro"><input type="checkbox" id="entP1_${k}" data-ent-campo="propiedad.${k}" ${pd[k] ? 'checked' : ''} ${dis}> ${l}</label>`).join('')}
         </div>
         <div class="form-grid">
           <div class="field field-ancho"><label for="entP1Desc">Descripción para el contrato</label><textarea id="entP1Desc" data-ent-campo="propiedad.descripcionContrato" rows="3" placeholder="Ej: un dúplex que consta en planta baja de living-comedor y cocina, y en planta alta de 2 dormitorios y baño" ${dis}>${esc(pd.descripcionContrato || '')}</textarea></div>
@@ -173,14 +173,14 @@ function paso3Inquilinos(borrador, d, soloLectura) {
       puedeQuitar: lista.length > 1,
       indice: i,
     })).join('')}
-    ${!soloLectura && lista.length < 2 ? `<div style="margin-top:12px;"><button type="button" class="btn" id="entAgregarInquilino">${icon('plus')}Agregar segundo inquilino</button></div>` : ''}`;
+    ${!soloLectura && lista.length < 2 ? `<div class="mt-12"><button type="button" class="btn" id="entAgregarInquilino">${icon('plus')}Agregar segundo inquilino</button></div>` : ''}`;
 }
 
 function paso4Garantes(borrador, d, soloLectura) {
   const lista = borrador.garantes || [];
   return `
     ${lista.length ? lista.map((g, i) => bloquePersona({
-      extra: `<div class="field" style="margin-top:12px;"><label for="p4_${i}GarantiaTipo">Tipo de garantía (opcional)</label>${camposGarantia(g.garantia, `p4_${i}Garantia`, (k) => `data-ent-campo="p4_${i}.garantia.${k}" ${soloLectura ? 'disabled' : ''}`)}</div>`,
+      extra: `<div class="field mt-12"><label for="p4_${i}GarantiaTipo">Tipo de garantía (opcional)</label>${camposGarantia(g.garantia, `p4_${i}Garantia`, (k) => `data-ent-campo="p4_${i}.garantia.${k}" ${soloLectura ? 'disabled' : ''}`)}</div>`,
       prefijo: `p4_${i}`,
       titulo: `Garante ${i + 1}`,
       slot: g,
@@ -192,9 +192,9 @@ function paso4Garantes(borrador, d, soloLectura) {
     })).join('') : `
       <div class="card card-pad ent-bloque">
         <div class="section-title">4. Garantes</div>
-        <div class="page-sub" style="margin-top:4px;">Todavía no cargaste ningún garante. Podés agregar uno o más ahora, o seguir y completarlos después (para el contrato hace falta al menos uno).</div>
+        <div class="page-sub mt-4">Todavía no cargaste ningún garante. Podés agregar uno o más ahora, o seguir y completarlos después (para el contrato hace falta al menos uno).</div>
       </div>`}
-    ${!soloLectura ? `<div style="margin-top:12px;"><button type="button" class="btn" id="entAgregarGarante">${icon('plus')}Agregar garante</button></div>` : ''}`;
+    ${!soloLectura ? `<div class="mt-12"><button type="button" class="btn" id="entAgregarGarante">${icon('plus')}Agregar garante</button></div>` : ''}`;
 }
 
 function paso5Condiciones(borrador, soloLectura) {
@@ -205,8 +205,8 @@ function paso5Condiciones(borrador, soloLectura) {
   const esFijo = c.tipoAumento === 'Fijo';
   return `
     <div class="card card-pad ent-bloque">
-      <div class="section-title" style="margin-bottom:4px;">5. Condiciones del alquiler</div>
-      <div class="cell-sub" style="margin-bottom:14px;">El día de pago "hasta" es el vencimiento del contrato. La multa diaria, los servicios a cargo y el depósito se guardan como dato (en esta etapa no calculan ni mueven caja).</div>
+      <div class="section-title mb-4">5. Condiciones del alquiler</div>
+      <div class="cell-sub mb-14">El día de pago "hasta" es el vencimiento del contrato. La multa diaria, los servicios a cargo y el depósito se guardan como dato (en esta etapa no calculan ni mueven caja).</div>
       <div class="form-grid">
         <div class="field"><label for="entP5Numero">N° de contrato *</label><input id="entP5Numero" data-ent-campo="condiciones.numero" value="${esc(c.numero || '')}" placeholder="Ej: 412" ${dis}></div>
         <div class="field"><label for="entP5Destino">Destino</label><input id="entP5Destino" list="entDestinos" data-ent-campo="condiciones.destino" value="${esc(c.destino || '')}" placeholder="Ej: Vivienda familiar" ${dis}><datalist id="entDestinos">${DESTINOS_SUGERIDOS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
@@ -224,11 +224,11 @@ function paso5Condiciones(borrador, soloLectura) {
         <div class="field"><label for="entP5DiaDesde">Días de pago — desde</label><input type="number" id="entP5DiaDesde" data-ent-campo="condiciones.diaPagoDesde" min="1" max="28" value="${c.diaPagoDesde ?? ''}" ${dis}></div>
         <div class="field"><label for="entP5DiaHasta">Días de pago — hasta (vencimiento) *</label><input type="number" id="entP5DiaHasta" data-ent-campo="condiciones.diaPagoHasta" min="1" max="28" value="${c.diaPagoHasta ?? ''}" ${dis}></div>
         <div class="field"><label for="entP5Multa">Multa diaria (%)</label><input type="number" id="entP5Multa" data-ent-campo="condiciones.multaDiariaPct" min="0" step="0.1" value="${c.multaDiariaPct ?? ''}" placeholder="Ej: 0.5" ${dis}></div>
-        <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="entP5ExpAplica" data-ent-campo="condiciones.expensas.aplica" ${c.expensas?.aplica ? 'checked' : ''} ${dis}> Paga expensas</label><input type="number" id="entP5ExpMonto" data-ent-campo="condiciones.expensas.monto" min="0" step="100" value="${c.expensas?.monto || ''}" placeholder="Monto de expensas" ${dis}></div>
+        <div class="field"><label class="fila al-centro"><input type="checkbox" id="entP5ExpAplica" data-ent-campo="condiciones.expensas.aplica" ${c.expensas?.aplica ? 'checked' : ''} ${dis}> Paga expensas</label><input type="number" id="entP5ExpMonto" data-ent-campo="condiciones.expensas.monto" min="0" step="100" value="${c.expensas?.monto || ''}" placeholder="Monto de expensas" ${dis}></div>
         <div class="field field-ancho"><label for="entP5ServCargo">Servicios a cargo del inquilino</label><input id="entP5ServCargo" data-ent-campo="condiciones.serviciosACargo" value="${esc(c.serviciosACargo || '')}" placeholder="Ej: Luz, gas, agua, municipal" ${dis}></div>
         <div class="field"><label for="entP5Deposito">Depósito</label><input type="number" id="entP5Deposito" data-ent-campo="condiciones.deposito" min="0" step="500" value="${c.deposito ?? ''}" placeholder="Opcional" ${dis}></div>
         <div class="field"><label for="entP5PrimerMes">Primer mes que se paga al firmar</label><select id="entP5PrimerMes" data-ent-campo="condiciones.primerMesFirma" ${dis}><option value="" ${!c.primerMesFirma ? 'selected' : ''}>— Sin definir —</option><option value="ninguno" ${c.primerMesFirma === 'ninguno' ? 'selected' : ''}>Ninguno</option>${mesesPrimerMesFirma(c.inicio, c.primerMesFirma).map((m) => `<option value="${m}" ${c.primerMesFirma === m ? 'selected' : ''}>${esc(periodoLabel(m))}</option>`).join('')}</select><span class="cell-sub">Cualquier detalle aparte va en Observaciones.</span></div>
-        <div class="field"><label for="entP5HonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="entP5HonTipo" data-ent-campo="condiciones.honorarios.tipo" ${dis}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje (%)</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="entP5HonValor" data-ent-campo="condiciones.honorarios.valor" min="0" step="0.5" value="${h.valor ?? ''}" style="flex:1;" ${dis}></div></div>
+        <div class="field"><label for="entP5HonTipo">Honorarios</label><div class="fila"><select id="entP5HonTipo" data-ent-campo="condiciones.honorarios.tipo" ${dis}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje (%)</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="entP5HonValor" data-ent-campo="condiciones.honorarios.valor" min="0" step="0.5" value="${h.valor ?? ''}" class="crece" ${dis}></div></div>
         <div class="field field-ancho"><label for="entP5Obs">Observaciones</label><textarea id="entP5Obs" data-ent-campo="condiciones.obs" rows="2" placeholder="Opcional" ${dis}>${esc(c.obs || '')}</textarea></div>
       </div>
     </div>`;
@@ -238,7 +238,7 @@ export function tablaDiffHtml(diffs) {
   if (!diffs.length) return '';
   return diffs.map((bloque) => `
     <div class="ent-diff-bloque">
-      <div class="cell-title" style="margin-bottom:6px;">${esc(bloque.titulo)}</div>
+      <div class="cell-title mb-6">${esc(bloque.titulo)}</div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
@@ -274,27 +274,27 @@ function paso6Revision(actual, docSrv, d, perfil) {
   const bannerEstado = estado === 'confirmada'
     ? `<div class="ent-banner-ok"><div><b>Entrada confirmada.</b> Se crearon/actualizaron los datos y el contrato quedó activo.</div>${docSrv?.resultado?.propertyId ? `<button type="button" class="btn btn-primary btn-sm" data-nav="/propiedades/${esc(docSrv.resultado.propertyId)}?tab=contrato">Ver contrato creado →</button>` : ''}</div>`
     : estado === 'descartada'
-      ? `<div class="note-banner" style="background:var(--danger-100); color:var(--danger-600);">${icon('alert')}<div><b>Entrada descartada</b> por ${esc(docSrv?.descartada?.nombre || docSrv?.descartada?.por || '—')}${fechaHoraArgentina(docSrv?.descartada?.en) ? ` el ${esc(fechaHoraArgentina(docSrv.descartada.en))}` : ''}. Motivo: <b>${esc(docSrv?.descartada?.motivo || '—')}</b></div></div>`
+      ? `<div class="note-banner peligro">${icon('alert')}<div><b>Entrada descartada</b> por ${esc(docSrv?.descartada?.nombre || docSrv?.descartada?.por || '—')}${fechaHoraArgentina(docSrv?.descartada?.en) ? ` el ${esc(fechaHoraArgentina(docSrv.descartada.en))}` : ''}. Motivo: <b>${esc(docSrv?.descartada?.motivo || '—')}</b></div></div>`
       : '';
 
   const cajasFaltantes = soloLectura ? '' : `
     <div class="ent-rev-grid">
       <div class="card card-pad ${rev.faltanApp.length ? 'ent-falta-app' : 'ent-falta-ok'}">
         <div class="section-title">Hace falta para la app ${rev.faltanApp.length ? `(${rev.faltanApp.length})` : ''}</div>
-        <div class="cell-sub" style="margin-bottom:8px;">${rev.faltanApp.length ? 'Sin estos datos no se puede enviar ni confirmar.' : 'Todo lo necesario para cargar el alquiler en la app está completo.'}</div>
+        <div class="cell-sub mb-8">${rev.faltanApp.length ? 'Sin estos datos no se puede enviar ni confirmar.' : 'Todo lo necesario para cargar el alquiler en la app está completo.'}</div>
         ${rev.faltanApp.length ? `<ul class="ent-lista-falta">${rev.faltanApp.map((f) => `<li><button type="button" class="ent-link-paso" data-ir-paso="${f.paso}">${esc(f.texto)} →</button></li>`).join('')}</ul>` : ''}
       </div>
       <div class="card card-pad ${rev.faltanContrato.length ? 'ent-falta-con' : 'ent-falta-ok'}">
         <div class="section-title">Hace falta para el contrato ${rev.faltanContrato.length ? `(${rev.faltanContrato.length})` : ''}</div>
-        <div class="cell-sub" style="margin-bottom:8px;">${rev.faltanContrato.length ? 'Avisa lo que faltará para armar el contrato en Word (no impide enviar ni confirmar).' : 'Todos los datos para el contrato están completos.'}</div>
+        <div class="cell-sub mb-8">${rev.faltanContrato.length ? 'Avisa lo que faltará para armar el contrato en Word (no impide enviar ni confirmar).' : 'Todos los datos para el contrato están completos.'}</div>
         ${rev.faltanContrato.length ? `<ul class="ent-lista-falta">${rev.faltanContrato.map((f) => `<li><button type="button" class="ent-link-paso" data-ir-paso="${f.paso}">${esc(f.texto)} →</button></li>`).join('')}</ul>` : ''}
       </div>
     </div>`;
 
   const bloqueDiffs = diffs.length ? `
     <div class="card card-pad ent-bloque" id="entCambiosExistentes">
-      <div class="section-title" style="margin-bottom:4px;">Cambios en datos que ya existían (antes y después)</div>
-      <div class="cell-sub" style="margin-bottom:12px;">Al confirmar, estos campos se actualizarán en la base.</div>
+      <div class="section-title mb-4">Cambios en datos que ya existían (antes y después)</div>
+      <div class="cell-sub mb-12">Al confirmar, estos campos se actualizarán en la base.</div>
       ${tablaDiffHtml(diffs)}
     </div>` : '';
 
@@ -302,16 +302,16 @@ function paso6Revision(actual, docSrv, d, perfil) {
   const accionesHtml = soloLectura ? '' : `
     <div class="card card-pad ent-acciones-rev">
       ${estado === 'borrador' ? `
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div class="separa fila envuelve al-centro">
+          <div class="fila envuelve">
             <button type="button" class="btn" id="entGuardarBtn" ${bloquearAcciones ? 'disabled' : ''}>Guardar borrador</button>
             <button type="button" class="btn btn-primary" id="entEnviarBtn" ${bloquearAcciones || !rev.listaParaEnviar ? 'disabled' : ''}>Enviar a confirmar</button>
             ${admin ? `<button type="button" class="btn" id="entConfirmarBtn" ${bloquearAcciones || !rev.listaParaEnviar ? 'disabled' : ''}>Confirmar y crear alquiler</button>` : ''}
           </div>
           <button type="button" class="btn btn-ghost btn-danger" id="entDescartarBtn" ${bloquearAcciones ? 'disabled' : ''}>Descartar entrada</button>
         </div>` : `
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <div class="separa fila envuelve al-centro">
+          <div class="fila envuelve al-centro">
             ${admin ? `
               <button type="button" class="btn btn-primary" id="entConfirmarBtn" ${bloquearAcciones || !rev.listaParaEnviar ? 'disabled' : ''}>Confirmar y crear alquiler</button>
               <button type="button" class="btn" id="entDevolverBtn" ${bloquearAcciones ? 'disabled' : ''}>Devolver con comentario</button>`
@@ -323,7 +323,7 @@ function paso6Revision(actual, docSrv, d, perfil) {
 
   return `
     ${bannerEstado}
-    ${trazas.length ? `<div class="cell-sub" style="margin-bottom:14px;">${trazas.join(' · ')}</div>` : ''}
+    ${trazas.length ? `<div class="cell-sub mb-14">${trazas.join(' · ')}</div>` : ''}
     ${cajasFaltantes}
     ${bloqueDiffs}
     <div class="card card-pad ent-bloque">
@@ -369,7 +369,7 @@ function paso6Revision(actual, docSrv, d, perfil) {
           ${kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma)))}
           ${kv('Servicios a cargo', esc(c.serviciosACargo || '—'))}
         </div>
-        ${c.obs ? `<div style="margin-top:8px;"><span class="kv-label">Observaciones:</span> ${esc(c.obs)}</div>` : ''}
+        ${c.obs ? `<div class="mt-8"><span class="kv-label">Observaciones:</span> ${esc(c.obs)}</div>` : ''}
       </div>
     </div>
     ${accionesHtml}`;
@@ -390,20 +390,20 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
     : (actual.id === 'nueva' ? 'Nueva entrada' : 'Entrada sin dirección');
 
   const bannerConflicto = actual.conflicto ? `
-    <div class="note-banner" id="entConflicto" style="margin-bottom:14px; background:var(--danger-100); color:var(--danger-600);">
+    <div class="note-banner peligro mb-14" id="entConflicto">
       ${icon('alert')}
-      <div style="flex:1;"><b>${esc(actual.conflicto.quien)} modificó esta entrada mientras la estabas editando.</b> Para no pisar sus cambios, cargá la versión actual.</div>
+      <div class="crece"><b>${esc(actual.conflicto.quien)} modificó esta entrada mientras la estabas editando.</b> Para no pisar sus cambios, cargá la versión actual.</div>
       <button type="button" class="btn btn-sm btn-primary" id="entRecargarBtn">Cargar versión actual</button>
     </div>` : '';
 
   const bannerDevolucion = estado === 'borrador' && docSrv?.devolucion?.comentario ? `
-    <div class="note-banner" id="entDevolucionBanner" style="margin-bottom:14px;">
+    <div class="note-banner mb-14" id="entDevolucionBanner">
       ${icon('alert')}
       <div><b>Devuelta por ${esc(docSrv.devolucion.nombre || 'el administrador')}:</b> ${esc(docSrv.devolucion.comentario)}</div>
     </div>` : '';
 
   const bannerEnviada = estado === 'para_confirmar' && paso < 6 ? `
-    <div class="note-banner info" style="margin-bottom:14px;">
+    <div class="note-banner info mb-14">
       ${icon('alert')}
       <div>Esta entrada está <b>enviada para confirmar</b>. Si modificás algún campo y guardás, vuelve a borrador y habrá que enviarla de nuevo.</div>
     </div>` : '';
@@ -427,7 +427,7 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
   const pieNavegacion = `
     <div class="ent-nav-pie">
       <div>${paso > 1 ? `<button type="button" class="btn" id="entAnteriorBtn" ${actual.guardando ? 'disabled' : ''}>← Anterior</button>` : ''}</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      <div class="fila envuelve al-centro">
         ${!soloLectura && paso < 6 ? `<button type="button" class="btn" id="entGuardarPasoBtn" ${actual.guardando || actual.conflicto ? 'disabled' : ''}>Guardar borrador</button>` : ''}
         ${paso < 6 ? `<button type="button" class="btn btn-primary" id="entSiguienteBtn" ${actual.guardando ? 'disabled' : ''}>Siguiente →</button>` : ''}
       </div>
@@ -436,10 +436,10 @@ export function vistaAsistenteHtml(actual, docSrv, d, perfil) {
   return `
     <div id="entWizard">
       ${botonVolver(d, '/entrada')}
-      <div class="page-head" style="margin-bottom:12px;">
+      <div class="page-head mb-12">
         <div>
           <h1 class="page-title">${esc(titulo)}</h1>
-          <div class="page-sub" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div class="page-sub fila envuelve al-centro">
             <span id="entEstadoBadge">${badgeEstadoEntrada(estado)}</span>
             <span id="entEstadoGuardado">${actual.guardando ? '<span class="badge badge-neutral">Guardando…</span>' : actual.sucio && !soloLectura ? '<span class="badge badge-info">Cambios sin guardar</span>' : ''}</span>
           </div>

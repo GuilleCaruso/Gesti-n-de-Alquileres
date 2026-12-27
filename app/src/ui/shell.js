@@ -7,11 +7,12 @@ import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosA
 import { pedirSalir } from './salida.js';
 import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
-import { alcanzables, cerrarCapa, enterEnFila, fijarPerfil, modalAbierto, hoyIso, lupa, pedirCerrar, periodoActual, recordarFoco, tabAdentro, teclaEnCapa, ventanaConDatos } from './base.js';
+import { alcanzables, cerrarCapa, enterEnFila, escucharToques, fijarPerfil, modalAbierto, hoyIso, pedirCerrar, periodoActual, recordarFoco, tabAdentro, teclaEnCapa, ventanaConDatos } from './base.js';
 import { cambiarDireccion, direccionActual, iniciarHistorial, navegar, reponerPosicion, volverA } from './historial.js';
-import { esPropietario, leerRuta as leerHash } from '../domain/rutas.js';
+import { esPropietario, leerRuta as leerHash, nombrePantalla } from '../domain/rutas.js';
 import { icon } from './icons.js';
 import { montarBotonTema } from './tema.js';
+import { lupa } from './piezas.js';
 import { barraGrupos, crearMenus, marcarSeccion, menuUsuario } from './menu.js';
 import { montarConfiguracion, montarUsuarios, vistaConfiguracion, vistaUsuarios } from './vistas.js';
 import { montarInicio, vistaInicio } from './inicio.js';
@@ -53,11 +54,19 @@ const desdeUnAnio = () => { const [y, m] = periodoActual().split('-').map(Number
 // Por debajo de este ancho los nombres de los grupos no entran junto al buscador: van en el botón ☰.
 const sinLugar = window.matchMedia('(max-width: 900px)');
 
+// La pantalla nueva entra con un movimiento corto. Solo al cambiar: si se vuelve a dibujar porque llegaron datos, no.
+function entrar(view) {
+  view.classList.remove('entra');
+  void view.offsetWidth; // si todavía estaba entrando la anterior, empieza de nuevo
+  view.classList.add('entra');
+  view.onanimationend = (e) => { if (e.target === view) view.classList.remove('entra'); };
+}
+
 export function montarShell(root, perfil) {
   fijarPerfil(perfil);
+  escucharToques();
   carmencita.olvidarAvisos();
   entrada.olvidarEntrada();
-  if (esPruebas) document.title = 'PRUEBAS · Gestión de alquileres';
   root.innerHTML = `
     <div class="shell">
       <header class="topbar">
@@ -105,7 +114,8 @@ export function montarShell(root, perfil) {
   let leyoInicio = false;
   function render(volverArriba) {
     let { seccion, id, params } = leerRuta();
-    if (!puedeEntrar(seccion, perfil)) seccion = 'inicio';
+    const puede = puedeEntrar(seccion, perfil);
+    if (!puede) seccion = 'inicio';
     // lo que se lee solo para algunas pantallas se suelta al salir de ellas (Propietarios usa de todo)
     const fuera = (...usan) => !usan.includes(seccion);
     // El administrador, al entrar en Inicio, lee los movimientos (para la tarjeta de caja) y los conserva mientras dure la sesión:
@@ -155,6 +165,7 @@ export function montarShell(root, perfil) {
     else if (seccion === 'propiedades' && id) view.innerHTML = propiedades.vistaFicha(ctx);
     else view.innerHTML = MODULOS[seccion].vista(ctx);
     if (MODULOS[seccion] && MODULOS[seccion].montar) MODULOS[seccion].montar(ctx);
+    document.title = `${esPruebas ? 'PRUEBAS · ' : ''}${nombrePantalla(puede ? direccionActual() : '#/inicio', d)} · Caruso`;
     activa = seccion;
     marcarSeccion(activa);
     actualizarVolver();
@@ -308,11 +319,12 @@ export function montarShell(root, perfil) {
   root.querySelector('#salirBtn').addEventListener('click', () => pedirSalir('Salir'));
 
   iniciarHistorial({
-    pantalla() {
+    pantalla(cambia) {
       cerrarCapa();
       entrada.cerrarCapaSalidaEntrada();
       menus.cerrar();
       render(true);
+      if (cambia) entrar(document.getElementById('view'));
     },
     frenar: (hash) => (entrada.debePreguntarSalidaEntrada(hash) ? entrada.confirmarSalidaEntrada : null),
   });

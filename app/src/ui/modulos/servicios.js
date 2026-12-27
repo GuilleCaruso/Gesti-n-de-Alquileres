@@ -9,15 +9,16 @@ import {
   armarNoVino, campoNumero, conServicio, DIA_POR_DEFECTO, eleccionDe, faltanConfigurar, nombreServicio, numeroDeCuenta, PAGA_SERVICIO, servicioDe, serviciosDe, textoVence, TIPOS_FIJOS,
 } from '../../domain/servicios.js';
 import { actualizar, anularNoVino, datos, guardarNoVino } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar, lupa } from '../base.js';
+import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar } from '../base.js';
 import { rutaCuentaCorriente } from '../../domain/rutas.js';
 import { linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { cargaModal } from './familia.js';
 import { gastoModal } from './gastos.js';
+import { CARGANDO, SIN_RESULTADOS, buscadorLista, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const avisoFamilia = (d) => (d.errorFamilia ? `<div class="note-banner">${icon('alert')}<div>No se pudieron leer los gastos fijos de las cuentas de la familia: acá pueden faltar. Revisá la conexión y volvé a entrar.</div></div>` : '');
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
+const vacio = (...que) => vacia('servicios', ...que);
 const NO_SE_LEYO = 'No se pudieron leer los servicios para pagar. Revisá la conexión y volvé a entrar.';
 
 // null: todavía no se leyó (nunca se dice "falta pagar" sin saber lo que ya se pagó). Los gastos fijos de la familia, recién
@@ -59,18 +60,18 @@ export function avisoServicios(d, id) {
 }
 
 // ---------- pantalla ----------
-const pestanas = (t) => `<div class="pill-row" style="margin-bottom:16px;">${[['', 'Para pagar'], ['configurar', 'Configurar']].map(([k, l]) => `<button class="pill ${t === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}</button>`).join('')}</div>`;
+const pestanas = (t) => `<div class="pill-row mb-16">${[['', 'Para pagar'], ['configurar', 'Configurar']].map(([k, l]) => `<button class="pill ${t === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}</button>`).join('')}</div>`;
 
 function vistaParaPagar(d) {
-  if (d.errorServicios) return vacio('No se pudieron leer los servicios', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorServicios) return noSeLeyo('No se pudieron leer los servicios');
   const lista = paraPagar(d);
-  if (!lista) return '<div class="empty-state">Cargando…</div>';
+  if (!lista) return CARGANDO;
   const quien = (uid) => d.equipo.find((u) => u.uid === uid)?.nombre || '—';
   const marcas = d.serviciosNoVino.filter((x) => !x.anulado && !esMarcaDePago(x)).sort((a, b) => b.periodo.localeCompare(a.periodo));
   const configurado = d.propiedades.some((p) => serviciosDe(p).length);
   return `${avisoFamilia(d)}<div class="card card-pad" id="serviciosLista">${lista.length ? lista.map((x) => filaAviso(d, x)).join('')
     : vacio('No hay servicios para pagar', configurado ? 'Cada uno aparece desde el día elegido y sigue hasta que se carga el pago.' : 'Todavía no se configuró ninguno: entrá en <b>Configurar</b> y elegí quién paga cada servicio.')}</div>
-    ${marcas.length ? `<div class="section-title" style="margin:20px 0 10px;">Marcados como que no vinieron</div><div class="card card-pad" id="serviciosNoVinieron">${marcas.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${x.propertyId ? linkPropiedad(d, x.propertyId) : esc(x.nombre)}</b><span>${x.propertyId ? esc(x.nombre) + ' · ' : ''}${esc(periodoLabel(x.periodo).toLowerCase())} · lo marcó ${esc(quien(x.por))}${x.en ? ' el ' + isoATexto(diaArgentina(x.en)) : ''}</span></div>
+    ${marcas.length ? `<div class="section-title mt-20 mb-10">Marcados como que no vinieron</div><div class="card card-pad" id="serviciosNoVinieron">${marcas.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${x.propertyId ? linkPropiedad(d, x.propertyId) : esc(x.nombre)}</b><span>${x.propertyId ? esc(x.nombre) + ' · ' : ''}${esc(periodoLabel(x.periodo).toLowerCase())} · lo marcó ${esc(quien(x.por))}${x.en ? ' el ' + isoATexto(diaArgentina(x.en)) : ''}</span></div>
       <button class="btn btn-sm" data-accion="servicio-si-vino" data-id="${esc(x.id)}">Deshacer</button></div>`).join('')}</div>` : ''}`;
 }
 
@@ -85,7 +86,7 @@ function celda(pr, tipo) {
 }
 
 function vistaConfigurar(d, params) {
-  if (!d.listo) return '<div class="empty-state">Cargando…</div>';
+  if (!d.listo) return CARGANDO;
   const dueno = (pr) => nombreCompleto(d.personas.find((p) => p.id === pr.ownerId)) || 'Sin propietario';
   const activas = d.propiedades.filter((p) => p.estado !== 'Baja');
   const due = params.get('due') || '';
@@ -95,21 +96,21 @@ function vistaConfigurar(d, params) {
     .sort((a, b) => compararTexto(a.direccion, b.direccion));
   const faltan = activas.filter((p) => faltanConfigurar(p).length).length;
   const duenos = [...new Map(activas.filter((p) => p.ownerId).map((p) => [p.ownerId, dueno(p)]))].sort((a, b) => compararTexto(a[1], b[1]));
-  return `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Elegí quién paga cada servicio: se guarda solo. Si lo paga la inmobiliaria, poné el día del mes (1 a 28) en que hay que avisar. Avisa desde la próxima vez que llegue ese día.</div></div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:300px;">${lupa}<input class="search-input" data-filtro="q" id="srvBuscar" placeholder="Buscar dirección..." value="${esc(q)}"></div>
+  return `<div class="note-banner info mb-14">${icon('alert')}<div>Elegí quién paga cada servicio: se guarda solo. Si lo paga la inmobiliaria, poné el día del mes (1 a 28) en que hay que avisar. Avisa desde la próxima vez que llegue ese día.</div></div>
+    <div class="filtros">
+      ${buscadorLista('srvBuscar', 'Buscar dirección...', params)}
       <label class="orden-wrap"><span>Propietario</span><select id="srvPropietario" data-filtro="due"><option value="">Todos</option>${duenos.map(([k, l]) => `<option value="${esc(k)}" ${k === due ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <div class="pill-row"><button class="pill ${solo ? '' : 'active'}" data-param="ver" data-valor="">Todas</button><button class="pill ${solo ? 'active' : ''}" id="srvFaltan" data-param="ver" data-valor="faltan">Sin configurar (${faltan})</button></div>
     </div>
     <div class="table-wrap" id="serviciosTabla">${lista.length ? `<table><thead><tr><th>Propiedad</th>${TIPOS_FIJOS.map((t) => `<th>${t}</th>`).join('')}<th>Otros</th></tr></thead><tbody>${lista.map((p) => `<tr>
       <td><div class="cell-title">${linkPropiedad(d, p.id)}</div><div class="cell-sub">${linkPropietario(d, p.ownerId)}</div></td>${TIPOS_FIJOS.map((t) => celda(p, t)).join('')}
       <td><button class="btn btn-sm btn-ghost" data-accion="servicios-propiedad" data-id="${esc(p.id)}">${serviciosDe(p).filter((s) => s.tipo === 'Otro').map((s) => esc(nombreServicio(s))).join(', ') || 'Agregar'}</button></td></tr>`).join('')}</tbody></table>`
-      : vacio(solo ? 'No queda ninguna sin configurar' : 'No encontramos propiedades')}</div>`;
+      : vacio(solo ? 'No queda ninguna sin configurar' : 'No encontramos propiedades', solo ? 'Con <b>Todas</b> volvés a ver la lista completa.' : SIN_RESULTADOS)}</div>`;
 }
 
 export function vista({ d, params }) {
   const t = params.get('t') === 'configurar' ? 'configurar' : '';
-  return `<div class="page-head"><div><h1 class="page-title">Servicios</h1><div class="page-sub">Qué servicios tiene cada propiedad, quién los paga y cuáles hay que pagar.</div></div></div>
+  return `${encabezado('Servicios', 'Qué servicios tiene cada propiedad, quién los paga y cuáles hay que pagar.')}
     ${pestanas(t)}${t ? vistaConfigurar(d, params) : vistaParaPagar(d)}`;
 }
 
@@ -145,8 +146,8 @@ export function serviciosFichaHtml(pr) {
   const lista = serviciosDe(pr);
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${esc(l)}</div><div class="kv-value">${esc(v)}</div></div>`;
   const faltan = faltanConfigurar(pr);
-  return `<div class="divider"></div><div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;"><b>Quién paga los servicios</b><button class="btn btn-sm" data-accion="servicios-propiedad" data-id="${esc(pr.id)}">Configurar servicios</button></div>
-    <div class="kv-grid" id="fichaServicios">${lista.map((s) => kv(nombreServicio(s), enTexto(pr, s))).join('')}</div>${faltan.length ? `<div class="cell-sub" style="margin-top:8px;">Sin configurar: ${faltan.join(', ')}</div>` : ''}`;
+  return `<div class="divider"></div><div class="mb-10 fila envuelve al-centro separa"><b>Quién paga los servicios</b><button class="btn btn-sm" data-accion="servicios-propiedad" data-id="${esc(pr.id)}">Configurar servicios</button></div>
+    <div class="kv-grid" id="fichaServicios">${lista.map((s) => kv(nombreServicio(s), enTexto(pr, s))).join('')}</div>${faltan.length ? `<div class="cell-sub mt-8">Sin configurar: ${faltan.join(', ')}</div>` : ''}`;
 }
 
 function serviciosModal(pr) {
@@ -156,10 +157,10 @@ function serviciosModal(pr) {
     <label data-dia class="cell-sub">Avisar el día ${inputDia(`srvM${i}`, s?.dia, 'data-campo="dia"')}</label>
     ${campoNumero(tipo) ? '' : `<input data-campo="nro" data-nro aria-label="N° de cuenta" placeholder="N° de cuenta (opcional)" value="${esc(s?.nro || '')}">`}</div>`;
   const otros = serviciosDe(pr).filter((s) => s.tipo === 'Otro');
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">Servicios de ${esc(pr.direccion || 'la propiedad')}</div>
-    <div class="cell-sub" style="margin-bottom:12px;">Los que paga la inmobiliaria aparecen en "Servicios para pagar" desde el día elegido.</div>
+  const box = abrirModal(`<div class="section-title mb-6">Servicios de ${esc(pr.direccion || 'la propiedad')}</div>
+    <div class="cell-sub mb-12">Los que paga la inmobiliaria aparecen en "Servicios para pagar" desde el día elegido.</div>
     <div id="srvFilas">${TIPOS_FIJOS.map((t, i) => fila(i, t, servicioDe(pr, t))).join('')}${otros.map((s, i) => fila(100 + i, 'Otro', s, true)).join('')}</div>
-    <button class="btn btn-sm" type="button" id="srvAgregar" style="margin-top:8px;">${icon('plus')}Agregar otro servicio</button>
+    <button class="btn btn-sm mt-8" type="button" id="srvAgregar">${icon('plus')}Agregar otro servicio</button>
     ${botonesModal('Guardar servicios', 'srvGuardar')}`, true);
   const filas = box.querySelector('#srvFilas');
   const de = (f, k) => f.querySelector(`[data-campo="${k}"]`)?.value;

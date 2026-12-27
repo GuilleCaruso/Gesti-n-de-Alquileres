@@ -19,6 +19,7 @@ import { icon } from './icons.js';
 import { avisoPedidos, textoPorAprobar } from './modulos/familia.js';
 import { avisoServicios } from './modulos/servicios.js';
 import { ultimaCopia } from './vistas.js';
+import { CARGANDO } from './piezas.js';
 
 const CLAVE_CAJA = 'caruso.cajaInicio';
 const seleccionGuardada = () => { try { return localStorage.getItem(CLAVE_CAJA) || 'todas'; } catch { return 'todas'; } };
@@ -27,7 +28,7 @@ const guardarSeleccion = (v) => { try { localStorage.setItem(CLAVE_CAJA, v); } c
 const CASA = '<svg class="casa" viewBox="0 0 520 190" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M0 186H520"/><path d="M196 20H472" stroke-width="5"/><path d="M138 70H392" stroke-width="5"/><rect x="210" y="22" width="252" height="48"/><path d="M262 30v34M314 30v34M366 30v34M418 30v34" stroke-width="1.5"/><rect x="150" y="72" width="230" height="114"/><rect x="168" y="94" width="94" height="92" fill="currentColor" fill-opacity=".08"/><path d="M199 94v92M230 94v92" stroke-width="1.5"/><rect x="276" y="94" width="54" height="58" fill="currentColor" fill-opacity=".08"/><rect x="342" y="116" width="28" height="70"/><rect x="380" y="108" width="112" height="78"/><rect x="394" y="120" width="84" height="66"/><path d="M394 136h84M394 152h84M394 168h84" stroke-width="1.5"/><circle cx="78" cy="112" r="36"/><path d="M78 148v38"/><circle cx="114" cy="138" r="20"/><path d="M114 158v28"/><path d="M24 186c4-14 16-14 20 0M520 186c-4-12-14-12-18 0" stroke-width="1.5"/></svg>';
 
 const tarjeta = (valor, label, sub, nav, tono) => `<button class="stat-tile ini-tile" data-nav="${nav}"><span class="stat-label">${label}</span><span class="stat-value tnum" style="color:var(--${tono});">${valor}</span><span class="ini-sub">${sub || '&nbsp;'}</span></button>`;
-const fila = (x) => `<button class="ini-fila" data-nav="${esc(x.nav)}"><span class="ini-avatar">${esc(x.ini)}</span><span class="ini-fila-t"><b>${esc(x.titulo || x.nombre)}</b><span>${esc(x.detalle)}</span></span><span class="ini-chip ini-chip-${x.tono}">${esc(x.chip)}</span></button>`;
+const fila = (x) => `<button class="ini-fila" data-nav="${esc(x.nav)}"><span class="ini-avatar">${esc(x.ini)}</span><span class="ini-fila-t"><b>${esc(x.titulo || x.nombre)}</b><span>${esc(x.detalle)}</span></span><span class="badge badge-${x.tono === 'rojo' ? 'danger' : 'warn'}">${esc(x.chip)}</span></button>`;
 const vacioTarjeta = (texto) => `<div class="cell-sub">${texto}</div>`;
 
 // ---------- Arreglos ----------
@@ -39,7 +40,7 @@ function tarjetaArreglos(d, hoy, empleado) {
   if (!d.arreglosAbiertos) return marco(`<h2>Arreglos</h2>${vacioTarjeta('Cargando…')}`);
   const r = resumenAbiertos(d.arreglosAbiertos, hoy);
   const cabecera = `<div class="ini-cab" data-nav="/arreglos"><h2>${empleado ? 'Arreglos para resolver' : 'Arreglos'}</h2>
-    <div class="cell-sub"><b>${r.pendientes}</b> pendiente${r.pendientes === 1 ? '' : 's'} · <b>${r.enCurso}</b> en curso${r.urgentes ? ` · <b style="color:var(--danger-600);">${r.urgentes} urgente${r.urgentes === 1 ? '' : 's'}</b>` : ''}</div></div>`;
+    <div class="cell-sub"><b>${r.pendientes}</b> pendiente${r.pendientes === 1 ? '' : 's'} · <b>${r.enCurso}</b> en curso${r.urgentes ? ` · <b class="t-danger">${r.urgentes} urgente${r.urgentes === 1 ? '' : 's'}</b>` : ''}</div></div>`;
   if (!r.destacados.length) return marco(`${cabecera}${vacioTarjeta('Sin arreglos pendientes')}`);
   const dir = (id) => d.propiedades.find((p) => p.id === id)?.direccion || 'Propiedad sin dirección';
   const filas = r.destacados.map((a) => `<button class="ini-arreglo" data-nav="/arreglos?t=${PESTANA[a.etapa]}&pr=${encodeURIComponent(a.propertyId || '')}">
@@ -65,7 +66,7 @@ function tarjetaCaja(d, perfil, hoy) {
   return marco(`
     <label class="ini-sel"><span class="cell-sub">Mostrar</span><select id="inicioCajaSel">${opciones}</select></label>
     ${r.cuentas.length ? `<div class="ini-total tnum" id="inicioCajaTotal">${enMonedas(r.total)}</div>
-      <div class="ini-cuentas">${r.cuentas.map((c) => `<div class="ini-linea"><span>${linkCuenta(d, c.id, perfil, c.nombre)}</span><b class="tnum" ${c.saldo < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(c.saldo, c.moneda)}</b></div>`).join('')}</div>`
+      <div class="ini-cuentas">${r.cuentas.map((c) => `<div class="ini-linea"><span>${linkCuenta(d, c.id, perfil, c.nombre)}</span><b class="tnum${c.saldo < 0 ? ' t-danger' : ''}">${money(c.saldo, c.moneda)}</b></div>`).join('')}</div>`
       : `<div class="ini-total" id="inicioCajaTotal">Sin cuentas</div>`}
     ${textoPorAprobar(d) ? `<div class="ini-linea" id="inicioPorAprobar"><span>${linkRuta('/familia', textoPorAprobar(d))}</span></div>` : ''}
     <div class="ini-linea"><span>${linkRuta('/propietarios', 'Por pagar a propietarios')}</span><b class="tnum" id="inicioPorPagar">${enMonedas(porPagar)}</b></div>
@@ -81,7 +82,7 @@ function tarjetaGrafico(d, hoy) {
     <div class="ini-cab"><h2>Cobrado por mes (por fecha de pago)</h2><span class="cell-sub">En pesos · ${periodoLabel(hoy.slice(0, 7)).split(' ')[0].toLowerCase()}, hasta hoy</span></div>
     <div class="ini-barras">${g.meses.map((m) => `<div class="ini-barra" title="${esc(periodoLabel(m.periodo))}: ${money(m.pesos)}"><span class="tnum">${textoMillones(m.pesos)}</span><div style="height:${m.pesos ? Math.max(3, Math.round((m.pesos / max) * 150)) : 0}px; background:var(${m.actual ? '--bar-soft' : '--bar'});"></div></div>`).join('')}</div>
     <div class="ini-meses">${g.meses.map((m) => `<span>${m.etiqueta}${m.actual ? ' (hoy)' : ''}</span>`).join('')}</div>
-    ${g.hayDolares ? '<div class="cell-sub" style="margin-top:8px;">Los cobros en dólares no están en el gráfico.</div>' : ''}</section>`;
+    ${g.hayDolares ? '<div class="cell-sub mt-8">Los cobros en dólares no están en el gráfico.</div>' : ''}</section>`;
 }
 
 // ---------- Entradas para confirmar (solo administrador) ----------
@@ -89,7 +90,7 @@ function avisoEntradas(d) {
   if (d.errorEntradas) return `<div class="note-banner" id="avisoEntradas">${icon('alert')}<div>No se pudieron leer las entradas para confirmar. Revisá la conexión y volvé a entrar.</div></div>`;
   const n = d.entradas ? contarParaConfirmar(d.entradas) : 0;
   if (!n) return '';
-  return `<div class="note-banner" id="avisoEntradas">${icon('alert')}<div><b>${n === 1 ? '1 entrada para confirmar' : `${n} entradas para confirmar`}.</b> <a data-nav="/entrada?filtro=para_confirmar" style="text-decoration:underline; cursor:pointer;">Revisar</a></div></div>`;
+  return `<div class="note-banner" id="avisoEntradas">${icon('alert')}<div><b>${n === 1 ? '1 entrada para confirmar' : `${n} entradas para confirmar`}.</b> <a data-nav="/entrada?filtro=para_confirmar" class="enlace-texto">Revisar</a></div></div>`;
 }
 
 // ---------- Liquidaciones sin pagar (solo administrador) ----------
@@ -124,7 +125,7 @@ export function vistaInicio(perfil, d) {
   const hoy = hoyIso();
   const cabecera = `<div class="ini-head">${CASA}<div><h1 class="page-title">Hola, ${esc(perfil.nombre)}</h1><div class="page-sub">${admin ? 'Administrador' : 'Empleado'} · ${periodoLabel(periodo)}</div></div></div>`;
   if (d.errorPagos) return `${cabecera}${esperaPagos(d)}`;
-  if (!d.listo || !d.pagosListos || (!d.cargosListos && !d.errorCargos)) return `${cabecera}<div class="empty-state">Cargando datos…</div>`;
+  if (!d.listo || !d.pagosListos || (!d.cargosListos && !d.errorCargos)) return `${cabecera}${CARGANDO}`;
 
   const cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   const listaDeudas = deudas(d.contratos, d.pagos, hoy, d.cargos);
@@ -149,18 +150,18 @@ export function vistaInicio(perfil, d) {
   const avisos = `${d.errorCargos ? avisoSinCargos() : ''}
     ${admin ? avisoEntradas(d) : ''}
     ${admin ? avisoSinPagar(d, listaDeudas, hoy) : ''}
-    ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" style="text-decoration:underline; cursor:pointer;">Ver la lista</a></div></div>` : ''}
-    ${admin && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Hacerla ahora</a> (un minuto).</div></div>` : ''}
+    ${porVencer.length ? `<div class="note-banner ${yaVencidos ? '' : 'info'}">${icon('alert')}<div>${yaVencidos ? `<b>${yaVencidos} contrato(s) vencido(s)</b> sin renovar ni finalizar` : ''}${yaVencidos && porVencer.length > yaVencidos ? ' y ' : ''}${porVencer.length > yaVencidos ? `<b>${porVencer.length - yaVencidos}</b> que vence(n) en los próximos 60 días` : ''}. <a data-nav="/contratos?filtro=porvencer" class="enlace-texto">Ver la lista</a></div></div>` : ''}
+    ${admin && d.contratos.length && (sinCopia === null || sinCopia >= 7) ? `<div class="note-banner info">${icon('alert')}<div>${sinCopia === null ? 'Todavía no hiciste ninguna copia de seguridad en esta computadora.' : `Hace ${sinCopia} días que no hacés una copia de seguridad.`} <a data-nav="/configuracion" class="enlace-texto">Hacerla ahora</a> (un minuto).</div></div>` : ''}
     ${d.contratos.length ? '' : `<div class="note-banner info">${icon('alert')}<div>Todavía no hay contratos cargados. ${admin ? 'Podés importarlos desde <b>Importar datos</b> o cargarlos a mano en <b>Contratos</b>.' : 'Pedile al administrador que importe los datos.'}</div></div>`}
-    ${admin && d.cajaLista && !d.errorCaja && !d.caja?.fechaArranque ? `<div class="note-banner" id="avisoCaja">${icon('alert')}<div><b>Caja sin configurar:</b> falta la fecha de arranque. Hasta cargarla no se anotan movimientos. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : ''}`;
+    ${admin && d.cajaLista && !d.errorCaja && !d.caja?.fechaArranque ? `<div class="note-banner" id="avisoCaja">${icon('alert')}<div><b>Caja sin configurar:</b> falta la fecha de arranque. Hasta cargarla no se anotan movimientos. <a data-nav="/configuracion" class="enlace-texto">Cargarla en Configuración</a></div></div>` : ''}`;
 
   let cuerpo;
   if (admin) {
     const atencion = atencionInmediata({ deudas: listaDeudas, arreglos: d.arreglosAbiertos || [], contratos: d.contratos, personas: d.personas, propiedades: d.propiedades, hoy, conMontos: true });
     cuerpo = `<div class="ini-grid">
-        <section class="ini-card ini-card-peligro" id="inicioAtencion"><h2 style="color:var(--danger-600);">Atención inmediata</h2>
+        <section class="ini-card ini-card-peligro" id="inicioAtencion"><h2 class="t-danger">Atención inmediata</h2>
           ${atencion.length ? atencion.map(fila).join('') : vacioTarjeta('Nada urgente por ahora')}
-          <button class="ini-link" style="color:var(--danger-600);" data-nav="/deudores">Ver deudores →</button></section>
+          <button class="ini-link t-danger" data-nav="/deudores">Ver deudores →</button></section>
         ${tarjetaArreglos(d, hoy, false)}
         ${tarjetaCaja(d, perfil, hoy)}
       </div>
@@ -170,11 +171,11 @@ export function vistaInicio(perfil, d) {
     const terminar = contratosPorTerminar({ contratos: d.contratos, propiedades: d.propiedades, hoy });
     cuerpo = `<div class="ini-grid">
         ${tarjetaArreglos(d, hoy, true)}
-        <section class="ini-card ini-card-peligro" id="inicioDeudores"><h2 style="color:var(--danger-600);">Inquilinos con deuda</h2>
+        <section class="ini-card ini-card-peligro" id="inicioDeudores"><h2 class="t-danger">Inquilinos con deuda</h2>
           ${sinPlata.length ? sinPlata.map(fila).join('') : vacioTarjeta('Nadie tiene alquileres vencidos')}
-          <button class="ini-link" style="color:var(--danger-600);" data-nav="/deudores">Ver deudores →</button></section>
+          <button class="ini-link t-danger" data-nav="/deudores">Ver deudores →</button></section>
         <section class="ini-card" id="inicioPorTerminar"><h2>Contratos por terminar</h2>
-          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>${c.chip === 'Vencido' ? 'Venció' : 'Termina'} el ${esc(c.fin)} · renovar o finalizar</span></span><span class="ini-chip ini-chip-${c.tono}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
+          ${terminar.length ? terminar.map((c) => `<button class="ini-arreglo" data-nav="${esc(c.nav)}"><span class="ini-fila-t"><b>N° ${esc(c.numero)} · ${esc(c.direccion)}</b><span>${c.chip === 'Vencido' ? 'Venció' : 'Termina'} el ${esc(c.fin)} · renovar o finalizar</span></span><span class="badge badge-${c.tono === 'rojo' ? 'danger' : 'warn'}">${esc(c.chip)}</span></button>`).join('') : vacioTarjeta('Ningún contrato termina en los próximos 60 días')}
           <button class="ini-link" data-nav="/contratos?filtro=porvencer">Ver contratos →</button></section>
       </div>
       ${rapidos([['Cobranzas', '/cobranzas'], ['Gastos', '/gastos'], ['Arreglos', '/arreglos'], ['Propietarios', '/propietarios']])}`;

@@ -1,6 +1,7 @@
 // Punto de entrada: decide qué pantalla mostrar según la sesión.
 import './ui/tema.css';
 import './ui/styles.css';
+import { vigilarPantalla } from './ui/al-dibujar.js';
 import { configurado } from './services/firebase.js';
 import { pantallaIngreso, pantallaSinAcceso, pantallaSinConexion, pantallaSinConfigurar } from './ui/pantallas-sesion.js';
 import { montarShell } from './ui/shell.js';
@@ -8,6 +9,7 @@ import { olvidarAvisos } from './ui/modulos/carmencita.js';
 import { recordarIngreso } from './ui/recientes.js';
 
 const root = document.getElementById('app');
+vigilarPantalla();
 
 if (!configurado) {
   pantallaSinConfigurar(root);

@@ -8,7 +8,7 @@ import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/car
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, marcarConDatos, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
 import { familiarDe } from '../../domain/familia.js';
 import { rutaCuentaCorriente } from '../../domain/rutas.js';
@@ -23,6 +23,7 @@ import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.
 import { entregaFichaHtml } from './cierre.js';
 import { botonReactivar, reactivadoTexto } from './reactivar.js';
 import { navegar } from '../historial.js';
+import { buscadorLista, encabezado, vacia } from '../piezas.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -71,28 +72,25 @@ export function vista({ d, params }) {
   const mesHoy = hoy.slice(0, 7);
   const filas = lista.map((c) => `
     <tr class="clickable" data-nav="/propiedades/${esc(c.propertyId)}?tab=contrato${c.estado !== 'Activo' ? `&c=${esc(c.id)}` : ''}">
-      <td class="cell-title tnum">${linkContrato(d, c)}</td>
-      <td><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
+      <td class="cell-title tnum c-num">${linkContrato(d, c)}</td>
+      <td class="c-prop"><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
       <td>${linkPersona(d, c.tenantId)}</td>
-      <td class="num tnum">${alquilerHtml(c, hoy)}</td>
+      <td class="num tnum c-monto">${alquilerHtml(c, hoy)}</td>
       <td class="tnum">${fdate(c.fin)}${c.estado === 'Activo' && textoMesContrato(mesDelContrato(c, mesHoy)) ? `<div class="mes-contrato">${textoMesContrato(mesDelContrato(c, mesHoy))}</div>` : ''}${c.estado === 'Activo' && c.fin && diasParaVencer(c, hoy) <= 60 ? `<div>${contratoVencido(c, hoy) ? '<span class="badge badge-danger">Vencido</span>' : `<span class="badge badge-warn">Vence en ${diasParaVencer(c, hoy)} días</span>`}</div>` : ''}</td>
-      <td>${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? `${badgeEstado(c.estado)} ${botonHistorial(c)}` : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">${sinAumento(c) ? 'Sin aumento' : 'Próx. ' + fdate(c.proxAct)}</span>`}</td>
+      <td class="c-estado">${c.estado === 'Activo' && c.revisarAumento ? `<span class="badge badge-info">Revisar aumento</span> ` : ''}${c.estado !== 'Activo' ? `${badgeEstado(c.estado)} ${botonHistorial(c)}` : pendienteActualizacion(c, hoy) ? `<span class="badge badge-warn">${icon('alert')}Actualizar</span>` : `<span class="cell-sub">${sinAumento(c) ? 'Sin aumento' : 'Próx. ' + fdate(c.proxAct)}</span>`}</td>
     </tr>`).join('');
   const pills = [['activos', 'Activos'], ['pendiente', 'Actualización pendiente'], ...(porVencer.length ? [['porvencer', `Vencidos y por vencer (${porVencer.length})`]] : []), ...(aRevisar ? [['revisar', `Revisar aumento (${aRevisar})`]] : []), ['finalizados', 'Finalizados']]
     .map(([k, l]) => `<button class="pill ${filtro === k ? 'active' : ''}" data-param="filtro" data-valor="${k}">${l}</button>`).join('');
   return `
-    <div class="page-head">
-      <div><h1 class="page-title">Contratos</h1><div class="page-sub">${lista.length} contratos</div></div>
-      <button class="btn btn-primary" data-accion="nuevo-contrato">${icon('plus')}Nuevo contrato</button>
-    </div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroContratos" placeholder="Buscar N°, propiedad, inquilino, propietario..." value="${esc(params.get('q') || '')}"></div>
+    ${encabezado('Contratos', `${lista.length} contratos`, `<button class="btn btn-primary" data-accion="nuevo-contrato">${icon('plus')}Nuevo contrato</button>`)}
+    <div class="filtros">
+      ${buscadorLista('filtroContratos', 'Buscar N°, propiedad, inquilino, propietario...', params)}
       <div class="pill-row">${pills}</div>
       ${selectorOrden(ORDENES, orden)}
     </div>
     <div class="table-wrap">${lista.length
-      ? `<table><thead><tr><th>N°</th><th>Propiedad</th><th>Inquilino</th><th class="num">Alquiler</th><th>Vence</th><th>Actualización</th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('contratos')}<div class="empty-state-title">${d.contratos.length ? 'No hay contratos en este filtro' : 'Todavía no hay contratos cargados'}</div></div>`}</div>`;
+      ? `<table class="fichas"><thead><tr><th>N°</th><th>Propiedad</th><th>Inquilino</th><th class="num">Alquiler</th><th>Vence</th><th>Actualización</th></tr></thead><tbody>${filas}</tbody></table>`
+      : (d.contratos.length ? vacia('contratos', 'No hay contratos en este filtro', 'Elegí otro filtro o borrá lo que escribiste en el buscador.') : vacia('contratos', 'Todavía no hay contratos cargados', 'Cargá el primero con <b>Nuevo contrato</b>.'))}</div>`;
 }
 
 export function fichaContratoHtml(d, c) {
@@ -104,7 +102,7 @@ export function fichaContratoHtml(d, c) {
   const garantesHtml = garIds.length ? garIds.map((id) => { const g = textoGarantia(garantiaDe(c, id)); return persona(id) + (g ? ` (${esc(g)})` : ''); }).join(' · ') : '—';
   const pagoDias = c.diaPagoDesde ? `Del ${esc(c.diaPagoDesde)} al ${esc(c.diaVencimiento || 10)} de cada mes` : esc(c.diaVencimiento || 10);
   return `
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+    <div class="mb-16 fila envuelve">
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
       <button class="btn" data-accion="ver-caratula" data-id="${esc(c.id)}">${icon('printer')}Ver carátula</button>
       ${c.estado === 'Activo' ? `<button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>` : ''}
@@ -115,9 +113,9 @@ export function fichaContratoHtml(d, c) {
       ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-contrato" data-id="${esc(c.id)}">Borrar contrato</button>` : ''}
     </div>
     ${deudaCerradaBannerHtml(d, c)}
-    ${contratoVencido(c, hoyIso()) ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div><b>Contrato vencido el ${fdate(c.fin)}.</b> Se sigue cobrando hasta que lo resuelvas. Si se renovó, cargá la nueva fecha de fin con <b>Editar contrato</b>; si el inquilino se fue, tocá <b>Finalizar contrato</b>.</div></div>`
-      : c.estado === 'Activo' && c.fin && diasParaVencer(c, hoyIso()) <= 60 ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div><b>Vence en ${diasParaVencer(c, hoyIso())} días</b> (${fdate(c.fin)}). Si se renueva, cargá la nueva fecha de fin con <b>Editar contrato</b>.</div></div>` : ''}
-    ${c.revisarAumento && c.estado === 'Activo' ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div><b>Revisar aumento:</b> este contrato vino de Arcomercial sin "cada cuántos meses" o sin la fecha del próximo aumento. Confirmá la frecuencia y la próxima actualización con <b>Editar contrato</b> y guardá.</div></div>` : ''}
+    ${contratoVencido(c, hoyIso()) ? `<div class="note-banner mb-14">${icon('alert')}<div><b>Contrato vencido el ${fdate(c.fin)}.</b> Se sigue cobrando hasta que lo resuelvas. Si se renovó, cargá la nueva fecha de fin con <b>Editar contrato</b>; si el inquilino se fue, tocá <b>Finalizar contrato</b>.</div></div>`
+      : c.estado === 'Activo' && c.fin && diasParaVencer(c, hoyIso()) <= 60 ? `<div class="note-banner info mb-14">${icon('alert')}<div><b>Vence en ${diasParaVencer(c, hoyIso())} días</b> (${fdate(c.fin)}). Si se renueva, cargá la nueva fecha de fin con <b>Editar contrato</b>.</div></div>` : ''}
+    ${c.revisarAumento && c.estado === 'Activo' ? `<div class="note-banner info mb-14">${icon('alert')}<div><b>Revisar aumento:</b> este contrato vino de Arcomercial sin "cada cuántos meses" o sin la fecha del próximo aumento. Confirmá la frecuencia y la próxima actualización con <b>Editar contrato</b> y guardá.</div></div>` : ''}
     <div class="kv-grid">
       ${kv('N° de contrato', esc(c.numero || '—'))}${kv('Estado', badgeEstado(c.estado))}
       ${kv('Inquilino', persona(c.tenantId))}${kv('Inquilino 2', persona(c.tenantId2))}
@@ -137,9 +135,9 @@ export function fichaContratoHtml(d, c) {
       ${c.primerMesFirma ? kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma))) : ''}
       ${c.serviciosACargo ? kv('Servicios a cargo del inquilino', esc(c.serviciosACargo)) : ''}
     </div>
-    ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(c.obs)}</div>` : ''}
+    ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div class="mt-4">${esc(c.obs)}</div>` : ''}
     <div class="divider"></div>
-    <div class="kv-label" style="margin-bottom:8px;">Historial de aumentos</div>
+    <div class="kv-label mb-8">Historial de aumentos</div>
     ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Rige desde</th><th class="num">Anterior</th><th class="num">Nuevo</th><th>Índice</th><th></th></tr></thead><tbody>
       ${hist.map((h, i) => `<tr><td class="tnum">${fdate(h.fecha)}</td><td class="num tnum">${money(h.anterior, c.moneda)}</td><td class="num tnum">${money(h.nuevo, c.moneda)}</td><td>${esc(h.indice)}</td>
         <td class="row-actions">${h.renovacion ? '' : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
@@ -155,11 +153,11 @@ export function contratoModal(d, id, propiedadId, borrador) {
   const v = { ...c, ...(borrador || {}) };
   const disponibles = d.propiedades.filter((pr) => pr.estado !== 'Baja' && (!contratoVigente(d.contratos, pr.id) || pr.id === c.propertyId))
     .sort((a, b) => a.direccion.localeCompare(b.direccion));
-  const selPersona = (idSel, valor, rol) => `<div style="display:flex; gap:8px;">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
+  const selPersona = (idSel, valor, rol) => `<div class="fila">${comboPersona(idSel, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="${idSel}" data-rol="${rol}">${icon('plus')}Nueva</button></div>`;
   const garIniciales = garantesDe(v);
   // cada garante adicional, con su tipo de garantía
   let garantesExtras = garIniciales.slice(1).map((gid) => ({ id: gid, garantia: garantiaDe(v, gid) }));
-  const filaGaranteExtra = (idx, { id: valor, garantia }) => `<div class="field field-ancho" data-gar-extra="${idx}"><label for="ctGaranteExtra${idx}Buscar">Garante ${idx + 2}</label><div style="display:flex; gap:8px;">${comboPersona(`ctGaranteExtra${idx}`, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="ctGaranteExtra${idx}" data-rol="Garante">${icon('plus')}Nueva</button><button class="btn btn-ghost btn-danger" type="button" data-quitar-gar="${idx}" aria-label="Quitar garante ${idx + 2}">Quitar</button></div>${camposGarantia(garantia, `ctGarantiaExtra${idx}`)}</div>`;
+  const filaGaranteExtra = (idx, { id: valor, garantia }) => `<div class="field field-ancho" data-gar-extra="${idx}"><label for="ctGaranteExtra${idx}Buscar">Garante ${idx + 2}</label><div class="fila">${comboPersona(`ctGaranteExtra${idx}`, d.personas, valor)}<button class="btn" type="button" data-nueva-persona="ctGaranteExtra${idx}" data-rol="Garante">${icon('plus')}Nueva</button><button class="btn btn-ghost btn-danger" type="button" data-quitar-gar="${idx}" aria-label="Quitar garante ${idx + 2}">Quitar</button></div>${camposGarantia(garantia, `ctGarantiaExtra${idx}`)}</div>`;
   const h = v.honorarios || HONORARIOS_DEFAULT;
   // en un contrato ya creado, el empleado no cambia ni el propietario ni los honorarios
   const reservado = !!id && !esAdmin(perfilEnUso());
@@ -169,21 +167,21 @@ export function contratoModal(d, id, propiedadId, borrador) {
   let deudaPreferida = id ? (borrador?.deudaDesde || deudaActual) : null;
   const deudaInicial = id ? selectorDeuda(v.inicio, deudaPreferida, hoyIso()) : { opciones: [], valor: '' };
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">${id ? 'Editar contrato N° ' + esc(c.numero || '') : 'Nuevo contrato'}</div>
-    ${id ? `<div id="ctEstado" style="margin:6px 0 10px;">${badgeEstado(c.estado)}${c.estado === 'Activo' ? '' : `<div class="note-banner" style="margin-top:8px;">${icon('alert')}<div>Contrato finalizado${c.finalizadoEl ? ` el ${isoATexto(c.finalizadoEl)}` : ''}. Guardar no lo reactiva</div></div>`}</div>` : ''}
-    <div class="page-sub" style="margin-bottom:14px;">${id ? 'El alquiler se puede corregir acá si se cargó mal. Un aumento se aplica desde Aumentos, para que quede en el historial.' : 'Para un contrato que ya viene corriendo, cargá el alquiler actual y la fecha de la próxima actualización.'}</div>
-    <div class="form-grid" style="margin-bottom:12px;">
-      <div class="field" style="grid-column:1/-1;"><label for="ctProp">Propiedad</label><select id="ctProp" ${id ? 'disabled' : ''}><option value="">Elegir…</option>${disponibles.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === v.propertyId ? 'selected' : ''}>${esc(pr.direccion)} — ${esc(pr.localidad)}</option>`).join('')}</select></div>
+    <div class="section-title mb-4">${id ? 'Editar contrato N° ' + esc(c.numero || '') : 'Nuevo contrato'}</div>
+    ${id ? `<div id="ctEstado" class="mb-10 mt-6">${badgeEstado(c.estado)}${c.estado === 'Activo' ? '' : `<div class="note-banner mt-8">${icon('alert')}<div>Contrato finalizado${c.finalizadoEl ? ` el ${isoATexto(c.finalizadoEl)}` : ''}. Guardar no lo reactiva</div></div>`}</div>` : ''}
+    <div class="page-sub mb-14">${id ? 'El alquiler se puede corregir acá si se cargó mal. Un aumento se aplica desde Aumentos, para que quede en el historial.' : 'Para un contrato que ya viene corriendo, cargá el alquiler actual y la fecha de la próxima actualización.'}</div>
+    <div class="form-grid mb-12">
+      <div class="field field-ancho"><label for="ctProp">Propiedad</label><select id="ctProp" ${id ? 'disabled' : ''}><option value="">Elegir…</option>${disponibles.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === v.propertyId ? 'selected' : ''}>${esc(pr.direccion)} — ${esc(pr.localidad)}</option>`).join('')}</select></div>
       <div class="field"><label>Propietario</label><input id="ctOwner" disabled><span class="cell-sub" id="ctOwnerNota"></span></div>
       <div class="field"><label for="ctNumero">N° de contrato</label><input id="ctNumero" value="${esc(v.numero || '')}" placeholder="Número interno"></div>
       <div class="field"><label for="ctTenantBuscar">Inquilino</label>${selPersona('ctTenant', v.tenantId, 'Inquilino')}</div>
       <div class="field"><label for="ctTenant2Buscar">Inquilino 2 (opcional)</label>${selPersona('ctTenant2', v.tenantId2, 'Inquilino')}</div>
-      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', garIniciales[0] || '', 'Garante')}${camposGarantia(garantiaDe(v, garIniciales[0]), 'ctGarantia')}<button class="btn btn-sm btn-ghost" type="button" id="ctAgregarGarante" style="align-self:flex-start; margin-top:4px;">${icon('plus')}Agregar otro garante</button></div>
+      <div class="field"><label for="ctGaranteBuscar">Garante (opcional)</label>${selPersona('ctGarante', garIniciales[0] || '', 'Garante')}${camposGarantia(garantiaDe(v, garIniciales[0]), 'ctGarantia')}<button class="btn btn-sm btn-ghost mt-4" type="button" id="ctAgregarGarante" style="align-self:flex-start;">${icon('plus')}Agregar otro garante</button></div>
       <div class="field"><label for="ctDia">Vence cada mes el día</label><input type="number" id="ctDia" min="1" max="28" value="${v.diaVencimiento || 10}"></div>
       <div id="ctGarantesExtras" class="field-ancho" style="display:${garantesExtras.length ? 'grid' : 'none'}; grid-template-columns:1fr; gap:10px;">${garantesExtras.map((g, i) => filaGaranteExtra(i, g)).join('')}</div>
     </div>
     <div class="divider"></div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="form-grid mb-12">
       <div class="field"><label for="ctInicio">Fecha de inicio</label>${inputFecha('ctInicio', v.inicio)}</div>
       <div class="field"><label for="ctFin">Fecha de fin</label>${inputFecha('ctFin', v.fin)}<span class="cell-sub">Vacío = 2 años desde el inicio</span></div>
       <div class="field"><label for="ctMoneda">Moneda</label><select id="ctMoneda"><option value="ARS" ${v.moneda !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${v.moneda === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
@@ -196,12 +194,12 @@ export function contratoModal(d, id, propiedadId, borrador) {
       ${id ? `<div class="field"><label for="ctDeuda">Controlar deuda desde</label><select id="ctDeuda">${deudaInicial.opciones.map((m) => `<option value="${m}" ${m === deudaInicial.valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select><span class="cell-sub">Desde ese mes, lo que no figure cobrado aparece en Deudores.</span></div>` : ''}
     </div>
     <div class="divider"></div>
-    <div class="form-grid" style="margin-bottom:12px;">
-      <div class="field"><label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="ctExpAplica" ${v.expensas && v.expensas.aplica ? 'checked' : ''}> Paga expensas</label><input type="number" id="ctExpMonto" min="0" step="100" value="${(v.expensas && v.expensas.monto) || ''}" placeholder="Monto de expensas"></div>
+    <div class="form-grid mb-12">
+      <div class="field"><label class="fila al-centro"><input type="checkbox" id="ctExpAplica" ${v.expensas && v.expensas.aplica ? 'checked' : ''}> Paga expensas</label><input type="number" id="ctExpMonto" min="0" step="100" value="${(v.expensas && v.expensas.monto) || ''}" placeholder="Monto de expensas"></div>
       <div class="field"><label for="ctServ">Servicios por mes (opcional)</label><input type="number" id="ctServ" min="0" step="100" value="${v.serviciosMes || ''}" placeholder="Monto fijo que se suma cada mes"></div>
-      <div class="field"><label for="ctHonTipo">Honorarios</label><div style="display:flex; gap:8px;"><select id="ctHonTipo" ${noEditar}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="ctHonValor" min="0" step="0.5" value="${h.valor}" style="flex:1;" ${noEditar}></div>${reservado ? '<span class="cell-sub">Los cambia el administrador.</span>' : ''}</div>
-      <div class="field" style="grid-column:1/-1;"><label for="ctServCargo">Servicios a cargo del inquilino</label><input id="ctServCargo" value="${esc(v.serviciosACargo || '')}" placeholder="Ej: luz, gas, agua y tasas municipales"></div>
-      <div class="field" style="grid-column:1/-1;"><label for="ctObs">Observaciones</label><input id="ctObs" value="${esc(v.obs || '')}" placeholder="Opcional"></div>
+      <div class="field"><label for="ctHonTipo">Honorarios</label><div class="fila"><select id="ctHonTipo" ${noEditar}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="ctHonValor" min="0" step="0.5" value="${h.valor}" class="crece" ${noEditar}></div>${reservado ? '<span class="cell-sub">Los cambia el administrador.</span>' : ''}</div>
+      <div class="field field-ancho"><label for="ctServCargo">Servicios a cargo del inquilino</label><input id="ctServCargo" value="${esc(v.serviciosACargo || '')}" placeholder="Ej: luz, gas, agua y tasas municipales"></div>
+      <div class="field field-ancho"><label for="ctObs">Observaciones</label><input id="ctObs" value="${esc(v.obs || '')}" placeholder="Opcional"></div>
     </div>
     ${botonesModal(id ? 'Guardar cambios' : 'Crear contrato', 'ctGuardar')}`, true);
 

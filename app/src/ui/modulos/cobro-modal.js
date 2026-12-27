@@ -49,24 +49,24 @@ export function cobrarModal(d, perfil, p) {
   const t = d.personas.find((x) => x.id === c.tenantId);
   const pagadoYa = p.estado === 'Parcial' ? p.pagado || 0 : 0;
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:6px;">Registrar cobro</div>
-    <div class="page-sub" style="margin-bottom:14px;">${esc(pr.direccion)} — ${esc(nombreCompleto(t))} — ${periodoLabel(p.periodo)}</div>
-    <div class="form-grid" style="margin-bottom:12px;">
-      <div class="field"><label for="coAlq">Alquiler${p.moneda === 'USD' ? ' (dólares)' : ''}</label><input type="number" id="coAlq" min="0" step="any" value="${p.importe}" style="text-align:right;"><span class="cell-sub" id="coAlqNota"></span></div>
-      <div class="field"><label for="coExp">Expensas</label><input type="number" id="coExp" min="0" step="100" value="${p.expensas || 0}" style="text-align:right;"></div>
-      <div class="field"><label for="coServ">Servicios</label><input type="number" id="coServ" min="0" step="100" value="${p.servicios || 0}" style="text-align:right;"></div>
-      <div class="field"><label>Total del mes</label><input id="coTotal" disabled style="text-align:right; font-weight:700;"></div>
-      <div class="field"><label for="coMonto" id="coMontoLabel">Cobrado ahora</label><input type="number" id="coMonto" min="0" style="text-align:right;"></div>
+    <div class="section-title mb-6">Registrar cobro</div>
+    <div class="page-sub mb-14">${esc(pr.direccion)} — ${esc(nombreCompleto(t))} — ${periodoLabel(p.periodo)}</div>
+    <div class="form-grid mb-12">
+      <div class="field"><label for="coAlq">Alquiler${p.moneda === 'USD' ? ' (dólares)' : ''}</label><input type="number" id="coAlq" min="0" step="any" value="${p.importe}" class="der"><span class="cell-sub" id="coAlqNota"></span></div>
+      <div class="field"><label for="coExp">Expensas</label><input type="number" id="coExp" min="0" step="100" value="${p.expensas || 0}" class="der"></div>
+      <div class="field"><label for="coServ">Servicios</label><input type="number" id="coServ" min="0" step="100" value="${p.servicios || 0}" class="der"></div>
+      <div class="field"><label>Total del mes</label><input id="coTotal" disabled class="der" style="font-weight:700;"></div>
+      <div class="field"><label for="coMonto" id="coMontoLabel">Cobrado ahora</label><input type="number" id="coMonto" min="0" class="der"></div>
       <div class="field"><label for="coFecha">Fecha de pago</label>${inputFecha('coFecha', hoyIso())}</div>
       <div class="field field-ancho"><label for="coMedio">Medio de pago</label><select id="coMedio"><option>Efectivo</option><option>Transferencia</option></select></div>
-      <div class="field field-ancho" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub" id="coCuentaNota" style="color:var(--danger-600);"></span></div>
+      <div class="field field-ancho" id="coCuentaFila" style="display:none;"><label for="coCuenta">Cuenta donde entra</label><select id="coCuenta"></select><span class="cell-sub t-danger" id="coCuentaNota"></span></div>
       <div class="field field-ancho" id="coOperacionFila" style="display:none;"><label for="coOperacion">N° de operación</label><textarea id="coOperacion" rows="1" autocomplete="off"></textarea><span class="cell-sub">El del comprobante del inquilino.</span></div>
     </div>
-    <div class="note-banner warn" id="coDup" style="display:none; margin-bottom:12px;">${icon('alert')}<div><b id="coDupTexto"></b><div style="margin-top:6px;"><button type="button" class="btn btn-sm" id="coDupOk">Registrar igual</button></div></div></div>
-    ${tramo ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div><b>Mes proporcional</b>: del ${tramo.desde} al ${tramo.hasta} (${tramo.dias} de ${tramo.total} días). El alquiler del mes entero es ${money(alquilerDelPeriodo(contrato, p.periodo), p.moneda)}. Expensas y servicios van enteros.</div></div>` : ''}
-    ${cargos.length ? `<div id="coCargos" class="cell-sub" style="margin-bottom:12px;">${cargos.map((x) => `<div>${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div>Se suman al total del mes.</div></div>` : ''}
+    <div class="note-banner warn" id="coDup" style="display:none; margin-bottom:12px;">${icon('alert')}<div><b id="coDupTexto"></b><div class="mt-6"><button type="button" class="btn btn-sm" id="coDupOk">Registrar igual</button></div></div></div>
+    ${tramo ? `<div class="note-banner info mb-12">${icon('alert')}<div><b>Mes proporcional</b>: del ${tramo.desde} al ${tramo.hasta} (${tramo.dias} de ${tramo.total} días). El alquiler del mes entero es ${money(alquilerDelPeriodo(contrato, p.periodo), p.moneda)}. Expensas y servicios van enteros.</div></div>` : ''}
+    ${cargos.length ? `<div id="coCargos" class="cell-sub mb-12">${cargos.map((x) => `<div>${esc(lineaCargo(x, p.moneda))}</div>`).join('')}<div>Se suman al total del mes.</div></div>` : ''}
     <div class="cell-sub" id="coSinDueno" style="display:none; color:var(--warn-600); margin-bottom:12px;">${icon('alert')} Este contrato no tiene propietario cargado: la plata queda como «Sin asignar».</div>
-    ${c.estado === 'Activo' && !p.soloCargos ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked style="margin-top:3px;"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
+    ${c.estado === 'Activo' && !p.soloCargos ? `<label id="coRecordarFila" style="display:none; gap:8px; align-items:flex-start; font-weight:600; margin-bottom:12px;"><input type="checkbox" id="coRecordar" checked class="mt-3"> <span>Usar estas expensas y servicios también los próximos meses<br><span class="cell-sub" style="font-weight:400;">Destildalo si es un gasto solo de este mes.</span></span></label>` : ''}
     ${botonesModal('Confirmar cobro', 'coOk')}`, true);
   const expContrato = c.expensas && c.expensas.aplica ? c.expensas.monto || 0 : 0;
   // ¿cambiaron las expensas o los servicios respecto de lo que el contrato trae todos los meses?

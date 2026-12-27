@@ -6,9 +6,10 @@ import { contratoVigente, garantesDe, nombreCompleto } from '../../domain/consul
 import { TRATAMIENTOS } from '../../domain/entrada.js';
 import { borrar, guardar, personaConHistoria } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, lupa, perfilEnUso } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, perfilEnUso } from '../base.js';
 import { esPropietario, rutaCuentaCorriente, rutaPropietario } from '../../domain/rutas.js';
 import { icon } from '../icons.js';
+import { SIN_RESULTADOS, buscadorLista, encabezado, vacia } from '../piezas.js';
 
 export const ROLES = ['Propietario', 'Inquilino', 'Garante', 'Contacto'];
 
@@ -22,20 +23,16 @@ export function vista({ d, params }) {
   const filas = lista.map((p) => `
     <tr class="clickable" data-accion="ver-persona" data-id="${esc(p.id)}">
       <td><div class="cell-title">${esc(p.apellido)}, ${esc(p.nombre)}</div><div class="cell-sub">DNI ${esc(p.dni || '—')}</div></td>
-      <td class="chiprow">${(p.roles || []).map((r) => `<span class="badge badge-neutral">${esc(r)}</span>`).join('')}</td>
+      <td><div class="chiprow">${(p.roles || []).map((r) => `<span class="badge badge-neutral">${esc(r)}</span>`).join('')}</div></td>
       <td>${esc(p.telefono || '—')}</td>
       <td>${esc(p.email || '—')}</td>
     </tr>`).join('');
   return `
-    <div class="page-head">
-      <div><h1 class="page-title">Personas</h1><div class="page-sub">${lista.length} de ${d.personas.length} personas</div></div>
-      <button class="btn btn-primary" data-accion="nueva-persona">${icon('plus')}Nueva persona</button>
-    </div>
-    <div class="search-wrap" style="max-width:340px; margin-bottom:16px;">${lupa}
-      <input class="search-input" data-filtro="q" id="filtroPersonas" placeholder="Buscar por nombre, DNI, teléfono o rol..." value="${esc(params.get('q') || '')}"></div>
+    ${encabezado('Personas', `${lista.length} de ${d.personas.length} personas`, `<button class="btn btn-primary" data-accion="nueva-persona">${icon('plus')}Nueva persona</button>`)}
+    <div class="filtros">${buscadorLista('filtroPersonas', 'Buscar por nombre, DNI, teléfono o rol...', params)}</div>
     <div class="table-wrap">${lista.length
       ? `<table><thead><tr><th>Persona</th><th>Roles</th><th>Teléfono</th><th>Email</th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${d.personas.length ? 'No encontramos personas' : 'Todavía no hay personas cargadas'}</div></div>`}</div>`;
+      : (d.personas.length ? vacia('personas', 'No encontramos personas', SIN_RESULTADOS) : vacia('personas', 'Todavía no hay personas cargadas', 'Cargá la primera con <b>Nueva persona</b>.'))}</div>`;
 }
 
 // Alta o edición. `alGuardar(id)` se llama con el id de la persona guardada.
@@ -43,27 +40,27 @@ export function personaModal(d, id, alGuardar, rolInicial) {
   const p = id ? d.personas.find((x) => x.id === id) : { roles: rolInicial ? [rolInicial] : [] };
   const relaciones = id ? relacionesHtml(d, id) : '';
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:14px;">${id ? esc(nombreCompleto(p)) : 'Nueva persona'}</div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="section-title mb-14">${id ? esc(nombreCompleto(p)) : 'Nueva persona'}</div>
+    <div class="form-grid mb-12">
       <div class="field"><label for="peNombre">Nombre</label><input id="peNombre" value="${esc(p.nombre || '')}"></div>
       <div class="field"><label for="peApellido">Apellido</label><input id="peApellido" value="${esc(p.apellido || '')}"></div>
       <div class="field"><label for="peDni">DNI</label><input id="peDni" value="${esc(p.dni || '')}" placeholder="Ej: 30.123.456"></div>
       <div class="field"><label for="peCuit">CUIT / CUIL</label><input id="peCuit" value="${esc(p.cuit || '')}" placeholder="Opcional"></div>
       <div class="field"><label for="peTel">Teléfono / WhatsApp</label><input id="peTel" value="${esc(p.telefono || '')}" placeholder="Ej: 11 2233-4455"></div>
       <div class="field"><label for="peEmail">Email</label><input id="peEmail" value="${esc(p.email || '')}" placeholder="Opcional"></div>
-      <div class="field" style="grid-column:1/-1;"><label for="peDom">Domicilio</label><input id="peDom" value="${esc(p.domicilio || '')}" placeholder="Opcional"></div>
+      <div class="field field-ancho"><label for="peDom">Domicilio</label><input id="peDom" value="${esc(p.domicilio || '')}" placeholder="Opcional"></div>
       <div class="form-grid-3 field-ancho">
         <div class="field"><label for="peTrat">Tratamiento</label><select id="peTrat"><option value="">—</option>${TRATAMIENTOS.map((t) => `<option value="${t}" ${p.tratamiento === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="field"><label for="peNac">Nacionalidad</label><input id="peNac" value="${esc(p.nacionalidad || '')}" placeholder="Opcional"></div>
         <div class="field"><label for="peEstCiv">Estado civil</label><input id="peEstCiv" value="${esc(p.estadoCivil || '')}" placeholder="Opcional"></div>
       </div>
     </div>
-    <div class="field" style="margin-bottom:6px;"><label>Roles (puede tener más de uno)</label></div>
-    <div style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:6px;">
-      ${ROLES.map((r) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" class="peRol" value="${r}" ${(p.roles || []).includes(r) ? 'checked' : ''}> ${r}</label>`).join('')}
+    <div class="field mb-6"><label>Roles (puede tener más de uno)</label></div>
+    <div class="mb-6 fila aire envuelve">
+      ${ROLES.map((r) => `<label class="fuerte fila al-centro"><input type="checkbox" class="peRol" value="${r}" ${(p.roles || []).includes(r) ? 'checked' : ''}> ${r}</label>`).join('')}
     </div>
     ${relaciones}
-    ${id && esAdmin(perfilEnUso()) ? `<div style="margin-top:14px;"><button class="btn btn-ghost btn-danger btn-sm" type="button" data-accion="borrar-persona" data-id="${esc(id)}">Borrar persona</button></div>` : ''}
+    ${id && esAdmin(perfilEnUso()) ? `<div class="mt-14"><button class="btn btn-ghost btn-danger btn-sm" type="button" data-accion="borrar-persona" data-id="${esc(id)}">Borrar persona</button></div>` : ''}
     ${botonesModal(id ? 'Guardar cambios' : 'Guardar persona', 'peGuardar')}`, true);
   const guardarBtn = box.querySelector('#peGuardar');
   guardarBtn.onclick = async () => {
@@ -98,13 +95,13 @@ function relacionesHtml(d, id) {
   const fichas = acceso('Ficha de propietario', persona && esPropietario(d, persona) && rutaPropietario(d, id)) + acceso('Cuenta de la familia', rutaCuentaCorriente(d, id));
   const bloques = [
     fichas && `<div id="peFichas">${fichas}</div>`,
-    comoDueno.length ? `<div class="kv-label" style="margin:12px 0 4px;">Propietario de</div>${comoDueno.map((pr) => fila(pr, contratoVigente(d.contratos, pr.id) ? 'alquilada' : 'disponible')).join('')}` : '',
-    alquila.length ? `<div class="kv-label" style="margin:12px 0 4px;">Alquila</div>${alquila.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
-    garantiza.length ? `<div class="kv-label" style="margin:12px 0 4px;">Garante de</div>${garantiza.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
+    comoDueno.length ? `<div class="kv-label mt-12 mb-4">Propietario de</div>${comoDueno.map((pr) => fila(pr, contratoVigente(d.contratos, pr.id) ? 'alquilada' : 'disponible')).join('')}` : '',
+    alquila.length ? `<div class="kv-label mt-12 mb-4">Alquila</div>${alquila.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
+    garantiza.length ? `<div class="kv-label mt-12 mb-4">Garante de</div>${garantiza.map((c) => fila(PR(c.propertyId), 'contrato N° ' + esc(c.numero || '—'))).join('')}` : '',
   ].join('');
   const suyos = d.contratos.filter((c) => c.tenantId === id || c.tenantId2 === id).map((c) => c.id);
   const adelantados = lineasObservacion(adelantosDe(d, (a) => suyos.includes(a.contractId)));
-  const todo = bloques + (adelantados ? `<div class="kv-label" style="margin:12px 0 4px;">Alquileres adelantados al propietario</div><div id="peAdelantos">${adelantados}</div>` : '');
+  const todo = bloques + (adelantados ? `<div class="kv-label mt-12 mb-4">Alquileres adelantados al propietario</div><div id="peAdelantos">${adelantados}</div>` : '');
   return todo ? `<div class="divider"></div>${todo}` : '';
 }
 

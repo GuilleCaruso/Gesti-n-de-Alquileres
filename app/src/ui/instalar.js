@@ -40,8 +40,8 @@ async function instalar() {
   pintar();
 }
 
-export const tarjetaInstalar = () => `<div class="card card-pad" style="margin-top:16px;">
-  <div class="section-title" style="margin-bottom:4px;">Usar como programa</div>
-  <div class="page-sub" style="margin-bottom:12px;">La app queda en el escritorio y en el menú Inicio, en su propia ventana. Sigue necesitando internet.</div>
+export const tarjetaInstalar = () => `<div class="card card-pad mt-16">
+  <div class="section-title mb-4">Usar como programa</div>
+  <div class="page-sub mb-12">La app queda en el escritorio y en el menú Inicio, en su propia ventana. Sigue necesitando internet.</div>
   <div id="cfgInstalacion"></div></div>`;
 export const montarInstalar = pintar;

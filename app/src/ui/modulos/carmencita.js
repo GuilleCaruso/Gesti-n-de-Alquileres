@@ -28,14 +28,14 @@ import { fecha, inputFecha } from '../campos.js';
 import { botonVolver, linkContrato, linkPropiedad, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { navegar } from '../historial.js';
+import { CARGANDO, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const TANDA = 30;
 const fallo = (e) => { console.error(e); aviso(e?.code ? mensajeAlGuardar(e) : e.message); };
 const nombreDe = (d, uid) => d.equipo.find((u) => u.uid === uid)?.nombre || '—';
 const grupoNombre = (d, g) => d.grupos[g]?.nombre || 'Grupo';
 const contratoDe = (d, caso) => d.contratos.find((c) => c.id === caso?.contractId);
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('carmencita')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const CARGANDO = '<div class="empty-state">Cargando…</div>';
+const vacio = (...que) => vacia('carmencita', ...que);
 const boton = (accion, id, texto, clase = '', extra = '') => `<button class="btn btn-sm ${clase}" data-accion="${accion}" data-id="${esc(id)}" ${extra}>${texto}</button>`;
 
 // ---------- tarjeta de una tarea ----------
@@ -117,7 +117,7 @@ function selectorDeQuien(d, perfil, ver, enPanel) {
 
 // Lo que necesitan Hoy y la agenda del panel, o el cartel de por qué no se puede mostrar todavía.
 function deHoy(d, perfil, quien, prefijo) {
-  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return { falta: vacio('No se pudieron leer las tareas', 'Revisá la conexión y volvé a entrar.') };
+  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return { falta: noSeLeyo('No se pudieron leer las tareas') };
   if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return { falta: CARGANDO };
   const hoy = hoyIso();
   const casos = new Map(d.caruCasos.map((c) => [c.id, c]));
@@ -131,11 +131,11 @@ function deHoy(d, perfil, quien, prefijo) {
   const mias = cuantas(reales);
   const delEquipo = esAdmin(perfil) && !ver && !mias ? cuantas(d.caruTareas) : 0;
   const avisos = typeof Notification !== 'undefined' && Notification.permission === 'default'
-    ? '<div class="note-banner info" style="margin-bottom:14px;"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
-  const motor = errorMotor ? `<div class="note-banner" style="margin-bottom:14px;" id="${prefijo}ErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
+    ? '<div class="note-banner info mb-14"><div>Carmencita puede avisarte cuando te llega una tarea, mientras la app esté abierta. <button class="btn btn-sm" data-accion="car-avisos">Activar avisos del navegador</button></div></div>' : '';
+  const motor = errorMotor ? `<div class="note-banner mb-14" id="${prefijo}ErrorMotor">${icon('alert')}<div>No se pudieron preparar las tareas automáticas de hoy. Revisá la conexión. <button class="btn btn-sm" data-accion="car-motor">Reintentar</button></div></div>` : '';
   const sinFecha = esAdmin(perfil) && d.caruConfigListo && !d.caruConfig?.fechaArranque
-    ? `<div class="note-banner info" style="margin-bottom:14px;">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" style="text-decoration:underline; cursor:pointer;">Cargarla en Configuración</a></div></div>` : '';
-  const sinViene = viene.error ? `<div class="note-banner" style="margin-bottom:14px;">${icon('alert')}<div>No se pudo calcular lo que se crea en los próximos días. Revisá la conexión y volvé a entrar.</div></div>` : '';
+    ? `<div class="note-banner info mb-14">${icon('alert')}<div>Sin fecha de arranque, Carmencita no crea sola las tareas de cada semana, mes y renovación. <a data-nav="/configuracion" class="enlace-texto">Cargarla en Configuración</a></div></div>` : '';
+  const sinViene = viene.error ? `<div class="note-banner mb-14">${icon('alert')}<div>No se pudo calcular lo que se crea en los próximos días. Revisá la conexión y volvé a entrar.</div></div>` : '';
   const enPanel = prefijo !== 'car';
   const delAdmin = esAdmin(perfil) ? selectorDeQuien(d, perfil, ver, enPanel) + alertas(d, casos, prefijo) : '';
   // "nada" solo se dice cuando se sabe: con lo que viene calculado y sin fallas
@@ -179,7 +179,7 @@ export const soloDelEquipo = (d, perfil, ver) => !ver && !!deHoy(d, perfil, '', 
 
 // El panel: los casos abiertos, con el paso en el que está cada uno.
 export function casosPanel(d) {
-  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return vacio('No se pudieron leer los casos', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorCaru || d.errorCaruCasos || d.errorEquipo) return noSeLeyo('No se pudieron leer los casos');
   if (!d.caruTareas || !d.caruCasos || !d.equipoListo) return CARGANDO;
   const ms = (c) => c.creadoEn?.toMillis?.() ?? Date.now();
   const filas = [...d.caruCasos].sort((a, b) => ms(b) - ms(a)).map((c) => {
@@ -187,7 +187,7 @@ export function casosPanel(d) {
       .map((t) => `${t.titulo} · ${t.responsableUid ? nombreDe(d, t.responsableUid) : grupoNombre(d, t.grupo)}`).join(' / ');
     return `<button type="button" class="caru-fila" data-nav="/carmencita/${esc(c.id)}"><b>${esc(c.titulo)}</b><span class="cell-sub">${esc(pasos || 'Sin paso pendiente')}</span></button>`;
   }).join('');
-  return filas ? `<div id="caruPCasos">${filas}</div>` : vacio('No hay casos abiertos');
+  return filas ? `<div id="caruPCasos">${filas}</div>` : vacio('No hay casos abiertos', 'Se arrancan desde <b>Nuevo</b>.');
 }
 
 // ---------- Casos ----------
@@ -198,7 +198,7 @@ const fechaHora = (m) => fechaHoraArgentina(m) || 'recién';
 function vistaCasos(d, params) {
   const terminados = params.get('e') === 'terminados';
   const lista = terminados ? d.caruCerrados : d.caruCasos;
-  if (terminados ? d.errorCaruCerrados : d.errorCaruCasos) return vacio('No se pudieron leer los casos', 'Revisá la conexión y volvé a entrar.');
+  if (terminados ? d.errorCaruCerrados : d.errorCaruCasos) return noSeLeyo('No se pudieron leer los casos');
   const flujoId = params.get('flujo') || '';
   const flujos = d.caruFlujos || [];
   const pills = [['', 'Abiertos'], ['terminados', 'Terminados']].map(([k, l]) => `<button class="pill ${terminados === !!k ? 'active' : ''}" data-param="e" data-valor="${k}">${l}</button>`).join('');
@@ -208,10 +208,10 @@ function vistaCasos(d, params) {
   const ms = (c) => c.creadoEn?.toMillis?.() ?? Date.now();
   const visibles = lista.filter((c) => !flujoId || c.flujoId === flujoId).sort((a, b) => ms(b) - ms(a));
   const filas = visibles.map((c) => `<tr class="clickable" data-nav="/carmencita/${esc(c.id)}"><td class="cell-title">${esc(c.titulo)}</td><td>${esc(flujos.find((f) => f.id === c.flujoId)?.nombre || '—')}</td><td>${estadoDe(c)}</td><td class="tnum">${fechaHora(c.creadoEn)}</td></tr>`).join('');
-  const mas = terminados && lista.length >= cuantos(params) ? `<button class="btn" data-param="n" data-valor="${cuantos(params) + TANDA}" style="margin-top:12px;">Ver más</button>` : '';
+  const mas = terminados && lista.length >= cuantos(params) ? `<button class="btn mt-12" data-param="n" data-valor="${cuantos(params) + TANDA}">Ver más</button>` : '';
   return `${barra}<div class="table-wrap" id="carCasos">${visibles.length
     ? `<table><thead><tr><th>Caso</th><th>Flujo</th><th>Estado</th><th>Arrancado</th></tr></thead><tbody>${filas}</tbody></table>`
-    : vacio(terminados ? 'No hay casos terminados' : 'No hay casos abiertos')}</div>${mas}`;
+    : vacio(terminados ? 'No hay casos terminados' : 'No hay casos abiertos', terminados ? 'Los que se terminan quedan acá.' : 'Se arrancan desde <b>Nuevo</b>.')}</div>${mas}`;
 }
 const cuantos = (params) => Math.max(TANDA, Number(params.get('n')) || TANDA);
 
@@ -242,7 +242,7 @@ function vistaCaso(d, perfil, id) {
   if (c?.error || d.errorEquipo) return volver + vacio('No se pudo abrir el caso', 'Revisá la conexión, o es un caso que ve solo el administrador.');
   if (!c || c.id !== id || c.caso === undefined || !c.tareas || !c.eventos || !d.equipoListo) return volver + CARGANDO;
   const caso = c.caso;
-  if (!caso) return volver + vacio('Ese caso no existe');
+  if (!caso) return volver + vacio('Ese caso no existe', 'Buscalo en la lista de casos.');
   const pendientes = c.tareas.filter((t) => t.estado === 'pendiente').sort((a, b) => a.vence.localeCompare(b.vence));
   const ms = (e) => e.en?.toMillis?.() ?? Date.now();
   const eventos = [...c.eventos].sort((a, b) => ms(a) - ms(b));
@@ -255,8 +255,7 @@ function vistaCaso(d, perfil, id) {
   };
   const filas = eventos.map((e) => `<div class="car-evento"><span class="cell-sub tnum">${fechaHora(e.en)} · ${esc(nombreDe(d, e.por))}</span><span>${esc(queDice(d, caso, e))}</span>${deshacible(e) ? boton('car-deshacer', e.tareaId, 'Deshacer', 'btn-ghost') : ''}</div>`).join('');
   return `${volver}
-    <div class="page-head"><div><h1 class="page-title">${esc(caso.titulo)}</h1><div class="page-sub">${[estadoDe(caso), ...deQueEs(d, caso)].join(' · ')}</div></div>
-      ${esAdmin(perfil) && caso.estado === 'abierto' ? boton('car-cancelar', caso.id, 'Cancelar caso', 'btn-ghost btn-danger') : ''}</div>
+    ${encabezado(esc(caso.titulo), [estadoDe(caso), ...deQueEs(d, caso)].join(' · '), esAdmin(perfil) && caso.estado === 'abierto' ? boton('car-cancelar', caso.id, 'Cancelar caso', 'btn-ghost btn-danger') : '')}
     <section id="carPendientes">${pendientes.map((t) => tarjeta(d, perfil, t, caso, { enCaso: true })).join('')}</section>
     <h2 class="section-title car-titulo">Lo que pasó</h2>
     <div class="card card-pad" id="carHistoria">
@@ -268,7 +267,7 @@ function vistaCaso(d, perfil, id) {
 const tituloArreglo = (d, a) => `${d.propiedades.find((p) => p.id === a.propertyId)?.direccion || 'Propiedad sin dirección'}: ${a.descripcion}`;
 
 function vistaNuevo(d) {
-  if (d.errorCaruFlujos || d.errorArreglosAbiertos) return vacio('No se pudieron leer los flujos', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorCaruFlujos || d.errorArreglosAbiertos) return noSeLeyo('No se pudieron leer los flujos');
   if (!d.caruFlujos || !d.arreglosAbiertos || !d.equipoListo || !d.listo) return CARGANDO;
   const activos = d.caruFlujos.filter((f) => f.activo);
   if (!activos.length) return vacio('Todavía no hay flujos cargados', 'El administrador los carga en la pestaña Flujos.');
@@ -290,7 +289,7 @@ const pestanaDe = (params, perfil) => {
 };
 
 function pestanaFlujos(d, params) {
-  if (d.errorCaruFlujos || d.errorEquipo) return vacio('No se pudieron leer los flujos', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorCaruFlujos || d.errorEquipo) return noSeLeyo('No se pudieron leer los flujos');
   if (!d.caruFlujos || !d.equipoListo) return CARGANDO;
   return vistaFlujos(d, params);
 }
@@ -300,8 +299,8 @@ export function vista({ d, perfil, id, params }) {
   const t = pestanaDe(params, perfil);
   const pills = PESTANAS.filter(([, , soloAdmin]) => !soloAdmin || esAdmin(perfil)).map(([k, l]) => `<button class="pill ${t === k ? 'active' : ''}" data-param="t" data-valor="${k}">${l}</button>`).join('');
   const cuerpo = t === 'casos' ? vistaCasos(d, params) : t === 'nuevo' ? vistaNuevo(d) : t === 'flujos' ? pestanaFlujos(d, params) : t === 'ventas' ? vistaVentas(d, params) : vistaHoy(d, perfil, params);
-  return `<div class="page-head"><div><h1 class="page-title">Carmencita</h1><div class="page-sub">Las tareas de cada trabajo, paso a paso.</div></div></div>
-    <div class="pill-row" style="margin-bottom:16px;">${pills}</div>${cuerpo}`;
+  return `${encabezado('Carmencita', 'Las tareas de cada trabajo, paso a paso.')}
+    <div class="pill-row mb-16">${pills}</div>${cuerpo}`;
 }
 
 export function montar({ perfil, id, params, fichasEnPanel }) {
@@ -433,8 +432,8 @@ async function abrir({ d, perfil, ds }) {
       if (ficha) previo = datosDelPedido(ficha);
     } catch (e) { fallo(e); return; }
   }
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">${esc(t.pregunta)}</div>${entrada(d, paso, previo)}
-    ${paso.crearLead ? '<div class="note-banner" id="carYaEsta" style="margin-top:12px;" hidden></div>' : ''}
+  const box = abrirModal(`<div class="section-title mb-10">${esc(t.pregunta)}</div>${entrada(d, paso, previo)}
+    ${paso.crearLead ? '<div class="note-banner mt-12" id="carYaEsta" hidden></div>' : ''}
     ${paso.opcional ? '<div class="cell-sub">Se puede dejar vacío.</div>' : ''}${botonesModal('Responder', 'carResponder')}`, paso.tipo === 'formulario');
   let avisada = null; // la ficha que ya se le mostró: el segundo "Responder" la confirma
   alGuardar(box, 'carResponder', async () => {
@@ -464,12 +463,12 @@ function responderBoton({ d, perfil, ds }) {
   if (!paso) { aviso('Esa tarea cambió. Volvé a mirar la lista.'); return; }
   const valor = ds.valor === 'tilde' ? true : ds.valor;
   if (!pideFecha(paso, t, valor)) { responderTarea(perfil, t.id, valor); return; }
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">¿Para cuándo la reprogramo?</div>${camposFechaHora('carNueva', 'carNuevaHora')}${botonesModal('Reprogramar', 'carReprogramar')}`);
+  const box = abrirModal(`<div class="section-title mb-10">¿Para cuándo la reprogramo?</div>${camposFechaHora('carNueva', 'carNuevaHora')}${botonesModal('Reprogramar', 'carReprogramar')}`);
   alGuardar(box, 'carReprogramar', () => responderTarea(perfil, t.id, valor, { fechaNueva: leerFechaCampo('carNueva'), horaNueva: campo('carNuevaHora') }));
 }
 
 function reprogramarModal({ perfil, ds }) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Reprogramar</div>${camposFechaHora('carNueva', 'carNuevaHora')}
+  const box = abrirModal(`<div class="section-title mb-10">Reprogramar</div>${camposFechaHora('carNueva', 'carNuevaHora')}
     <div class="cell-sub">A la tercera vez la tarea queda marcada en rojo.</div>${botonesModal('Reprogramar', 'carReprogramar')}`);
   alGuardar(box, 'carReprogramar', () => sobreTarea(ds.id, async ({ tarea }) => {
     const r = reprogramar({ tarea, fecha: leerFechaCampo('carNueva'), hora: campo('carNuevaHora'), usuario: perfil, hoy: hoyIso() });
@@ -489,7 +488,7 @@ function derivarModal({ d, perfil, ds }) {
   const t = buscarTarea(d, ds.id);
   if (!t) return;
   const lista = d.equipo.filter((u) => u.activo && u.uid !== t.responsableUid && (!t.soloAdmin || u.rol === 'admin'));
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Derivar la tarea</div>
+  const box = abrirModal(`<div class="section-title mb-10">Derivar la tarea</div>
     <div class="field"><label for="carA">A quién</label><select id="carA">${opcionesUsuarios(lista)}</select></div>${botonesModal('Derivar', 'carDerivar')}`);
   alGuardar(box, 'carDerivar', () => sobreTarea(ds.id, async ({ tarea }) => {
     const aUid = campo('carA');
@@ -499,7 +498,7 @@ function derivarModal({ d, perfil, ds }) {
 }
 
 function ayudaModal({ ds }) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Carmencita, esto me cuesta</div>
+  const box = abrirModal(`<div class="section-title mb-10">Carmencita, esto me cuesta</div>
     <div class="field"><label for="carAyuda">¿Qué te cuesta? (opcional)</label><input id="carAyuda" maxlength="200"></div>${botonesModal('Anotar', 'carAnotar')}`);
   alGuardar(box, 'carAnotar', () => sobreTarea(ds.id, async ({ tarea }) => {
     await pedirAyuda(tarea, campo('carAyuda'));
@@ -544,16 +543,16 @@ export function tarjetaConfiguracion(d) {
   const actual = d.caruConfig?.fechaArranque;
   const estado = d.errorCaruConfig ? 'No se pudo leer. Revisá la conexión y volvé a entrar.' : !d.caruConfigListo ? 'Cargando…'
     : actual ? `Arranca el <b>${isoATexto(actual)}</b>. Se puede pasar más adelante, nunca antes.` : '<b>Todavía no tiene fecha:</b> no crea tareas sola.';
-  return `<div class="card card-pad" style="margin-top:16px;" id="cfgCaru">
-    <div class="section-title" style="margin-bottom:4px;">Carmencita: fecha de arranque</div>
-    <div class="page-sub" style="margin-bottom:12px;">Desde esa fecha crea sola la tarea de la semana y la del mes en curso (cuando llega su día) y las renovaciones de los contratos a 60 días o menos del final. ${estado}</div>
+  return `<div class="card card-pad mt-16" id="cfgCaru">
+    <div class="section-title mb-4">Carmencita: fecha de arranque</div>
+    <div class="page-sub mb-12">Desde esa fecha crea sola la tarea de la semana y la del mes en curso (cuando llega su día) y las renovaciones de los contratos a 60 días o menos del final. ${estado}</div>
     ${d.caruConfigListo && !d.errorCaruConfig ? `<button class="btn" data-accion="car-fecha">${actual ? 'Cambiar la fecha' : 'Poner la fecha'}</button>` : ''}
   </div>`;
 }
 
 function fechaModal({ d, perfil }) {
   const actual = d.caruConfig?.fechaArranque || '';
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Fecha de arranque de Carmencita</div>
+  const box = abrirModal(`<div class="section-title mb-10">Fecha de arranque de Carmencita</div>
     <div class="field"><label for="carFecha">Fecha</label>${inputFecha('carFecha', actual || hoyIso())}</div>
     <div class="cell-sub">No se puede adelantar después de guardada.</div>${botonesModal('Guardar', 'carFechaOk')}`);
   box.querySelector('#carFechaOk').onclick = () => {
@@ -628,8 +627,8 @@ function flujosModal({ d, perfil }) {
   const selector = (id, etiqueta, actual, lista) => `<div class="field"><label for="${id}">${esc(etiqueta)}</label><select id="${id}">${lista.map(([k, l]) => `<option value="${esc(k)}" ${k === actual ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   const filas = FLUJOS_V1.map((def) => selector('carR_' + def.id, def.nombre, claveDe(responsablePorDefecto(def)), base)).join('');
   const pedido = selector('carPedido', 'Tasación: quién carga el pedido', 'iniciador', [['iniciador', 'Quien la arranca'], ...base]);
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Cargar los flujos</div>
-    <div class="page-sub" style="margin-bottom:12px;">Quién se ocupa de cada uno. Después se cambia en cada flujo.</div>
+  const box = abrirModal(`<div class="section-title mb-10">Cargar los flujos</div>
+    <div class="page-sub mb-12">Quién se ocupa de cada uno. Después se cambia en cada flujo.</div>
     <div class="form-grid">${filas}${pedido}</div>${botonesModal('Cargar', 'carFlujosOk')}`, true);
   alGuardar(box, 'carFlujosOk', async () => {
     try {

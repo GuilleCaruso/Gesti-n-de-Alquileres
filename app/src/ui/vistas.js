@@ -8,6 +8,7 @@ import { actualizarUsuario, darAcceso, listarUsuarios } from '../services/usuari
 import { guardarGrupos, leerGrupos } from '../services/caru.js';
 import { descargar, fijarModoWhatsApp, hoyIso, modoWhatsApp, aviso } from './base.js';
 import { icon } from './icons.js';
+import { CARGANDO, encabezado, noSeLeyo } from './piezas.js';
 import { montarCuentas, tarjetaCuentas } from './modulos/cuentas.js';
 import { tarjetaConfiguracion as tarjetaCarmencita } from './modulos/carmencita.js';
 import { montarInstalar, tarjetaInstalar } from './instalar.js';
@@ -19,7 +20,7 @@ export const ultimaCopia = () => { try { return localStorage.getItem(CLAVE_COPIA
 export function vistaConfiguracion(perfil, d) {
   const ult = ultimaCopia();
   return `
-    <div class="page-head"><div><h1 class="page-title">Configuración</h1><div class="page-sub">Datos de la inmobiliaria que aparecen en recibos y liquidaciones</div></div></div>
+    ${encabezado('Configuración', 'Datos de la inmobiliaria que aparecen en recibos y liquidaciones')}
     <div class="card card-pad"><div class="form-grid">
       <div class="field"><label>Nombre</label><input value="Caruso Propiedades" disabled></div>
       <div class="field"><label>Localidad</label><input value="Paso del Rey, Moreno" disabled></div>
@@ -27,10 +28,10 @@ export function vistaConfiguracion(perfil, d) {
       <div class="field"><label>Email</label><input value="info@carusopropiedades.com" disabled></div>
       <div class="field"><label>Honorarios por defecto</label><input value="5% (se define en cada contrato)" disabled></div>
     </div></div>
-    ${esAdmin(perfil) ? `<div class="card card-pad" style="margin-top:16px;">
-      <div class="section-title" style="margin-bottom:4px;">Copia de seguridad</div>
-      <div class="page-sub" style="margin-bottom:12px;">Baja todo lo cargado (contratos, cobros, propiedades, personas y caja) a tu computadora. Hacela una vez por semana y guardá los dos archivos en un lugar seguro (por ejemplo, tu Google Drive). ${ult ? `Última copia en esta computadora: <b>${esc(ult.slice(0, 10).split('-').reverse().join('/'))}</b>.` : '<b>Todavía no hiciste ninguna en esta computadora.</b>'}</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+    ${esAdmin(perfil) ? `<div class="card card-pad mt-16">
+      <div class="section-title mb-4">Copia de seguridad</div>
+      <div class="page-sub mb-12">Baja todo lo cargado (contratos, cobros, propiedades, personas y caja) a tu computadora. Hacela una vez por semana y guardá los dos archivos en un lugar seguro (por ejemplo, tu Google Drive). ${ult ? `Última copia en esta computadora: <b>${esc(ult.slice(0, 10).split('-').reverse().join('/'))}</b>.` : '<b>Todavía no hiciste ninguna en esta computadora.</b>'}</div>
+      <div class="fila envuelve al-centro">
         <button class="btn btn-primary" id="cfgCopia">${icon('doc')}Descargar copia de seguridad</button>
         <span class="cell-sub">Son 2 archivos: un Excel para leer y un archivo ".json" que sirve para restaurar.</span>
       </div>
@@ -38,9 +39,9 @@ export function vistaConfiguracion(perfil, d) {
     ${esAdmin(perfil) ? tarjetaCuentas(d) : ''}
     ${esAdmin(perfil) ? tarjetaCarmencita(d) : ''}
     ${tarjetaInstalar()}
-    <div class="card card-pad" style="margin-top:16px;">
-      <div class="section-title" style="margin-bottom:4px;">WhatsApp en esta computadora</div>
-      <div class="page-sub" style="margin-bottom:12px;">Dónde se abren los avisos de aumento. Se guarda en esta computadora: cada PC puede tener el suyo.</div>
+    <div class="card card-pad mt-16">
+      <div class="section-title mb-4">WhatsApp en esta computadora</div>
+      <div class="page-sub mb-12">Dónde se abren los avisos de aumento. Se guarda en esta computadora: cada PC puede tener el suyo.</div>
       <div class="field" style="max-width:420px;"><label for="cfgWhatsapp">Abrir en</label>
         <select id="cfgWhatsapp">
           <option value="web" ${modoWhatsApp() === 'web' ? 'selected' : ''}>WhatsApp Web (en Chrome)</option>
@@ -80,18 +81,18 @@ export function montarConfiguracion(perfil, alTerminar) {
 
 export function vistaUsuarios() {
   return `
-    <div class="page-head"><div><h1 class="page-title">Usuarios</h1><div class="page-sub">Quién entra a la app y con qué rol. Solo lo ve el administrador.</div></div></div>
-    <div class="table-wrap" style="margin-bottom:22px;" id="usuariosTabla"><div class="empty-state">Cargando…</div></div>
-    <div class="card card-pad" style="margin-bottom:22px;">
-      <div class="section-title" style="margin-bottom:4px;">Grupo Administración</div>
-      <div class="page-sub" style="margin-bottom:12px;">Quiénes reciben las tareas que Carmencita le asigna al grupo. Cualquiera de ellos las puede tomar. A quien le quites el acceso, sale del grupo al guardarlo.</div>
-      <div id="grupoMiembros" style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px;">Cargando…</div>
+    ${encabezado('Usuarios', 'Quién entra a la app y con qué rol. Solo lo ve el administrador.')}
+    <div class="table-wrap mb-22" id="usuariosTabla">${CARGANDO}</div>
+    <div class="card card-pad mb-22">
+      <div class="section-title mb-4">Grupo Administración</div>
+      <div class="page-sub mb-12">Quiénes reciben las tareas que Carmencita le asigna al grupo. Cualquiera de ellos las puede tomar. A quien le quites el acceso, sale del grupo al guardarlo.</div>
+      <div id="grupoMiembros" class="mb-12 fila aire envuelve">Cargando…</div>
       <button class="btn btn-primary" id="grupoGuardar" disabled>Guardar grupo</button>
     </div>
     <div class="card card-pad">
-      <div class="section-title" style="margin-bottom:4px;">Dar acceso a un usuario nuevo</div>
-      <div class="page-sub" style="margin-bottom:14px;">1) Crealo en Firebase → Authentication → Agregar usuario. 2) Copiá su <b>UID</b> (o pedile que entre a la app: le aparece en pantalla). 3) Completá acá.</div>
-      <div class="form-grid" style="margin-bottom:14px;">
+      <div class="section-title mb-4">Dar acceso a un usuario nuevo</div>
+      <div class="page-sub mb-14">1) Crealo en Firebase → Authentication → Agregar usuario. 2) Copiá su <b>UID</b> (o pedile que entre a la app: le aparece en pantalla). 3) Completá acá.</div>
+      <div class="form-grid mb-14">
         <div class="field"><label>UID</label><input id="nuUid" placeholder="Ej: 8fK2…"></div>
         <div class="field"><label>Nombre</label><input id="nuNombre" placeholder="Ej: Laura"></div>
         <div class="field"><label>Email</label><input id="nuEmail" type="email"></div>
@@ -113,7 +114,7 @@ async function montarGrupo({ caja, boton }, usuarios, refrescar) {
     return;
   }
   const antes = grupos.administracion?.miembros || [];
-  caja.innerHTML = usuarios.filter((u) => u.activo).map((u) => `<label style="display:flex; gap:6px; align-items:center;"><input type="checkbox" value="${esc(u.uid)}" ${antes.includes(u.uid) ? 'checked' : ''}> ${esc(u.nombre)}</label>`).join('');
+  caja.innerHTML = usuarios.filter((u) => u.activo).map((u) => `<label class="fila al-centro"><input type="checkbox" value="${esc(u.uid)}" ${antes.includes(u.uid) ? 'checked' : ''}> ${esc(u.nombre)}</label>`).join('');
   const escribir = async (miembros, mensaje, deshacer) => {
     try {
       await guardarGrupos({ ...grupos, administracion: { nombre: 'Administración', miembros } });
@@ -186,7 +187,7 @@ export async function montarUsuarios(perfil, refrescar) {
     montarGrupo(grupo, lista, refrescar);
   } catch (e) {
     console.error(e);
-    tabla.innerHTML = `<div class="empty-state">No se pudo cargar la lista de usuarios.</div>`;
+    tabla.innerHTML = noSeLeyo('No se pudo cargar la lista de usuarios');
     grupo.caja.textContent = 'Sin la lista de usuarios no se puede editar el grupo.';
   }
 }

@@ -1,6 +1,6 @@
 // Gastos de propiedades (los paga el propietario o se le cargan al inquilino): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
-import { esc, exacto, fdate, isoATexto, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, isoATexto, periodoLabel } from '../../domain/formato.js';
 import { agruparGastos, armarGasto, armarGastosComplejo, cuentasDeGasto, detalleDelGrupo, faltaRepartir, gastosDelMes, mesesParaCargo, partesIguales, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, textoFalta, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
 import { cuentaDeSuBanco, gastoDesdeSuBanco } from '../../domain/familia.js';
 import { mesConCobros } from '../../domain/cargos.js';
@@ -14,9 +14,10 @@ import { comboPersona, comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { rutaCobros, rutaCuentaCorriente } from '../../domain/rutas.js';
 import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('servicios')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const encabezado = (sub, boton = '') => `<div class="page-head"><div><h1 class="page-title">Gastos</h1><div class="page-sub">${sub}</div></div>${boton}</div>`;
+const vacio = (...que) => vacia('servicios', ...que);
+const cabecera = (botones) => encabezado('Gastos', 'Gastos pagados de las propiedades.', botones);
 
 export const propiedadDe = (d, id) => d.propiedades.find((x) => x.id === id);
 export const direccion = (d, id) => propiedadDe(d, id)?.direccion || 'Propiedad sin datos';
@@ -52,8 +53,8 @@ function fila(d, perfil, g) {
     <td><div class="cell-title">${linkPropiedad(d, g.propertyId, direccion(d, g.propertyId))}</div><div class="cell-sub">${linkPropietario(d, g.ownerId, propietario(d, g.ownerId))}</div></td>
     <td>${esc(g.tipo)}${g.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${sub ? `<div class="cell-sub">${sub}</div>` : ''}</td>
     <td>${linkPagadoDesde(d, perfil, g)}</td>
-    <td class="num tnum" ${g.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${exacto(g.monto, g.moneda)}</td>
-    <td style="text-align:right;">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : ''}</td>
+    <td class="num tnum${g.anulado ? ' anulado' : ''}">${exacto(g.monto, g.moneda)}</td>
+    <td class="row-actions">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : ''}</td>
   </tr>`;
 }
 
@@ -63,15 +64,15 @@ function filaComplejo(d, perfil, partes) {
   const todas = delGrupo(d, g.grupoComplejo);
   const anulado = partes.every((x) => x.anulado);
   const cuantas = `${partes.length < todas.length ? partes.length + ' de ' : ''}${todas.length} ${todas.length === 1 ? 'propiedad' : 'propiedades'}`;
-  const tachado = anulado ? 'style="text-decoration:line-through; opacity:.6;"' : '';
+  const tachado = anulado ? ' anulado' : '';
   return `<tr>
     <td class="tnum">${fdate(g.fecha)}</td>
     <td><div class="cell-title">${esc(detalleDelGrupo(g))}</div><div class="cell-sub">${linkPropietario(d, g.ownerId, propietario(d, g.ownerId))}</div></td>
     <td>${esc(g.tipo)} – servicios de complejo · ${cuantas}${anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${g.obs ? `<div class="cell-sub">${esc(g.obs)}</div>` : ''}
-      <details><summary class="cell-sub" style="cursor:pointer;">Ver el detalle</summary>${partes.map((x) => `<div class="cell-sub" data-parte style="display:flex; justify-content:space-between; gap:12px;"><span>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</span><span class="tnum">${exacto(x.monto, x.moneda)}</span></div>`).join('')}</details></td>
+      <details><summary class="cell-sub" style="cursor:pointer;">Ver el detalle</summary>${partes.map((x) => `<div class="cell-sub fila aire separa" data-parte><span>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</span><span class="tnum">${exacto(x.monto, x.moneda)}</span></div>`).join('')}</details></td>
     <td>${linkPagadoDesde(d, perfil, g)}</td>
-    <td class="num tnum" ${tachado}>${exacto(sumaDe(partes), g.moneda)}</td>
-    <td style="text-align:right;">${puedeAnularGrupo(d, perfil, todas) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-complejo" data-id="${esc(g.grupoComplejo)}">Anular</button>` : ''}</td>
+    <td class="num tnum${tachado}">${exacto(sumaDe(partes), g.moneda)}</td>
+    <td class="row-actions">${puedeAnularGrupo(d, perfil, todas) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-complejo" data-id="${esc(g.grupoComplejo)}">Anular</button>` : ''}</td>
   </tr>`;
 }
 const delGrupo = (d, grupo) => (d.gastos || []).filter((g) => g.grupoComplejo === grupo);
@@ -79,10 +80,10 @@ const sumaDe = (gastos) => -faltaRepartir(0, gastos.map((g) => g.monto));
 const puedeAnularGrupo = (d, perfil, gastos) => gastos.length > 0 && gastos.every((g) => puedeAnularGasto(g, d.cuentas, perfil));
 
 export function vista({ d, perfil, params }) {
-  if (d.errorCuentas || d.errorCaja || d.errorGastos) return encabezado('') + vacio('No se pudieron leer los gastos', 'Revisá la conexión y volvé a entrar.');
-  if (!d.cuentasListas || !d.cajaLista || !d.gastos || !d.listo) return encabezado('') + '<div class="empty-state">Cargando…</div>';
+  if (d.errorCuentas || d.errorCaja || d.errorGastos) return cabecera() + noSeLeyo('No se pudieron leer los gastos');
+  if (!d.cuentasListas || !d.cajaLista || !d.gastos || !d.listo) return cabecera() + CARGANDO;
   if (!d.caja?.fechaArranque) {
-    return encabezado('Gastos pagados de las propiedades.') + vacio('Falta configurar la caja',
+    return cabecera() + vacio('Falta configurar la caja',
       esAdmin(perfil) ? 'Cargá la fecha de arranque en <b>Configuración → Cuentas</b>.' : 'El administrador tiene que cargar la fecha de arranque.');
   }
   const periodo = params.get('p') || periodoActual();
@@ -90,20 +91,18 @@ export function vista({ d, perfil, params }) {
   const propertyId = params.get('pr') || '';
   const ownerId = params.get('due') || '';
   const gastos = gastosDelMes(d.gastos, periodo, { propertyId, ownerId });
-  return `${encabezado('Gastos pagados de las propiedades.', `<div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn" data-accion="pagar-complejo">Pagar servicios de complejo</button><button class="btn btn-primary" data-accion="nuevo-gasto">${icon('plus')}Nuevo gasto</button></div>`)}
-    <div class="section-title" style="margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Gastos de
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
+  return `${cabecera(`<button class="btn" data-accion="pagar-complejo">Pagar servicios de complejo</button><button class="btn btn-primary" data-accion="nuevo-gasto">${icon('plus')}Nuevo gasto</button>`)}
+    <div class="section-title fila envuelve al-centro mb-12">Gastos de
+      ${elegirMes(periodo)}
     </div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
+    <div class="filtros">
       ${filtro('gastosPropiedad', 'pr', 'Propiedad', 'Todas', delMes.map((g) => g.propertyId), propertyId, (id) => direccion(d, id))}
       ${filtro('gastosPropietario', 'due', 'Propietario', 'Todos', delMes.map((g) => g.ownerId || SIN_PROPIETARIO), ownerId, (id) => propietario(d, id))}
     </div>
     <div class="stat-grid"><div class="stat-tile" id="gastosTotal"><div class="stat-value tnum">${totalTexto(gastos)}</div><div class="stat-label">Total del mes${propertyId || ownerId ? ' (con filtro)' : ''}</div></div></div>
     <div class="table-wrap" id="gastosLista">${gastos.length
       ? `<table><thead><tr><th>Fecha</th><th>Propiedad</th><th>Gasto</th><th>Pagado desde</th><th class="num">Monto</th><th></th></tr></thead><tbody>${agruparGastos(gastos).map((l) => (l[0].grupoComplejo ? filaComplejo(d, perfil, l) : fila(d, perfil, l[0]))).join('')}</tbody></table>`
-      : vacio('No hay gastos en ' + periodoLabel(periodo))}</div>`;
+      : vacio('No hay gastos en ' + periodoLabel(periodo), 'Cargá uno con <b>Nuevo gasto</b> o mirá otro mes con las flechas.')}</div>`;
 }
 
 export const montar = () => verGastos(true);
@@ -117,11 +116,11 @@ function camposGasto(d, perfil, { monto = 'Monto', detalle = 'Opcional', pagador
     : [['', 'Elegí la cuenta'], ...cuentasDeGasto(d.cuentas, perfil).map((c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '')])];
   return `<div class="field"><label for="gaTipo">Tipo</label><select id="gaTipo">${[['', 'Elegí el tipo'], ...TIPOS_GASTO.map((t) => [t, t])].map(opcion).join('')}</select></div>
       <div class="field"><label for="gaDetalle">Detalle</label><input id="gaDetalle" placeholder="${esc(detalle)}"></div>
-      <div class="field"><label for="gaMonto">${monto} (sin puntos de miles)</label><input type="number" id="gaMonto" min="0" step="0.01" style="text-align:right;"></div>
+      <div class="field"><label for="gaMonto">${monto} (sin puntos de miles)</label><input type="number" id="gaMonto" min="0" step="0.01" class="der"></div>
       <div class="field"><label for="gaFecha">Fecha</label>${inputFecha('gaFecha', hoyIso())}</div>
       <div class="field"><label for="gaCuenta">Pagado desde</label><select id="gaCuenta">${cuentas.map(opcion).join('')}</select></div>`;
 }
-const campoObs = '<div class="field" style="margin-top:12px;"><label for="gaObs">Observaciones</label><input id="gaObs" placeholder="Opcional"></div>';
+const campoObs = '<div class="field mt-12"><label for="gaObs">Observaciones</label><input id="gaObs" placeholder="Opcional"></div>';
 // lo que se lee igual en las dos ventanas
 const leerCampos = (ahora, perfil) => ({
   contratos: ahora.contratos, tipo: campo('gaTipo'), detalle: campo('gaDetalle'), fecha: fecha('gaFecha'), cuenta: ahora.cuentas.find((c) => c.id === campo('gaCuenta')),
@@ -131,9 +130,9 @@ const leerCampos = (ahora, perfil) => ({
 // `previo`: lo que ya viene completado { propertyId, tipo, detalle, periodoServicio, monto, fecha, obs, boleta { id, data }, pagador { familiar, grupo } }.
 export function gastoModal(d, perfil, previo = {}) {
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">Nuevo gasto</div>
-    <div class="field" style="margin-bottom:12px;"><label for="gaPropiedadBuscar">Propiedad</label>${comboPropiedad('gaPropiedad', d.propiedades, d.personas, previo.propertyId)}</div>
-    ${previo.periodoServicio ? `<div class="page-sub" id="gaMesServicio" style="margin-bottom:12px;">Corresponde a ${esc(periodoLabel(previo.periodoServicio).toLowerCase())}.</div>` : ''}
+    <div class="section-title mb-12">Nuevo gasto</div>
+    <div class="field mb-12"><label for="gaPropiedadBuscar">Propiedad</label>${comboPropiedad('gaPropiedad', d.propiedades, d.personas, previo.propertyId)}</div>
+    ${previo.periodoServicio ? `<div class="page-sub mb-12" id="gaMesServicio">Corresponde a ${esc(periodoLabel(previo.periodoServicio).toLowerCase())}.</div>` : ''}
     <div class="page-sub" id="gaAviso" style="display:none; margin-bottom:12px; color:var(--danger-600);">Esta propiedad no tiene propietario cargado: el gasto queda como "Sin asignar".</div>
     <div class="form-grid">
       ${camposGasto(d, perfil, { pagador: previo.pagador })}
@@ -203,13 +202,13 @@ export function gastoModal(d, perfil, previo = {}) {
 function complejoModal(d, perfil) {
   const duenos = d.personas.filter((p) => d.propiedades.some((pr) => pr.ownerId === p.id));
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">Pagar servicios de complejo</div>
-    <div class="field" style="margin-bottom:12px;"><label for="gcPropietarioBuscar">Propietario</label>${comboPersona('gcPropietario', duenos, '', 'Escribí nombre, apellido o DNI…', 'Ningún propietario con propiedades coincide.')}</div>
+    <div class="section-title mb-12">Pagar servicios de complejo</div>
+    <div class="field mb-12"><label for="gcPropietarioBuscar">Propietario</label>${comboPersona('gcPropietario', duenos, '', 'Escribí nombre, apellido o DNI…', 'Ningún propietario con propiedades coincide.')}</div>
     <div class="form-grid">
       ${camposGasto(d, perfil, { monto: 'Monto total', detalle: 'Opcional, por ejemplo: Complejo Mitre 1200' })}
     </div>
-    <div id="gcPropiedades" style="margin-top:12px;"></div>
-    <div class="page-sub" id="gcFalta" role="status" style="margin-top:8px; color:var(--danger-600);"></div>
+    <div id="gcPropiedades" class="mt-12"></div>
+    <div class="page-sub mt-8 t-danger" id="gcFalta" role="status"></div>
     ${campoObs}
     ${botonesModal('Guardar pago', 'gcGuardar')}`, true);
   const elegido = box.querySelector('#gcPropietario');
@@ -233,10 +232,10 @@ function complejoModal(d, perfil) {
   };
   elegido.addEventListener('change', () => {
     const suyas = elegido.value ? propiedadesDe(elegido.value, datos().propiedades, datos().contratos) : [];
-    lista.innerHTML = suyas.length ? `<label style="display:flex; gap:8px; align-items:center; font-weight:700; margin-bottom:6px;"><input type="checkbox" id="gcTodas"> Marcar todas</label>
-      ${suyas.map(({ propiedad: pr }) => `<div style="display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:6px;">
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" data-casilla value="${esc(pr.id)}"> ${esc(pr.direccion || 'sin dirección')}</label>
-        <input type="number" data-monto="${esc(pr.id)}" aria-label="Parte de ${esc(pr.direccion || 'sin dirección')}" min="0" step="0.01" disabled style="text-align:right; width:140px;"></div>`).join('')}` : '';
+    lista.innerHTML = suyas.length ? `<label class="mb-6 fila al-centro" style="font-weight:700;"><input type="checkbox" id="gcTodas"> Marcar todas</label>
+      ${suyas.map(({ propiedad: pr }) => `<div class="mb-6 fila aire al-centro separa">
+        <label class="fila al-centro"><input type="checkbox" data-casilla value="${esc(pr.id)}"> ${esc(pr.direccion || 'sin dirección')}</label>
+        <input type="number" data-monto="${esc(pr.id)}" aria-label="Parte de ${esc(pr.direccion || 'sin dirección')}" min="0" step="0.01" disabled class="der" style="width:140px;"></div>`).join('')}` : '';
     refrescarFalta();
   });
   lista.addEventListener('change', (e) => {

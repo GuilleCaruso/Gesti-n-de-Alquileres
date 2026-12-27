@@ -8,6 +8,7 @@ import { antesDeReactivar, deudaAlReactivar, mesesParaReactivar, motivosNoReacti
 import { deshacerReactivar, leerParaReactivar, reactivarContrato } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, cerrarModal, hoyIso, intentar, modalAbierto, perfilEnUso } from '../base.js';
 import { icon } from '../icons.js';
+import { CARGANDO } from '../piezas.js';
 
 export const botonReactivar = (c) => (c.estado !== 'Activo' && esAdmin(perfilEnUso()) ? `<button class="btn" data-accion="reactivar-contrato" data-id="${esc(c.id)}">Reactivar contrato</button>` : '');
 
@@ -17,31 +18,31 @@ export function reactivadoTexto(d, c) {
   return `${en ? isoATexto(diaArgentina(en)) : 'recién'}${quien ? ` por ${esc(quien)}` : ''}<div class="cell-sub">Había estado finalizado${antes?.finalizadoEl ? ` el ${isoATexto(antes.finalizadoEl)}` : ''}</div>`;
 }
 
-const banner = (html, info) => `<div class="note-banner ${info ? 'info' : ''}" style="margin-bottom:12px;">${icon('alert')}<div>${html}</div></div>`;
+const banner = (html, info) => `<div class="note-banner mb-12 ${info ? 'info' : ''}">${icon('alert')}<div>${html}</div></div>`;
 const mes = (p) => periodoLabel(p).toLowerCase();
 
 function detalleHtml(r) {
   const lista = (items) => `<ul>${items.map((i) => `<li>${esc(periodoLabel(i.periodo))}: <b class="tnum">${money(i.saldo, r.moneda)}</b>${i.parcial ? ' (saldo)' : ''}</li>`).join('')}</ul>`;
-  return `<div class="cd-resumen" style="margin-bottom:12px;">${r.items.length
+  return `<div class="cd-resumen mb-12">${r.items.length
     ? `<b>Van a aparecer en Deudores:</b>${lista(r.items)}<div>Total: <b class="tnum" id="reTotal">${money(r.saldo, r.moneda)}</b></div>` : '<b>No va a aparecer ninguna deuda en Deudores.</b>'}
-    ${r.porVencer ? `<div style="margin-top:6px;">${esc(periodoLabel(r.porVencer.periodo))} queda por cobrar: <b class="tnum">${money(r.porVencer.saldo, r.moneda)}</b>. Si no se cobra, aparece en Deudores después del ${isoATexto(r.porVencer.vencimiento)}.</div>` : ''}</div>
+    ${r.porVencer ? `<div class="mt-6">${esc(periodoLabel(r.porVencer.periodo))} queda por cobrar: <b class="tnum">${money(r.porVencer.saldo, r.moneda)}</b>. Si no se cobra, aparece en Deudores después del ${isoATexto(r.porVencer.vencimiento)}.</div>` : ''}</div>
     ${r.dejan.length ? banner(`Hoy figura como deuda y va a dejar de figurar, por ser anterior al mes elegido:${lista(r.dejan)}Si se debe, elegí un mes anterior.`) : ''}`;
 }
 
 const fichaHtml = (d, c) => {
   const pr = d.propiedades.find((x) => x.id === c.propertyId);
   const kv = (l, v) => `<div class="kv"><div class="kv-label">${l}</div><div class="kv-value">${v}</div></div>`;
-  return `<div class="kv-grid" style="margin-bottom:14px;">${kv('N° de contrato', esc(c.numero || '—'))}${kv('Inquilino', esc(nombreCompleto(d.personas.find((x) => x.id === c.tenantId))))}
+  return `<div class="kv-grid mb-14">${kv('N° de contrato', esc(c.numero || '—'))}${kv('Inquilino', esc(nombreCompleto(d.personas.find((x) => x.id === c.tenantId))))}
     ${kv('Propiedad', esc(pr?.direccion || '—'))}${kv('Fecha de fin', isoATexto(c.fin) || '—')}${kv('Finalizado el', isoATexto(c.finalizadoEl) || 'Sin dato')}</div>`;
 };
-const TITULO = '<div class="section-title" style="margin-bottom:12px;">Reactivar contrato</div>';
-const CERRAR = '<div style="display:flex; justify-content:flex-end; margin-top:16px;"><button class="btn" data-cerrar>Cerrar</button></div>';
+const TITULO = '<div class="section-title mb-12">Reactivar contrato</div>';
+const CERRAR = '<div class="mt-16 fila al-final envuelve"><button class="btn" data-cerrar>Cerrar</button></div>';
 
 async function reactivarModal(d, id) {
   if (!esAdmin(perfilEnUso())) return;
   const c = d.contratos.find((x) => x.id === id);
   if (!c) { aviso('No se encontró ese contrato'); return; }
-  const box = abrirModal(`${TITULO}${fichaHtml(d, c)}<div id="reCuerpo" aria-live="polite"><div class="empty-state">Cargando…</div>${CERRAR}</div>`, true);
+  const box = abrirModal(`${TITULO}${fichaHtml(d, c)}<div id="reCuerpo" aria-live="polite">${CARGANDO}${CERRAR}</div>`, true);
   // si mientras tanto se abrió otra ventana, este cuerpo ya no está en la página y no se pisa nada
   const cuerpo = box.querySelector('#reCuerpo');
   const abierta = () => cuerpo.isConnected && modalAbierto();
@@ -62,7 +63,7 @@ async function reactivarModal(d, id) {
   cuerpo.innerHTML = `
     ${fin && fin < hoy ? banner(`<b>La fecha de fin ya pasó (${isoATexto(fin)}).</b> Va a figurar vencido, y se va a seguir cobrando, hasta que lo renueves o lo finalices.`) : ''}
     ${deudaCerrada ? banner(`<b>Tenía la deuda cerrada hasta ${esc(mes(deudaCerrada.hasta))}</b> (${esc(textoMotivoCierre(deudaCerrada))}). Al reactivar, ese cierre se quita: lo que vuelve a contar como deuda es lo que se ve acá abajo.`) : ''}
-    <div class="field" style="margin-bottom:12px;"><label for="reDesde">Controlar deuda desde</label><select id="reDesde">${opciones.map((m) => `<option value="${m}" ${m === valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select>
+    <div class="field mb-12"><label for="reDesde">Controlar deuda desde</label><select id="reDesde">${opciones.map((m) => `<option value="${m}" ${m === valor ? 'selected' : ''}>${periodoLabel(m)}</option>`).join('')}</select>
       <span class="cell-sub">Los meses desde ahí que no figuren cobrados van a aparecer en Deudores.</span></div>
     <div id="reDetalle"></div>
     <div class="cell-sub">Vuelve a estar activo y la propiedad, alquilada. Se quitan la fecha en que se finalizó y la entrega de llaves; queda registrado.</div>

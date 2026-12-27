@@ -7,6 +7,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { historialDeContrato } from '../../services/datos.js';
 import { abrirModal, aviso, hoyIso } from '../base.js';
 import { icon } from '../icons.js';
+import { CARGANDO } from '../piezas.js';
 
 const SIN_DATO = 'sin dato';
 const n = (cantidad, uno, varios) => `${cantidad} ${cantidad === 1 ? uno : varios}`;
@@ -23,15 +24,15 @@ function encabezado(d, c) {
   const nombres = (ids) => ids.filter(Boolean).map((id) => esc(nombreCompleto(d.personas.find((p) => p.id === id)))).join(' · ') || '—';
   const garantes = garantesDe(c);
   const direccion = d.propiedades.find((p) => p.id === c.propertyId)?.direccion || 'Propiedad sin datos';
-  return `<div class="section-title" style="margin-bottom:4px;">Historial del alquiler</div>
-    <div class="page-sub" style="margin-bottom:12px;"><b>N° ${esc(c.numero || '—')} · ${esc(direccion)}</b><br>
+  return `<div class="section-title mb-4">Historial del alquiler</div>
+    <div class="page-sub mb-12"><b>N° ${esc(c.numero || '—')} · ${esc(direccion)}</b><br>
       ${c.tenantId2 ? 'Inquilinos' : 'Inquilino'}: ${nombres([c.tenantId, c.tenantId2])}<br>
       ${garantes.length > 1 ? 'Garantes' : 'Garante'}: ${nombres(garantes)}<br>
       Propietario: ${nombres([c.ownerId])}</div>`;
 }
 
 function avisoDatos(h) {
-  const cartel = (texto) => `<div class="note-banner info" id="histalqDesde" style="margin-bottom:12px;">${icon('alert')}<div>${texto}</div></div>`;
+  const cartel = (texto) => `<div class="note-banner info mb-12" id="histalqDesde">${icon('alert')}<div>${texto}</div></div>`;
   if (!h.primerDato) return cartel('La app no tiene datos de este alquiler: no se sabe qué se pagó.');
   return h.faltaElComienzo ? cartel(`Datos de la app desde ${enMes(h.primerDato)}. Lo anterior no está cargado.`) : '';
 }
@@ -77,29 +78,29 @@ function tablaPorAnio(h, admin) {
     ${celda('Cobrado', `<div>${n(a.meses, 'mes', 'meses')}</div>${admin ? `<b class="tnum">${plata(a.cobrado)}</b>` : ''}`)}
     ${celda('Pagó el propietario', linea('Gastos', a.gastos.propietario) + linea('Arreglos', a.arreglos.propietario))}
     ${celda('A cargo del inquilino', linea('Gastos', a.gastos.inquilino) + linea('Arreglos', a.arreglos.inquilino))}</tr>`).join('');
-  return `<div class="kv-label" style="margin:14px 0 6px;">Por año</div>
+  return `<div class="kv-label mt-14 mb-6">Por año</div>
     <div class="table-wrap"><table class="histalq-tabla"><thead><tr><th>Año</th><th>Cobrado</th><th>Pagó el propietario</th><th>A cargo del inquilino<div class="cell-sub" style="text-transform:none; letter-spacing:0; font-weight:400;">ya está dentro de lo que se le cobra</div></th></tr></thead><tbody>${filas}</tbody></table></div>
-    <div class="cell-sub" style="margin-top:6px;">Lo que está a cargo del inquilino ya está dentro de lo que se le cobra: no se suma aparte. Lo cobrado va en el año del mes de alquiler, y los gastos y arreglos, en el año en que se pagaron. No entran los de la propiedad que no son de este contrato.</div>`;
+    <div class="cell-sub mt-6">Lo que está a cargo del inquilino ya está dentro de lo que se le cobra: no se suma aparte. Lo cobrado va en el año del mes de alquiler, y los gastos y arreglos, en el año en que se pagaron. No entran los de la propiedad que no son de este contrato.</div>`;
 }
 
 const cuerpoHtml = (h, admin) => `${avisoDatos(h)}
   <div class="resliq-lista">${seccionPeriodo(h)}${seccionAlquiler(h)}${seccionPagos(h)}${seccionCierre(h, admin)}</div>
   ${tablaPorAnio(h, admin)}
-  ${h.obs ? `<div class="kv-label" style="margin:14px 0 4px;">Observaciones del contrato</div><div style="white-space:pre-line;">${esc(h.obs)}</div>` : ''}`;
+  ${h.obs ? `<div class="kv-label mt-14 mb-4">Observaciones del contrato</div><div class="renglones">${esc(h.obs)}</div>` : ''}`;
 
 async function abrir(d, perfil, id) {
   const c = d.contratos.find((x) => x.id === id);
   if (!c) { aviso('No se encontró ese contrato'); return; }
   const box = abrirModal(`<div id="historialAlquiler">${encabezado(d, c)}
-    <div id="histalqCuerpo" aria-live="polite"><div class="empty-state">Cargando…</div></div>
-    <div style="display:flex; justify-content:flex-end; margin-top:16px;"><button class="btn" data-cerrar>Cerrar</button></div></div>`, true);
+    <div id="histalqCuerpo" aria-live="polite">${CARGANDO}</div>
+    <div class="mt-16 fila al-final envuelve"><button class="btn" data-cerrar>Cerrar</button></div></div>`, true);
   // si mientras tanto se abrió otra ventana, este cuerpo ya no está en la página y no se pisa nada
   const cuerpo = box.querySelector('#histalqCuerpo');
   try {
     cuerpo.innerHTML = cuerpoHtml(historialAlquiler(c, await historialDeContrato(id), hoyIso()), esAdmin(perfil));
   } catch (e) {
     console.error('No se pudo armar el historial del alquiler', e);
-    cuerpo.innerHTML = `<div class="note-banner" id="histalqError">${icon('alert')}<div>No se pudo leer el historial de este alquiler. Revisá la conexión y volvé a intentar.</div><button class="btn btn-sm" style="margin-left:auto;" data-accion="historial-alquiler" data-id="${esc(id)}">Reintentar</button></div>`;
+    cuerpo.innerHTML = `<div class="note-banner" id="histalqError">${icon('alert')}<div>No se pudo leer el historial de este alquiler. Revisá la conexión y volvé a intentar.</div><button class="btn btn-sm al-borde" data-accion="historial-alquiler" data-id="${esc(id)}">Reintentar</button></div>`;
   }
 }
 
