@@ -1,7 +1,7 @@
 // Lo que hoy se calcula en las pantallas, con los números que hoy muestran: totales de Cobranzas, total, saldo y
 // validaciones al registrar un cobro, saldo del recibo y totales de Deudores. Si al mover ese código cambia un
 // número o un mensaje, esta prueba lo dice. Los datos están en semilla.mjs; hoy es 15/12/2026.
-import { arrancar, ir, quieta, ok, cuandoSeVea } from './semilla.mjs';
+import { cancelarYDescartar, arrancar, ir, quieta, ok, cuandoSeVea } from './semilla.mjs';
 
 const app = await arrancar({ puerto: 5235 });
 try {
@@ -55,7 +55,7 @@ try {
   await avisa({ coAlq: '90000', coMonto: '90001' }, 'Estás cobrando $ 1 más que lo que debe');
   await avisa({ coMonto: '90000', coFecha: '16/12/2026' }, 'La fecha de pago no puede ser posterior a hoy');
   await avisa({ coFecha: '31/02/2026' }, 'La fecha de pago está mal escrita');
-  await pg.keyboard.press('Escape');
+  await cancelarYDescartar(pg);
 
   // ---------- un mes pagado a medias ----------
   await abrir('Las Magnolias 87');

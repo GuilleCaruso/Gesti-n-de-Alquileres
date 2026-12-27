@@ -151,7 +151,7 @@ try {
   await admin.reload();
   await admin.waitForSelector('#inicioCajaSel');
   ok('la selección se recuerda al recargar', (await admin.inputValue('#inicioCajaSel')) === 'cuenta:' + ids.banco && (await totalInicio()) === '$ 500.000');
-  await admin.locator('#inicioCaja [data-nav^="/caja/"]').click();
+  await admin.locator('#inicioCaja .ini-link[data-nav^="/caja/"]').click();
   await admin.waitForSelector('#cajaSaldo');
   ok('"Ver en Caja y bancos" abre la cuenta elegida y el saldo coincide', (await texto(admin, '#cajaSaldo .stat-value')) === '$ 500.000' && (await admin.evaluate(() => location.hash)) === '#/caja/' + ids.banco);
   await ir(admin, '#/inicio');

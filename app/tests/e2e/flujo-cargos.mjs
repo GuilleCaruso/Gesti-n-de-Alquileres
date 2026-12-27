@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cerrarVentana } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -56,7 +57,7 @@ try {
   await admin.waitForSelector('td:has-text("Laura")');
 
   const base = () => admin.evaluate(async () => { const m = await import('/src/services/datos.js'); return JSON.parse(JSON.stringify(await m.leerTodo())); });
-  const cerrar = () => admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
+  const cerrar = () => cerrarVentana(admin);
 
   // ---------- datos de mentira ----------
   const ids = await admin.evaluate(async ({ arranque, hoy: fecha, anio }) => {
@@ -192,7 +193,7 @@ try {
   // ---------- un cargo en un mes ya pagado vuelve a figurar con saldo ----------
   await nuevoGasto(emp, 'calle uno', { tipo: 'Gas', monto: '3000', paga: 'inquilino' });
   await emp.click('#gaGuardar');
-  await emp.waitForSelector('#gastosLista tr:has-text("Gas")');
+  await emp.waitForFunction(() => !document.querySelector('#modalOverlay.show')); // recién ahí se guardó
   await ir(emp, '#/cobranzas');
   await fila(emp).locator('.badge:has-text("Parcial")').waitFor();
   ok('el mes pagado vuelve a figurar con saldo, y se puede deshacer', (await fila(emp).innerText()).includes('$ 115.000') && (await fila(emp).locator('[data-accion="deshacer-cobro"]').count()) === 1);

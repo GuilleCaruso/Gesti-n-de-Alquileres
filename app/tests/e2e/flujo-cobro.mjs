@@ -8,6 +8,7 @@ import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { periodoLabel } from '../../src/domain/formato.js';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -292,7 +293,7 @@ try {
   await emp.waitForSelector('#toast:has-text("Ese cobro lo carga el administrador")');
   let viejo = await pagoDe('Calle Dos 200');
   ok('el empleado no cobra con fecha anterior al arranque, y se lo dice', viejo.pago.cobros.length === 0 && viejo.movs.length === antesDe.movs.length);
-  await emp.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(emp);
   await abrirCobro(admin, 'Calle Dos 200');
   await admin.fill('#coFecha', aTexto(ANTES));
   await confirmarCobro(admin);
@@ -332,7 +333,7 @@ try {
     await pg.fill('#coMonto', '1000');
     await pg.click('#coOk');
     await pg.waitForSelector('#toast:has-text("máximo")');
-    await pg.click('#modalOverlay.show [data-cerrar]');
+    await cancelarYDescartar(pg);
     const lleno = await cuandoSeVea(() => pagoDe(direccion), (x) => x.pago?.cobros.length === 12);
     ok(`${rol}: el pago número 13 del mes se frena con un aviso`, lleno.pago.cobros.length === 12);
     await ir(pg, '#/cobranzas');
@@ -385,7 +386,7 @@ try {
   ok('empleado no puede cambiar moneda de un contrato con cobros: ' + avisoMoneda,
     avisoMoneda.includes('cobros') && avisoMoneda.includes('deshacé') && avisoMoneda.includes('finalizalo')
     && (await pagoDe('Calle Doce 900')).contrato.moneda === 'ARS');
-  await emp.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(emp);
   // Calle Dos 200 tuvo un cobro que se deshizo: lo deshecho no bloquea corregir la moneda y luego se cobra en la moneda nueva
   await ir(emp, `#/propiedades/${dos.propertyId}?tab=contrato`);
   await emp.click('[data-accion="editar-contrato"]');

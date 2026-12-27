@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cerrarVentana } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -108,7 +109,7 @@ try {
   const avisoFecha = await cuandoSeVea(() => texto(admin, '#toast'), (x) => x.includes('no puede ser posterior a hoy'));
   ok('A2: avisa que la fecha no puede ser posterior a hoy', avisoFecha.includes('no puede ser posterior a hoy'));
   ok('A2: y no guarda', (await pagoDe(ids.dos)) === null);
-  await admin.evaluate(() => document.getElementById('modalOverlay').classList.remove('show'));
+  await cerrarVentana(admin);
 
   // ---------- M1: sin los cobros no se muestra deuda ----------
   const sinPagos = await admin.evaluate(async () => {

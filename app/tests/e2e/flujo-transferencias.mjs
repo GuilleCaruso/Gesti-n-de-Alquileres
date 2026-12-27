@@ -9,6 +9,7 @@ import { abrirNavegador } from './navegador.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -127,7 +128,7 @@ try {
   await admin.click('#trOk');
   await admin.waitForSelector('#toast:has-text("supera")');
   ok('no deja pasar más de lo que tiene el titular', (await admin.locator('#trResumen').count()) === 0 && (await transferencias()).length === 2);
-  await admin.click('#modalOverlay.show [data-cerrar]');
+  await cancelarYDescartar(admin);
 
   // ---------- todo ----------
   await ir(admin, '#/caja');

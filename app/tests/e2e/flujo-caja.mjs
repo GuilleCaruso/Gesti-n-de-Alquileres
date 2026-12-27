@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { irPorMenu } from './menu.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 // Vite se lanza con Node (sin npx) para que también ande en Windows y vite.kill() lo cierre
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
@@ -96,7 +97,7 @@ try {
   await admin.click('#cuOk');
   await admin.waitForSelector('#toast:has-text("No se puede cambiar la moneda")');
   ok('no deja cambiar la moneda de una cuenta con movimientos', true);
-  await admin.click('[data-cerrar]');
+  await cancelarYDescartar(admin);
 
   // ---------- Caja y bancos (administrador) ----------
   await ir(admin, '#/');

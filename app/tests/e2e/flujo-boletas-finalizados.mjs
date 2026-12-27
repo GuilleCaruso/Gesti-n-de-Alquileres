@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { ZONA } from './zona.mjs';
+import { cancelarYDescartar } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
@@ -341,7 +342,7 @@ try {
     !estadoTrasBloqueo.cerrada && estadoTrasBloqueo.gasPendiente);
   await ctxEmp2.close();
   // Cerrar y reabrir la ventana para continuar con Opción A ahora viendo también la boleta nueva
-  await pg.click('#modalOverlay [data-cerrar]');
+  await cancelarYDescartar(pg);
   await pg.locator(`${filaMixta} [data-accion="corregir-deuda"]`).click();
   await pg.waitForSelector('#cdOptNada');
   await pg.selectOption('#cdMotivo', 'Pagó antes de usar la app');
