@@ -22,7 +22,8 @@ if (!configurado) {
     if (anterior && uid !== anterior) {
       detenerDatos();
       olvidarAvisos(); // antes de recargar: después ya no se los puede cerrar
-      history.replaceState(null, '', location.pathname + location.search); // sin los filtros que iban en la dirección
+      // sin los filtros que iban en la dirección; se conserva su lugar en el historial (ui/historial.js)
+      history.replaceState({ n: history.state?.n || 0 }, '', location.pathname + location.search);
       location.reload();
       return;
     }

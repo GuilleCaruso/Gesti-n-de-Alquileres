@@ -3,13 +3,14 @@
 import { esc } from '../domain/formato.js';
 import { agendaPanel, casosPanel, cuantasHoy, soloDelEquipo } from './modulos/carmencita.js';
 import { ventasPanel } from './modulos/carmencita-ventas.js';
+import { alcanzables, recordarFoco, tabAdentro } from './base.js';
+import { ajustar, registrarCapa } from './historial.js';
 import { icon } from './icons.js';
 
 export const botonCarmencita = () => `<button type="button" class="barra-btn" id="caruBtn" title="Carmencita" aria-label="Carmencita" aria-haspopup="dialog" aria-expanded="false" aria-controls="caruPanel">${icon('campana')}<span id="caruNumero"></span></button>`;
 export const marcoCarmencita = () => `<div class="drawer-overlay" id="caruFondo"><div class="drawer caru-panel" id="caruPanel" role="dialog" aria-modal="true" aria-label="Carmencita"></div></div>`;
 
 const PESTANAS = [['hoy', 'Hoy'], ['casos', 'Casos'], ['ventas', 'Ventas']];
-const ENFOCABLES = 'button:not([disabled]), a[data-nav], input:not([disabled]), select:not([disabled])';
 const $ = (id) => document.getElementById(id);
 
 // "Abrir en pantalla completa" abre la pestaña que se está mirando (y de quién).
@@ -32,10 +33,6 @@ function contenido(d, perfil, estado) {
     <div class="caru-accesos"><button class="btn btn-sm btn-primary" data-nav="${esc(rutaCompleta(estado))}">Abrir en pantalla completa</button></div>`;
 }
 
-// Cómo volver a encontrar, después de redibujar, el control que tenía el foco.
-const señas = (el) => (el.id ? `#${el.id}` : ['accion', 'id', 'valor', 'nav', 'car-tab', 'car-grupo', 'car-ver'].filter((k) => el.hasAttribute('data-' + k))
-  .map((k) => `[data-${k}="${CSS.escape(el.getAttribute('data-' + k))}"]`).join(''));
-
 // `redibujar` vuelve a dibujar la app: es la que pide o suelta las lecturas que usa el panel.
 export function crearPanel({ perfil, redibujar }) {
   let abierto = false;
@@ -52,8 +49,9 @@ export function crearPanel({ perfil, redibujar }) {
     $('caruFondo').classList.toggle('show', si);
     $('caruPanel').classList.toggle('show', si);
     $('caruBtn').setAttribute('aria-expanded', String(si));
+    ajustar();
   };
-  return {
+  const panel = {
     abierto: () => abierto,
     pideFichas: () => abierto && estado.tab === 'ventas',
     pestana: (tab) => cambiar({ tab, grupo: '' }),
@@ -78,22 +76,17 @@ export function crearPanel({ perfil, redibujar }) {
       $('caruNumero').innerHTML = n ? `<b class="caru-num">${n}</b>` : '';
       if (!abierto) return;
       const panel = $('caruPanel');
-      const foco = panel.contains(document.activeElement) ? señas(document.activeElement) : '';
+      const foco = recordarFoco(panel);
       const alto = $('caruCuerpo')?.scrollTop || 0;
       panel.innerHTML = contenido(d, perfil, estado);
+      alcanzables(panel);
       $('caruCuerpo').scrollTop = alto;
       // si la tarjeta que tenía el foco ya no está, queda en la X
-      if (foco) (panel.querySelector(foco) || $('caruCerrar')).focus({ preventScroll: true });
+      if (foco) (foco() || $('caruCerrar')).focus({ preventScroll: true });
     },
     // Tab no sale del panel mientras está abierto
-    tab(e) {
-      const lista = [...$('caruPanel').querySelectorAll(ENFOCABLES)];
-      if (!lista.length) return;
-      const i = lista.indexOf(document.activeElement);
-      const sigue = e.shiftKey ? (i <= 0 ? lista.length - 1 : null) : (i === -1 || i === lista.length - 1 ? 0 : null);
-      if (sigue === null) return;
-      e.preventDefault();
-      lista[sigue].focus();
-    },
+    tab: (e) => tabAdentro(e, $('caruPanel')),
   };
+  registrarCapa({ orden: 1, abierta: () => abierto, cerrar: (cambiaPantalla) => panel.cerrar({ foco: !cambiaPantalla, dibujar: !cambiaPantalla }) });
+  return panel;
 }
