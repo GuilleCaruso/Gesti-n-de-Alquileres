@@ -28,11 +28,21 @@ const direccion = () => location.hash || '#/inicio';
 const estado = ({ n, capa, desde, pasos }) => ({ n, capa, desde, pasos });
 const leer = () => (Number.isInteger(history.state?.n) ? { capa: 0, desde: null, pasos: 0, ...history.state, hash: direccion() } : null);
 
-// history.go() llega después: hasta entonces, lo que se pida espera.
+// Lo que se navega adentro de la página web (ui/pagina-web.js) deja entradas propias en el historial, y history.go() las
+// cuenta: la app va a su entrada por nombre, si el navegador lo permite.
+function saltar(delta) {
+  const nav = window.navigation;
+  const destino = nav?.entries && nav.entries()[(nav.currentEntry?.index ?? -1) + delta];
+  if (!destino || !nav.traverseTo) { history.go(delta); return; }
+  const r = nav.traverseTo(destino.key);
+  // si el usuario tocó Atrás en el medio, el navegador lo cancela: de eso se ocupa alMoverse
+  [r.committed, r.finished].forEach((p) => p.catch((e) => { if (e.name !== 'AbortError') console.error(e); }));
+}
+// El cambio llega después: hasta entonces, lo que se pida espera.
 function viajar(delta, n, hash, despues) {
   const este = { n, hash, despues };
   viaje = este;
-  history.go(delta);
+  saltar(delta);
   // si no llegó a destino (el usuario tocó Atrás en el medio), se sigue desde donde se esté
   setTimeout(() => { if (viaje === este) { viaje = null; alMoverse(); } }, 1500);
 }
@@ -114,7 +124,7 @@ function irA(hash) {
 export const deDonde = () => actual?.desde || null;
 export function volverA(lista) {
   if (viaje) alLlegar(() => volverA(lista));
-  else if (actual.desde) history.go(-actual.pasos - actual.capa);
+  else if (actual.desde) saltar(-actual.pasos - actual.capa);
   else navegar(lista);
 }
 

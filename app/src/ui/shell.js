@@ -39,6 +39,7 @@ import * as propietarios from './modulos/propietarios.js';
 import * as liquidaciones from './modulos/liquidaciones.js';
 import * as carmencita from './modulos/carmencita.js';
 import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
+import { abrirPaginaWeb, cerrarPaginaWeb, marcoPaginaWeb, teclaEnPaginaWeb } from './pagina-web.js';
 
 const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja, familia };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
@@ -66,6 +67,7 @@ export function montarShell(root, perfil) {
       </header>
       <div class="content"><div class="content-inner" id="view"></div></div>
       ${marcoCarmencita()}
+      ${marcoPaginaWeb()}
     </div>`;
   const panel = crearPanel({ perfil, redibujar: () => render() });
   const menus = crearMenus();
@@ -203,6 +205,8 @@ export function montarShell(root, perfil) {
       return;
     }
     if (e.target.id === 'caruFondo' || e.target.closest('#caruCerrar')) { panel.cerrar(); return; }
+    if (e.target.closest('#webBtn')) { abrirPaginaWeb(); return; }
+    if (e.target.id === 'webFondo' || e.target.closest('#webCerrar')) { cerrarPaginaWeb(); return; }
     if (e.target.closest('#caruBtn')) { if (panel.abierto()) panel.cerrar(); else panel.abrir(); return; }
     const nav = e.target.closest('[data-nav]');
     // un link adentro de una fila que hace otra cosa vale por sí solo
@@ -243,7 +247,7 @@ export function montarShell(root, perfil) {
   };
   // con una ventana abierta sobre el panel, Esc cierra solo la ventana
   document.onkeydown = (e) => {
-    if (teclaEnCapa(e) || entrada.teclaEnCapaSalidaEntrada(e)) return;
+    if (teclaEnCapa(e) || entrada.teclaEnCapaSalidaEntrada(e) || teclaEnPaginaWeb(e)) return;
     if (e.key === 'Escape') {
       if (modalAbierto()) pedirCerrar(); else if (!menus.teclado(e)) panel.cerrar();
       ocultarResultados();

@@ -124,6 +124,7 @@ Nada por ahora.
 92. Arreglos: que no se anule el pago de uno que está en una liquidación vigente lo controla la app (pregunta al abrir y al confirmar), no la base; igual que en los servicios de complejo. La base tampoco verifica que `fechaPago` sea la fecha del movimiento. (23/12)
 100. Reactivar contrato: que la propiedad no tenga otro contrato activo ni haya deudas o boletas de servicios pendientes lo controla la app (al abrir y al confirmar, contra el servidor), no la base. (26/12)
 102. Cuenta corriente: un mes de solo reintegros que se cobró y se deshizo queda guardado con alquiler 0, y "Cargar a su cuenta corriente" propone el alquiler del contrato (avisa que estaba en $ 0). Si ese mes no se debía el alquiler, cobrar el reintegro desde Cobranzas. (26/12)
+105. Página web dentro de la app: si se navegó adentro del sitio, Atrás vuelve primero por las páginas del sitio y después la cierra (lo maneja el navegador). "Cerrar" la cierra siempre. (26/12)
 
 ## Para volver atrás una versión
 
