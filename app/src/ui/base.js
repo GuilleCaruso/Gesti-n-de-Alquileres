@@ -64,7 +64,7 @@ export function recordarFoco(raiz) {
 }
 
 // Tab da la vuelta adentro de lo que está abierto.
-const ENFOCABLES = 'button, a[href], a[data-nav], input, select, textarea, summary, [tabindex="0"]';
+const ENFOCABLES = 'button, a[href], a[data-nav], iframe, input, select, textarea, summary, [tabindex="0"]';
 export function tabAdentro(e, raiz) {
   const lista = [...raiz.querySelectorAll(ENFOCABLES)].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length
     // de un grupo de opciones, Tab entra solo en la elegida

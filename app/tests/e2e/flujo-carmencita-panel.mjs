@@ -8,6 +8,7 @@ import { abrirNavegador } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { cambiarTema } from './menu.mjs';
+import { guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -41,7 +42,7 @@ try {
     await pg.waitForSelector('.page-title:has-text("Hola")');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
   const numero = async (pg) => ((await pg.locator('#caruBtn .caru-num').count()) ? (await pg.textContent('#caruBtn .caru-num')).trim() : '0');
   const abierto = async (pg) => (await pg.locator('#caruPanel.show').count()) === 1;
