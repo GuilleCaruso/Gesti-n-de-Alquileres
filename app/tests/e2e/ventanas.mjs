@@ -10,3 +10,9 @@ export async function cancelarYDescartar(pg) {
   await pg.click('#modalOverlay.show [data-cerrar]');
   await pg.click('#capaDescartar #capaSalir');
 }
+
+// Antes de ir a otra pantalla: la ventana que se está guardando se cierra sola. Irse antes pregunta si se descarta y no cambia.
+// Si la prueba la dejó abierta a propósito, se sigue a los 2 segundos.
+export async function guardada(pg) {
+  await pg.waitForFunction(() => !document.querySelector('#modalOverlay.show'), null, { timeout: 2000 }).catch((e) => { if (e.name !== 'TimeoutError') throw e; });
+}

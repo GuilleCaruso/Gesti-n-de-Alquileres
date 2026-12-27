@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
 import { readSheet } from 'read-excel-file/node';
 import { ZONA } from './zona.mjs';
-import { cancelarYDescartar } from './ventanas.mjs';
+import { cancelarYDescartar, guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -41,7 +41,7 @@ try {
   await ctx.addInitScript(() => { window.print = () => {}; });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => errores.push(e.message));
-  const ir = async (ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const texto = (sel) => pg.locator(sel).innerText();
 
   await pg.goto(BASE);

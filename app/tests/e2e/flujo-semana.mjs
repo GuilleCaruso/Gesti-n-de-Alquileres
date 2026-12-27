@@ -10,6 +10,7 @@ import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { planDelMotor } from '../../src/domain/caru-motor.js';
 import { armarFlujo, FLUJOS_V1 } from '../../src/domain/caru-flujos.js';
+import { guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const SHOTS = process.env.SHOTS || tmpdir();
@@ -67,7 +68,7 @@ try {
     await pg.waitForSelector('.page-title:has-text("Hola")');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
+  const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(400); };
   const aviso = (pg, t) => pg.waitForSelector(`#toast.show:has-text("${t}")`);
   const admin = await nueva('guillermo@test.com', 'clave-admin-1');
   const base = () => admin.evaluate(async () => JSON.parse(JSON.stringify(await (await import('/src/services/datos.js')).leerTodo())));

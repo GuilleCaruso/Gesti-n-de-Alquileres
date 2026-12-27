@@ -11,6 +11,7 @@ import { abrirNavegador, esTipografiaBloqueada } from './navegador.mjs';
 import { ZONA } from './zona.mjs';
 import { cuandoSeVea } from './esperas.mjs';
 import { irPorMenu } from './menu.mjs';
+import { guardada } from './ventanas.mjs';
 
 const VITE_BIN = join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/vite/bin/vite.js');
 const AUTH = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
@@ -53,7 +54,7 @@ try {
     await pg.waitForSelector('.page-title:has-text("Hola")');
     return pg;
   };
-  const ir = async (pg, ruta) => { await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(350); };
+  const ir = async (pg, ruta) => { await guardada(pg); await pg.evaluate((r) => { location.hash = r; }, ruta); await pg.waitForTimeout(350); };
   const texto = async (pg, sel) => (await pg.locator(sel).innerText()).replace(/\s+/g, ' ');
 
   const admin = await abrir('guillermo@test.com', 'clave-admin-1');
