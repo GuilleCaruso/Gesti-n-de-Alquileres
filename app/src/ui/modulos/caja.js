@@ -1,6 +1,6 @@
 // Caja y bancos: cuentas con su saldo y, al entrar en una, saldo por titular y movimientos del mes.
 // Las ventanas de transferir, retirar honorarios y anular están en caja-operaciones.js.
-import { esc, fdate, money, nextPeriodo, periodoLabel, prevPeriodo, totalMonedas } from '../../domain/formato.js';
+import { esc, fdate, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda, reservado } from '../../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
@@ -8,19 +8,18 @@ import { verMovimientos } from '../../services/datos.js';
 import { periodoActual } from '../base.js';
 import { botonVolver, linkCuenta, linkMovimiento, linkRuta } from '../enlaces.js';
 import { rutaTitular } from '../../domain/rutas.js';
-import { icon } from '../icons.js';
 import { acciones as accionesOperaciones, nombreTitular } from './caja-operaciones.js';
 import { adelantosDe, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
 import { textoPorAprobar } from './familia.js';
 import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
 const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
-const monto = (n, moneda) => `<span class="tnum" ${n < 0 ? 'style="color:var(--danger-600);"' : ''}>${money(n, moneda)}</span>`;
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('bank')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const encabezado = (titulo, sub, botones = '') => `<div class="page-head"><div><h1 class="page-title">${titulo}</h1><div class="page-sub">${sub}</div></div>${botones ? `<div style="display:flex; gap:8px; flex-wrap:wrap;">${botones}</div>` : ''}</div>`;
+const monto = (n, moneda) => `<span class="tnum${n < 0 ? ' t-danger' : ''}">${money(n, moneda)}</span>`;
+const vacio = (...que) => vacia('bank', ...que);
 
 // "Transferir" donde el usuario puede sacar plata; "Retirar honorarios" solo el administrador.
 function botones(d, perfil, c) {
@@ -37,16 +36,16 @@ function compensaciones(d, perfil) {
   const nombre = (id) => visibles.find((c) => c.id === id)?.nombre || 'Otras cuentas';
   const lista = compensacionEntreCuentas(visibles, d.movimientos);
   if (!lista.length) return '';
-  return `<div class="section-title" style="margin-bottom:8px;">Compensación entre cuentas</div>
-    <div class="table-wrap" id="cajaCompensacion" style="margin-bottom:16px;"><table><tbody>${lista.map((x) => `<tr><td>${linkCuenta(d, x.de, perfil, nombre(x.de))} → ${linkCuenta(d, x.a, perfil, nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="section-title mb-8">Compensación entre cuentas</div>
+    <div class="table-wrap mb-16" id="cajaCompensacion"><table><tbody>${lista.map((x) => `<tr><td>${linkCuenta(d, x.de, perfil, nombre(x.de))} → ${linkCuenta(d, x.a, perfil, nombre(x.a))}: <b class="tnum">${money(x.monto, x.moneda)}</b></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // Lo que la inmobiliaria adelantó de alquileres sin cobrar (solo administrador).
 function absorbidos(d) {
   const lista = adelantosDe(d, () => true);
   if (!lista.length) return sinAdelantosLeidos(d);
-  return `<div class="section-title" style="margin-bottom:8px;">Gastos absorbidos por la inmobiliaria</div>
-    <div class="table-wrap" id="cajaAbsorbidos" style="margin-bottom:16px;">${tablaAdelantos(d, lista)}</div>`;
+  return `<div class="section-title mb-8">Gastos absorbidos por la inmobiliaria</div>
+    <div class="table-wrap mb-16" id="cajaAbsorbidos">${tablaAdelantos(d, lista)}</div>`;
 }
 
 function lista(d, perfil, periodo) {
@@ -58,7 +57,7 @@ function lista(d, perfil, periodo) {
     <td class="num cell-title">${monto(saldoCuenta(d.movimientos, c.id), c.moneda)}</td>
   </tr>`).join('');
   return `${encabezado('Caja y bancos', 'Saldo de cada cuenta. Tocá una para ver de quién es la plata.', botones(d, perfil))}
-    ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div>${textoPorAprobar(d) ? `<a class="cell-sub" id="cajaPorAprobar" data-nav="/familia" style="cursor:pointer; text-decoration:underline;">${textoPorAprobar(d)}</a>` : ''}</div></div>` : ''}
+    ${esAdmin(perfil) && cuentas.length ? `<div class="stat-grid"><div class="stat-tile" id="cajaTotal"><div class="stat-value tnum">${totalMonedas([[t.ARS, 'ARS'], [t.USD, 'USD']])}</div><div class="stat-label">Total en cajas y bancos</div>${textoPorAprobar(d) ? `<a class="cell-sub enlace-texto" id="cajaPorAprobar" data-nav="/familia">${textoPorAprobar(d)}</a>` : ''}</div></div>` : ''}
     ${compensaciones(d, perfil)}
     ${esAdmin(perfil) ? absorbidos(d) : ''}
     ${cuentas.length ? tarjetaResumen(perfil, periodo) : ''}
@@ -108,36 +107,34 @@ function detalle(d, perfil, c, periodo, pedido) {
   const filaMov = (m) => `<tr>
       <td class="tnum">${fdate(m.fecha)}</td>
       <td>${linkMovimiento(d, m, perfil, textoMovimiento(d, perfil, m))}${m.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}</td>
-      <td class="num" ${m.anulado ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${monto(filtro ? parte(m, filtro) : m.tipo === 'egreso' ? -m.monto : m.monto, c.moneda)}</td>
-      <td style="text-align:right;">${anulables(m, d.movimientos, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-movimiento" data-id="${esc(m.id)}">Anular</button>` : ''}</td>
+      <td class="num${m.anulado ? ' anulado' : ''}">${monto(filtro ? parte(m, filtro) : m.tipo === 'egreso' ? -m.monto : m.monto, c.moneda)}</td>
+      <td class="row-actions">${anulables(m, d.movimientos, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-movimiento" data-id="${esc(m.id)}">Anular</button>` : ''}</td>
     </tr>`;
   return `
     ${botonVolver(d, '/caja')}
     ${encabezado(esc(c.nombre), `${esc(tipoCuenta(c.tipo))}${c.activa ? '' : ' · desactivada'}`, botones(d, perfil, c))}
     <div class="stat-grid"><div class="stat-tile" id="cajaSaldo"><div class="stat-value tnum">${money(saldoCuenta(d.movimientos, c.id), c.moneda)}</div><div class="stat-label">Saldo</div></div></div>
-    <div class="section-title" style="margin-bottom:8px;">Saldo por titular</div>
-    <div class="table-wrap" id="cajaTitulares" style="margin-bottom:22px;">${filas.length
+    <div class="section-title mb-8">Saldo por titular</div>
+    <div class="table-wrap mb-22" id="cajaTitulares">${filas.length
       ? `<table><thead><tr><th>Titular</th><th class="num">Monto</th></tr></thead><tbody>${filas.map((f) => `<tr><td>${linkRuta(rutaTitular(d, f.titular), titular(f.titular))}</td><td class="num">${monto(f.monto, c.moneda)}</td></tr>`).join('')}</tbody></table>`
-      : vacio('No hay saldos para mostrar')}</div>
-    <div class="section-title" style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Movimientos de
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button>
-      <b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
-      <label class="orden-wrap" style="margin-left:auto;"><span>Titular</span>
+      : vacio('No hay saldos para mostrar', 'Aparecen con el primer movimiento de la cuenta.')}</div>
+    <div class="section-title fila envuelve al-centro mb-8">Movimientos de
+      ${elegirMes(periodo)}
+      <label class="orden-wrap al-borde"><span>Titular</span>
         <select id="cajaFiltro" data-filtro="t"><option value="">Todos</option>${elegibles.map((t) => `<option value="${esc(t)}" ${t === filtro ? 'selected' : ''}>${esc(titular(t))}</option>`).join('')}</select>
       </label>
     </div>
     <div class="table-wrap" id="cajaMovimientos">${movs.length
       ? `<table><thead><tr><th>Fecha</th><th>Detalle</th><th class="num">${filtro ? 'Parte de ' + esc(titular(filtro)) : 'Monto'}</th><th></th></tr></thead><tbody>${movs.map(filaMov).join('')}</tbody></table>`
-      : vacio('No hay movimientos en ' + periodoLabel(periodo))}</div>`;
+      : vacio('No hay movimientos en ' + periodoLabel(periodo), 'Mirá otro mes con las flechas.')}</div>`;
 }
 
 export function vista({ d, perfil, id, params }) {
-  if (d.errorCuentas || d.errorMovimientos) return encabezado('Caja y bancos', '') + vacio('No se pudo leer la caja', 'Revisá la conexión y volvé a entrar.');
-  if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return encabezado('Caja y bancos', '') + '<div class="empty-state">Cargando…</div>';
+  if (d.errorCuentas || d.errorMovimientos) return encabezado('Caja y bancos', '') + noSeLeyo('No se pudo leer la caja');
+  if (!d.cuentasListas || d.movimientosDe !== 'caja' || !d.movimientos) return encabezado('Caja y bancos', '') + CARGANDO;
   if (!id) return lista(d, perfil, params.get('p') || periodoActual());
   const c = cuentasVisibles(d.cuentas, perfil).find((x) => x.id === id);
-  if (!c) return botonVolver(d, '/caja') + encabezado('Caja y bancos', '') + vacio('No se encontró la cuenta');
+  if (!c) return botonVolver(d, '/caja') + encabezado('Caja y bancos', '') + vacio('No se encontró la cuenta', 'Elegila en la lista de Caja y bancos.');
   return detalle(d, perfil, c, params.get('p') || periodoActual(), params.get('t'));
 }
 

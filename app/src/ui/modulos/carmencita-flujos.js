@@ -12,6 +12,7 @@ import { aviso, confirmar, intentar } from '../base.js';
 import { botonVolver, textoVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { volverA } from '../historial.js';
+import { vacia } from '../piezas.js';
 
 const FLUJOS = '/carmencita?t=flujos';
 
@@ -38,8 +39,7 @@ const cuandoArranca = (f) => {
 // ---------- lista ----------
 function lista(d) {
   if (!d.caruFlujos.length) {
-    return `<div class="empty-state">${icon('carmencita')}<div class="empty-state-title">Todavía no hay flujos cargados</div><div>Son los ${FLUJOS_V1.length} de la versión 1. Elegís quién se ocupa de cada uno.</div></div>
-      <div style="text-align:center;"><button class="btn btn-primary" data-accion="car-flujos">Cargar los flujos</button></div>`;
+    return vacia('carmencita', 'Todavía no hay flujos cargados', `Son los ${FLUJOS_V1.length} de la versión 1. Elegís quién se ocupa de cada uno.`, '<button class="btn btn-primary" data-accion="car-flujos">Cargar los flujos</button>');
   }
   const filas = [...d.caruFlujos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((f) => `<tr>
     <td class="cell-title">${esc(f.nombre)}${f.soloAdmin ? ' <span class="badge badge-neutral">Solo administrador</span>' : ''}${f.descripcion ? `<span class="cell-sub">${esc(f.descripcion)}</span>` : ''}</td>
@@ -48,9 +48,9 @@ function lista(d) {
     <td><button class="btn btn-sm" data-nav="/carmencita?t=flujos&f=${esc(f.id)}">Editar</button></td></tr>`).join('');
   // la base que ya tenía cargado el flujo del día 1
   const viejo = d.caruFlujos.find((f) => actualizarAumentos(f));
-  const actualizarlo = !viejo ? '' : `<div class="note-banner" style="margin-bottom:12px;">${icon('alert')}<div>Los aumentos ahora se preparan el día 25 para el mes siguiente. El flujo "${esc(viejo.nombre)}" todavía arranca el día 1.
+  const actualizarlo = !viejo ? '' : `<div class="note-banner mb-12">${icon('alert')}<div>Los aumentos ahora se preparan el día 25 para el mes siguiente. El flujo "${esc(viejo.nombre)}" todavía arranca el día 1.
     <button class="btn btn-sm btn-primary" data-accion="car-aumentos-25">Actualizar al día 25</button></div></div>`;
-  return `${actualizarlo}<button class="btn btn-primary" data-nav="/carmencita?t=flujos&f=nuevo" style="margin-bottom:12px;">Nuevo flujo</button>
+  return `${actualizarlo}<button class="btn btn-primary mb-12" data-nav="/carmencita?t=flujos&f=nuevo">Nuevo flujo</button>
     <div class="table-wrap" id="carFlujos"><table><thead><tr><th>Flujo</th><th>Cuándo arranca</th><th>Responsable</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
 }
 
@@ -195,11 +195,11 @@ function editor(d, b) {
     ${lista2('fe_frecuencia', 'frecuencia', 'Se repite', [['semanal', 'Cada semana'], ['mensual', 'Cada mes']], r?.frecuencia)}
     ${r?.frecuencia === 'semanal' ? lista2('fe_dia', 'dia', 'El día', DIAS.map((n, i) => [i + 1, n]), r.dia) : entrada('fe_dia', 'dia', 'El día del mes (1 a 28)', r?.dia, { tipo: 'number', extra: 'min="1" max="28"' })}`;
   const quien = responsableActual(f) || r?.responsable || ADMIN;
-  const errores = b.errores.length ? `<div class="note-banner" id="feErrores" style="margin-bottom:12px;">${icon('alert')}<div><b>No se guardó:</b><ul>${b.errores.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div></div>` : '';
+  const errores = b.errores.length ? `<div class="note-banner mb-12" id="feErrores">${icon('alert')}<div><b>No se guardó:</b><ul>${b.errores.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div></div>` : '';
   return `<button class="back-link" data-accion="fe-cancelar">${icon('back')}${esc(textoVolver(d, FLUJOS))}</button>
     <h2 class="section-title car-titulo">${b.id === 'nuevo' ? 'Nuevo flujo' : `Editar "${esc(f.nombre)}"`}</h2>
-    ${fijo ? `<div class="note-banner info" style="margin-bottom:12px;">${icon('alert')}<div>Este flujo arranca desde la app: acá solo se editan sus pasos.</div></div>` : ''}
-    <div class="card card-pad" style="margin-bottom:14px;">
+    ${fijo ? `<div class="note-banner info mb-12">${icon('alert')}<div>Este flujo arranca desde la app: acá solo se editan sus pasos.</div></div>` : ''}
+    <div class="card card-pad mb-14">
       <div class="form-grid">
         ${entrada('fe_nombre', 'nombre', 'Nombre', f.nombre, { extra: des })}
         ${entrada('fe_descripcion', 'descripcion', 'Descripción', f.descripcion, { extra: des })}
@@ -214,7 +214,7 @@ function editor(d, b) {
     </div>
     ${f.pasos.map((p, i) => tarjetaPaso(d, f, p, i, b.abierto === p.id)).join('')}
     ${boton('fe-paso', 'Agregar paso', {}, '', f.pasos.length >= MAX_PASOS ? 'disabled' : '')}
-    <div class="cell-sub" style="margin:12px 0;">Los casos ya arrancados siguen con los pasos que tenían.</div>
+    <div class="cell-sub mt-12 mb-12">Los casos ya arrancados siguen con los pasos que tenían.</div>
     ${errores}
     <div class="car-botones">${boton('fe-guardar', 'Guardar', {}, 'btn-primary', b.guardando ? 'disabled' : '')}${boton('fe-cancelar', 'Cancelar')}</div>`;
 }
@@ -224,7 +224,7 @@ export function vistaFlujos(d, params) {
   actual = null;
   if (!id) return lista(d);
   const b = borradorDe(d, id);
-  if (!b) return `${botonVolver(d, FLUJOS)}<div class="empty-state">Ese flujo no existe.</div>`;
+  if (!b) return `${botonVolver(d, FLUJOS)}${vacia('carmencita', 'Ese flujo no existe', 'Elegí uno de la lista de flujos.')}`;
   actual = b;
   return `<div id="carEditor">${editor(d, b)}</div>`;
 }

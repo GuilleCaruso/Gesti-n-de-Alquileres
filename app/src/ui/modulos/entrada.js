@@ -33,12 +33,13 @@ import {
   leerContextoConfirmacion,
 } from '../../services/entradas.js';
 import { datos } from '../../services/datos.js';
-import { abrirModal, aviso, cerrarModal, hoyIso, lupa, perfilEnUso } from '../base.js';
+import { abrirModal, aviso, cerrarModal, hoyIso, perfilEnUso } from '../base.js';
 import { ponerFecha, prepararCampos } from '../campos.js';
 import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { avisoDniHtml, badgeEstadoEntrada, tablaDiffHtml, vistaAsistenteHtml } from './entrada-pasos.js';
 import { cambiarDireccion, navegar } from '../historial.js';
+import { CARGANDO, buscadorLista, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 let actual = null;
 let persistirActivo = null;
@@ -75,12 +76,12 @@ export function confirmarSalidaEntrada(alSalir) {
   capa.className = 'modal-overlay capa-salida show';
   capa.id = 'capaSalidaEntrada';
   capa.innerHTML = `<div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="entSalirTitulo">
-    <div class="section-title" id="entSalirTitulo" style="margin-bottom:10px;">Tenés cambios sin guardar</div>
-    <div style="margin-bottom:12px;">${esEnviada
+    <div class="section-title mb-10" id="entSalirTitulo">Tenés cambios sin guardar</div>
+    <div class="mb-12">${esEnviada
       ? 'Esta entrada está enviada para confirmar. Si guardás los cambios, vuelve a borrador y habrá que enviarla de nuevo.'
       : 'Si salís ahora sin guardar, se pierden los cambios que escribiste.'}</div>
-    ${conConflicto ? '<div class="cell-sub" style="margin-bottom:12px; color:var(--danger-600);">Otra persona modificó esta entrada: no se puede guardar sobre sus cambios.</div>' : ''}
-    <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:18px;">
+    ${conConflicto ? '<div class="cell-sub mb-12 t-danger">Otra persona modificó esta entrada: no se puede guardar sobre sus cambios.</div>' : ''}
+    <div class="mt-18 fila envuelve al-final">
       <button type="button" class="btn" id="entSalirQuedar">Quedarse</button>
       <button type="button" class="btn btn-ghost btn-danger" id="entSalirDescartar">Salir sin guardar</button>
       <button type="button" class="btn btn-primary" id="entSalirGuardar" ${conConflicto ? 'disabled' : ''}>Guardar borrador</button>
@@ -126,8 +127,8 @@ const parsearNum = (v) => {
 
 // ---------- vista lista (#/entrada) ----------
 function vistaLista(d, params) {
-  if (d.errorEntradas) return `<div class="page-head"><div><h1 class="page-title">Entrada</h1></div></div><div class="empty-state">No se pudieron leer las entradas. Revisá la conexión y volvé a entrar.</div>`;
-  if (!d.entradas) return `<div class="page-head"><div><h1 class="page-title">Entrada</h1></div></div><div class="empty-state">Cargando…</div>`;
+  if (d.errorEntradas) return `${encabezado('Entrada')}${noSeLeyo('No se pudieron leer las entradas')}`;
+  if (!d.entradas) return `${encabezado('Entrada')}${CARGANDO}`;
 
   const filtro = params.get('filtro') || 'activas';
   const q = params.get('q') || '';
@@ -179,17 +180,14 @@ function vistaLista(d, params) {
   }).join('');
 
   return `
-    <div class="page-head">
-      <div><h1 class="page-title">Entrada</h1><div class="page-sub">Carga completa de alquileres nuevos (${lista.length} ${lista.length === 1 ? 'entrada' : 'entradas'})</div></div>
-      <button type="button" class="btn btn-primary" data-nav="/entrada/nueva">${icon('plus')}Nueva entrada</button>
-    </div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroEntradas" placeholder="Buscar dirección, N°, inquilino, propietario..." value="${esc(q)}"></div>
+    ${encabezado('Entrada', `Carga completa de alquileres nuevos (${lista.length} ${lista.length === 1 ? 'entrada' : 'entradas'})`, `<button type="button" class="btn btn-primary" data-nav="/entrada/nueva">${icon('plus')}Nueva entrada</button>`)}
+    <div class="filtros">
+      ${buscadorLista('filtroEntradas', 'Buscar dirección, N°, inquilino, propietario...', params)}
       <div class="pill-row">${pills}</div>
     </div>
     <div class="table-wrap">${lista.length
       ? `<table><thead><tr><th>Propiedad</th><th>Inquilino</th><th>N°</th><th>Estado</th><th>Último cambio</th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('doc')}<div class="empty-state-title">${todas.length ? 'No hay entradas en este filtro' : 'Todavía no hay entradas cargadas'}</div></div>`}</div>`;
+      : (todas.length ? vacia('doc', 'No hay entradas en este filtro', 'Elegí otro filtro o borrá lo que escribiste en el buscador.') : vacia('doc', 'Todavía no hay entradas cargadas', 'Empezá una con <b>Nueva entrada</b>.'))}</div>`;
 }
 
 // ---------- vista asistente (#/entrada/nueva o #/entrada/<id>) ----------
@@ -221,12 +219,12 @@ export function vista({ d, perfil, id, params }) {
     return vistaAsistenteHtml(actual, null, d, perfil);
   }
 
-  if (d.errorEntradas) return `${botonVolver(d, '/entrada')}<div class="empty-state">No se pudo leer la entrada. Revisá la conexión e intentá de nuevo.</div>`;
-  if (!d.entradas) return `${botonVolver(d, '/entrada')}<div class="empty-state">Cargando…</div>`;
+  if (d.errorEntradas) return `${botonVolver(d, '/entrada')}${noSeLeyo('No se pudo leer la entrada')}`;
+  if (!d.entradas) return `${botonVolver(d, '/entrada')}${CARGANDO}`;
   const docSrv = d.entradas.find((x) => x.id === id);
   if (!docSrv) {
     actual = null;
-    return `${botonVolver(d, '/entrada')}<div class="empty-state">Entrada no encontrada</div>`;
+    return `${botonVolver(d, '/entrada')}${vacia('doc', 'Entrada no encontrada', 'Puede que se haya borrado. Buscala en la lista de entradas.')}`;
   }
 
   if (!actual || actual.id !== id) {
@@ -593,10 +591,10 @@ export function montar({ d, perfil, id }) {
   function modalDevolver() {
     if (!esAdmin(perfil) || actual.guardando || actual.conflicto) return;
     const box = abrirModal(`
-      <div class="section-title" style="margin-bottom:6px;">Devolver entrada a borrador</div>
-      <div class="page-sub" style="margin-bottom:12px;">Explicá qué falta corregir para que el equipo lo vea al abrirla.</div>
+      <div class="section-title mb-6">Devolver entrada a borrador</div>
+      <div class="page-sub mb-12">Explicá qué falta corregir para que el equipo lo vea al abrirla.</div>
       <div class="field"><label for="entDevTexto">Comentario *</label><textarea id="entDevTexto" rows="3" placeholder="Ej: Revisar el DNI del garante y confirmar el monto de expensas"></textarea></div>
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;">
+      <div class="mt-16 fila al-final envuelve">
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="button" class="btn btn-primary" id="entDevOk">Devolver</button>
       </div>`);
@@ -640,10 +638,10 @@ export function montar({ d, perfil, id }) {
       return;
     }
     const box = abrirModal(`
-      <div class="section-title" style="margin-bottom:6px;">Descartar entrada</div>
-      <div class="page-sub" style="margin-bottom:12px;">La entrada no se borra: queda marcada como descartada con el motivo.</div>
+      <div class="section-title mb-6">Descartar entrada</div>
+      <div class="page-sub mb-12">La entrada no se borra: queda marcada como descartada con el motivo.</div>
       <div class="field"><label for="entDescMotivo">Motivo *</label><textarea id="entDescMotivo" rows="3" placeholder="Ej: Se cayó la operación antes de firmar"></textarea></div>
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;">
+      <div class="mt-16 fila al-final envuelve">
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="button" class="btn btn-primary" id="entDescOk">Descartar</button>
       </div>`);
@@ -708,10 +706,10 @@ export function montar({ d, perfil, id }) {
       }
       repintar();
       abrirModal(`
-        <div class="section-title" style="margin-bottom:8px;">No se puede confirmar todavía</div>
-        <div class="page-sub" style="margin-bottom:10px;">Al revisar contra el servidor aparecieron estos problemas:</div>
-        <ul class="ent-lista-falta" style="margin-bottom:16px;">${errores.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
-        <div style="display:flex; justify-content:flex-end;"><button type="button" class="btn btn-primary" data-cerrar>Entendido</button></div>`);
+        <div class="section-title mb-8">No se puede confirmar todavía</div>
+        <div class="page-sub mb-10">Al revisar contra el servidor aparecieron estos problemas:</div>
+        <ul class="ent-lista-falta mb-16">${errores.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+        <div class="envuelve fila al-final"><button type="button" class="btn btn-primary" data-cerrar>Entendido</button></div>`);
       return;
     }
 
@@ -720,16 +718,16 @@ export function montar({ d, perfil, id }) {
     const nuevasPersonas = [b.propietario, ...(b.inquilinos || []), ...(b.garantes || [])].filter((x) => x.modo === 'nueva').length;
     const c = b.condiciones;
     const box = abrirModal(`
-      <div class="section-title" style="margin-bottom:6px;">Confirmar y crear alquiler</div>
-      <div class="page-sub" style="margin-bottom:12px;">Se va a crear todo en un solo lote (propiedad, personas y contrato N° <b>${esc(c.numero)}</b>).</div>
-      <div class="kv-grid" style="margin-bottom:12px;">
+      <div class="section-title mb-6">Confirmar y crear alquiler</div>
+      <div class="page-sub mb-12">Se va a crear todo en un solo lote (propiedad, personas y contrato N° <b>${esc(c.numero)}</b>).</div>
+      <div class="kv-grid mb-12">
         <div class="kv"><div class="kv-label">Propiedad</div><div class="kv-value">${esc(b.propiedad.datos?.direccion || '—')} (${b.propiedad.modo === 'nueva' ? 'se crea' : 'existente'})</div></div>
         <div class="kv"><div class="kv-label">Contrato</div><div class="kv-value">N° ${esc(c.numero)} · ${money(c.alquiler, c.moneda)}</div></div>
         <div class="kv"><div class="kv-label">Personas nuevas</div><div class="kv-value">${nuevasPersonas}</div></div>
         <div class="kv"><div class="kv-label">Garantes</div><div class="kv-value">${(b.garantes || []).length}</div></div>
       </div>
-      ${diffsFrescos.length ? `<div class="divider"></div><div class="section-title" style="margin-bottom:8px;">Cambios en datos existentes (antes y después)</div>${tablaDiffHtml(diffsFrescos)}` : ''}
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">
+      ${diffsFrescos.length ? `<div class="divider"></div><div class="section-title mb-8">Cambios en datos existentes (antes y después)</div>${tablaDiffHtml(diffsFrescos)}` : ''}
+      <div class="mt-18 fila al-final envuelve">
         <button type="button" class="btn" data-cerrar>Cancelar</button>
         <button type="button" class="btn btn-primary" id="entConfirmarDefBtn">Confirmar definitivamente</button>
       </div>`, true);

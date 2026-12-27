@@ -11,13 +11,13 @@ import { aviso, campo, confirmar, docFoot, docHead, hoyIso, imprimir } from '../
 import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { navegar } from '../historial.js';
+import { CARGANDO, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const ESTADOS = [['activo', 'Activos', 'badge-info', 'Activo'], ['inactivo', 'Inactivos', 'badge-neutral', 'Inactivo'], ['convertido', 'Convertidos', 'badge-ok', 'Convertido']];
 const ORIGEN = { tasacion: 'Tasación', manual: 'A mano' };
 const CASO = { abierto: 'Abierto', cerrado: 'Terminado', cancelado: 'Cancelado' };
 const insignia = (e) => { const x = ESTADOS.find(([k]) => k === e); return `<span class="badge ${x?.[2] || 'badge-neutral'}">${x?.[3] || esc(e)}</span>`; };
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('carmencita')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
-const CARGANDO = '<div class="empty-state">Cargando…</div>';
+const vacio = (...que) => vacia('carmencita', ...que);
 const contactoDe = (f) => [f.contacto?.nombre, f.contacto?.telefono].filter(Boolean).join(' · ') || '—';
 const fechaHora = (m) => fechaHoraArgentina(m) || 'recién';
 export const botonPlanilla = (casoId, clase = 'btn-ghost') => `<button class="btn btn-sm ${clase}" data-accion="car-planilla" data-id="${esc(casoId)}">${icon('doc')}Imprimir planilla de visita</button>`;
@@ -29,7 +29,7 @@ function lista(d, params) {
   const pills = ESTADOS.map(([k, l]) => `<button class="pill ${estado === k ? 'active' : ''}" data-param="estado" data-valor="${k}">${l} (${cuantos(k)})</button>`).join('');
   const filas = d.caruLeads.filter((f) => f.estado === estado).sort((a, b) => String(a.direccion).localeCompare(String(b.direccion), 'es'))
     .map((f) => `<tr class="clickable" data-nav="/carmencita?t=ventas&l=${esc(f.id)}"><td class="cell-title">${esc(f.direccion)}</td><td>${esc(contactoDe(f))}</td><td>${esc(ORIGEN[f.origen] || f.origen)}</td><td>${esc(f.motivo || '—')}</td><td>${insignia(f.estado)}</td></tr>`).join('');
-  return `<div class="pill-row" style="margin-bottom:14px;">${pills}</div><div class="table-wrap" id="carVentas">${filas
+  return `<div class="pill-row mb-14">${pills}</div><div class="table-wrap" id="carVentas">${filas
     ? `<table><thead><tr><th>Dirección</th><th>Contacto</th><th>Origen</th><th>Motivo</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
     : vacio('No hay fichas acá', 'Se crean solas al cargar el Pedido de una tasación.')}</div>`;
 }
@@ -37,9 +37,9 @@ function lista(d, params) {
 function ficha(d, id) {
   const volver = botonVolver(d, '/carmencita?t=ventas');
   const f = d.caruLeads.find((x) => x.id === id);
-  if (!f) return volver + vacio('Esa ficha no existe');
+  if (!f) return volver + vacio('Esa ficha no existe', 'Buscala en la lista de Ventas.');
   const x = d.caruFicha;
-  if (x?.error || d.errorEquipo) return volver + vacio('No se pudo abrir la ficha', 'Revisá la conexión y volvé a entrar.');
+  if (x?.error || d.errorEquipo) return volver + noSeLeyo('No se pudo abrir la ficha');
   if (!x || x.id !== id || !x.casos || !x.notas || !d.equipoListo) return volver + CARGANDO;
   const ms = (c) => (c.creadoEn || c.en)?.toMillis?.() ?? Date.now();
   const casos = [...x.casos].sort((a, b) => ms(b) - ms(a)).map((c) => `<div class="car-evento"><span class="cell-sub tnum">${fechaHora(c.creadoEn)}</span><span><b>${esc(c.titulo)}</b> · ${CASO[c.estado] || esc(c.estado)}${c.resultado ? ': ' + esc(c.resultado) : ''}</span>
@@ -49,20 +49,19 @@ function ficha(d, id) {
   const nombre = (uid) => d.equipo.find((u) => u.uid === uid)?.nombre || '—';
   const notas = [...x.notas].sort((a, b) => ms(a) - ms(b)).map((n) => `<div class="car-evento"><span class="cell-sub tnum">${fechaHora(n.en)} · ${esc(nombre(n.por))}</span><span>${esc(n.texto)}</span></div>`).join('');
   return `${volver}
-    <div class="page-head"><div><h1 class="page-title">${esc(f.direccion)}</h1><div class="page-sub">${insignia(f.estado)}</div></div>
-      ${f.estado !== 'activo' ? `<button class="btn btn-primary" data-accion="car-reactivar" data-id="${esc(f.id)}">Reactivar y tasar de nuevo</button>` : ''}</div>
+    ${encabezado(esc(f.direccion), insignia(f.estado), f.estado !== 'activo' ? `<button class="btn btn-primary" data-accion="car-reactivar" data-id="${esc(f.id)}">Reactivar y tasar de nuevo</button>` : '')}
     <div class="card card-pad" id="carFicha"><div class="car-evento"><span class="cell-sub">Contacto</span><span>${esc(contactoDe(f))}</span></div>
       <div class="car-evento"><span class="cell-sub">Origen</span><span>${esc(ORIGEN[f.origen] || f.origen)}</span></div>
       <div class="car-evento"><span class="cell-sub">Motivo</span><span>${esc(f.motivo || '—')}</span></div></div>
     <h2 class="section-title car-titulo">Casos</h2><div class="card card-pad" id="carFichaCasos">${casos}${ocultos || ''}${casos || ocultos ? '' : '<span class="cell-sub">Sin casos.</span>'}</div>
     <h2 class="section-title car-titulo">Notas</h2><div class="card card-pad" id="carFichaNotas">${notas || '<span class="cell-sub">Todavía no hay notas.</span>'}
-      <div class="car-botones" style="margin-top:12px;"><input type="text" id="carNota" maxlength="500" aria-label="Nota" placeholder="Anotá lo que haya que recordar" style="flex:1; min-width:200px;">
+      <div class="car-botones mt-12"><input type="text" id="carNota" maxlength="500" aria-label="Nota" placeholder="Anotá lo que haya que recordar" style="flex:1; min-width:200px;">
       <button class="btn btn-sm btn-primary" data-accion="car-nota" data-id="${esc(f.id)}">Agregar nota</button></div></div>`;
 }
 
 // El panel lateral: las fichas en una lista corta, los activos primero.
 export function ventasPanel(d) {
-  if (d.errorCaruLeads) return vacio('No se pudo leer la memoria de ventas', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorCaruLeads) return noSeLeyo('No se pudo leer la memoria de ventas');
   if (!d.caruLeads) return CARGANDO;
   const orden = (f) => ESTADOS.findIndex(([k]) => k === f.estado);
   const filas = [...d.caruLeads].sort((a, b) => orden(a) - orden(b) || String(a.direccion).localeCompare(String(b.direccion), 'es'))
@@ -71,7 +70,7 @@ export function ventasPanel(d) {
 }
 
 export function vistaVentas(d, params) {
-  if (d.errorCaruLeads) return vacio('No se pudo leer la memoria de ventas', 'Revisá la conexión y volvé a entrar.');
+  if (d.errorCaruLeads) return noSeLeyo('No se pudo leer la memoria de ventas');
   if (!d.caruLeads) return CARGANDO;
   const id = params.get('l');
   return id ? ficha(d, id) : lista(d, params);

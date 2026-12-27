@@ -6,7 +6,7 @@ import { TIPOS_PROPIEDAD } from '../../domain/entrada.js';
 import { pendienteActualizacion } from '../../domain/negocio.js';
 import { borrar, guardar, propiedadConArreglos, tieneGastos } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, lupa, marcarConDatos, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
 import { comboPersona, elegirPersona } from '../campos.js';
 import { botonVolver, linkContrato, linkPersona, linkPropiedad, linkPropietario } from '../enlaces.js';
 import { icon } from '../icons.js';
@@ -17,6 +17,7 @@ import { botonHistorial } from './historial-alquiler.js';
 import { serviciosFichaHtml } from './servicios.js';
 import { boletasServiciosHtml } from './cierre.js';
 import { navegar } from '../historial.js';
+import { CARGANDO, SIN_RESULTADOS, buscadorLista, encabezado, vacia } from '../piezas.js';
 
 const TIPOS = TIPOS_PROPIEDAD;
 const ESTADOS_MANUALES = ['Disponible', 'Reservada', 'En mantenimiento', 'Baja'];
@@ -58,23 +59,20 @@ export function vista({ d, params }) {
   const pills = [['todas', 'Todas'], ['alquiladas', 'Alquiladas'], ['disponibles', 'Disponibles']]
     .map(([k, l]) => `<button class="pill ${filtro === k ? 'active' : ''}" data-param="filtro" data-valor="${k}">${l}</button>`).join('');
   return `
-    <div class="page-head">
-      <div><h1 class="page-title">Propiedades</h1><div class="page-sub">${lista.length} de ${d.propiedades.length} propiedades</div></div>
-      <button class="btn btn-primary" data-accion="nueva-propiedad">${icon('plus')}Nueva propiedad</button>
-    </div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:16px;">
-      <div class="search-wrap" style="max-width:340px;">${lupa}<input class="search-input" data-filtro="q" id="filtroPropiedades" placeholder="Buscar dirección, propietario, inquilino..." value="${esc(params.get('q') || '')}"></div>
+    ${encabezado('Propiedades', `${lista.length} de ${d.propiedades.length} propiedades`, `<button class="btn btn-primary" data-accion="nueva-propiedad">${icon('plus')}Nueva propiedad</button>`)}
+    <div class="filtros">
+      ${buscadorLista('filtroPropiedades', 'Buscar dirección, propietario, inquilino...', params)}
       <div class="pill-row">${pills}</div>
       ${selectorOrden(ORDENES, orden)}
     </div>
     <div class="table-wrap">${lista.length
       ? `<table><thead><tr><th>Propiedad</th><th>Propietario</th><th>Inquilino</th><th class="num">Alquiler</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>`
-      : `<div class="empty-state">${icon('propiedades')}<div class="empty-state-title">${d.propiedades.length ? 'No encontramos propiedades' : 'Todavía no hay propiedades cargadas'}</div></div>`}</div>`;
+      : (d.propiedades.length ? vacia('propiedades', 'No encontramos propiedades', SIN_RESULTADOS) : vacia('propiedades', 'Todavía no hay propiedades cargadas', 'Cargá la primera con <b>Nueva propiedad</b>.'))}</div>`;
 }
 
 export function vistaFicha({ d, id, params }) {
   const pr = d.propiedades.find((x) => x.id === id);
-  if (!pr) return `${d.listo ? botonVolver(d, '/propiedades') : ''}<div class="empty-state">${icon('propiedades')}<div class="empty-state-title">${d.listo ? 'Propiedad no encontrada' : 'Cargando…'}</div></div>`;
+  if (!pr) return d.listo ? botonVolver(d, '/propiedades') + vacia('propiedades', 'Propiedad no encontrada', 'Puede que se haya borrado. Buscala en la lista de propiedades.') : CARGANDO;
   const tab = params.get('tab') || 'info';
   const P = (pid) => d.personas.find((x) => x.id === pid);
   const owner = P(pr.ownerId);
@@ -98,11 +96,11 @@ export function vistaFicha({ d, id, params }) {
       ${kv('Inquilino actual', vigente ? linkPersona(d, vigente.tenantId) : '—')}
       ${kv('Cuenta de gas', esc(pr.nroGas || '—'))}${kv('Cuenta de luz', esc(pr.nroLuz || '—'))}
       ${kv('Cuenta de agua', esc(pr.nroAgua || '—'))}${kv('Partida municipal', esc(pr.nroMunicipal || '—'))}
-    </div>${serviciosFichaHtml(pr)}${boletasServiciosHtml(d, pr)}${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div style="margin-top:4px; white-space:pre-line;">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div style="margin-top:4px;">${esc(pr.obs)}</div>` : ''}`;
+    </div>${serviciosFichaHtml(pr)}${boletasServiciosHtml(d, pr)}${pr.descripcionContrato ? `<div class="divider"></div><div class="kv-label">Descripción para el contrato</div><div class="renglones mt-4">${esc(pr.descripcionContrato)}</div>` : ''}${pr.instalaciones ? `<div class="divider"></div><div class="kv-label">Instalaciones</div><div class="renglones mt-4">${esc(pr.instalaciones)}</div>` : ''}${pr.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div class="mt-4">${esc(pr.obs)}</div>` : ''}`;
   } else if (tab === 'contrato') {
-    const listaAnteriores = !anteriores.length ? '' : `<details class="boletas-hist" style="margin-top:16px;" ${vigente ? '' : 'open'}>
+    const listaAnteriores = !anteriores.length ? '' : `<details class="boletas-hist mt-16" ${vigente ? '' : 'open'}>
       <summary>Contratos finalizados (${anteriores.length})</summary>
-      <div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Período</th><th>Estado</th><th></th></tr></thead><tbody>
+      <div class="table-wrap mt-10"><table><thead><tr><th>N°</th><th>Inquilino</th><th>Período</th><th>Estado</th><th></th></tr></thead><tbody>
         ${anteriores.map((x) => `<tr>
           <td class="cell-title tnum">${linkContrato(d, x)}</td>
           <td>${linkPersona(d, x.tenantId)}</td>
@@ -117,15 +115,14 @@ export function vistaFicha({ d, id, params }) {
       </tbody></table></div>
     </details>`;
     if (elegido && elegido.estado !== 'Activo') {
-      body = `<div style="margin-bottom:12px;"><button class="btn btn-sm btn-ghost" data-nav="/propiedades/${esc(pr.id)}?tab=contrato">${icon('back')}${vigente ? 'Volver al contrato vigente' : 'Volver'}</button></div>${fichaContratoHtml(d, elegido)}`;
+      body = `<div class="mb-12"><button class="btn btn-sm btn-ghost" data-nav="/propiedades/${esc(pr.id)}?tab=contrato">${icon('back')}${vigente ? 'Volver al contrato vigente' : 'Volver'}</button></div>${fichaContratoHtml(d, elegido)}`;
     } else if (vigente) {
       body = fichaContratoHtml(d, vigente) + listaAnteriores;
     } else {
-      body = `<div class="empty-state">${icon('contratos')}<div class="empty-state-title">Sin contrato vigente</div>
-         <button class="btn btn-primary" style="margin-top:12px;" data-accion="nuevo-contrato" data-propiedad="${esc(pr.id)}">${icon('plus')}Nuevo contrato para esta propiedad</button></div>${listaAnteriores}`;
+      body = vacia('contratos', 'Sin contrato vigente', '', `<button class="btn btn-primary" data-accion="nuevo-contrato" data-propiedad="${esc(pr.id)}">${icon('plus')}Nuevo contrato para esta propiedad</button>`) + listaAnteriores;
     }
   } else if (tab === 'cobros') {
-    body = c ? cobrosContratoHtml(d, c) : `<div class="empty-state">${icon('cobranzas')}<div class="empty-state-title">Sin contrato vigente</div></div>`;
+    body = c ? cobrosContratoHtml(d, c) : vacia('cobranzas', 'Sin contrato vigente', 'Los cobros aparecen cuando la propiedad tiene un contrato activo.');
   }
   const tabs = [['info', 'Información'], ['contrato', 'Contrato'], ['cobros', 'Cobros y recibos']];
   return `
@@ -133,7 +130,7 @@ export function vistaFicha({ d, id, params }) {
     <div class="ficha-head">
       <div><div class="ficha-id">PROPIEDAD</div><div class="ficha-title">${esc(pr.tipo)} — ${esc(pr.direccion)}</div>
         <div class="ficha-meta">${esc(pr.localidad)} · ${badgeEstado(estado)}</div></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div class="fila envuelve">
         <button class="btn" data-accion="editar-propiedad" data-id="${esc(pr.id)}">Editar propiedad</button>
         ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-propiedad" data-id="${esc(pr.id)}">Borrar</button>` : ''}
       </div>
@@ -148,15 +145,15 @@ export function propiedadModal(d, id, alGuardar) {
   // en una propiedad ya creada, el propietario lo cambia solo el administrador
   const reservado = !!id && !esAdmin(perfilEnUso());
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:14px;">${id ? 'Editar propiedad' : 'Nueva propiedad'}</div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="section-title mb-14">${id ? 'Editar propiedad' : 'Nueva propiedad'}</div>
+    <div class="form-grid mb-12">
       <div class="field"><label for="prTipo">Tipo</label><select id="prTipo">${TIPOS.map((t) => `<option ${t === pr.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field"><label for="prEstado">Estado</label>${alquilada ? '<input value="Alquilada (tiene contrato vigente)" disabled>' : `<select id="prEstado">${ESTADOS_MANUALES.map((t) => `<option ${t === pr.estado ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</div>
       <div class="field"><label for="prDir">Dirección</label><input id="prDir" value="${esc(pr.direccion || '')}" placeholder="Ej: Belgrano 1234, 1°B"></div>
       <div class="field"><label for="prLoc">Localidad</label><input id="prLoc" value="${esc(pr.localidad || '')}"></div>
       <div class="field"><label for="prPartido">Partido</label><input id="prPartido" value="${esc(pr.partido || '')}" placeholder="Ej: Moreno"></div>
-      <div class="field" style="grid-column:1/-1;"><label for="prOwnerBuscar">Propietario</label>
-        <div style="display:flex; gap:8px;">${comboPersona('prOwner', d.personas, pr.ownerId)}
+      <div class="field field-ancho"><label for="prOwnerBuscar">Propietario</label>
+        <div class="fila">${comboPersona('prOwner', d.personas, pr.ownerId)}
         <button class="btn" id="prNuevoOwner" type="button" ${reservado ? 'disabled' : ''}>${icon('plus')}Nuevo</button></div>${reservado ? '<span class="cell-sub">El propietario lo cambia el administrador.</span>' : ''}</div>
       <div class="field"><label for="prAmb">Ambientes</label><input type="number" id="prAmb" min="0" value="${pr.ambientes ?? ''}"></div>
       <div class="field"><label for="prDorm">Dormitorios</label><input type="number" id="prDorm" min="0" value="${pr.dormitorios ?? ''}"></div>
@@ -167,11 +164,11 @@ export function propiedadModal(d, id, alGuardar) {
       <div class="field"><label for="prAgua">Cuenta de agua</label><input id="prAgua" value="${esc(pr.nroAgua || '')}" placeholder="Opcional"></div>
       <div class="field"><label for="prMuni">Partida municipal</label><input id="prMuni" value="${esc(pr.nroMunicipal || '')}" placeholder="Opcional"></div>
     </div>
-    <div style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:12px;">
+    <div class="mb-12 fila aire envuelve">
       ${[['prCochera', 'Cochera', pr.cochera], ['prPatio', 'Patio', pr.patio], ['prTerraza', 'Terraza', pr.terraza], ['prBalcon', 'Balcón', pr.balcon]]
-        .map(([i, l, v]) => `<label style="display:flex; gap:7px; align-items:center; font-weight:600;"><input type="checkbox" id="${i}" ${v ? 'checked' : ''}> ${l}</label>`).join('')}
+        .map(([i, l, v]) => `<label class="fuerte fila al-centro"><input type="checkbox" id="${i}" ${v ? 'checked' : ''}> ${l}</label>`).join('')}
     </div>
-    <div class="form-grid" style="margin-bottom:12px;">
+    <div class="form-grid mb-12">
       <div class="field field-ancho"><label for="prDescContrato">Descripción para el contrato</label><textarea id="prDescContrato" rows="2" placeholder="Ej: un dúplex que consta en planta baja de living-comedor y cocina, y en planta alta de 2 dormitorios y baño">${esc(pr.descripcionContrato || '')}</textarea></div>
       <div class="field field-ancho"><label for="prInstalaciones">Instalaciones</label><textarea id="prInstalaciones" rows="2" placeholder="Ej: agua de motor, pozo negro, instalación de luz">${esc(pr.instalaciones || '')}</textarea></div>
       <div class="field field-ancho"><label for="prObs">Observaciones</label><input id="prObs" value="${esc(pr.obs || '')}" placeholder="Opcional"></div>

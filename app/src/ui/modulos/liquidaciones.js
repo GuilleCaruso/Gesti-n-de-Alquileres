@@ -29,10 +29,10 @@ const pagadoTexto = (l) => ((l.pagos || []).length ? MONEDAS.filter(([m]) => pen
 
 export function listaLiquidaciones(d, perfil, ownerId) {
   const lista = delPropietario(d, ownerId);
-  if (!lista.length) return '<div class="empty-state">Todavía no hay liquidaciones</div>';
+  if (!lista.length) return '<div class="empty-state chico">Todavía no hay liquidaciones. Se hacen con "Emitir liquidación".</div>';
   return `<table><thead><tr><th>Número</th><th>Fecha</th><th class="num">A pagar</th><th>Estado</th><th></th></tr></thead><tbody>${lista.map((l) => `<tr>
     <td>${linkLiquidacion(l)}</td><td class="tnum">${fdate(l.fecha)}</td><td class="num tnum">${importes(l)}</td><td>${esc(textoEstado(l, d.liquidaciones))}<div class="cell-sub">${l.estado === 'Pagada parcial' ? pagadoTexto(l) : ''}</div></td>
-    <td style="text-align:right;">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
+    <td class="row-actions">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
       puedePagar(l, d.liquidaciones, perfil) ? accion('pagar-liquidacion', l, 'Registrar pago') : ''}${
       puedeDeshacerPago(l, d.liquidaciones, perfil) ? accion('deshacer-pago', l, 'Deshacer pago') : ''}${
       puedeAnular(l, d.liquidaciones, perfil) ? accion('anular-liquidacion', l, 'Anular') : ''}</td></tr>`).join('')}</tbody></table>`;
@@ -108,7 +108,7 @@ const DESDE_LA_VISTA = [
 function verModal(d, perfil, l) {
   const acciones = DESDE_LA_VISTA.filter(([, , puede]) => puede(l, d.liquidaciones, perfil));
   const box = abrirModal(`<div class="doc doc-preview" id="lqVista">${liquidacionHtml(d, perfil, l)}</div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+    <div class="mt-16 fila envuelve al-final">
       ${acciones.map(([id, texto]) => `<button class="btn" id="${id}">${texto}</button>`).join('')}
       <button class="btn" data-cerrar>Cerrar</button>
       <button class="btn btn-primary" id="lqImprimir">Imprimir</button></div>`, true);
@@ -148,9 +148,9 @@ function previsualizar(perfil, ownerId) {
   try { armado = armarAhora(perfil, ownerId); } catch (e) { aviso(e.message); return; }
   const l = { id: armado.id, ...armado.liquidacion };
   const box = abrirModal(`
-    <div class="note-banner info" id="lqPrevia" style="margin-bottom:12px;"><div>Vista previa: no está emitida y no se guardó nada. A pagar: <b>${importes(l)}</b>.</div></div>
+    <div class="note-banner info mb-12" id="lqPrevia"><div>Vista previa: no está emitida y no se guardó nada. A pagar: <b>${importes(l)}</b>.</div></div>
     <div class="doc doc-preview" id="lqVista">${liquidacionHtml(conMovimientos(datos(), armado.nuevos), perfil, l)}</div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+    <div class="mt-16 fila envuelve al-final">
       <button class="btn" data-cerrar>Cerrar</button><button class="btn btn-primary" id="lqPrevEmitir">Emitir</button></div>`, true);
   box.querySelector('#lqPrevEmitir').onclick = () => emitir(perfil, ownerId);
 }
@@ -173,14 +173,14 @@ function emitir(perfil, ownerId) {
     return `Para ${esc(quien)}: ${nuevos === 1 ? '1 movimiento nuevo' : nuevos + ' movimientos nuevos'}.
       ${MONEDAS.filter(([m]) => hayEnMoneda(l, m)).map(([m]) => `<div>${renglonesImporte(l, m).map(([texto, monto]) => `${texto}: <b>${monto}</b>`).join(' · ')}</div>`).join('')}`;
   };
-  const casillas = disponibles.map((c) => `<label style="display:flex; gap:8px; align-items:flex-start; padding:3px 0;"><input type="checkbox" class="lqAdelanto" value="${esc(c.clave)}">
+  const casillas = disponibles.map((c) => `<label class="fila tilde"><input type="checkbox" class="lqAdelanto" value="${esc(c.clave)}">
     <span>${esc(nombreCompleto(datos().personas.find((x) => x.id === c.contrato.tenantId)))} – ${esc(periodoLabel(c.periodo))}: debe ${money(c.saldo, c.moneda)}, recibe <b>${money(c.recibe, c.moneda)}</b></span></label>`).join('');
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:10px;">Emitir liquidación ${esc(numeroTexto(numero))}</div>
-    <div id="lqResumen" style="margin-bottom:6px;">${resumen()}</div>
-    ${avisoOmitidos ? `<div class="note-banner" id="lqAdelantosAviso" style="margin:8px 0;"><div>${esc(avisoOmitidos)}</div></div>` : ''}
-    ${disponibles.length ? `<details id="lqAdelantos" style="margin:8px 0;"><summary style="cursor:pointer; font-weight:700;">Agregar alquileres sin cobrar (${disponibles.length})</summary>
-      <div style="max-height:190px; overflow-y:auto; margin-top:6px;">${casillas}</div>
+    <div class="section-title mb-10">Emitir liquidación ${esc(numeroTexto(numero))}</div>
+    <div id="lqResumen" class="mb-6">${resumen()}</div>
+    ${avisoOmitidos ? `<div class="note-banner mt-8 mb-8" id="lqAdelantosAviso"><div>${esc(avisoOmitidos)}</div></div>` : ''}
+    ${disponibles.length ? `<details id="lqAdelantos" class="mb-8 mt-8"><summary style="cursor:pointer; font-weight:700;">Agregar alquileres sin cobrar (${disponibles.length})</summary>
+      <div class="con-tope mt-6">${casillas}</div>
       <div class="page-sub">La plata la pone la inmobiliaria. Cuando el inquilino pague ese mes, vuelve a la inmobiliaria.</div></details>` : ''}
     <div class="page-sub">Emitir no paga nada: es el detalle para que el propietario lo firme.</div>
     ${botonesModal('Emitir', 'lqEmitir')}`);
@@ -238,7 +238,7 @@ function listos(id) {
 const controlHtml = (d, l) => {
   const real = diferenciaPendiente(l, d.liquidaciones, d.movimientos);
   const montos = (t) => MONEDAS.filter(([m]) => t[m] || pendiente(l)[m]).map(([m]) => exacto(t[m], m)).join(' · ');
-  return `<div class="page-sub" id="pgEmitida" style="margin-bottom:8px;">Emitida por…</div>${real ? `<div class="note-banner" id="pgAviso" style="margin-bottom:12px;">
+  return `<div class="page-sub mb-8" id="pgEmitida">Emitida por…</div>${real ? `<div class="note-banner mb-12" id="pgAviso">
     <div><b>Ojo: no coincide.</b> Según los movimientos, lo pendiente es ${montos(real)}; la liquidación dice ${montos(pendiente(l))}. Puede ser que se haya anulado algo después de emitirla. Revisala antes de pagar.</div></div>` : ''}`;
 };
 
@@ -263,15 +263,15 @@ function pagar(perfil, id) {
   const falta = MONEDAS.filter(([m]) => pendiente(l)[m] > 0).map(([m]) => exacto(pendiente(l)[m], m)).join(' · ');
   const res = esAdmin(perfil) ? resumenLiquidacion(l, d, { hoy: hoyIso() }) : null;
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:6px;">Pagar liquidación ${esc(numeroTexto(l.numero))}</div>
-    <div class="page-sub" id="pgPendiente" style="margin-bottom:${res ? '4px' : '12px'};">${esc(nombreDe(d, l.ownerId))} · pendiente ${falta}. Poné cuánto sale de cada cuenta.</div>
-    ${res ? `<div class="page-sub" id="pgResumenAlq" style="margin-bottom:10px;">${esc(res.textoCorto)}</div>` : ''}
+    <div class="section-title mb-6">Pagar liquidación ${esc(numeroTexto(l.numero))}</div>
+    <div class="page-sub mb-${res ? 4 : 12}" id="pgPendiente">${esc(nombreDe(d, l.ownerId))} · pendiente ${falta}. Poné cuánto sale de cada cuenta.</div>
+    ${res ? `<div class="page-sub mb-10" id="pgResumenAlq">${esc(res.textoCorto)}</div>` : ''}
     ${controlHtml(d, l)}
     <div class="field"><label for="pgFecha">Fecha del pago</label>${inputFecha('pgFecha', hoyIso())}</div>
-    <table id="pgCuentas" style="margin-top:10px;"><thead><tr><th>Cuenta</th><th class="num">Tiene de este propietario</th><th class="num">Pagar (sin puntos de miles)</th></tr></thead><tbody>
+    <table id="pgCuentas" class="mt-10"><thead><tr><th>Cuenta</th><th class="num">Tiene de este propietario</th><th class="num">Pagar (sin puntos de miles)</th></tr></thead><tbody>
     ${cuentas.map(({ cuenta, tiene }, i) => `<tr><td>${esc(cuenta.nombre)}</td>
       <td class="num tnum"><span class="solo-celular">Tiene de este propietario: </span>${exacto(tiene, cuenta.moneda || 'ARS')}${tiene > 0 ? ` <button class="btn btn-sm btn-ghost" data-usar="${i}">Usar</button>` : ''}</td>
-      <td class="num"><input type="number" min="0" step="0.01" id="pg_${esc(cuenta.id)}" aria-label="Pagar desde ${esc(cuenta.nombre)}" placeholder="Pagar" style="text-align:right;"></td></tr>`).join('')}
+      <td class="num"><input type="number" min="0" step="0.01" id="pg_${esc(cuenta.id)}" aria-label="Pagar desde ${esc(cuenta.nombre)}" placeholder="Pagar" class="der"></td></tr>`).join('')}
     </tbody></table>
     ${botonesModal('Continuar', 'pgOk')}`, true);
   ponerEmisor(box, l);
@@ -311,7 +311,7 @@ function resumenPago(perfil, id, dia, lineas) {
   const compensa = compensacionEntreCuentas(d.cuentas, armado.compensaciones.map((m) => m.data))
     .map((x) => `${nombreCuenta(d, perfil, x.de)} → ${nombreCuenta(d, perfil, x.a)}: ${exacto(x.monto, x.moneda)}`);
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:10px;">Confirmar el pago</div>
+    <div class="section-title mb-10">Confirmar el pago</div>
     <div id="pgResumen">Se le paga a ${esc(nombreDe(d, l.ownerId))}:<ul>${lineasTexto}</ul>La liquidación queda <b>${armado.cambios.estado}</b>.${compensa.length ? `<div class="page-sub">Se anota la compensación entre cuentas (no mueve plata): ${esc(compensa.join(' · '))}</div>` : ''}</div>
     ${controlHtml(d, l)}
     ${botonesModal('Registrar pago', 'pgConfirmar')}`);
@@ -402,18 +402,18 @@ function verResumen(d, perfil, id) {
         <div class="resliq-motivo">${esc(a.motivo)}</div>
       </div>`;
     }).join('')}</div>`
-    : '<div class="cell-sub" style="margin:8px 0;">Sin alquileres en esta liquidación.</div>';
+    : '<div class="cell-sub mt-8 mb-8">Sin alquileres en esta liquidación.</div>';
   const pieConceptos = res.conceptos.length
     ? `<div class="resliq-conceptos">${res.conceptos.map((c) => `<div class="resliq-concepto"><span>${esc(c.etiqueta)}</span><b class="tnum">${esc(exacto(c.monto, c.moneda))}</b></div>`).join('')}</div>`
     : '';
   abrirModal(`
     <div id="lqResumenModal">
-      <div class="section-title" style="margin-bottom:4px;">Resumen de liquidación ${esc(numeroTexto(l.numero))}</div>
-      <div class="page-sub" style="margin-bottom:12px;"><b>${esc(quien)}</b> · ${fdate(l.fecha)} · <span class="tnum">${esc(importeCab)}</span></div>
+      <div class="section-title mb-4">Resumen de liquidación ${esc(numeroTexto(l.numero))}</div>
+      <div class="page-sub mb-12"><b>${esc(quien)}</b> · ${fdate(l.fecha)} · <span class="tnum">${esc(importeCab)}</span></div>
       ${filasAlq}
       ${pieConceptos}
-      ${res.hayAfuera ? '<div class="cell-sub" style="margin-top:10px;">Lo que quedó afuera se calcula con los datos de hoy.</div>' : ''}
-      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+      ${res.hayAfuera ? '<div class="cell-sub mt-10">Lo que quedó afuera se calcula con los datos de hoy.</div>' : ''}
+      <div class="mt-16 fila envuelve al-final">
         <button class="btn" data-cerrar>Cerrar</button>
         <button class="btn" data-accion="ver-liquidacion" data-id="${esc(l.id)}">Ver liquidación completa</button>
         ${puedePagar(l, d.liquidaciones, perfil) ? `<button class="btn btn-primary" data-accion="pagar-liquidacion" data-id="${esc(l.id)}">Registrar pago</button>` : ''}

@@ -6,6 +6,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, intentar, numero, perfilEnUso, tildado } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
+import { CARGANDO, noSeLeyo, vacia } from '../piezas.js';
 
 const etiqueta = (lista, clave) => (lista.find(([k]) => k === clave) || [])[1] || '—';
 const opciones = (lista, actual) => lista.map(([k, l]) => `<option value="${k}" ${k === actual ? 'selected' : ''}>${l}</option>`).join('');
@@ -31,17 +32,17 @@ function filaCuenta(c, d) {
 export function tarjetaCuentas(d) {
   const arranque = d.caja?.fechaArranque;
   let cuerpo;
-  if (d.errorCuentas || d.errorCaja) cuerpo = '<div class="empty-state">No se pudieron leer las cuentas. Revisá la conexión y volvé a entrar.</div>';
-  else if (!d.cuentasListas || !d.cajaLista) cuerpo = '<div class="empty-state">Cargando…</div>';
-  else if (!d.cuentas.length) cuerpo = '<div class="empty-state">Todavía no hay cuentas cargadas.</div>';
+  if (d.errorCuentas || d.errorCaja) cuerpo = noSeLeyo('No se pudieron leer las cuentas');
+  else if (!d.cuentasListas || !d.cajaLista) cuerpo = CARGANDO;
+  else if (!d.cuentas.length) cuerpo = vacia('bank', 'Todavía no hay cuentas cargadas', 'Agregá la primera con <b>Nueva cuenta</b>.');
   else cuerpo = `<table><thead><tr><th>Cuenta</th><th>Tipo</th><th>Moneda</th><th>La ve</th><th>Estado</th><th>Saldo inicial</th><th></th></tr></thead><tbody>${ordenarCuentas(d.cuentas).map((c) => filaCuenta(c, d)).join('')}</tbody></table>`;
-  return `<div class="card card-pad" style="margin-top:16px;" id="cfgCuentas">
-    <div class="section-title" style="margin-bottom:4px;">Cuentas</div>
-    <div class="page-sub" style="margin-bottom:12px;">Cajas, bancos y billeteras de la inmobiliaria. Una cuenta no se borra: se desactiva.</div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+  return `<div class="card card-pad mt-16" id="cfgCuentas">
+    <div class="section-title mb-4">Cuentas</div>
+    <div class="page-sub mb-12">Cajas, bancos y billeteras de la inmobiliaria. Una cuenta no se borra: se desactiva.</div>
+    <div class="mb-12 fila envuelve al-centro">
       <span id="cfgArranque">Fecha de arranque: <b>${arranque ? fdate(arranque) : 'sin cargar'}</b></span>
       <button class="btn btn-sm" data-accion="fecha-arranque">${arranque ? 'Cambiar' : 'Cargar fecha'}</button>
-      <button class="btn btn-sm btn-primary" data-accion="nueva-cuenta" style="margin-left:auto;">${icon('plus')}Nueva cuenta</button>
+      <button class="btn btn-sm btn-primary al-borde" data-accion="nueva-cuenta">${icon('plus')}Nueva cuenta</button>
     </div>
     <div class="table-wrap">${cuerpo}</div>
   </div>`;
@@ -53,14 +54,14 @@ function cuentaModal(d, id) {
   const c = id ? d.cuentas.find((x) => x.id === id) : { nombre: '', tipo: 'banco', moneda: 'ARS', soloAdmin: false, activa: true };
   if (!c) return;
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">${id ? 'Editar cuenta' : 'Nueva cuenta'}</div>
+    <div class="section-title mb-12">${id ? 'Editar cuenta' : 'Nueva cuenta'}</div>
     <div class="form-grid">
       <div class="field"><label for="cuNombre">Nombre</label><input id="cuNombre" value="${esc(c.nombre)}"></div>
       <div class="field"><label for="cuTipo">Tipo</label><select id="cuTipo">${opciones(TIPOS_CUENTA, c.tipo)}</select></div>
       <div class="field"><label for="cuMoneda">Moneda</label><select id="cuMoneda">${opciones(MONEDAS, c.moneda)}</select></div>
     </div>
-    <label style="display:flex; gap:8px; margin-top:12px;"><input type="checkbox" id="cuSoloAdmin" ${c.soloAdmin ? 'checked' : ''}> Solo la ve el administrador</label>
-    <label style="display:flex; gap:8px; margin-top:8px;"><input type="checkbox" id="cuActiva" ${c.activa ? 'checked' : ''}> Activa</label>
+    <label class="mt-12 fila"><input type="checkbox" id="cuSoloAdmin" ${c.soloAdmin ? 'checked' : ''}> Solo la ve el administrador</label>
+    <label class="mt-8 fila"><input type="checkbox" id="cuActiva" ${c.activa ? 'checked' : ''}> Activa</label>
     ${botonesModal(id ? 'Guardar cambios' : 'Crear cuenta', 'cuOk')}`);
   const boton = box.querySelector('#cuOk');
   boton.onclick = async () => {
@@ -85,8 +86,8 @@ function cuentaModal(d, id) {
 
 function arranqueModal(d) {
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">Fecha de arranque</div>
-    <div class="page-sub" style="margin-bottom:12px;">Desde este día la app lleva las cuentas. Los saldos iniciales se cargan con esta fecha; los ya cargados no cambian.</div>
+    <div class="section-title mb-4">Fecha de arranque</div>
+    <div class="page-sub mb-12">Desde este día la app lleva las cuentas. Los saldos iniciales se cargan con esta fecha; los ya cargados no cambian.</div>
     <div class="field"><label for="faFecha">Fecha</label>${inputFecha('faFecha', d.caja?.fechaArranque)}</div>
     ${botonesModal('Guardar', 'faOk')}`);
   box.querySelector('#faOk').onclick = async () => {
@@ -114,9 +115,9 @@ function saldoModal(d, perfil, cuenta) {
   const arranque = d.caja?.fechaArranque;
   if (!arranque) { aviso('Primero cargá la fecha de arranque'); return; }
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">Saldo inicial — ${esc(cuenta.nombre)}</div>
-    <div class="page-sub" style="margin-bottom:12px;">Lo que había en la cuenta el ${fdate(arranque)}. Queda como "Sin asignar".</div>
-    <div class="field"><label for="siMonto">Monto en ${cuenta.moneda === 'USD' ? 'dólares' : 'pesos'} (sin puntos de miles)</label><input type="number" id="siMonto" min="0" step="0.01" style="text-align:right;"></div>
+    <div class="section-title mb-4">Saldo inicial — ${esc(cuenta.nombre)}</div>
+    <div class="page-sub mb-12">Lo que había en la cuenta el ${fdate(arranque)}. Queda como "Sin asignar".</div>
+    <div class="field"><label for="siMonto">Monto en ${cuenta.moneda === 'USD' ? 'dólares' : 'pesos'} (sin puntos de miles)</label><input type="number" id="siMonto" min="0" step="0.01" class="der"></div>
     ${botonesModal('Cargar saldo inicial', 'siOk')}`);
   const boton = box.querySelector('#siOk');
   boton.onclick = async () => {

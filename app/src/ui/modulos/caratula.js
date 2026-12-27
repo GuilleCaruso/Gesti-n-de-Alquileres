@@ -67,10 +67,10 @@ export const acciones = {
     const c = d.contratos.find((x) => x.id === ds.id);
     if (!c) return;
     const hojas = caratulaHojas(d, c);
-    const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Carátula del contrato N° ${esc(c.numero || '—')}</div>
+    const box = abrirModal(`<div class="section-title mb-10">Carátula del contrato N° ${esc(c.numero || '—')}</div>
       <div class="doc doc-preview" id="caratulaVista">${hojas.join('')}</div>
-      <div class="cell-sub" style="margin-top:8px;">Se imprime en papel oficio (8,5 × 14 pulgadas).</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:16px;">
+      <div class="cell-sub mt-8">Se imprime en papel oficio (8,5 × 14 pulgadas).</div>
+      <div class="mt-16 fila envuelve al-final">
         <button class="btn" data-cerrar>Cerrar</button>
         <button class="btn btn-primary" id="imprimirCaratula">${icon('printer')}Imprimir</button></div>`, true);
     box.querySelector('#imprimirCaratula').onclick = () => imprimir(hojas, { oficio: true });

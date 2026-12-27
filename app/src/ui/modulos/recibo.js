@@ -68,22 +68,22 @@ export function verRecibo(d, p, opc) {
       <button class="btn" id="rwCopiar">Copiar recibo</button>
       <button class="btn" id="rwDescargar">Descargar recibo</button>`;
   const whatsapp = !operacion ? '' : destino ? `
-    <div id="rwBloque" style="margin-top:14px;">
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <div id="rwBloque" class="mt-14">
+      <div class="fila envuelve">
         <button class="btn" id="rwBoton">${icon('phone')}Enviar recibo por WhatsApp</button>${botones}
       </div>
-      <div class="cell-sub" style="margin-top:4px;">Copia el recibo y abre el chat del inquilino. En WhatsApp: Ctrl+V y Enter.</div>
+      <div class="cell-sub mt-4">Copia el recibo y abre el chat del inquilino. En WhatsApp: Ctrl+V y Enter.</div>
       <div class="note-banner info" id="rwAviso" role="status" style="display:none; margin-top:10px;"></div>
     </div>` : `
-    <div id="rwBloque" style="margin-top:14px;">
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <div id="rwBloque" class="mt-14">
+      <div class="fila envuelve">
         <button class="btn" disabled>${icon('phone')}Enviar recibo por WhatsApp</button>${botones}
       </div>
-      <div class="cell-sub" style="margin-top:4px;">El inquilino no tiene un celular válido cargado. <a href="#" id="rwFicha">Abrir su ficha</a></div>
+      <div class="cell-sub mt-4">El inquilino no tiene un celular válido cargado. <a href="#" id="rwFicha">Abrir su ficha</a></div>
       <div class="note-banner info" id="rwAviso" role="status" style="display:none; margin-top:10px;"></div>
     </div>`;
-  const box = abrirModal(reciboHtml(d, p, opc) + whatsapp + `
-    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">
+  const box = abrirModal(`<div class="recibo-vista">${reciboHtml(d, p, opc)}</div>` + whatsapp + `
+    <div class="mt-18 fila al-final envuelve">
       <button class="btn" data-cerrar>Cerrar</button>
       <button class="btn btn-primary" id="imprimirRecibo">${icon('printer')}Imprimir</button>
     </div>`, true);
@@ -142,16 +142,16 @@ export function recibosDelMesModal(d, periodo) {
   const pend = cobros.filter((p) => { const c = C(p.contractId); return c && c.estado === 'Activo' && pendienteActualizacion(c, hoy); });
   const listos = cobros.length - pend.length;
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:4px;">Imprimir recibos — ${periodoLabel(periodo)}</div>
-    <div class="page-sub" style="margin-bottom:14px;">Un recibo por alquiler del mes, cobrado o no, por el importe completo. Dos recibos por hoja A4.</div>
-    <div class="task-list" style="margin-bottom:14px;">
+    <div class="section-title mb-4">Imprimir recibos — ${periodoLabel(periodo)}</div>
+    <div class="page-sub mb-14">Un recibo por alquiler del mes, cobrado o no, por el importe completo. Dos recibos por hoja A4.</div>
+    <div class="task-list mb-14">
       <div class="task-row"><span class="task-dot" style="background:var(--ok-600)"></span><div class="task-text"><b>${listos}</b> listos</div></div>
       <div class="task-row"><span class="task-dot" style="background:var(--warn-600)"></span><div class="task-text"><b>${pend.length}</b> con actualización pendiente${pend.length ? `<div class="task-sub">Saldrían con el alquiler anterior: ${pend.map((p) => esc(PR(C(p.contractId).propertyId).direccion)).join(' · ')}</div>` : ''}</div>${pend.length ? '<button class="btn btn-sm" data-cerrar data-nav="/aumentos">Ir a Aumentos</button>' : ''}</div>
     </div>
-    ${pend.length ? `<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="todos" data-sin-datos checked> Todos (${cobros.length})</label>
-      <label style="display:flex; gap:8px; align-items:center;"><input type="radio" name="rcAlcance" value="listos" data-sin-datos> Solo los listos (${listos})</label></div>` : ''}
-    <label style="display:flex; gap:8px; align-items:center; margin-bottom:6px;"><input type="checkbox" id="rcPlanilla" data-sin-datos checked> Incluir planilla de control (primera hoja)</label>
+    ${pend.length ? `<div class="mb-12" style="display:flex; flex-direction:column; gap:8px;">
+      <label class="fila al-centro"><input type="radio" name="rcAlcance" value="todos" data-sin-datos checked> Todos (${cobros.length})</label>
+      <label class="fila al-centro"><input type="radio" name="rcAlcance" value="listos" data-sin-datos> Solo los listos (${listos})</label></div>` : ''}
+    <label class="mb-6 fila al-centro"><input type="checkbox" id="rcPlanilla" data-sin-datos checked> Incluir planilla de control (primera hoja)</label>
     ${botonesModal('Imprimir', 'rcOk')}`, true);
   box.querySelector('#rcOk').onclick = () => {
     const sel = box.querySelector('input[name="rcAlcance"]:checked');

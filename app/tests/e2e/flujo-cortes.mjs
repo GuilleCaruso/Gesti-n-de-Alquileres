@@ -6,17 +6,7 @@
 import { arrancar, ir, quieta, cerrarVentana, DIRECCION_LARGA, escribir, ok } from './semilla.mjs';
 
 // "pantalla · qué" → se corrige en el rediseño
-const CONOCIDAS = [
-  'ventana ficha de persona · botón principal "Guardar cambios": queda debajo del borde',
-  'ventana nueva propiedad · botón principal "Guardar propiedad": queda debajo del borde',
-  'ventana editar propiedad · botón principal "Guardar cambios": queda debajo del borde',
-  'ventana nuevo contrato · botón principal "Crear contrato": queda debajo del borde',
-  'ventana editar contrato · botón principal "Guardar cambios": queda debajo del borde',
-  'ventana transferir · la ventana se desplaza de costado',
-  'ventana transferir · trDestino: se sale por el costado',
-  'ventana retirar honorarios · la ventana se desplaza de costado',
-  'ventana retirar honorarios · rhMonto: se sale por el costado',
-];
+const CONOCIDAS = [];
 
 const cortes = new Set();
 const anotar = (pantalla, lista) => lista.forEach((x) => cortes.add(`${pantalla} · ${x}`));

@@ -14,6 +14,7 @@ import { abrirModal, aviso, confirmar, docFoot, docHead, hoyIso, imprimir, inten
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { alquilerHtml, metodoLabel } from './contratos.js';
+import { CARGANDO, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const diasHasta = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(hoyIso() + 'T00:00:00')) / 86400000);
 
@@ -27,7 +28,7 @@ const nombreDe = (d, uid) => (d.equipo || []).find((u) => u.uid === uid)?.nombre
 // Debajo de "Índices del mes": cuándo se cargaron y, si son de un mes anterior, el aviso.
 function cuandoSeCargaron(d, hoy) {
   const { fecha, viejos, sinFecha } = estadoIndices(d.indices, hoy);
-  const banner = (texto) => `<div class="note-banner" id="avisoIndices" style="margin-bottom:12px;">${icon('alert')}<div>${texto}</div></div>`;
+  const banner = (texto) => `<div class="note-banner mb-12" id="avisoIndices">${icon('alert')}<div>${texto}</div></div>`;
   if (sinFecha) return banner('No se sabe cuándo se cargaron estos índices. Revisá que sean los de este mes antes de actualizar.');
   if (!fecha) return '';
   if (viejos) {
@@ -36,7 +37,7 @@ function cuandoSeCargaron(d, hoy) {
   }
   // sin lecturas nuevas: el equipo (si ya se leyó) o quien está usando la app
   const nombre = nombreDe(d, d.indices.actualizadoPor);
-  return `<div class="cell-sub" id="indicesCargados" style="margin-bottom:8px;">Cargados el ${fdate(fecha)}${nombre ? ` por ${esc(nombre)}` : ''}</div>`;
+  return `<div class="cell-sub mb-8" id="indicesCargados">Cargados el ${fdate(fecha)}${nombre ? ` por ${esc(nombre)}` : ''}</div>`;
 }
 
 // Texto extra de las confirmaciones: solo si algún contrato se calcula con los índices y estos no son de este mes.
@@ -60,7 +61,7 @@ const casilla = 'padding:6px 8px; border:1px solid var(--border-strong); border-
 const desdeElDia = (hoy) => fdate(`${hoy.slice(0, 8)}${DIA_APLICAR_PROXIMO}`);
 const pendientesDe = (d, hoy, proximo) => (proximo ? aumentosDelMesQueViene(d.contratos, hoy).porAplicar : contratosActivos(d.contratos).filter((c) => pendienteActualizacion(c, hoy)));
 
-const encabezado = (sub = '') => `<div class="page-head"><div><h1 class="page-title">Aumentos</h1>${sub ? `<div class="page-sub">${sub}</div>` : ''}</div></div>`;
+const cabecera = (sub) => encabezado('Aumentos', sub);
 
 // Sin los índices leídos (o si falló su lectura) no se guarda, aplica ni imprime nada a ciegas.
 function sinIndices(d) {
@@ -135,14 +136,14 @@ function panelAvisos(d) {
       <div class="cell-title">${esc(nombreCompleto(t))}</div>
       <div class="cell-sub">N° ${esc(c.numero || '—')} · ${esc(pr.direccion)}</div>
       <div class="tnum">${money(linea.nuevo, c.moneda)} · rige desde ${fdate(linea.fecha)}</div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;">${estado}${antes}${yaSeAviso}${desmarcar}</div>
+      <div class="mt-4 fila envuelve al-centro">${estado}${antes}${yaSeAviso}${desmarcar}</div>
     </div>`;
   }).join('');
   const haySiguiente = faltan.some((x) => sePuedeAvisar(d, x));
-  return `<div class="section-title" style="margin-bottom:6px;">Avisar aumentos por WhatsApp</div>
-    <div id="avisosFaltan" style="margin-bottom:10px;">Faltan ${faltan.length} de ${lista.length}${faltan.length || !lista.length ? '' : ' · <b>Listo: se avisó a todos</b>'}</div>
+  return `<div class="section-title mb-6">Avisar aumentos por WhatsApp</div>
+    <div id="avisosFaltan" class="mb-10">Faltan ${faltan.length} de ${lista.length}${faltan.length || !lista.length ? '' : ' · <b>Listo: se avisó a todos</b>'}</div>
     ${filas}
-    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap;">
+    <div class="mt-14 fila envuelve al-final">
       <button class="btn" data-cerrar>Cerrar</button>
       ${faltan.length ? `<button class="btn btn-primary" data-accion="avisar-siguiente" ${haySiguiente && !frenado ? '' : 'disabled'}>${icon('phone')}Avisar al siguiente</button>` : ''}
     </div>`;
@@ -161,8 +162,8 @@ function botonAvisarATodos(d) {
 }
 
 export function vista({ d, params }) {
-  if (d.errorIndices) return `${encabezado()}<div class="empty-state">No se pudieron leer los índices. Revisá la conexión y volvé a entrar.</div>`;
-  if (!d.indicesListos) return `${encabezado()}<div class="empty-state">Cargando…</div>`;
+  if (d.errorIndices) return `${cabecera()}${noSeLeyo('No se pudieron leer los índices')}`;
+  if (!d.indicesListos) return `${cabecera()}${CARGANDO}`;
   const manuales = params.get('filtro') === 'manuales';
   const proximo = params.get('filtro') === 'proximo';
   const ver = manuales ? 'manuales' : proximo ? 'proximo' : params.get('ver') || 'proximos';
@@ -233,11 +234,11 @@ export function vista({ d, params }) {
   const pills = [['proximos', 'ver=proximos', 'Pendientes y próximos 45 días'], ['proximo', 'filtro=proximo', `Próximo mes (${delProximo.porAplicar.length})`], ['todos', 'ver=todos', 'Todos los contratos'], ['manuales', 'filtro=manuales', `Requieren actualización manual (${aMano.length})`]]
     .map(([k, qs, l]) => `<button class="pill ${ver === k ? 'active' : ''}" data-nav="/aumentos?${qs}">${l}</button>`).join('');
   return `
-    ${encabezado(`${pendientes.length} contrato(s) con la actualización vencida`)}
-    <div class="card card-pad" style="margin-bottom:16px;">
-      <div class="section-title" style="margin-bottom:6px;">Índices del mes</div>
+    ${cabecera(`${pendientes.length} contrato(s) con la actualización vencida`)}
+    <div class="card card-pad mb-16">
+      <div class="section-title mb-6">Índices del mes</div>
       ${cuandoSeCargaron(d, hoy)}
-      <div class="page-sub" style="margin-bottom:12px;">Cargá el % del ICL y del IPC del período que corresponde. El "alquiler nuevo" se calcula solo (redondeado a $1.000; en dólares, a US$ 10) y siempre se puede corregir a mano antes de actualizar. Solo se calculan solos los contratos que aumentan cada 3 meses; los demás están en "Requieren actualización manual".</div>
+      <div class="page-sub mb-12">Cargá el % del ICL y del IPC del período que corresponde. El "alquiler nuevo" se calcula solo (redondeado a $1.000; en dólares, a US$ 10) y siempre se puede corregir a mano antes de actualizar. Solo se calculan solos los contratos que aumentan cada 3 meses; los demás están en "Requieren actualización manual".</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;">
         <div class="field"><label for="idxIcl">ICL (%)</label><input type="number" step="0.01" id="idxIcl" value="${d.indices.ICL ?? 0}"></div>
         <div class="field"><label for="idxIpc">IPC (%)</label><input type="number" step="0.01" id="idxIpc" value="${d.indices.IPC ?? 0}"></div>
@@ -246,12 +247,12 @@ export function vista({ d, params }) {
         <button class="btn" data-accion="notas-pendientes"${conProximo} ${enVista.length ? '' : 'disabled'}>${icon('printer')}${proximo ? 'Notas del mes que viene' : 'Notas de los pendientes'}</button>
         ${botonAvisarATodos(d)}
       </div>
-      ${proximo ? `<div class="note-banner" style="margin-top:12px;">${icon('alert')}<div>${bloqueado ? `Se pueden aplicar desde el ${desdeElDia(hoy)}. ` : ''}Antes de aplicar, revisá que el ICL y el IPC cargados sean los que corresponden. Lo que se cobra este mes no cambia.</div></div>` : ''}
+      ${proximo ? `<div class="note-banner mt-12">${icon('alert')}<div>${bloqueado ? `Se pueden aplicar desde el ${desdeElDia(hoy)}. ` : ''}Antes de aplicar, revisá que el ICL y el IPC cargados sean los que corresponden. Lo que se cobra este mes no cambia.</div></div>` : ''}
     </div>
-    <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><div class="pill-row">${pills}</div>${selectorOrden(ORDENES, orden)}</div>
+    <div class="mb-12 fila aire envuelve al-centro"><div class="pill-row">${pills}</div>${selectorOrden(ORDENES, orden)}</div>
     <div class="table-wrap">${filas || aplicadas
       ? `<table><thead><tr><th>Contrato</th><th>${conPct ? 'Índice y motivo' : 'Índice'}</th><th class="num">Alquiler actual</th>${conPct ? '<th class="num">Aumento</th>' : ''}<th class="num">Alquiler nuevo</th>${manuales ? '' : '<th>Rige desde</th>'}<th></th></tr></thead><tbody>${filas}${aplicadas}</tbody></table>`
-      : `<div class="empty-state">${icon('check')}<div class="empty-state-title">${manuales ? 'No hay contratos que requieran actualización manual' : proximo ? 'No hay aumentos que rijan el mes que viene' : 'No hay actualizaciones en los próximos 45 días'}</div></div>`}</div>`;
+      : vacia('check', manuales ? 'No hay contratos que requieran actualización manual' : proximo ? 'No hay aumentos que rijan el mes que viene' : 'No hay actualizaciones en los próximos 45 días', 'Aparecen solos cuando se acerca la fecha del próximo aumento de cada contrato.')}</div>`;
 }
 
 // En la lista manual, el alquiler nuevo sale del % que se escribe.

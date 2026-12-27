@@ -6,6 +6,7 @@ import { nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { anularMovimientos, datos, guardarMovimientos, nuevoId } from '../../services/datos.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, numero } from '../base.js';
+import { vacia } from '../piezas.js';
 
 export const nombreTitular = (d, t) => textoTitular(t, d.personas, nombreCompleto, 'Propietario sin datos');
 
@@ -17,8 +18,8 @@ function resumen({ idResumen, texto, boton, idBoton, armar, guardar, mensajeOk }
   let armado;
   try { armado = armar(); } catch (e) { aviso(e.message); return; }
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:10px;">Confirmar</div>
-    <div id="${idResumen}" style="margin-bottom:6px;">${esc(texto(armado))}</div>
+    <div class="section-title mb-10">Confirmar</div>
+    <div id="${idResumen}" class="mb-6">${esc(texto(armado))}</div>
     ${botonesModal(boton, idBoton)}`);
   marcarConDatos();
   const ok = box.querySelector('#' + idBoton);
@@ -41,15 +42,15 @@ function transferirModal(perfil, cuentaId) {
   const origenes = cuentasOrigen(d.cuentas, perfil, d.movimientos);
   const conMoneda = (c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '')];
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">Transferir entre cuentas</div>
+    <div class="section-title mb-12">Transferir entre cuentas</div>
     <div class="form-grid">
       <div class="field"><label for="trOrigen">Desde</label><select id="trOrigen">${lista('Elegí la cuenta', origenes.map(conMoneda), cuentaId)}</select></div>
       <div class="field"><label for="trDestino">Hacia</label><select id="trDestino"></select></div>
       <div class="field"><label for="trModo">Qué pasar</label><select id="trModo">${lista('Elegí qué pasar', MODOS_TRANSFERENCIA)}</select></div>
       <div class="field" id="trCampoTitular"><label for="trTitular">De quién</label><select id="trTitular"></select></div>
-      <div class="field" id="trCampoMonto"><label for="trMonto">Monto (sin puntos de miles)</label><input type="number" id="trMonto" min="0" step="0.01" style="text-align:right;"></div>
+      <div class="field" id="trCampoMonto"><label for="trMonto">Monto (sin puntos de miles)</label><input type="number" id="trMonto" min="0" step="0.01" class="der"></div>
     </div>
-    <div class="page-sub" id="trInfo" style="margin-top:10px;"></div>
+    <div class="page-sub mt-10" id="trInfo"></div>
     ${botonesModal('Continuar', 'trOk')}`);
   const el = (id) => box.querySelector('#' + id);
   const cuenta = (id) => datos().cuentas.find((x) => x.id === id);
@@ -99,10 +100,10 @@ function retiroModal(perfil, cuentaId) {
     return;
   }
   const box = abrirModal(`
-    <div class="section-title" style="margin-bottom:12px;">Retirar honorarios</div>
+    <div class="section-title mb-12">Retirar honorarios</div>
     <div class="form-grid">
       <div class="field"><label for="rhCuenta">Cuenta</label><select id="rhCuenta">${lista('Elegí la cuenta', conHonorarios.map((c) => [c.id, `${c.nombre} — ${exacto(honorariosRetirables(d.movimientos, c), c.moneda)}`]), cuentaId)}</select></div>
-      <div class="field"><label for="rhMonto">Monto (sin puntos de miles)</label><input type="number" id="rhMonto" min="0" step="0.01" style="text-align:right;"></div>
+      <div class="field"><label for="rhMonto">Monto (sin puntos de miles)</label><input type="number" id="rhMonto" min="0" step="0.01" class="der"></div>
     </div>
     ${botonesModal('Continuar', 'rhOk')}`);
   box.querySelector('#rhOk').onclick = () => {

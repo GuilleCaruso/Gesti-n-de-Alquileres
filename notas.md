@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 26/12/2026 – [Aspecto, transiciones y celular](docs/notas/2026-12-26-aspecto-celular.md)
 - 26/12/2026 – [Acceso a la página web](docs/notas/2026-12-26-pagina-web.md)
 - 26/12/2026 – [Retrocesos, ventanas, links y buscador](docs/notas/2026-12-26-retrocesos-ventanas-links.md)
 - 26/12/2026 – [Corregir el alquiler del mes al cargarlo a una cuenta corriente](docs/notas/2026-12-26-corregir-alquiler-cuenta-corriente.md)

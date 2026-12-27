@@ -26,16 +26,16 @@ async function idLibre(datosId) {
 
 const EN_VISTA = 8;
 export function importarModal(f, quien) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:4px;">Importar planilla</div>
-    <div class="page-sub" style="margin-bottom:12px;">${esc(quien)}. Arma el saldo de su cuenta con lo que ya pasó: no mueve la caja, los contratos, los honorarios ni las liquidaciones.</div>
-    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px;"><button class="btn" id="imPlantilla">${icon('doc')}Bajar plantilla</button><input type="file" id="imArchivo" accept=".xlsx" aria-label="Archivo de Excel"></div>
+  const box = abrirModal(`<div class="section-title mb-4">Importar planilla</div>
+    <div class="page-sub mb-12">${esc(quien)}. Arma el saldo de su cuenta con lo que ya pasó: no mueve la caja, los contratos, los honorarios ni las liquidaciones.</div>
+    <div class="mb-12 fila aire envuelve al-centro"><button class="btn" id="imPlantilla">${icon('doc')}Bajar plantilla</button><input type="file" id="imArchivo" accept=".xlsx" aria-label="Archivo de Excel"></div>
     <div class="form-grid">
       <div class="field"><label for="imMoneda">Moneda de la planilla</label><select id="imMoneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></div>
       <div class="field"><label for="imSentido">Saldo esperado</label><select id="imSentido"><option value="1">Nos debe</option><option value="-1">A favor</option></select></div>
-      <div class="field"><label for="imEsperado">Importe del saldo esperado (opcional)</label><input type="number" id="imEsperado" min="0" step="0.01" style="text-align:right;"></div>
+      <div class="field"><label for="imEsperado">Importe del saldo esperado (opcional)</label><input type="number" id="imEsperado" min="0" step="0.01" class="der"></div>
       <div class="field" id="imMesFila" hidden><label for="imMes">Mes de los renglones sin fecha</label><input type="month" id="imMes" max="${periodoActual()}"></div>
     </div>
-    <div id="imVista" style="margin-top:12px;"></div>
+    <div id="imVista" class="mt-12"></div>
     ${botonesModal('Importar', 'imOk')}`, true);
   const el = (id) => box.querySelector('#' + id);
   const boton = el('imOk');

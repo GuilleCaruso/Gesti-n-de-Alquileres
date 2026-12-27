@@ -33,14 +33,14 @@ export const seguimientoPendiente = (d) => (c) => (seguimientoListo(d) ? seguimi
 const valorLectura = (n) => (n == null ? '' : String(n).replace('.', ','));
 
 function camposEntrega(c, pr, fechaInicial) {
-  return `<div class="form-grid" style="margin-bottom:12px;">
+  return `<div class="form-grid mb-12">
       <div class="field"><label for="enFecha">Entrega de llaves</label>${inputFecha('enFecha', fechaInicial)}<span class="cell-sub">El inquilino paga los servicios hasta ese día inclusive. No cambia lo que debe de alquiler.</span></div>
     </div>
-    <div class="cell-sub" id="enCarmencita" role="status" style="margin-bottom:10px;" hidden></div>
-    <div class="kv-label" style="margin-bottom:6px;">Servicios a seguir hasta que llegue la última boleta</div>
+    <div class="cell-sub mb-10" id="enCarmencita" role="status" hidden></div>
+    <div class="kv-label mb-6">Servicios a seguir hasta que llegue la última boleta</div>
     <div id="enServicios" class="srv-tildes">${serviciosParaSeguir(pr, c).map((s) => `<label><input type="checkbox" value="${esc(s.clave)}" ${s.marcado ? 'checked' : ''} ${s.ya ? 'disabled' : ''}> ${esc(s.etiqueta)}</label>`).join('')}</div>
-    <div class="kv-label" style="margin:12px 0 6px;">Lecturas de los medidores ese día (opcional)</div>
-    <div class="form-grid-3" style="margin-bottom:14px;">${CON_MEDIDOR.map((t) => `<div class="field"><label for="enLectura${t}">${t}</label><input id="enLectura${t}" inputmode="decimal" size="6" value="${esc(valorLectura(c.entrega?.lecturas?.[t]))}"></div>`).join('')}</div>`;
+    <div class="kv-label mt-12 mb-6">Lecturas de los medidores ese día (opcional)</div>
+    <div class="form-grid-3 mb-14">${CON_MEDIDOR.map((t) => `<div class="field"><label for="enLectura${t}">${t}</label><input id="enLectura${t}" inputmode="decimal" size="6" value="${esc(valorLectura(c.entrega?.lecturas?.[t]))}"></div>`).join('')}</div>`;
 }
 function leerEntrega(box, c, pr) {
   const f = fecha('enFecha');
@@ -79,8 +79,8 @@ function finalizarModal(d, c) {
   const sinEmpezar = !!c.inicio && c.inicio > hoy;
   const impagos = deudas([{ ...c, estado: 'Finalizado', finalizadoEl: hoy }], d.pagos, hoy, d.cargos)[0]?.items.length || 0;
   const deuda = !impagos ? '' : impagos === 1 ? ' Este contrato tiene 1 mes impago; va a seguir en Deudores.' : ` Este contrato tiene ${impagos} meses impagos; van a seguir en Deudores.`;
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">¿Finalizar el contrato N° ${esc(c.numero || '')}?</div>
-    <div class="page-sub" style="margin-bottom:14px;">La propiedad queda disponible. El contrato y sus cobros quedan en el historial.${deuda}</div>
+  const box = abrirModal(`<div class="section-title mb-6">¿Finalizar el contrato N° ${esc(c.numero || '')}?</div>
+    <div class="page-sub mb-14">La propiedad queda disponible. El contrato y sus cobros quedan en el historial.${deuda}</div>
     ${sinEmpezar ? '' : camposEntrega(c, pr, hoy)}
     ${botonesModal('Finalizar contrato', 'confirmarBtn')}`, true);
   if (!sinEmpezar) traerDeCarmencita(box, c, { conFecha: true });
@@ -96,7 +96,7 @@ function finalizarModal(d, c) {
 
 function entregaModal(d, c) {
   const pr = propiedadDe(d, c.propertyId);
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:12px;">Entrega de llaves del contrato N° ${esc(c.numero || '')}</div>
+  const box = abrirModal(`<div class="section-title mb-12">Entrega de llaves del contrato N° ${esc(c.numero || '')}</div>
     ${camposEntrega(c, pr, c.entrega?.fecha || c.finalizadoEl || hoyIso())}
     ${botonesModal('Guardar entrega', 'enGuardar')}`, true);
   traerDeCarmencita(box, c, { conFecha: !c.entrega });
@@ -129,8 +129,8 @@ export function entregaFichaHtml(d, c) {
   const e = c.entrega;
   const lecturas = CON_MEDIDOR.filter((t) => e?.lecturas?.[t] != null).map((t) => `${t}: ${esc(valorLectura(e.lecturas[t]))}`).join(' · ');
   const seguidos = e ? seguimientoDe(c, datosSeguimiento(d)) : [];
-  return `<div class="divider"></div><div id="fichaEntrega"><div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-      <div class="kv-label" style="margin:0;">Entrega de llaves y últimas boletas</div>
+  return `<div class="divider"></div><div id="fichaEntrega"><div class="mb-8 fila envuelve al-centro separa">
+      <div class="kv-label mt-0 mb-0">Entrega de llaves y últimas boletas</div>
       <button class="btn btn-sm" data-accion="editar-entrega" data-id="${esc(c.id)}">${e ? 'Corregir entrega' : 'Cargar entrega de llaves'}</button></div>
     ${!e ? '<div class="page-sub">Sin fecha de entrega cargada.</div>' : `<div>Entregó las llaves el <b>${fdate(e.fecha)}</b>${lecturas ? ` · Medidores: ${lecturas}` : ''}</div>
       ${!seguidos.length ? '<div class="page-sub">Sin servicios en seguimiento.</div>' : seguimientoListo(d) ? seguimientoHtml(c, seguidos)
@@ -138,9 +138,9 @@ export function entregaFichaHtml(d, c) {
 }
 
 function cerrarModalMotivo(c, s) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">Cerrar el seguimiento de ${esc(nombreServicio(s).toLowerCase())}</div>
-    <div class="page-sub" style="margin-bottom:12px;">Deja de esperarse la boleta. Si hay una impaga, sigue como deuda.</div>
-    <div class="field" style="margin-bottom:12px;"><label for="enMotivo">Motivo</label><input id="enMotivo" placeholder="Ej. Dio de baja el servicio"></div>
+  const box = abrirModal(`<div class="section-title mb-6">Cerrar el seguimiento de ${esc(nombreServicio(s).toLowerCase())}</div>
+    <div class="page-sub mb-12">Deja de esperarse la boleta. Si hay una impaga, sigue como deuda.</div>
+    <div class="field mb-12"><label for="enMotivo">Motivo</label><input id="enMotivo" placeholder="Ej. Dio de baja el servicio"></div>
     ${botonesModal('Cerrar seguimiento', 'enCerrar')}`);
   const boton = box.querySelector('#enCerrar');
   boton.onclick = async () => {
@@ -158,11 +158,11 @@ export function boletasServiciosHtml(d, pr) {
   const hoy = hoyIso();
   const libres = fijosDesocupada([pr], d.contratos).filter((x) => x.desde <= hoy && (!x.hasta || x.hasta >= hoy));
   const lista = (d.boletasServicios || []).filter((b) => b.propertyId === pr.id && boletaServicioVigente(b)).sort((a, b) => b.hasta.localeCompare(a.hasta));
-  return `<div id="fichaBoletasServicios" style="margin-top:12px;">
-    ${libres.length ? `<div class="note-banner info" style="margin-bottom:10px;">${icon('alert')}<div>Desocupada: ${esc(libres.map((x) => x.nombre).join(', '))} ${libres.length === 1 ? 'está' : 'están'} a cargo del propietario hasta que empiece un contrato nuevo. ${libres.length === 1 ? 'Aparece' : 'Aparecen'} en Servicios para pagar.</div></div>` : ''}
+  return `<div id="fichaBoletasServicios" class="mt-12">
+    ${libres.length ? `<div class="note-banner info mb-10">${icon('alert')}<div>Desocupada: ${esc(libres.map((x) => x.nombre).join(', '))} ${libres.length === 1 ? 'está' : 'están'} a cargo del propietario hasta que empiece un contrato nuevo. ${libres.length === 1 ? 'Aparece' : 'Aparecen'} en Servicios para pagar.</div></div>` : ''}
     <button class="btn btn-sm" data-accion="calcular-boleta" data-propiedad="${esc(pr.id)}">Calcular boleta</button>
-    ${d.errorServicios ? '<div class="page-sub" style="margin-top:8px;">No se pudieron leer las boletas repartidas. Revisá la conexión y volvé a entrar.</div>' : ''}
-    ${lista.length ? `<details class="boletas-hist" style="margin-top:10px;"><summary>Boletas calculadas (${lista.length})</summary>${lista.slice(0, EN_FICHA).map((b) => `<div class="srv-fila"><div class="srv-que"><b>${esc(textoBoletaServicio(b))}: ${exacto(b.total, 'ARS')}</b>
+    ${d.errorServicios ? '<div class="page-sub mt-8">No se pudieron leer las boletas repartidas. Revisá la conexión y volvé a entrar.</div>' : ''}
+    ${lista.length ? `<details class="boletas-hist mt-10"><summary>Boletas calculadas (${lista.length})</summary>${lista.slice(0, EN_FICHA).map((b) => `<div class="srv-fila"><div class="srv-que"><b>${esc(textoBoletaServicio(b))}: ${exacto(b.total, 'ARS')}</b>
       <span>La paga: ${esc(QUIENES[b.quien])}${b.quien === 'propietario' ? '' : `, ${linkPersona(d, contratoDe(d, b.quien === 'nuevo' ? b.contratoNuevoId : b.contractId)?.tenantId)}`} · la cargó ${esc(quien(d, b.creadoPor))} el ${cuando(b.creadoEn)}</span></div>
       <div class="srv-botones">${b.quien === 'nuevo' ? `<button class="btn btn-sm" data-accion="whatsapp-boleta" data-id="${esc(b.id)}">${icon('phone')}Avisar</button><button class="btn btn-sm btn-ghost" data-accion="anular-boleta-servicio" data-id="${esc(b.id)}">Anular</button>`
         : `<span class="cell-sub">Se anula desde ${b.quien === 'propietario' ? linkLeyendo('gasto', b.gastoId, 'Gastos') : linkRuta(`/deudores?tab=finalizados&q=${encodeURIComponent(contratoDe(d, b.contractId)?.numero || '')}`, 'Deudores')}</span>`}</div></div>`).join('')}${lista.length > EN_FICHA ? `<div class="cell-sub">Se muestran las últimas ${EN_FICHA}.</div>` : ''}</details>` : ''}</div>`;
@@ -177,11 +177,11 @@ function calculadoraModal(d, pr, { contractId = null, clave = '' } = {}) {
   if (!d.serviciosListos) { aviso('Todavía se están leyendo las boletas ya cargadas. Intentá de nuevo.'); return; }
   const servicios = [...TIPOS_FIJOS.map((tipo) => ({ tipo })), ...serviciosDe(pr).filter((s) => s.tipo === 'Otro')];
   (contratoDe(d, contractId)?.entrega?.servicios || []).filter((s) => !servicios.some((x) => mismoServicio(x, s))).forEach((s) => servicios.push(s));
-  const num = (id, label, nota = '') => `<div class="field"><label for="${id}">${label}</label><input type="number" id="${id}" min="0" step="0.01" style="text-align:right;">${nota}</div>`;
+  const num = (id, label, nota = '') => `<div class="field"><label for="${id}">${label}</label><input type="number" id="${id}" min="0" step="0.01" class="der">${nota}</div>`;
   // el contenedor propio: la ventana se reutiliza y sus eventos no tienen que seguir vivos en la siguiente
-  const box = abrirModal(`<div id="calculadora"><div class="section-title" style="margin-bottom:4px;">Calcular boleta</div>
-    <div class="page-sub" style="margin-bottom:14px;">${esc(pr.direccion || '')}. La boleta la paga entera uno solo: la cuenta es una guía para decidir quién.</div>
-    <div class="form-grid" style="margin-bottom:12px;">
+  const box = abrirModal(`<div id="calculadora"><div class="section-title mb-4">Calcular boleta</div>
+    <div class="page-sub mb-14">${esc(pr.direccion || '')}. La boleta la paga entera uno solo: la cuenta es una guía para decidir quién.</div>
+    <div class="form-grid mb-12">
       <div class="field"><label for="cbServicio">Servicio</label><select id="cbServicio">${[['', 'Elegí el servicio'], ...servicios.map((s) => [claveSeguido(s), nombreServicio(s)])].map((o) => opcion(o, clave)).join('')}</select></div>
       <div class="field"><label for="cbParte">Parte</label><select id="cbParte">${PARTES.map((o) => opcion(o, '0')).join('')}</select></div>
       <div class="field"><label for="cbDesde">Desde</label>${inputFecha('cbDesde', '')}</div>
@@ -191,14 +191,14 @@ function calculadoraModal(d, pr, { contractId = null, clave = '' } = {}) {
       ${num('cbDeuda', 'Deuda anterior (si trae)')}
       <div class="field" id="cbIncluidaFila" hidden><label for="cbIncluida">La deuda anterior está</label><select id="cbIncluida">${[['si', 'Incluida en el total'], ['no', 'Aparte del total']].map((o) => opcion(o, 'si')).join('')}</select></div>
     </div>
-    <details class="boletas-hist" id="cbMedidor" style="margin-bottom:12px;"><summary>Lecturas del medidor (opcional)</summary>
-      <div class="form-grid-3" style="margin-top:10px;">
+    <details class="boletas-hist mb-12" id="cbMedidor"><summary>Lecturas del medidor (opcional)</summary>
+      <div class="form-grid-3 mt-10">
         <div class="field"><label for="cbLecDesde">Al empezar</label><input id="cbLecDesde" inputmode="decimal" size="6"></div>
         <div class="field"><label for="cbLecEntrega">El día de la entrega</label><input id="cbLecEntrega" inputmode="decimal" size="6"></div>
         <div class="field"><label for="cbLecHasta">Al terminar</label><input id="cbLecHasta" inputmode="decimal" size="6"></div>
       </div></details>
     <div id="cbResultado" aria-live="polite"></div>
-    <div class="note-banner" id="cbAviso" role="alert" style="margin:12px 0;" hidden>${icon('alert')}<div></div></div>
+    <div class="note-banner mt-12 mb-12" id="cbAviso" role="alert" hidden>${icon('alert')}<div></div></div>
     ${botonesModal('Cargar boleta', 'cbGuardar')}</div>`, true).querySelector('#calculadora');
   const boton = box.querySelector('#cbGuardar');
   const resultado = box.querySelector('#cbResultado');
@@ -231,19 +231,19 @@ function calculadoraModal(d, pr, { contractId = null, clave = '' } = {}) {
     box.querySelector('#cbIncluidaFila').hidden = !(numero('cbDeuda') > 0);
     if (!campo('cbDesde') || !campo('cbHasta') || !(numero('cbTotal') > 0)) { resultado.innerHTML = '<div class="page-sub">Escribí desde, hasta y el total para ver la cuenta.</div>'; return; }
     let r;
-    try { r = leer(); } catch (e) { resultado.innerHTML = `<div class="page-sub" style="color:var(--danger-600);">${esc(e.message)}</div>`; return; }
+    try { r = leer(); } catch (e) { resultado.innerHTML = `<div class="page-sub t-danger">${esc(e.message)}</div>`; return; }
     const { cuenta, anterior, nuevo, posibles, q, ahora } = r;
     const detalle = {
       anterior: anterior ? `${inquilino(ahora, anterior)}, hasta el ${isoATexto(finDeServicios(anterior))}${anterior.entrega ? '' : ' (día en que se finalizó: no tiene cargada la entrega de llaves)'}` : 'No hay un contrato finalizado',
       propietario: pr.ownerId ? nombreCompleto(ahora.personas.find((p) => p.id === pr.ownerId)) : 'Sin propietario cargado',
       nuevo: nuevo ? `${inquilino(ahora, nuevo)}, desde el ${isoATexto(nuevo.inicio)}` : 'No hay un contrato nuevo en ese período',
     };
-    resultado.innerHTML = `<div class="page-sub" id="cbPeriodo" style="margin-bottom:8px;">${cuenta.dias} días · ${exacto(cuenta.periodo, 'ARS')} del período${cuenta.deudaIncluida ? ` + ${exacto(cuenta.deudaIncluida, 'ARS')} de deuda anterior incluida` : r.deuda.deudaAnterior > 0 ? ` (la deuda anterior de ${exacto(r.deuda.deudaAnterior, 'ARS')} va aparte: no está en el total)` : ''}</div>
+    resultado.innerHTML = `<div class="page-sub mb-8" id="cbPeriodo">${cuenta.dias} días · ${exacto(cuenta.periodo, 'ARS')} del período${cuenta.deudaIncluida ? ` + ${exacto(cuenta.deudaIncluida, 'ARS')} de deuda anterior incluida` : r.deuda.deudaAnterior > 0 ? ` (la deuda anterior de ${exacto(r.deuda.deudaAnterior, 'ARS')} va aparte: no está en el total)` : ''}</div>
       <div role="radiogroup" aria-label="Quién paga la boleta">${cuenta.tramos.map((t, i) => `<label class="srv-fila cb-tramo" data-quien="${t.quien}"><input type="radio" name="cbQuien" value="${t.quien}" ${t.quien === q ? 'checked' : ''} ${posibles[t.quien] ? '' : 'disabled'}>
         <span class="srv-que"><b>${QUIENES[t.quien]}${t.quien === cuenta.sugerido ? ' <span class="badge badge-info">Sugerido</span>' : ''}</b><span>${esc(detalle[t.quien])}</span></span>
         <span class="tnum">${t.dias} ${t.dias === 1 ? 'día' : 'días'} · ${exacto(t.monto, 'ARS')}${cuenta.consumo ? `<br><span class="cell-sub">Por consumo: ${exacto(cuenta.consumo[i].monto, 'ARS')}</span>` : ''}</span></label>`).join('')}</div>
-      ${q ? `<div class="page-sub" style="margin-top:8px;">${{ anterior: 'Queda como boleta impaga suya en Deudores, "Ya se fueron". No mueve la caja.', propietario: 'Se abre "Nuevo gasto" ya completado: al guardarlo sale de la cuenta y entra en su próxima liquidación.', nuevo: 'Queda anotado que la paga y se le puede avisar por WhatsApp. No suma deuda ni mueve la caja.' }[q]}</div>` : ''}
-      ${q && q !== 'anterior' && cuenta.deudaIncluida ? `<div class="note-banner" id="cbDeudaAjena" style="margin-top:10px;">${icon('alert')}<div>${esc(avisoDeudaAnterior({ quien: q, incluida: true, deudaAnterior: cuenta.deudaIncluida }))}</div></div>` : ''}`;
+      ${q ? `<div class="page-sub mt-8">${{ anterior: 'Queda como boleta impaga suya en Deudores, "Ya se fueron". No mueve la caja.', propietario: 'Se abre "Nuevo gasto" ya completado: al guardarlo sale de la cuenta y entra en su próxima liquidación.', nuevo: 'Queda anotado que la paga y se le puede avisar por WhatsApp. No suma deuda ni mueve la caja.' }[q]}</div>` : ''}
+      ${q && q !== 'anterior' && cuenta.deudaIncluida ? `<div class="note-banner mt-10" id="cbDeudaAjena">${icon('alert')}<div>${esc(avisoDeudaAnterior({ quien: q, incluida: true, deudaAnterior: cuenta.deudaIncluida }))}</div></div>` : ''}`;
   };
   // la lectura del día de la entrega, si se cargó al finalizar
   const ponerLectura = () => {
@@ -297,9 +297,9 @@ function calculadoraModal(d, pr, { contractId = null, clave = '' } = {}) {
       () => intentar(() => (deuda ? anularBoletaFinalizado(idDeuda(id), 'Deshecha al cargarla') : anularBoletaServicio(id)), 'Boleta anulada'));
     if (!ok) { boton.disabled = false; return; }
     if (deuda) { cerrarModal(); return; }
-    const listo = abrirModal(`<div class="section-title" style="margin-bottom:8px;">La paga el nuevo inquilino</div>
-      <div class="page-sub" style="margin-bottom:14px;">${esc(textoBoletaServicio(b))}: <b>${exacto(b.total, 'ARS')}</b>. Quedó anotada en la ficha de la propiedad.</div>
-      <div class="modal-actions" style="display:flex; gap:8px; justify-content:flex-end;"><button class="btn" id="cbListo">Cerrar</button><button class="btn btn-primary" id="cbWhatsApp">${icon('phone')}Avisar por WhatsApp</button></div>`);
+    const listo = abrirModal(`<div class="section-title mb-8">La paga el nuevo inquilino</div>
+      <div class="page-sub mb-14">${esc(textoBoletaServicio(b))}: <b>${exacto(b.total, 'ARS')}</b>. Quedó anotada en la ficha de la propiedad.</div>
+      <div class="modal-actions fila al-final envuelve"><button class="btn" id="cbListo">Cerrar</button><button class="btn btn-primary" id="cbWhatsApp">${icon('phone')}Avisar por WhatsApp</button></div>`);
     listo.querySelector('#cbListo').onclick = cerrarModal;
     listo.querySelector('#cbWhatsApp').onclick = () => { if (avisarNuevo(datos(), b)) cerrarModal(); };
   };

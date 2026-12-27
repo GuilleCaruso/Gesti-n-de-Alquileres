@@ -7,7 +7,7 @@ import {
   alquileresPorCargar, armarAprobacion, armarCarga, CARGAS_CC, conFijo, conGrupo, conMovimiento, conversionDe, cuentaDeSuBanco, cuentasParaDueno, esDueno, ESTADOS_PEDIDO, familiarDe, familiarDelContrato,
   gastadoEnElMes, importadoDelMes, MEDIO_CC, nombreGrupo, pedidosPendientes, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, TIPOS_FAMILIAR, TIPOS_RENGLON, totalesPorGrupo, totalPendiente,
 } from '../../domain/familia.js';
-import { esc, exacto, fdate, nextPeriodo, periodoLabel, prevPeriodo } from '../../domain/formato.js';
+import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
 import { cuentasDeGasto, validarFecha } from '../../domain/gastos.js';
 import { sumaCargos } from '../../domain/negocio.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -27,9 +27,10 @@ import { verRecibo } from './recibo.js';
 import { rutaCuentaCorriente } from '../../domain/rutas.js';
 import { botonVolver, linkContrato, linkCuenta, linkLeyendo, linkPropiedad, linkRuta } from '../enlaces.js';
 import { navegar } from '../historial.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const { registrarCobro, deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar });
-const vacio = (titulo, texto = '') => `<div class="empty-state">${icon('personas')}<div class="empty-state-title">${titulo}</div><div>${texto}</div></div>`;
+const vacio = (...que) => vacia('personas', ...que);
 const quien = (d, id) => nombreCompleto(d.personas.find((p) => p.id === id)) || 'Persona sin datos';
 const enMonedas = (t) => [t.ARS || !t.USD ? exacto(t.ARS, 'ARS') : null, t.USD ? exacto(t.USD, 'USD') : null].filter(Boolean).join(' + ');
 const opciones = (lista, elegida) => lista.map(([v, t]) => `<option value="${esc(v)}" ${v === elegida ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -59,7 +60,6 @@ export function textoPorAprobar(d) {
 }
 
 // ---------- pantalla ----------
-const encabezado = (titulo, sub, botones = '') => `<div class="page-head"><div><h1 class="page-title">${titulo}</h1><div class="page-sub">${sub}</div></div>${botones ? `<div style="display:flex; gap:8px; flex-wrap:wrap;">${botones}</div>` : ''}</div>`;
 const tipoTexto = (f) => TIPOS_FAMILIAR.find(([k]) => k === f.tipo)?.[1] || '';
 
 function lista(d, perfil) {
@@ -98,7 +98,7 @@ function filaRenglon(d, perfil, f, r) {
     <td><div class="cell-title">${concepto}</div><div class="cell-sub">${esDueno(f) ? r.importado ? 'importado' : '' : sub}</div>${estadoFila(r)}</td>
     <td>${esc(r.grupo ? nombreGrupo(f, r.grupo) : '')}</td>
     <td>${linkCuenta(d, r.cuentaId, perfil, nombreCuentaDe(d, r))}</td>
-    <td class="num tnum" ${noSuma(r) ? 'style="text-decoration:line-through; opacity:.6;"' : ''}>${signo < 0 ? '− ' : ''}${exacto(r.monto, r.moneda)}${signo === 0 && !esDueno(f) ? '<div class="cell-sub">no suma</div>' : ''}</td>
+    <td class="num tnum${noSuma(r) ? ' anulado' : ''}">${signo < 0 ? '− ' : ''}${exacto(r.monto, r.moneda)}${signo === 0 && !esDueno(f) ? '<div class="cell-sub">no suma</div>' : ''}</td>
     <td class="row-actions">${puedeCancelar(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="pedido-cancelar" data-id="${esc(r.id)}">Cancelar pedido</button>` : ''}
       ${pasaA ? `<button class="btn btn-sm btn-ghost" data-accion="familia-convertir" data-id="${esc(r.id)}" data-persona="${esc(f.id)}">${pasaA === 'informativo' ? 'Pasar a informativo' : 'Pasar a deuda'}</button>` : ''}
       ${puedeAnularRenglon(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="familia-anular" data-id="${esc(r.id)}">Anular</button>` : ''}</td></tr>`;
@@ -108,7 +108,7 @@ function alquileres(d, f) {
   if (esperaPagos(d) || !d.cargosListos) return '';
   const meses = alquileresPorCargar(f.id, d, hoyIso());
   if (!meses.length) return '';
-  return `<div class="section-title" style="margin-bottom:8px;">Alquileres sin cobrar</div><div class="card card-pad" id="familiaAlquileres" style="margin-bottom:20px;">${meses.map(({ contrato, cobro }) => `<div class="srv-fila"><div class="srv-que"><b>${linkPropiedad(d, contrato.propertyId)}</b>
+  return `<div class="section-title mb-8">Alquileres sin cobrar</div><div class="card card-pad mb-20" id="familiaAlquileres">${meses.map(({ contrato, cobro }) => `<div class="srv-fila"><div class="srv-que"><b>${linkPropiedad(d, contrato.propertyId)}</b>
     <span>${periodoLabel(cobro.periodo)} · ${linkContrato(d, contrato, `N° ${contrato.numero || '—'}`)} · falta ${exacto(totalesDe(cobro).saldo, cobro.moneda)}</span></div>
     ${f.activo ? `<button class="btn btn-sm btn-primary" data-accion="cargar-a-cuenta" data-id="${esc(cobro.id)}" data-p="${cobro.periodo}">Cargar a su cuenta corriente</button>` : ''}</div>`).join('')}</div>`;
 }
@@ -116,7 +116,7 @@ function alquileres(d, f) {
 function importadas(d, perfil, f) {
   const suyas = d.familiaImportaciones.filter((x) => x.personaId === f.id);
   if (!esAdmin(perfil) || !suyas.length) return '';
-  return `<div class="section-title" style="margin:20px 0 8px;">Planillas importadas</div><div class="card card-pad" id="familiaImportadas">${suyas.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${esc(x.archivo || 'Planilla')}</b><span>${x.filas.length} renglones, en ${x.moneda === 'USD' ? 'dólares' : 'pesos'}</span></div>
+  return `<div class="section-title mt-20 mb-8">Planillas importadas</div><div class="card card-pad" id="familiaImportadas">${suyas.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${esc(x.archivo || 'Planilla')}</b><span>${x.filas.length} renglones, en ${x.moneda === 'USD' ? 'dólares' : 'pesos'}</span></div>
     ${x.anulado ? '<span class="badge badge-neutral">deshecha</span>' : `<button class="btn btn-sm" data-accion="familia-deshacer-importacion" data-id="${esc(x.id)}">Deshacer importación</button>`}</div>`).join('')}</div>`;
 }
 
@@ -136,23 +136,22 @@ function detalle(d, perfil, f, params) {
     ${avisoPedidos(d, perfil, 'familiaPedidos', f.id)}
     ${cc ? `<div class="stat-grid">${saldos}</div>` : esAdmin(perfil) ? `<div class="stat-grid"><div class="stat-tile" id="familiaMes"><div class="stat-value tnum">${enMonedas(gastadoEnElMes(f.id, d.familiaRenglones, periodo))}</div><div class="stat-label">Gastado en ${periodoLabel(periodo).toLowerCase()}</div></div></div>` : ''}
     ${cc ? alquileres(d, f) : ''}
-    ${cc && grupos.length ? `<div class="section-title" style="margin-bottom:8px;">Total por grupo</div><div class="table-wrap" id="familiaGrupos" style="margin-bottom:20px;"><table><thead><tr><th>Grupo</th><th class="num">Saldo</th><th class="num">Solo informativo</th></tr></thead><tbody>
+    ${cc && grupos.length ? `<div class="section-title mb-8">Total por grupo</div><div class="table-wrap mb-20" id="familiaGrupos"><table><thead><tr><th>Grupo</th><th class="num">Saldo</th><th class="num">Solo informativo</th></tr></thead><tbody>
       ${grupos.map((x) => `<tr><td>${esc(x.nombre)}</td><td class="num tnum">${['ARS', 'USD'].filter((m) => x[m] || (m === 'ARS' && !x.USD)).map((m) => textoSaldo(x[m], m)).join('<br>')}</td><td class="num tnum">${x.informativo.ARS || x.informativo.USD ? enMonedas(x.informativo) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="section-title" style="margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Detalle de
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${prevPeriodo(periodo)}" aria-label="Mes anterior">‹</button><b>${periodoLabel(periodo)}</b>
-      <button class="btn btn-sm btn-ghost" data-param="p" data-valor="${nextPeriodo(periodo)}" aria-label="Mes siguiente">›</button>
-      ${grupos.length > 1 || g ? `<label class="orden-wrap" style="margin-left:auto;"><span>Grupo</span><select id="familiaFiltro" data-filtro="g"><option value="">Todos</option>${opciones(grupos.map((x) => [x.nombre, x.nombre]), g)}</select></label>` : ''}</div>
+    <div class="section-title fila envuelve al-centro mb-8">Detalle de
+      ${elegirMes(periodo)}
+      ${grupos.length > 1 || g ? `<label class="orden-wrap al-borde"><span>Grupo</span><select id="familiaFiltro" data-filtro="g"><option value="">Todos</option>${opciones(grupos.map((x) => [x.nombre, x.nombre]), g)}</select></label>` : ''}</div>
     <div class="table-wrap" id="familiaDetalle">${delMes.length ? `<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Grupo</th><th>Cuenta</th><th class="num">Monto</th><th></th></tr></thead><tbody>${delMes.map((r) => filaRenglon(d, perfil, f, r)).join('')}</tbody></table>`
-      : vacio(`No hay nada en ${periodoLabel(periodo).toLowerCase()}`)}</div>
+      : vacio(`No hay nada en ${periodoLabel(periodo).toLowerCase()}`, 'Mirá otro mes con las flechas.')}</div>
     ${importadas(d, perfil, f)}`;
 }
 
 export function vista({ d, perfil, id, params }) {
-  if (d.errorFamilia || d.errorFamiliaRenglones || d.errorCuentas) return encabezado('Cuentas de la familia', '') + vacio('No se pudieron leer las cuentas de la familia', 'Revisá la conexión y volvé a entrar.');
-  if (!d.listo || !d.familiaLista || !d.cuentasListas || !d.familiaRenglones || !d.familiaImportaciones) return encabezado('Cuentas de la familia', '') + '<div class="empty-state">Cargando…</div>';
+  if (d.errorFamilia || d.errorFamiliaRenglones || d.errorCuentas) return encabezado('Cuentas de la familia', '') + noSeLeyo('No se pudieron leer las cuentas de la familia');
+  if (!d.listo || !d.familiaLista || !d.cuentasListas || !d.familiaRenglones || !d.familiaImportaciones) return encabezado('Cuentas de la familia', '') + CARGANDO;
   if (!id) return lista(d, perfil);
   const f = familiarDe(d.familiares, id);
-  return f ? detalle(d, perfil, f, params) : botonVolver(d, '/familia') + encabezado('Cuentas de la familia', '') + vacio('No se encontró la cuenta');
+  return f ? detalle(d, perfil, f, params) : botonVolver(d, '/familia') + encabezado('Cuentas de la familia', '') + vacio('No se encontró la cuenta', 'Elegila en la lista de Cuentas de la familia.');
 }
 export const montar = () => verFamilia(true);
 
@@ -166,17 +165,17 @@ export function cargaModal(perfil, f, previo = {}) {
   const dueno = esDueno(f);
   const cuentas = () => (dueno ? cuentasParaDueno(datos().cuentas, datos().reservadas, perfil) : cuentasDeGasto(datos().cuentas, perfil));
   const cargas = previo.fijo ? CARGAS_CC.filter(([k]) => ['pagamos', 'suyo'].includes(k)) : CARGAS_CC;
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:4px;">Cargar gasto</div><div class="page-sub" style="margin-bottom:12px;">${esc(quien(d, f.id))}${previo.fijo ? ` — ${periodoLabel(previo.fijo.periodoFijo).toLowerCase()}` : ''}</div>
+  const box = abrirModal(`<div class="section-title mb-4">Cargar gasto</div><div class="page-sub mb-12">${esc(quien(d, f.id))}${previo.fijo ? ` — ${periodoLabel(previo.fijo.periodoFijo).toLowerCase()}` : ''}</div>
     <div class="form-grid">
       ${dueno ? '' : `<div class="field field-ancho"><label for="faTipo">Qué fue</label><select id="faTipo">${opciones(cargas, 'pagamos')}</select></div>`}
       <div class="field"><label for="faConcepto">Concepto</label><input id="faConcepto" maxlength="200" value="${esc(previo.concepto || '')}"></div>
-      <div class="field"><label for="faMonto">Monto (sin puntos de miles)</label><input type="number" id="faMonto" min="0" step="0.01" style="text-align:right;"></div>
+      <div class="field"><label for="faMonto">Monto (sin puntos de miles)</label><input type="number" id="faMonto" min="0" step="0.01" class="der"></div>
       <div class="field"><label for="faFecha">Fecha</label>${inputFecha('faFecha', hoyIso())}</div>
       <div class="field" id="faCuentaFila"><label for="faCuenta" id="faCuentaTitulo">Pagado desde</label><select id="faCuenta">${opciones([['', 'Elegí la cuenta'], ...cuentas().map((c) => [c.id, c.nombre + (c.moneda === 'USD' ? ' (US$)' : '') + (c.pideAprobar ? ' – la aprueba el administrador' : '')])])}</select></div>
       ${dueno ? '' : `<div class="field" id="faMonedaFila"><label for="faMoneda">Moneda</label><select id="faMoneda">${opciones(MONEDAS, 'ARS')}</select></div>`}
       ${campoGrupo(f, 'faGrupo', previo.grupo)}
     </div>
-    <div class="page-sub" id="faNota" role="status" style="margin-top:10px;"></div>
+    <div class="page-sub mt-10" id="faNota" role="status"></div>
     ${botonesModal('Guardar', 'faGuardar')}`, true);
   const boton = box.querySelector('#faGuardar');
   const NOTAS = { pagamos: 'Sale de esa cuenta y sube lo que nos debe.', transferencia: 'Entra a esa cuenta y baja lo que nos debe.', suBancoNuestro: 'Baja lo que nos debe. No mueve ninguna cuenta nuestra: es un gasto nuestro y se descuenta de honorarios.',
@@ -237,12 +236,12 @@ async function alquilerModal(d, perfil, id, periodo) {
   const totales = () => totalesDe({ ...p, importe: escrito() });
   const yaEsta = importadoDelMes(familiar.id, { contractId: contrato.id, periodo, moneda: mon }, importaciones);
   const pr = d.propiedades.find((x) => x.id === contrato.propertyId);
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">Cargar a su cuenta corriente</div>
-    <div class="page-sub" style="margin-bottom:12px;">${esc(pr?.direccion || 'sin dirección')} — ${esc(quien(d, familiar.id))} — ${periodoLabel(periodo)}</div>
-    ${alquiler.guardado === null ? '' : `<div class="note-banner warn" id="ccGuardado" style="margin-bottom:12px;">${icon('alert')}<div>Este mes estaba guardado con ${exacto(alquiler.guardado, mon)}. El contrato dice ${exacto(p.importe, mon)}.</div></div>`}
-    ${alquiler.editable ? `<div class="field" style="margin-bottom:12px;"><label for="ccAlq">Alquiler del mes${mon === 'USD' ? ' (dólares)' : ''}</label><input type="number" id="ccAlq" min="0" step="any" value="${p.importe}" style="text-align:right;"><span class="cell-sub" id="ccAlqNota"></span></div>` : ''}
-    <div style="margin-bottom:12px;">El mes queda cobrado por <b class="tnum" id="ccMonto"></b><span id="ccDetalle"></span> y no entra plata a ninguna cuenta. Lo que nos debe sube <b class="tnum" id="ccDeuda"></b>.</div>
-    ${yaEsta ? `<div class="note-banner warn" id="ccYaEsta" style="margin-bottom:12px;">${icon('alert')}<div>Este alquiler ya está en la planilla importada por ${exacto(yaEsta.monto, mon)}. Se marca solo el cobro: la deuda no se suma de nuevo.</div></div>` : ''}
+  const box = abrirModal(`<div class="section-title mb-6">Cargar a su cuenta corriente</div>
+    <div class="page-sub mb-12">${esc(pr?.direccion || 'sin dirección')} — ${esc(quien(d, familiar.id))} — ${periodoLabel(periodo)}</div>
+    ${alquiler.guardado === null ? '' : `<div class="note-banner warn mb-12" id="ccGuardado">${icon('alert')}<div>Este mes estaba guardado con ${exacto(alquiler.guardado, mon)}. El contrato dice ${exacto(p.importe, mon)}.</div></div>`}
+    ${alquiler.editable ? `<div class="field mb-12"><label for="ccAlq">Alquiler del mes${mon === 'USD' ? ' (dólares)' : ''}</label><input type="number" id="ccAlq" min="0" step="any" value="${p.importe}" class="der"><span class="cell-sub" id="ccAlqNota"></span></div>` : ''}
+    <div class="mb-12">El mes queda cobrado por <b class="tnum" id="ccMonto"></b><span id="ccDetalle"></span> y no entra plata a ninguna cuenta. Lo que nos debe sube <b class="tnum" id="ccDeuda"></b>.</div>
+    ${yaEsta ? `<div class="note-banner warn mb-12" id="ccYaEsta">${icon('alert')}<div>Este alquiler ya está en la planilla importada por ${exacto(yaEsta.monto, mon)}. Se marca solo el cobro: la deuda no se suma de nuevo.</div></div>` : ''}
     <div class="form-grid"><div class="field"><label for="ccFecha">Fecha</label>${inputFecha('ccFecha', hoyIso())}</div>${campoGrupo(familiar, 'ccGrupo')}</div>
     ${botonesModal('Cargar a su cuenta', 'ccOk')}`);
   const refrescar = () => {
@@ -300,9 +299,9 @@ async function alquilerModal(d, perfil, id, periodo) {
 // ---------- alta, grupos y gastos fijos ----------
 function altaModal(d) {
   const libres = d.personas.filter((p) => !familiarDe(d.familiares, p.id));
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:6px;">Agregar persona</div>
-    <div class="page-sub" style="margin-bottom:12px;">Tiene que estar cargada en <b>Personas</b>. El tipo no se puede cambiar después.</div>
-    <div class="field" style="margin-bottom:12px;"><label for="alPersonaBuscar">Persona</label>${comboPersona('alPersona', libres, '', 'Escribí nombre, apellido o DNI…', 'Nadie coincide. Si es nueva, cargala antes en Personas.')}</div>
+  const box = abrirModal(`<div class="section-title mb-6">Agregar persona</div>
+    <div class="page-sub mb-12">Tiene que estar cargada en <b>Personas</b>. El tipo no se puede cambiar después.</div>
+    <div class="field mb-12"><label for="alPersonaBuscar">Persona</label>${comboPersona('alPersona', libres, '', 'Escribí nombre, apellido o DNI…', 'Nadie coincide. Si es nueva, cargala antes en Personas.')}</div>
     <div class="field"><label for="alTipo">Tipo de cuenta</label><select id="alTipo">${opciones([['', 'Elegí el tipo'], ...TIPOS_FAMILIAR])}</select>
       <span class="cell-sub"><b>Dueño</b>: lo que se le paga se descuenta de honorarios. <b>Cuenta corriente</b>: lleva un saldo de lo que nos debe.</span></div>
     ${botonesModal('Agregar', 'alOk')}`);
@@ -325,10 +324,10 @@ async function guardarLista(f, armar, mensaje, reabrir) {
 }
 
 function gruposModal(f) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:12px;">Grupos de ${esc(quien(datos(), f.id))}</div>
+  const box = abrirModal(`<div class="section-title mb-12">Grupos de ${esc(quien(datos(), f.id))}</div>
     <div id="grLista">${(f.grupos || []).map((g) => `<div class="srv-modal-fila"><input data-grupo="${esc(g.id)}" aria-label="Nombre del grupo" maxlength="60" value="${esc(g.nombre)}"><button class="btn btn-sm" data-guardar="${esc(g.id)}">Guardar nombre</button><button class="btn btn-sm btn-ghost" data-sacar="${esc(g.id)}">Sacar</button></div>`).join('') || '<div class="cell-sub">Todavía no hay grupos. Por ejemplo: Personal.</div>'}</div>
     <div class="srv-modal-fila"><input id="grNuevo" aria-label="Nombre del grupo nuevo" maxlength="60" placeholder="Nombre del grupo nuevo"><button class="btn btn-sm btn-primary" id="grAgregar">${icon('plus')}Agregar</button></div>
-    <div style="display:flex; justify-content:flex-end; margin-top:16px;"><button class="btn" data-cerrar>Listo</button></div>`);
+    <div class="mt-16 fila al-final envuelve"><button class="btn" data-cerrar>Listo</button></div>`);
   const cambiar = (id, nombre) => guardarLista(f, (x) => ({ grupos: conGrupo(x.grupos || [], { id, nombre }) }), 'Grupo guardado', gruposModal);
   box.querySelector('#grAgregar').onclick = () => cambiar(nuevoId('familiares'), campo('grNuevo'));
   box.querySelectorAll('[data-guardar]').forEach((b) => { b.onclick = () => cambiar(b.dataset.guardar, box.querySelector(`[data-grupo="${CSS.escape(b.dataset.guardar)}"]`).value); });
@@ -339,13 +338,13 @@ function gruposModal(f) {
 
 function fijosModal(f) {
   const activos = (f.fijos || []).filter((x) => x.activo);
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:4px;">Gastos fijos de ${esc(quien(datos(), f.id))}</div>
-    <div class="page-sub" style="margin-bottom:12px;">Los de todos los meses: avisan en "Servicios para pagar" desde el día elegido.</div>
+  const box = abrirModal(`<div class="section-title mb-4">Gastos fijos de ${esc(quien(datos(), f.id))}</div>
+    <div class="page-sub mb-12">Los de todos los meses: avisan en "Servicios para pagar" desde el día elegido.</div>
     <div id="fiLista">${activos.map((x) => `<div class="srv-fila"><div class="srv-que"><b>${esc(x.concepto)}</b><span>avisa el día ${x.dia}${x.grupo ? ` · ${esc(nombreGrupo(f, x.grupo))}` : ''}</span></div><button class="btn btn-sm btn-ghost" data-sacar="${esc(x.id)}">Sacar</button></div>`).join('') || '<div class="cell-sub">Todavía no hay ninguno.</div>'}</div>
     <div class="divider"></div>
     <div class="form-grid"><div class="field"><label for="fiConcepto">Concepto</label><input id="fiConcepto" maxlength="200" placeholder="Por ejemplo: Seguro del auto"></div>
       <div class="field"><label for="fiDia">Día de aviso (1 a 28)</label><input type="number" id="fiDia" min="1" max="28" value="${DIA_POR_DEFECTO}"></div>${campoGrupo(f, 'fiGrupo')}</div>
-    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px;"><button class="btn" data-cerrar>Listo</button><button class="btn btn-primary" id="fiAgregar">${icon('plus')}Agregar</button></div>`);
+    <div class="mt-16 fila al-final envuelve"><button class="btn" data-cerrar>Listo</button><button class="btn btn-primary" id="fiAgregar">${icon('plus')}Agregar</button></div>`);
   box.querySelector('#fiAgregar').onclick = () => guardarLista(f, (x) => ({ fijos: conFijo(x.fijos || [], { id: nuevoId('familiares'), concepto: campo('fiConcepto'), dia: numero('fiDia'), grupo: campo('fiGrupo') }, hoyIso()) }), 'Gasto fijo agregado', fijosModal);
   box.querySelectorAll('[data-sacar]').forEach((b) => { b.onclick = () => guardarLista(f, (x) => ({ fijos: sinFijo(x.fijos || [], b.dataset.sacar) }), 'Ya no avisa', fijosModal); });
 }
@@ -355,8 +354,8 @@ const pedido = (d, id) => { const r = pedidosPendientes(d.pedidosFamilia).find((
 
 function aprobarModal(d, perfil, r) {
   const cuenta = () => datos().cuentas.find((c) => c.id === r.cuentaId);
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Aprobar pago</div>
-    <div id="apTexto" style="margin-bottom:12px;">Sale ${exacto(r.monto, r.moneda)} de <b>${esc(cuenta()?.nombre || 'una cuenta que ya no está')}</b> para ${esc(quien(d, r.personaId))}: ${esc(r.concepto)}. Se descuenta de honorarios.</div>
+  const box = abrirModal(`<div class="section-title mb-10">Aprobar pago</div>
+    <div id="apTexto" class="mb-12">Sale ${exacto(r.monto, r.moneda)} de <b>${esc(cuenta()?.nombre || 'una cuenta que ya no está')}</b> para ${esc(quien(d, r.personaId))}: ${esc(r.concepto)}. Se descuenta de honorarios.</div>
     <div class="field"><label for="apFecha">Fecha del pago</label>${inputFecha('apFecha', r.fecha)}</div>
     ${botonesModal('Aprobar', 'apOk')}`);
   const boton = box.querySelector('#apOk');
@@ -371,8 +370,8 @@ function aprobarModal(d, perfil, r) {
   };
 }
 function rechazarModal(d, r) {
-  const box = abrirModal(`<div class="section-title" style="margin-bottom:10px;">Rechazar pedido</div>
-    <div style="margin-bottom:12px;">${esc(quien(d, r.personaId))} · ${exacto(r.monto, r.moneda)} · ${esc(r.concepto)}</div>
+  const box = abrirModal(`<div class="section-title mb-10">Rechazar pedido</div>
+    <div class="mb-12">${esc(quien(d, r.personaId))} · ${exacto(r.monto, r.moneda)} · ${esc(r.concepto)}</div>
     <div class="field"><label for="reMotivo">Motivo</label><input id="reMotivo" maxlength="200"></div>${botonesModal('Rechazar', 'reOk')}`);
   const boton = box.querySelector('#reOk');
   boton.onclick = async () => {
