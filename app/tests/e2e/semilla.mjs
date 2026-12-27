@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirNavegador } from './navegador.mjs';
+import { guardada } from './ventanas.mjs';
 import { ZONA } from './zona.mjs';
 
 export { cuandoSeVea } from './esperas.mjs';
@@ -208,6 +209,7 @@ export async function arrancar({ puerto, viewport = { width: 1366, height: 768 }
 
 // Cambia de pantalla y espera a que deje de decir "Cargando…" y a que la tabla no cambie más.
 export async function ir(pg, ruta) {
+  await guardada(pg);
   await pg.evaluate((r) => { location.hash = r; }, ruta);
   await quieta(pg);
 }

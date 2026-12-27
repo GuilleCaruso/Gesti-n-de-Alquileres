@@ -34,8 +34,10 @@
 ## Pruebas
 
 - Nueva: `flujo-aspecto.mjs`. Recorre todas las pantallas como administrador en 1280 px y como empleado en 390 px.
-- Cambiadas: en las pruebas con navegación propia, `ir` espera a que se cierre la ventana que se está guardando (`guardada`, en `ventanas.mjs`). Desde la etapa 1, irse antes pregunta si se descarta; por eso `flujo-mes` falló una vez en GitHub.
+- Cambiadas: `ir` (el de `semilla.mjs` y el de las pruebas con navegación propia) espera a que se cierre la ventana que se está guardando (`guardada`, en `ventanas.mjs`). Desde la etapa 1, irse antes pregunta si se descarta; por eso `flujo-mes` falló una vez en GitHub.
 - `flujo-cortes`: los nueve cortes conocidos (ventanas que se corrían de costado o con el botón de guardar debajo del borde) ya no existen, y la lista quedó vacía.
+- `flujo-familia`: leía la caja antes de que llegara a la base lo que cargó el empleado (falló una vez en GitHub). Ahora espera a que esté.
+- `flujo-carmencita-hoy`: recargaba la página en el mismo instante en que cerraba el panel, y se cancelaban entre sí. Ahora espera a que el panel termine de cerrarse.
 - `flujo-impresion` compara lo impreso con las referencias, que no cambiaron.
 
 `/ponytail-debt`: sin atajos pendientes en el código.

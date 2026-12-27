@@ -62,7 +62,8 @@ try {
   t = await esperar(emp, '#familiaDetalle', (x) => x.includes('Farmacia'));
   ok('desde una cuenta que ve, se registra en el momento: ' + t, t.includes('1.500,50') && !t.includes('Pendiente'));
   ok('el empleado no ve el total de honorarios ni lo gastado', (await emp.locator('#familiaMes').count()) === 0 && !(await texto(emp, '#view')).toLowerCase().includes('honorarios'));
-  let ahora = await caja();
+  // el empleado ve lo suyo antes de que llegue a la base: se lee hasta que esté
+  let ahora = await cuandoSeVea(caja, (x) => x.cta3 !== alInicio.cta3);
   ok('sale de honorarios y no toca a ningún propietario', cierra(ahora) && ahora.cta3 === alInicio.cta3 - 1500.5 && ahora.honorarios === alInicio.honorarios - 1500.5 && ahora['prop:per01'] === alInicio['prop:per01'] && ahora['prop:per02'] === alInicio['prop:per02']);
 
   const antesDelPedido = ahora;
@@ -149,7 +150,7 @@ try {
   ok('paga su banco, no una cuenta nuestra: ' + await emp.locator('#gaCuenta').innerText(), (await emp.locator('#gaCuenta').innerText()).includes('Banco de') && !(await emp.locator('#gaCuenta').innerText()).includes('Caja chica'));
   await emp.click('#gaGuardar');
   t = await esperar(emp, '#familiaSaldoARS', (x) => x.includes('1.800'));
-  ahora = await caja();
+  ahora = await cuandoSeVea(caja, (x) => x['prop:per01'] !== antesCC['prop:per01'] && x.cta3 === antesCC.cta3 - 3000);
   ok('baja la deuda, lo paga el propietario y no mueve ninguna cuenta: ' + t, t.includes('1.800') && cierra(ahora) && ahora.cta3 === antesCC.cta3 - 3000 && ahora['prop:per01'] === antesCC['prop:per01'] - 1200);
   await ir(emp, '#/gastos');
   ok('en Gastos dice que lo pagó su banco', (await texto(emp, '#gastosLista')).includes('Banco de'));

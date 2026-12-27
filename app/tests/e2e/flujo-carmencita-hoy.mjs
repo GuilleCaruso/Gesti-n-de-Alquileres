@@ -50,6 +50,8 @@ try {
   await admin.waitForSelector('#caruPanel.show .car-anticipada:has-text("Se crea el lunes 14/12")');
   ok('el panel también la anuncia', true);
   await admin.click('#caruCerrar');
+  // cerrar el panel saca su paso del historial: recargar en ese instante cancelaría la recarga
+  await admin.waitForFunction(() => !history.state?.capa);
 
   await admin.reload();
   await admin.waitForSelector('.page-title');
