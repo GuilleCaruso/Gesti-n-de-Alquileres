@@ -19,6 +19,7 @@ import {
   mesesPrimerMesFirma,
   ordenarEntradas,
   personaEntradaVacia,
+  recalcularAlFirmar,
   revisarEntrada,
   validarAntesDeConfirmar,
 } from '../../domain/entrada.js';
@@ -37,7 +38,8 @@ import { abrirModal, aviso, cerrarModal, hoyIso, perfilEnUso } from '../base.js'
 import { ponerFecha, prepararCampos } from '../campos.js';
 import { botonVolver } from '../enlaces.js';
 import { icon } from '../icons.js';
-import { avisoDniHtml, badgeEstadoEntrada, tablaDiffHtml, vistaAsistenteHtml } from './entrada-pasos.js';
+import { avisoDniHtml, badgeEstadoEntrada, mesesMostrados, tablaDiffHtml, totalFirmaHtml, vistaAsistenteHtml } from './entrada-pasos.js';
+import { ofrecerCobroFirma } from './firma.js';
 import { cambiarDireccion, navegar } from '../historial.js';
 import { CARGANDO, buscadorLista, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
@@ -286,8 +288,11 @@ function aplicarCampo(borrador, ruta, el) {
       if (!c.honorarios) c.honorarios = { tipo: 'porcentaje', valor: 5 };
       if (partes[2] === 'tipo') c.honorarios.tipo = el.value;
       else c.honorarios.valor = parsearNum(el.value);
-    } else if (['plazoMeses', 'alquiler', 'pctFijo', 'frecuencia', 'diaPagoDesde', 'diaPagoHasta', 'multaDiariaPct', 'deposito'].includes(partes[1])) {
+    } else if (['plazoMeses', 'alquiler', 'pctFijo', 'frecuencia', 'diaPagoDesde', 'diaPagoHasta', 'multaDiariaPct', 'deposito', 'depositoMeses', 'honorariosFirma', 'honorariosFirmaMeses'].includes(partes[1])) {
       c[partes[1]] = parsearNum(el.value);
+      // escrito en importe, deja de seguir al alquiler
+      if (['deposito', 'honorariosFirma'].includes(partes[1])) c[partes[1] + 'Meses'] = null;
+      if (['alquiler', 'depositoMeses', 'honorariosFirmaMeses'].includes(partes[1])) recalcularAlFirmar(c);
     } else {
       c[partes[1]] = el.value;
     }
@@ -354,6 +359,16 @@ export function montar({ d, perfil, id }) {
 
   prepararCampos(raiz);
 
+  // "Al firmar": el importe y los meses se completan entre sí, sin tocar el campo donde se escribe
+  const pintarAlFirmar = (escrito) => {
+    const c = actual.borrador.condiciones;
+    [['deposito', 'entP5Deposito'], ['honorariosFirma', 'entP5HonFirma']].forEach(([k, id]) => {
+      [[document.getElementById(id), c[k] ?? ''], [document.getElementById(id + 'Meses'), String(mesesMostrados(c, k)).replace('.', ',')]].forEach(([x, v]) => { if (x && x !== escrito) { x.value = v; x.defaultValue = x.value; } });
+    });
+    const total = document.getElementById('entP5TotalFirma');
+    if (total) total.innerHTML = totalFirmaHtml(c);
+  };
+
   // Sincronización inmediata en cada escritura (actualiza defaultValue para que shell.js no pise al re-renderizar).
   const alEscribir = (e) => {
     if (soloLectura()) return;
@@ -386,6 +401,7 @@ export function montar({ d, perfil, id }) {
         actual.borrador.condiciones.fin = iso === null ? el.value : iso;
         actual.borrador.condiciones.finManual = !!el.value.trim();
       }
+      pintarAlFirmar(null);
       marcarSucio();
       return;
     }
@@ -398,6 +414,7 @@ export function montar({ d, perfil, id }) {
     if (el.tagName === 'INPUT' && !['checkbox', 'radio', 'hidden'].includes(el.type)) el.defaultValue = el.value;
     if (el.tagName === 'TEXTAREA') el.defaultValue = el.value;
 
+    pintarAlFirmar(el);
     // Recalcular fecha de fin cuando cambia plazoMeses y fin no fue editada a mano
     if (ruta === 'condiciones.plazoMeses' && !actual.borrador.condiciones.finManual) {
       const finCalc = calcularFinEntrada(actual.borrador.condiciones.inicio, actual.borrador.condiciones.plazoMeses);
@@ -754,6 +771,8 @@ export function montar({ d, perfil, id }) {
         actual.conflicto = null;
         cerrarModal();
         aviso(`Alquiler N° ${c.numero} confirmado y creado`);
+        // cobrar es otro paso: si falla o se deja para después, el alquiler ya está creado
+        ofrecerCobroFirma(u, { id: plan.contrato.id, ...plan.contrato.data });
       } catch (err) {
         console.error(err);
         if (err?.conflicto && err.actual) {

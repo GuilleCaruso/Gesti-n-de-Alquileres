@@ -8,6 +8,7 @@ import { estadoBoleta, etiquetaPeriodoBoleta } from './boletas-finalizados.js';
 import { QUIENES } from './calculadora.js';
 import { ESTADOS_PEDIDO, nombreGrupo, renglonesDe, saldosDe, TIPOS_FAMILIAR, TIPOS_RENGLON } from './familia.js';
 import { nombreServicio, numeroDeCuenta, PAGA_SERVICIO, serviciosDe } from './servicios.js';
+import { CONCEPTOS, textoConcepto, totalConcepto, totalFirma } from './firma.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -85,13 +86,30 @@ function hojasLiquidaciones({ personas, liquidaciones = [] }) {
   // la columna de adelantos aparece cuando alguna los tiene
   const conAdelantos = liquidaciones.some((l) => l.totales?.ARS?.adelantos || l.totales?.USD?.adelantos);
   const columna = (valor) => (conAdelantos ? [valor] : []);
+  const conDepositos = liquidaciones.some((l) => l.totales?.ARS?.depositos || l.totales?.USD?.depositos);
+  const deposito = (valor) => (conDepositos ? [valor] : []);
   const filas = liquidaciones.slice().sort((a, b) => (b.numero || 0) - (a.numero || 0)).flatMap((l) => ['ARS', 'USD'].filter((m) => hayEnMoneda(l, m)).map((m) => {
     const t = l.totales[m];
     const pagado = (l.pagos || []).filter((p) => (p.moneda || 'ARS') === m).reduce((s, p) => s + Math.round(p.monto * 100), 0) / 100;
     return [l.numero, fechaTexto(l.fecha), nombre(personas.find((x) => x.id === l.ownerId)), estadoLiquidacion(l, liquidaciones), pesosODolares(m),
-      t.cobrado, ...columna(t.adelantos || 0), t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, redondeoDe(l, m), aPagar(l, m), pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
+      t.cobrado, ...columna(t.adelantos || 0), ...deposito(t.depositos || 0), t.honorarios, t.gastos, t.arreglos, t.saldoAnterior, t.neto, redondeoDe(l, m), aPagar(l, m), pagado, pendiente(l)[m], (l.movimientos || []).length, l.anulada ? `Anulada: ${l.anulada.motivo || ''}` : ''];
   }));
-  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', ...columna('Adelantos'), 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Redondeo', 'A pagar', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
+  return [{ sheet: 'Liquidaciones', data: [['N°', 'Fecha', 'Propietario', 'Estado', 'Moneda', 'Cobrado', ...columna('Adelantos'), ...deposito('Depósitos'), 'Honorarios', 'Gastos', 'Arreglos', 'Saldo anterior', 'Neto', 'Redondeo', 'A pagar', 'Pagado', 'Pendiente', 'Movimientos', 'Anulada'], ...filas] }];
+}
+
+// Lo cobrado al firmar: solo cuando ya hay alguno.
+function hojasFirmas({ personas, propiedades, contratos, cuentas = [], cobrosFirma = [] }) {
+  if (!cobrosFirma.length) return [];
+  const buscar = (lista, id) => lista.find((x) => x.id === id);
+  return [{ sheet: 'Cobros de firma', data: [
+    ['Fecha', 'N° contrato', 'Dirección', 'Inquilino', 'Moneda', 'Mes del alquiler', ...CONCEPTOS.map((k) => textoConcepto(k)), 'Total', 'Cuentas', 'N° de operación', 'Anulado'],
+    ...cobrosFirma.slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map((f) => {
+      const c = buscar(contratos, f.contractId);
+      return [fechaTexto(f.fecha), c?.numero || '', buscar(propiedades, f.propertyId)?.direccion || '', nombre(buscar(personas, c?.tenantId)), pesosODolares(f.moneda), f.periodo || '',
+        ...CONCEPTOS.map((k) => totalConcepto(f, k)), totalFirma(f), f.partes.map((p) => buscar(cuentas, p.cuentaId)?.nombre || '').join(' | '), f.partes.map((p) => p.operacion).filter(Boolean).join(' | '),
+        f.anulado ? `Anulado: ${f.anulado.motivo || ''}` : ''];
+    }),
+  ] }];
 }
 
 // Entradas de alquileres nuevos: solo cuando ya hay alguna cargada.
@@ -230,6 +248,7 @@ export function hojasCopia(datos) {
     ...hojasGastos(datos),
     ...hojasArreglos(datos),
     ...hojasLiquidaciones(datos),
+    ...hojasFirmas(datos),
     ...hojasEntradas(datos),
     ...hojasBoletasFinalizados(datos),
     ...hojasServicios(datos),

@@ -67,7 +67,8 @@ function seccionCierre({ cierre: c, moneda }, admin) {
     + (c.corregida ? renglon('Deuda corregida', c.corregida.fecha ? fdate(c.corregida.fecha) : SIN_DATO, `Cerrada hasta ${enMes(c.corregida.hasta)}. Motivo: ${esc(c.corregida.motivo)}.`) : '')
     + renglon('Boletas y otras deudas pendientes', boletas(c.boletasPendientes, c.boletasPendientes.texto))
     + renglon('Boletas y otras deudas pagadas', boletas(c.boletasPagadas, plata(c.boletasPagadas)))
-    + renglon('Depósito registrado', c.deposito ? exacto(c.deposito, moneda) : 'No hay', 'La app no guarda si se devolvió.'));
+    + renglon('Depósito registrado', c.deposito ? exacto(c.deposito, moneda) : 'No hay', 'La app no guarda si se devolvió.')
+    + c.firmas.map((f) => renglon(`Cobrado al firmar, el ${fdate(f.fecha)}`, [f.deposito ? `depósito ${exacto(f.deposito, moneda)}` : '', f.honorarios ? `honorarios ${exacto(f.honorarios, moneda)}` : ''].filter(Boolean).join(' + ') || 'primer mes')).join(''));
 }
 
 function tablaPorAnio(h, admin) {

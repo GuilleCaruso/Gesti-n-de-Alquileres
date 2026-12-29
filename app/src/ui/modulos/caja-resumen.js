@@ -3,6 +3,7 @@
 import { esc, exacto, periodoLabel } from '../../domain/formato.js';
 import { resumenCuentas, hojasResumen } from '../../domain/resumen.js';
 import { esAdmin } from '../../domain/permisos.js';
+import { pagosDeFirmas } from '../../domain/firma.js';
 import { operacionesPorMovimiento } from '../../domain/operacion.js';
 import { leer } from '../../services/datos.js';
 import { listarUsuarios } from '../../services/usuarios.js';
@@ -42,7 +43,7 @@ async function operacionesDelMes(d, periodo) {
   const cargados = new Set(d.pagos.map((p) => p.id));
   const faltan = [...new Set(d.movimientos.filter((m) => m.origen?.tipo === 'cobro' && String(m.fecha || '').startsWith(periodo) && !cargados.has(m.origen.id)).map((m) => m.origen.id))];
   const viejos = await Promise.all(faltan.map((id) => leer('pagos', id)));
-  return operacionesPorMovimiento([...d.pagos, ...viejos.filter(Boolean)]);
+  return operacionesPorMovimiento([...d.pagos, ...viejos.filter(Boolean), ...pagosDeFirmas(d.cobrosFirma)]);
 }
 
 async function excel({ d, ds, el }) {

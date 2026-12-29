@@ -17,6 +17,7 @@ import { abrirModal, abrirWhatsApp, aviso, botonesModal, campo, cerrarModal, con
 import { fecha, inputFecha, ponerFecha } from '../campos.js';
 import { linkLeyendo, linkPersona, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { avisoDeposito } from './firma.js';
 import { gastoModal } from './gastos.js';
 
 const contratoDe = (d, id) => d.contratos.find((c) => c.id === id);
@@ -81,8 +82,10 @@ function finalizarModal(d, c) {
   const deuda = !impagos ? '' : impagos === 1 ? ' Este contrato tiene 1 mes impago; va a seguir en Deudores.' : ` Este contrato tiene ${impagos} meses impagos; van a seguir en Deudores.`;
   const box = abrirModal(`<div class="section-title mb-6">¿Finalizar el contrato N° ${esc(c.numero || '')}?</div>
     <div class="page-sub mb-14">La propiedad queda disponible. El contrato y sus cobros quedan en el historial.${deuda}</div>
+    <div class="cell-sub mb-14" id="finDeposito" role="status" hidden></div>
     ${sinEmpezar ? '' : camposEntrega(c, pr, hoy)}
     ${botonesModal('Finalizar contrato', 'confirmarBtn')}`, true);
+  avisoDeposito(box.querySelector('#finDeposito'), d, c);
   if (!sinEmpezar) traerDeCarmencita(box, c, { conFecha: true });
   const boton = box.querySelector('#confirmarBtn');
   boton.onclick = async () => {

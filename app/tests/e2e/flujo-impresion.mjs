@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { arrancar, ir, cerrarVentana, ok } from './semilla.mjs';
+import { arrancar, escribir, ir, cerrarVentana, cuandoSeVea, ok } from './semilla.mjs';
 
 const REFERENCIAS = join(dirname(fileURLToPath(import.meta.url)), 'referencias/impresion');
 const GENERADO = join(process.env.SHOTS || tmpdir(), 'impresion');
@@ -141,6 +141,40 @@ try {
   await pg.click('#imprimirCaratula');
   await hayImpresion(pg);
   await documento(pg, [['caratula']]);
+  await cerrarVentana(pg);
+
+  // recibo de la firma y liquidación con depósito. Van al final: el contrato nuevo cambiaría las planillas de arriba
+  await escribir('personas/per04', { nombre: 'Olga', apellido: 'Dueña', roles: ['Propietario'], telefono: '11 0000-0000' });
+  await escribir('propiedades/pro10', { direccion: 'Calle Falsa 123', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Alquilada', ownerId: 'per04' });
+  await escribir('contratos/con09', {
+    numero: '109', propertyId: 'pro10', ownerId: 'per04', tenantId: 'per11', tenantId2: 'per18', estado: 'Activo', moneda: 'ARS', alquilerActual: 400000, alquilerInicial: 400000,
+    inicio: '2026-12-01', fin: '2028-11-30', proxAct: '2027-03-01', frecuencia: 3, tipoAumento: 'ICL', diaVencimiento: 10, honorarios: { tipo: 'porcentaje', valor: 5 },
+    expensas: { aplica: false, monto: 0 }, serviciosMes: 0, historial: [], deudaDesde: '2026-12', primerMesFirma: '2026-12', deposito: 400000, honorariosFirma: 600000,
+  });
+  await cuandoSeVea(() => pg.evaluate(async () => (await import('/src/services/datos.js')).datos().contratos.some((c) => c.id === 'con09')), Boolean);
+  await ir(pg, '#/propiedades/pro10?tab=contrato');
+  await pg.click('#fichaFirma [data-accion="cobrar-firma"]');
+  await pg.waitForSelector('#cobroFirma');
+  await pg.click('#fiRepartir');
+  await pg.fill('#fi_honorarios1', '350000.5');
+  await pg.selectOption('#fiCuenta0', 'cta1');
+  await pg.selectOption('#fiCuenta1', 'cta3');
+  await pg.fill('#fiOperacion1', '0000987654');
+  await pg.click('#fiOk');
+  await pg.waitForSelector('.recibo-vista');
+  await limpiar(pg);
+  await pg.click('#imprimirRecibo');
+  await hayImpresion(pg);
+  await documento(pg, [['recibo-de-firma']]);
+  await cerrarVentana(pg);
+  await ir(pg, '#/propietarios/per04');
+  await pg.click('[data-accion="emitir-liquidacion"]');
+  await pg.click('#lqEmitir');
+  await pg.waitForSelector('#lqVista');
+  await limpiar(pg);
+  await pg.click('#lqImprimir');
+  await hayImpresion(pg);
+  await documento(pg, [['liquidacion-con-deposito']]);
   await cerrarVentana(pg);
 
   // una hoja que deja de imprimirse también es un cambio

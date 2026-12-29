@@ -258,6 +258,10 @@ try {
   await admin.click('#entConfirmarDefBtn');
   await cuandoSeVea(() => texto(admin, '#entWizard'), (t) => t.includes('Entrada confirmada'));
   ok('administrador confirma la entrada en un solo lote', true);
+  // cobrar la firma es otro paso: se ofrece y se puede dejar para después
+  await admin.waitForSelector('#ofrecerFirma');
+  await admin.click('#ofrecerFirma [data-cerrar]');
+  await admin.waitForSelector('#modalOverlay:not(.show)', { state: 'attached' });
 
   // Verificar que propiedad, personas (1 existente actualizada + 2 inquilinos + 2 garantes) y contrato quedaron creados
   await admin.click('button:has-text("Ver contrato creado")');

@@ -10,7 +10,8 @@ import { esAdmin } from './permisos.js';
 import { liquidacionVigente, saldoPropietario } from './propietarios.js';
 
 const AJUSTE = 'ajusteHonorarios';
-const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto', AJUSTE];
+// el depósito va entero al propietario, en su renglón; los honorarios de la firma no son de él: no entran (regla 31)
+const ORIGENES = ['cobro', 'gasto', 'arreglo', 'adelanto', 'deposito', AJUSTE];
 const MONEDAS = ['ARS', 'USD'];
 const centavos = (n) => Math.round((n || 0) * 100);
 const moneda = (x) => (x.moneda === 'USD' ? 'USD' : 'ARS');
@@ -61,6 +62,7 @@ export function columnas(ownerId, m, contratos) {
   const suyo = suma((m.reparto || []).filter((r) => r.titular === 'prop:' + ownerId));
   const nada = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0 };
   if (m.origen.tipo === 'adelanto') return { ...nada, adelantos: suyo };
+  if (m.origen.tipo === 'deposito') return { ...nada, depositos: suyo };
   if (m.origen.tipo === AJUSTE) return { ...nada, honorarios: -suyo };
   if (m.origen.tipo !== 'cobro') return { ...nada, [m.origen.tipo === 'gasto' ? 'gastos' : 'arreglos']: suyo };
   const honorarios = duenoDelAlquiler(m, contratos) === ownerId ? suma((m.reparto || []).filter((r) => r.titular === 'honorarios')) : 0;
@@ -155,13 +157,14 @@ export function armarLiquidacion({ ownerId, movimientos, contratos, liquidacione
   const numero = siguienteNumero(liquidaciones);
   let ajuste = null;
   const totales = Object.fromEntries(MONEDAS.map((mon) => {
-    const t = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, adelantos: 0 };
+    const t = { cobrado: 0, honorarios: 0, gastos: 0, arreglos: 0, adelantos: 0, depositos: 0 };
     const suyos = nuevos.filter((m) => moneda(m) === mon);
     suyos.forEach((m) => Object.entries(columnas(ownerId, m, contratos)).forEach(([k, v]) => { t[k] += v; }));
     const total = centavos(saldo[mon]);
-    const anterior = total - (t.cobrado - t.honorarios - t.gastos - t.arreglos + t.adelantos);
-    // el campo solo existe cuando hay adelantos: las demás liquidaciones quedan como siempre
+    const anterior = total - (t.cobrado - t.honorarios - t.gastos - t.arreglos + t.adelantos + t.depositos);
+    // estos campos solo existen cuando hay: las demás liquidaciones quedan como siempre
     if (!t.adelantos) delete t.adelantos;
+    if (!t.depositos) delete t.depositos;
     const cobros = suyos.filter((m) => m.origen.tipo === 'cobro');
     const neto = redondeado(total, mon);
     if (neto !== total) {
@@ -239,11 +242,11 @@ export const avisosSinPagar = (liquidaciones) => liquidaciones.filter((l) => seP
 export const hayEnMoneda = (l, mon) => Object.values(l.totales?.[mon] || {}).some((v) => v);
 
 // El bloque "Resumen total" del pie: [[texto, importe]], solo los renglones que tienen algo, y el neto. Solo en la moneda
-// con más de un alquiler; las emitidas antes no lo guardaron y quedan como se firmaron.
+// con más de un alquiler o con un depósito; las emitidas antes no lo guardaron y quedan como se firmaron.
 export function resumenTotal(l, mon) {
   const t = l.totales?.[mon];
-  if (!t?.variosAlquileres) return [];
-  const filas = [['Alquileres cobrados', t.alquileres], ['Expensas y servicios', t.expensas], ['Reintegros', t.reintegros], ['Adelantos', t.adelantos],
+  if (!t?.variosAlquileres && !t?.depositos) return [];
+  const filas = [['Alquileres cobrados', t.alquileres], ['Expensas y servicios', t.expensas], ['Reintegros', t.reintegros], ['Adelantos', t.adelantos], ['Depósito', t.depositos],
     ['Honorarios', -t.honorarios], ['Gastos', -t.gastos], ['Arreglos', -t.arreglos], ['Saldo anterior', t.saldoAnterior]];
   return [...filas.filter(([, v]) => v), ['Neto a favor del propietario', t.neto]].map(([texto, v]) => [texto, exacto(v, mon)]);
 }
@@ -263,6 +266,9 @@ export function detalleLiquidacion(l, { movimientos, contratos, propiedades, per
       const c = columnas(l.ownerId, m, contratos);
       if (m.origen.tipo === 'adelanto') {
         (g.adelantos ||= []).push({ concepto: m.origen.detalle, monto: c.adelantos / 100, fecha: m.fecha });
+      } else if (m.origen.tipo === 'deposito') {
+        const inquilino = personas.find((p) => p.id === contratos.find((x) => x.id === m.contractId)?.tenantId);
+        (g.depositos ||= []).push({ concepto: `Depósito – ${nombreCompleto(inquilino)}`, monto: c.depositos / 100, fecha: m.fecha });
       } else if (m.origen.tipo === AJUSTE) {
         g.honorarios = (centavos(g.honorarios) + c.honorarios) / 100;
       } else if (m.origen.tipo === 'cobro') {

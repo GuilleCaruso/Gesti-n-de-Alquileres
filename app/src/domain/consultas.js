@@ -455,14 +455,15 @@ export const compararTexto = (a, b) => String(a || '').localeCompare(String(b ||
 // Motivo por el que no se puede cambiar la moneda de un contrato, o null si se puede.
 // Bloquea cualquier dato vigente ligado al contrato: cobros, gastos o arreglos no anulados, adelantos no anulados,
 // o aumentos/renovaciones en el historial. Lo anulado o deshecho, y la deuda calculada sin nada registrado, no bloquean.
-export function motivoNoCambiarMoneda(contrato, monedaNueva, { pagos = [], gastos = [], arreglos = [], adelantos = [] } = {}) {
+export function motivoNoCambiarMoneda(contrato, monedaNueva, { pagos = [], gastos = [], arreglos = [], adelantos = [], firmas = [] } = {}) {
   const actual = contrato?.moneda || 'ARS';
   const nueva = monedaNueva || 'ARS';
   if (actual === nueva) return null;
   const id = contrato?.id;
   const delContrato = (x) => !id || x.contractId === id;
   const motivos = [];
-  if ((pagos || []).some((p) => delContrato(p) && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0))) motivos.push('cobros');
+  if ((pagos || []).some((p) => delContrato(p) && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0))
+    || firmas.some((f) => delContrato(f) && !f.anulado)) motivos.push('cobros');
   if ((gastos || []).some((g) => delContrato(g) && !g.anulado)) motivos.push('gastos');
   if ((arreglos || []).some((a) => delContrato(a) && !a.anulado)) motivos.push('arreglos');
   if ((adelantos || []).some((m) => delContrato(m) && !m.anulado && (!m.origen || m.origen.tipo === 'adelanto'))) motivos.push('adelantos');

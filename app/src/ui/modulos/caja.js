@@ -16,7 +16,7 @@ import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
-const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
+const ORIGENES = { cobro: 'Cobro', gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', transferencia: 'Transferencia', retiroHonorarios: 'Retiro de honorarios', saldoInicial: 'Saldo inicial', compensacion: 'Compensación', adelanto: 'Adelanto', deposito: 'Depósito', honorariosFirma: 'Honorarios de la firma', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
 const tipoCuenta = (t) => (TIPOS_CUENTA.find(([k]) => k === t) || [])[1] || '';
 const monto = (n, moneda) => `<span class="tnum${n < 0 ? ' t-danger' : ''}">${money(n, moneda)}</span>`;
 const vacio = (...que) => vacia('bank', ...que);

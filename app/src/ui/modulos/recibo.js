@@ -62,12 +62,20 @@ export function verRecibo(d, p, opc) {
   const { monto, operacion } = datosRecibo(p, opc);
   const c = d.contratos.find((x) => x.id === p.contractId);
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
+  mostrarRecibo(d, c, {
+    html: reciboHtml(d, p, opc), porWhatsApp: !!operacion, archivo: nombreArchivoRecibo(c.numero, p.periodo), reabrir: () => verRecibo(d, p, opc),
+    mensaje: (nombre) => mensajeRecibo({ nombre, periodo: p.periodo, direccion: pr.direccion || '', importe: monto, moneda: p.moneda, operacion }),
+  });
+}
+
+// La ventana de un recibo: verlo, imprimirlo y, si se pagó por transferencia, mandarlo por WhatsApp.
+export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabrir }) {
   const inquilinos = [c.tenantId, c.tenantId2].map((id) => d.personas.find((x) => x.id === id)).filter(Boolean);
-  const destino = operacion ? elegirCelular(inquilinos) : null;
+  const destino = porWhatsApp ? elegirCelular(inquilinos) : null;
   const botones = `
       <button class="btn" id="rwCopiar">Copiar recibo</button>
       <button class="btn" id="rwDescargar">Descargar recibo</button>`;
-  const whatsapp = !operacion ? '' : destino ? `
+  const whatsapp = !porWhatsApp ? '' : destino ? `
     <div id="rwBloque" class="mt-14">
       <div class="fila envuelve">
         <button class="btn" id="rwBoton">${icon('phone')}Enviar recibo por WhatsApp</button>${botones}
@@ -82,19 +90,18 @@ export function verRecibo(d, p, opc) {
       <div class="cell-sub mt-4">El inquilino no tiene un celular válido cargado. <a href="#" id="rwFicha">Abrir su ficha</a></div>
       <div class="note-banner info" id="rwAviso" role="status" style="display:none; margin-top:10px;"></div>
     </div>`;
-  const box = abrirModal(`<div class="recibo-vista">${reciboHtml(d, p, opc)}</div>` + whatsapp + `
+  const box = abrirModal(`<div class="recibo-vista">${html}</div>` + whatsapp + `
     <div class="mt-18 fila al-final envuelve">
       <button class="btn" data-cerrar>Cerrar</button>
       <button class="btn btn-primary" id="imprimirRecibo">${icon('printer')}Imprimir</button>
     </div>`, true);
-  box.querySelector('#imprimirRecibo').onclick = () => imprimir([reciboHtml(d, p, opc)]);
+  box.querySelector('#imprimirRecibo').onclick = () => imprimir([html]);
   const ficha = box.querySelector('#rwFicha');
-  if (ficha) ficha.onclick = (e) => { e.preventDefault(); personaModal(d, inquilinos[0]?.id, () => verRecibo(d, p, opc)); };
-  if (!operacion) return;
+  if (ficha) ficha.onclick = (e) => { e.preventDefault(); personaModal(d, inquilinos[0]?.id, reabrir); };
+  if (!porWhatsApp) return;
   // la imagen se arma al abrir: en el clic ya está lista y el navegador deja usar el portapapeles
   const imagen = imagenDelRecibo(box.querySelector('.receipt-print'));
   imagen.catch((e) => console.error(e));
-  const archivo = nombreArchivoRecibo(c.numero, p.periodo);
   const aviso_ = box.querySelector('#rwAviso');
   const mostrar = (texto) => { aviso_.textContent = texto; aviso_.style.display = texto ? '' : 'none'; };
   const copiar = box.querySelector('#rwCopiar');
@@ -119,8 +126,7 @@ export function verRecibo(d, p, opc) {
   boton.onclick = async () => {
     boton.disabled = true;
     try {
-      const mensaje = mensajeRecibo({ nombre, periodo: p.periodo, direccion: pr.direccion || '', importe: monto, moneda: p.moneda, operacion });
-      const r = await enviarRecibo({ imagen, telefono: destino.telefono, mensaje, archivo });
+      const r = await enviarRecibo({ imagen, telefono: destino.telefono, mensaje: mensaje(nombre), archivo });
       const texto = textoAvisoEnvio(r, nombre);
       mostrar(texto);
     } catch (e) {

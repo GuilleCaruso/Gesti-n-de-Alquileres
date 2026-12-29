@@ -21,6 +21,7 @@ import { camposGarantia } from './caratula.js';
 import { botonHistorial } from './historial-alquiler.js';
 import { boletasFichaHtml, deudaCerradaBannerHtml } from './boletas-finalizados.js';
 import { entregaFichaHtml } from './cierre.js';
+import { firmaFichaHtml } from './firma.js';
 import { botonReactivar, reactivadoTexto } from './reactivar.js';
 import { navegar } from '../historial.js';
 import { buscadorLista, encabezado, vacia } from '../piezas.js';
@@ -135,6 +136,7 @@ export function fichaContratoHtml(d, c) {
       ${c.primerMesFirma ? kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma))) : ''}
       ${c.serviciosACargo ? kv('Servicios a cargo del inquilino', esc(c.serviciosACargo)) : ''}
     </div>
+    ${firmaFichaHtml(d, c)}
     ${c.obs ? `<div class="divider"></div><div class="kv-label">Observaciones</div><div class="mt-4">${esc(c.obs)}</div>` : ''}
     <div class="divider"></div>
     <div class="kv-label mb-8">Historial de aumentos</div>
@@ -187,6 +189,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
       <div class="field"><label for="ctMoneda">Moneda</label><select id="ctMoneda"><option value="ARS" ${v.moneda !== 'USD' ? 'selected' : ''}>Pesos ($)</option><option value="USD" ${v.moneda === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
       <div class="field"><label for="ctAlquiler">Alquiler actual</label><input type="number" id="ctAlquiler" min="0" step="any" value="${v.alquilerActual ?? ''}">${avisoRige(v)}<span class="cell-sub" id="ctRige" hidden></span></div>
       <div class="field"><label for="ctDeposito">Depósito</label><input type="number" id="ctDeposito" min="0" step="500" value="${v.deposito ?? ''}" placeholder="Opcional"></div>
+      <div class="field"><label for="ctHonFirma">Honorarios de la firma</label><input type="number" id="ctHonFirma" min="0" step="any" value="${v.honorariosFirma ?? ''}" placeholder="Opcional" ${noEditar}><span class="cell-sub">${reservado ? 'Los cambia el administrador.' : 'Los paga el inquilino una sola vez, al firmar.'}</span></div>
       <div class="field"><label for="ctTipo">Tipo de aumento</label><select id="ctTipo">${TIPOS_AUMENTO.map(([k, l]) => `<option value="${k}" ${k === v.tipoAumento ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" data-con-aumento><label for="ctPct">% fijo (solo si aplica)</label><input type="number" id="ctPct" min="0" step="0.5" value="${v.pctFijo ?? ''}"></div>
       <div class="field" data-con-aumento><label for="ctFrec">Cada cuántos meses</label><select id="ctFrec">${[3, 4, 6, 12, 24].map((n) => `<option value="${n}" ${n === Number(v.frecuencia) ? 'selected' : ''}>${n === 24 ? 'Cada 24 meses (sin aumento en un contrato de 2 años)' : `Cada ${n} meses`}</option>`).join('')}</select></div>
@@ -248,6 +251,8 @@ export function contratoModal(d, id, propiedadId, borrador) {
       propertyId: campo('ctProp'), numero: campo('ctNumero'), tenantId: campo('ctTenant'), tenantId2: campo('ctTenant2') || null,
       guarantorId, guarantorIds, garantias, serviciosACargo: campo('ctServCargo'), diaVencimiento: Math.min(28, Math.max(1, numero('ctDia') || 10)),
       inicio: fecha('ctInicio'), fin: fecha('ctFin'), alquilerActual: numero('ctAlquiler'), deposito: numero('ctDeposito') || null,
+      // en blanco, un contrato de antes sigue sin el dato: su depósito no pasa a figurar como pendiente
+      ...(campo('ctHonFirma') || typeof c.honorariosFirma === 'number' ? { honorariosFirma: Math.max(0, numero('ctHonFirma')) } : {}),
       tipoAumento: campo('ctTipo'), pctFijo: numero('ctPct') || null, frecuencia: Number(campo('ctFrec')), proxAct: fecha('ctProx'),
       expensas: { aplica: tildado('ctExpAplica'), monto: numero('ctExpMonto') }, serviciosMes: numero('ctServ'), honorarios: { tipo: campo('ctHonTipo'), valor: numero('ctHonValor') },
       obs: campo('ctObs'), revisarAumento: false, moneda: campo('ctMoneda') || 'ARS',
@@ -345,7 +350,7 @@ export function contratoModal(d, id, propiedadId, borrador) {
     if (id && x.frecuencia === 24 && Number(c.frecuencia) !== 24 && x.proxAct === c.proxAct) x.proxAct = '';
     // al dejar de ser "Sin aumento", la fecha vacía se completa con la primera desde hoy
     if (!x.proxAct && !sinAumento(x)) x.proxAct = id && sinAumento(c) ? proximaDesde(x.inicio, x.frecuencia, hoyIso()) : addMonths(x.inicio, x.frecuencia);
-    if (reservado) delete x.honorarios;
+    if (reservado) { delete x.honorarios; delete x.honorariosFirma; }
     else x.ownerId = id ? pr.ownerId || c.ownerId || null : pr.ownerId ?? null;
     // una renovación queda en el historial, con lo que hace falta para deshacerla
     const historial = id ? historialAlEditar(c, x, hoyIso()) : null;

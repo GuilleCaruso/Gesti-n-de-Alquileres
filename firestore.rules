@@ -16,8 +16,8 @@ service cloud.firestore {
     function cuenta(id) { return get(/databases/$(database)/documents/cuentas/$(id)).data; }
     // toda anulación va firmada por quien la escribe y con la hora del servidor
     function firmada(a) { return a is map && a.get('por', null) == request.auth.uid && a.get('en', null) == request.time; }
-    // propietario y honorarios: después de creados, solo los cambia el administrador
-    function sinTocarDueno() { return esAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'honorarios']); }
+    // propietario y honorarios (los de cada mes y los de la firma): después de creados, solo los cambia el administrador
+    function sinTocarDueno() { return esAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'honorarios', 'honorariosFirma']); }
     // un campo clave que ya tenía valor no se puede vaciar
     function conserva(k) { return resource.data.get(k, null) in [null, ''] || !(request.resource.data.get(k, null) in [null, '']); }
     // un gasto o un arreglo pagado va con su egreso: nace en el mismo lote y se anula junto
@@ -413,11 +413,29 @@ service cloud.firestore {
           && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && nuevo().moneda == c.moneda
           && nuevo().reparto is list && nuevo().reparto.size() > 0
-          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion', 'adelanto', 'ajusteHonorarios', 'familia']
+          && nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'liquidacion', 'transferencia', 'retiroHonorarios', 'saldoInicial', 'compensacion', 'adelanto', 'ajusteHonorarios', 'familia', 'deposito', 'honorariosFirma']
           // cobros, gastos y arreglos nunca en cuentas solo del administrador: así el empleado puede calcular el saldo de cada propietario
-          && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo']) || c.soloAdmin == false)
+          && (!(nuevo().origen.tipo in ['cobro', 'gasto', 'arreglo', 'deposito', 'honorariosFirma']) || c.soloAdmin == false)
+          && (!('firmaId' in nuevo() || nuevo().origen.tipo in ['deposito', 'honorariosFirma']) || conSuFirma())
           && !('anulado' in nuevo())
           && (nuevo().origen.tipo != 'transferencia' || conSuOtraMitad());
+      }
+      // lo que se cobra al firmar: nace en el mismo lote que su documento de `cobrosFirma` y dice lo mismo que su parte.
+      // El depósito va entero al propietario (o queda sin asignar) y los honorarios de la firma, enteros a honorarios.
+      // el primer mes queda anotado también en su cobro, al final, en el mismo lote
+      function enElMes(l) { return l[l.size() - 1].firma == nuevo().firmaId; }
+      function conSuFirma() {
+        let m = nuevo();
+        let f = getAfter(/databases/$(database)/documents/cobrosFirma/$(m.firmaId)).data;
+        let p = f.partes[m.parte];
+        let t = m.origen.tipo;
+        return f.creadoEn == request.time && !('anulado' in f) && t in ['cobro', 'deposito', 'honorariosFirma'] && m.tipo == 'ingreso' && !('valor' in m)
+          && id == 'fir-' + m.firmaId + '-' + string(m.parte) + (t == 'cobro' ? '-m' : t == 'deposito' ? '-d' : '-h')
+          && m.monto == (t == 'cobro' ? p.mes : t == 'deposito' ? p.deposito : p.honorarios)
+          && m.cuentaId == p.cuentaId && m.moneda == f.moneda && m.fecha == f.fecha && m.contractId == f.contractId && m.propertyId == f.propertyId
+          && (t == 'cobro' ? m.origen.id == f.contractId + '_' + f.periodo && m.periodo == f.periodo && enElMes(getAfter(/databases/$(database)/documents/pagos/$(m.origen.id)).data.cobros)
+            : m.origen.id == m.firmaId
+              && m.reparto == [{'titular': t == 'honorariosFirma' ? 'honorarios' : f.ownerId == null ? 'sinAsignar' : 'prop:' + f.ownerId, 'monto': m.monto}]);
       }
       // cuentas de la familia: lo que es suyo (origen 'familia') o lo que se paga con su cuenta corriente (`valor`: el importe
       // real de un cobro, un gasto o algo nuestro que no movió ninguna cuenta: monto 0). Va siempre con su renglón, que tiene
@@ -563,8 +581,10 @@ service cloud.firestore {
       }
       function cobroDeshecho(ruta) { return !existsAfter(ruta) || ningunCobro(getAfter(ruta).data.get('cobros', [])); }
       function documentoAnulado(ruta) { return !existsAfter(ruta) || getAfter(ruta).data.get('movimientoId', null) != id || 'anulado' in getAfter(ruta).data; }
+      // lo cobrado con la firma se anula entero: su documento queda anulado en el mismo lote (y él exige todos sus movimientos)
+      function firmaAnulada() { return !('firmaId' in resource.data) || 'anulado' in getAfter(/databases/$(database)/documents/cobrosFirma/$(resource.data.firmaId)).data; }
       function origenAnulado(o) {
-        return (!deFamilia(resource.data) || 'anulado' in renglon()) && (o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
+        return (!deFamilia(resource.data) || 'anulado' in renglon()) && firmaAnulada() && (o.tipo == 'cobro' ? cobroDeshecho(/databases/$(database)/documents/pagos/$(o.id))
           : o.tipo == 'gasto' ? documentoAnulado(/databases/$(database)/documents/serviciosPagados/$(o.id))
           : o.tipo == 'compensacion' ? 'anulado' in getAfter(/databases/$(database)/documents/movimientos/$(o.pago)).data
           : o.tipo in ['adelanto', 'ajusteHonorarios'] ? 'anulada' in getAfter(/databases/$(database)/documents/liquidaciones/$(o.id)).data
@@ -577,6 +597,59 @@ service cloud.firestore {
       allow update: if activo() && soloAnula() && origenAnulado(resource.data.origen) && mitadesJuntas(resource.data)
         && (esAdmin() || (resource.data.soloAdmin == false && resource.data.origen.tipo != 'adelanto' && permitidoEmpleado(resource.data) && seAnulaConSuDocumento()
           && resource.data.get('creadoPor', null) == request.auth.uid && deHoy(resource.data.get('creadoEn', null))));
+      allow delete: if false;
+    }
+
+    // ---------- cobro de la firma (regla 31) ----------
+    // Lo que pagó el inquilino al entrar: cuánto de cada concepto en cada cuenta (1 o 2). El id es contrato + número seguido, y solo
+    // se crea: dos personas a la vez no pueden guardar el mismo cobro. Nace con sus movimientos y se anula con todos ellos.
+    match /cobrosFirma/{id} {
+      function nuevo() { return request.resource.data; }
+      // una sola lectura del perfil: con los seis movimientos se llega cerca de las 10 por escritura que permite Firestore
+      function perfil() { return get(perfilPath()).data; }
+      function movimiento(i, letra) { return getAfter(/databases/$(database)/documents/movimientos/$('fir-' + id + '-' + string(i) + letra)).data; }
+      function importe(v) { return v is number && v >= 0 && v < 1000000000000; }
+      // cada importe con su movimiento, nacido en este lote para esta firma (que coincida lo controla la regla del movimiento)
+      function deEstaFirma(m) { return m.creadoEn == request.time && m.firmaId == id; }
+      function nace(monto, i, letra) { return monto == 0 || deEstaFirma(movimiento(i, letra)); }
+      function parteValida(p, i) {
+        return p.keys().hasOnly(['cuentaId', 'medio', 'operacion', 'mes', 'deposito', 'honorarios']) && p.cuentaId is string && p.medio in ['Efectivo', 'Transferencia']
+          && (!('operacion' in p) || (p.operacion is string && p.operacion.size() <= 40))
+          && importe(p.mes) && importe(p.deposito) && importe(p.honorarios) && p.mes + p.deposito + p.honorarios > 0
+          && nace(p.mes, i, '-m') && nace(p.deposito, i, '-d') && nace(p.honorarios, i, '-h');
+      }
+      // lo pactado va solo en un contrato de antes, que no lo tiene cargado
+      function pactadoValido(c) {
+        return !('pactado' in nuevo()) || (c.get('honorariosFirma', null) == null && nuevo().pactado.keys().hasOnly(['deposito', 'honorarios'])
+          && importe(nuevo().pactado.deposito) && importe(nuevo().pactado.honorarios));
+      }
+      function deSuContrato(f) {
+        let c = get(/databases/$(database)/documents/contratos/$(f.contractId)).data;
+        return c.get('estado', '') == 'Activo' && f.ownerId == c.get('ownerId', null) && f.propertyId == c.get('propertyId', null)
+          && f.moneda == c.get('moneda', 'ARS') && pactadoValido(c);
+      }
+      // el mes va solo si se cobró algo de él (que sea el de ese pago lo controla la regla del movimiento)
+      function partesValidas(l) {
+        return l.size() in [1, 2] && parteValida(l[0], 0) && (l.size() == 1 || parteValida(l[1], 1))
+          && (nuevo().periodo == null ? l[0].mes + (l.size() == 1 ? 0 : l[1].mes) == 0 : nuevo().periodo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'));
+      }
+      function sigueLaNumeracion(c, n) {
+        return n is int && n >= 1 && id == c + '_' + string(n) && (n == 1 || exists(/databases/$(database)/documents/cobrosFirma/$(c + '_' + string(n - 1))));
+      }
+      function anula(i) {
+        let p = resource.data.partes[i];
+        return (p.mes == 0 || 'anulado' in movimiento(i, '-m')) && (p.deposito == 0 || 'anulado' in movimiento(i, '-d')) && (p.honorarios == 0 || 'anulado' in movimiento(i, '-h'));
+      }
+      allow read: if activo();
+      allow create: if perfil().activo == true
+        && nuevo().keys().hasOnly(['contractId', 'propertyId', 'ownerId', 'n', 'fecha', 'moneda', 'periodo', 'partes', 'pactado', 'creadoPor', 'creadoEn'])
+        && nuevo().creadoPor == request.auth.uid && nuevo().creadoEn == request.time
+        && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && sigueLaNumeracion(nuevo().contractId, nuevo().n) && deSuContrato(nuevo()) && partesValidas(nuevo().partes);
+      // el empleado, solo lo que cobró él y el mismo día
+      allow update: if perfil().activo == true && nuevo().diff(resource.data).affectedKeys().hasOnly(['anulado']) && !('anulado' in resource.data) && firmada(nuevo().anulado)
+        && (perfil().rol == 'admin' || (resource.data.creadoPor == request.auth.uid && deHoy(resource.data.creadoEn)))
+        && anula(0) && (resource.data.partes.size() == 1 || anula(1));
       allow delete: if false;
     }
 

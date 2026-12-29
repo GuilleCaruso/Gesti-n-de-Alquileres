@@ -125,6 +125,9 @@ Nada por ahora.
 100. Reactivar contrato: que la propiedad no tenga otro contrato activo ni haya deudas o boletas de servicios pendientes lo controla la app (al abrir y al confirmar, contra el servidor), no la base. (26/12)
 102. Cuenta corriente: un mes de solo reintegros que se cobró y se deshizo queda guardado con alquiler 0, y "Cargar a su cuenta corriente" propone el alquiler del contrato (avisa que estaba en $ 0). Si ese mes no se debía el alquiler, cobrar el reintegro desde Cobranzas. (26/12)
 105. Página web dentro de la app: si se navegó adentro del sitio, Atrás vuelve primero por las páginas del sitio y después la cierra (lo maneja el navegador). "Cerrar" la cierra siempre. (26/12)
+106. Cobro de la firma: la base verifica que cada importe tenga su movimiento, pero no que el total cobrado no pase de lo pactado (lo controla la app, que relee todo antes de guardar). (29/12)
+107. Cobro de la firma: el emulador no mide cuántas lecturas hacen las reglas. Contadas a mano, la escritura más grande (dos cuentas, tres conceptos) usa 9 de 10 y todo el lote unas 15 de 20. Confirmar el primer cobro real en dos cuentas. (29/12)
+108. Cobro de la firma: la app no programa la devolución del depósito al terminar el contrato; solo avisa quién lo tiene. (29/12)
 
 ## Para volver atrás una versión
 

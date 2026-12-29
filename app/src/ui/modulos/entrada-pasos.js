@@ -1,5 +1,5 @@
 // Renderizado HTML de los 6 pasos del asistente "Entrada" y de sus bloques de revisión / comparación.
-import { esc, fdate, leerFecha, money, periodoLabel } from '../../domain/formato.js';
+import { esc, exacto, fdate, leerFecha, money, periodoLabel } from '../../domain/formato.js';
 import { contratoVigente, nombreCompleto } from '../../domain/consultas.js';
 import { fechaHoraArgentina } from '../../domain/hoy.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, sinAumento } from '../../domain/negocio.js';
@@ -18,6 +18,7 @@ import {
   TIPOS_PROPIEDAD,
   TRATAMIENTOS,
 } from '../../domain/entrada.js';
+import { importesAlFirmar, mesesDeImporte } from '../../domain/firma.js';
 import { comboPersona, comboPropiedad, inputFecha } from '../campos.js';
 import { textoGarantia } from '../../domain/caratula.js';
 import { botonVolver } from '../enlaces.js';
@@ -197,6 +198,13 @@ function paso4Garantes(borrador, d, soloLectura) {
     ${!soloLectura ? `<div class="mt-12"><button type="button" class="btn" id="entAgregarGarante">${icon('plus')}Agregar garante</button></div>` : ''}`;
 }
 
+// Un importe que también se puede escribir en meses de alquiler.
+export const mesesMostrados = (c, k) => c[k + 'Meses'] ?? (mesesDeImporte(c[k], c.alquiler) || '');
+const enMeses = (k, nombre, id, c, dis) => `<div class="field"><label for="${id}">${nombre}</label><div class="fila">
+          <input id="${id}Meses" inputmode="decimal" data-ent-campo="condiciones.${k}Meses" value="${String(mesesMostrados(c, k)).replace('.', ',')}" class="ent-meses" aria-label="${nombre}, en meses de alquiler" ${dis}><span class="cell-sub">meses</span>
+          <input type="number" id="${id}" data-ent-campo="condiciones.${k}" min="0" step="any" value="${c[k] ?? ''}" class="crece" placeholder="Importe" ${dis}></div></div>`;
+export const totalFirmaHtml = (c) => { const t = importesAlFirmar(c); return `<b>${exacto(t.total, c.moneda)}</b>${t.mes ? `<div class="cell-sub">con ${exacto(t.mes, c.moneda)} del primer mes</div>` : ''}`; };
+
 function paso5Condiciones(borrador, soloLectura) {
   const c = borrador.condiciones;
   const dis = soloLectura ? 'disabled' : '';
@@ -206,7 +214,7 @@ function paso5Condiciones(borrador, soloLectura) {
   return `
     <div class="card card-pad ent-bloque">
       <div class="section-title mb-4">5. Condiciones del alquiler</div>
-      <div class="cell-sub mb-14">El día de pago "hasta" es el vencimiento del contrato. La multa diaria, los servicios a cargo y el depósito se guardan como dato (en esta etapa no calculan ni mueven caja).</div>
+      <div class="cell-sub mb-14">El día de pago "hasta" es el vencimiento del contrato. La multa diaria y los servicios a cargo se guardan como dato (no calculan ni mueven caja).</div>
       <div class="form-grid">
         <div class="field"><label for="entP5Numero">N° de contrato *</label><input id="entP5Numero" data-ent-campo="condiciones.numero" value="${esc(c.numero || '')}" placeholder="Ej: 412" ${dis}></div>
         <div class="field"><label for="entP5Destino">Destino</label><input id="entP5Destino" list="entDestinos" data-ent-campo="condiciones.destino" value="${esc(c.destino || '')}" placeholder="Ej: Vivienda familiar" ${dis}><datalist id="entDestinos">${DESTINOS_SUGERIDOS.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
@@ -226,10 +234,18 @@ function paso5Condiciones(borrador, soloLectura) {
         <div class="field"><label for="entP5Multa">Multa diaria (%)</label><input type="number" id="entP5Multa" data-ent-campo="condiciones.multaDiariaPct" min="0" step="0.1" value="${c.multaDiariaPct ?? ''}" placeholder="Ej: 0.5" ${dis}></div>
         <div class="field"><label class="fila al-centro"><input type="checkbox" id="entP5ExpAplica" data-ent-campo="condiciones.expensas.aplica" ${c.expensas?.aplica ? 'checked' : ''} ${dis}> Paga expensas</label><input type="number" id="entP5ExpMonto" data-ent-campo="condiciones.expensas.monto" min="0" step="100" value="${c.expensas?.monto || ''}" placeholder="Monto de expensas" ${dis}></div>
         <div class="field field-ancho"><label for="entP5ServCargo">Servicios a cargo del inquilino</label><input id="entP5ServCargo" data-ent-campo="condiciones.serviciosACargo" value="${esc(c.serviciosACargo || '')}" placeholder="Ej: Luz, gas, agua, municipal" ${dis}></div>
-        <div class="field"><label for="entP5Deposito">Depósito</label><input type="number" id="entP5Deposito" data-ent-campo="condiciones.deposito" min="0" step="500" value="${c.deposito ?? ''}" placeholder="Opcional" ${dis}></div>
-        <div class="field"><label for="entP5PrimerMes">Primer mes que se paga al firmar</label><select id="entP5PrimerMes" data-ent-campo="condiciones.primerMesFirma" ${dis}><option value="" ${!c.primerMesFirma ? 'selected' : ''}>— Sin definir —</option><option value="ninguno" ${c.primerMesFirma === 'ninguno' ? 'selected' : ''}>Ninguno</option>${mesesPrimerMesFirma(c.inicio, c.primerMesFirma).map((m) => `<option value="${m}" ${c.primerMesFirma === m ? 'selected' : ''}>${esc(periodoLabel(m))}</option>`).join('')}</select><span class="cell-sub">Cualquier detalle aparte va en Observaciones.</span></div>
         <div class="field"><label for="entP5HonTipo">Honorarios</label><div class="fila"><select id="entP5HonTipo" data-ent-campo="condiciones.honorarios.tipo" ${dis}><option value="porcentaje" ${h.tipo === 'porcentaje' ? 'selected' : ''}>Porcentaje (%)</option><option value="fijo" ${h.tipo === 'fijo' ? 'selected' : ''}>Monto fijo</option></select><input type="number" id="entP5HonValor" data-ent-campo="condiciones.honorarios.valor" min="0" step="0.5" value="${h.valor ?? ''}" class="crece" ${dis}></div></div>
         <div class="field field-ancho"><label for="entP5Obs">Observaciones</label><textarea id="entP5Obs" data-ent-campo="condiciones.obs" rows="2" placeholder="Opcional" ${dis}>${esc(c.obs || '')}</textarea></div>
+      </div>
+    </div>
+    <div class="card card-pad ent-bloque" id="entAlFirmar">
+      <div class="section-title mb-4">Al firmar</div>
+      <div class="cell-sub mb-14">Lo que paga el inquilino al entrar. Se puede cargar en meses de alquiler (acepta 1,5) o en importe. Acá no se cobra: al confirmar la entrada se ofrece cobrarlo.</div>
+      <div class="form-grid">
+        <div class="field"><label for="entP5PrimerMes">Primer mes que se paga al firmar</label><select id="entP5PrimerMes" data-ent-campo="condiciones.primerMesFirma" ${dis}><option value="" ${!c.primerMesFirma ? 'selected' : ''}>— Sin definir —</option><option value="ninguno" ${c.primerMesFirma === 'ninguno' ? 'selected' : ''}>Ninguno</option>${mesesPrimerMesFirma(c.inicio, c.primerMesFirma).map((m) => `<option value="${m}" ${c.primerMesFirma === m ? 'selected' : ''}>${esc(periodoLabel(m))}</option>`).join('')}</select><span class="cell-sub">Cualquier detalle aparte va en Observaciones.</span></div>
+        ${enMeses('deposito', 'Depósito', 'entP5Deposito', c, dis)}
+        ${enMeses('honorariosFirma', 'Honorarios de la firma', 'entP5HonFirma', c, dis)}
+        <div class="field"><label>Total al firmar</label><div class="tnum" id="entP5TotalFirma" aria-live="polite">${totalFirmaHtml(c)}</div></div>
       </div>
     </div>`;
 }
@@ -364,7 +380,8 @@ function paso6Revision(actual, docSrv, d, perfil) {
           ${kv('Días de pago', `${c.diaPagoDesde ? `Del ${esc(c.diaPagoDesde)} al ` : 'Hasta el '}${esc(c.diaPagoHasta || '—')}`)}
           ${kv('Expensas', c.expensas?.aplica ? money(c.expensas.monto || 0, c.moneda) : 'No')}
           ${kv('Honorarios', esc(honorariosLabel(c.honorarios, c.moneda)))}
-          ${kv('Depósito', c.deposito ? money(c.deposito, c.moneda) : '—')}
+          ${kv('Depósito', c.deposito ? exacto(c.deposito, c.moneda) : '—')}
+          ${kv('Honorarios de la firma', c.honorariosFirma ? exacto(c.honorariosFirma, c.moneda) : '—')}
           ${kv('Multa diaria', c.multaDiariaPct != null && c.multaDiariaPct !== '' ? `${esc(c.multaDiariaPct)}%` : '—')}
           ${kv('Primer mes al firmar', esc(textoPrimerMesFirma(c.primerMesFirma)))}
           ${kv('Servicios a cargo', esc(c.serviciosACargo || '—'))}

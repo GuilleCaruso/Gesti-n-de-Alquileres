@@ -62,6 +62,9 @@ let bajasFamilia = [];
 // Los adelantos de alquileres sin cobrar (son pocos) se leen siempre: Cobranzas, Deudores y las fichas los necesitan.
 const adelantosVacios = () => ({ adelantos: [], adelantosListos: false, errorAdelantos: false });
 Object.assign(estado, adelantosVacios());
+// Los cobros de la firma (uno o dos por contrato): los usan Cobranzas y la ficha del contrato.
+const firmasVacias = () => ({ cobrosFirma: [], firmasListas: false, errorFirmas: false });
+Object.assign(estado, firmasVacias());
 // Lo cargado a inquilinos (gastos y arreglos) se lee siempre: sin eso los montos a cobrar estarían mal.
 const cargosVacios = () => ({ cargos: { gastos: [], arreglos: [] }, cargosListos: false, errorCargos: false });
 Object.assign(estado, cargosVacios());
@@ -165,6 +168,12 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     Object.assign(estado, { adelantos: docs(snap), adelantosListos: true, errorAdelantos: false });
     avisar();
   }, (err) => { console.error('Error al leer los adelantos', err); estado.errorAdelantos = true; avisar(); }));
+  // igual que los adelantos: con una parte se ofrecería cobrar lo ya cobrado
+  bajas.push(onSnapshot(collection(db, 'cobrosFirma'), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && !estado.firmasListas) return;
+    Object.assign(estado, { cobrosFirma: docs(snap), firmasListas: true, errorFirmas: false });
+    avisar();
+  }, (err) => { console.error('Error al leer los cobros de la firma', err); estado.errorFirmas = true; avisar(); }));
   const llegaronFamilia = new Set();
   const escucharFamilia = (nombre, q, leer) => onSnapshot(q, (snap) => {
     llegaronFamilia.add(nombre);
@@ -507,7 +516,7 @@ export function detenerDatos() {
   verAvisosAumento(null);
   soltarServicios();
   verFamilia(false);
-  Object.assign(estado, adelantosVacios(), familiaVacia());
+  Object.assign(estado, adelantosVacios(), firmasVacias(), familiaVacia());
   soltarCargos();
   soltarTareas();
   verCaruEquipo(false);
@@ -555,7 +564,7 @@ export async function leerDelServidor(coleccion, id) {
 // Todo lo que hay en la base, para la copia de seguridad (incluye los cobros de todos los años).
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
-  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
+  const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'cobrosFirma', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
     'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'familiares', 'familiaRenglones', 'familiaImportaciones', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
@@ -611,6 +620,29 @@ export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], ren
   renglones.forEach((id) => lote.update(doc(db, 'familiaRenglones', id), marcaAnulado(motivo)));
   await lote.commit();
   olvidarAnteriores(pagoId);
+}
+
+// El cobro de la firma: su documento, sus movimientos y el primer mes (si se cobró), en un solo lote.
+export async function guardarFirma({ id, firma: data, movimientos, pagoId, pago }) {
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'cobrosFirma', id), { ...data, creadoPor: usuario?.uid || null, creadoEn: serverTimestamp() });
+  movimientos.forEach((m) => crearEnLote(lote, m));
+  if (pagoId) lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
+  await lote.commit();
+  if (pagoId) olvidarAnteriores(pagoId);
+}
+export async function anularFirma({ id, movimientos, pagoId, pago, motivo }) {
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'cobrosFirma', id), marcaAnulado(motivo));
+  movimientos.forEach((m) => lote.update(doc(db, 'movimientos', m), marcaAnulado(motivo)));
+  if (pagoId) lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
+  await lote.commit();
+  if (pagoId) olvidarAnteriores(pagoId);
+}
+// Lo que hace falta para cobrarla, del servidor: sin conexión falla en vez de cobrar con lo que haya en memoria.
+export async function firmaDelServidor(contratoId) {
+  const [contrato, pagos, firmas] = await Promise.all([leerDelServidor('contratos', contratoId), porContratos('pagos', [contratoId]), porContratos('cobrosFirma', [contratoId])]);
+  return { contrato, pagos, firmas };
 }
 
 // ---------- gastos de propiedades ----------
@@ -908,12 +940,13 @@ const porContratos = async (coleccion, ids) => {
 // Usa solo consultas permitidas también al empleado (en movimientos, solo adelantos con soloAdmin == false).
 export async function historiasContratosDelServidor(contratoIds) {
   const ids = [...new Set((contratoIds || []).filter(Boolean))];
-  if (!ids.length) return { contratos: [], pagos: [], gastos: [], arreglos: [], adelantos: [] };
-  const [contratos, pagos, gastos, arreglos, adelantos] = await Promise.all([
+  if (!ids.length) return { contratos: [], pagos: [], gastos: [], arreglos: [], adelantos: [], firmas: [] };
+  const [contratos, pagos, gastos, arreglos, firmas, adelantos] = await Promise.all([
     Promise.all(ids.map((id) => leerDelServidor('contratos', id))),
     porContratos('pagos', ids),
     porContratos('serviciosPagados', ids),
     porContratos('arreglos', ids),
+    porContratos('cobrosFirma', ids),
     getDocsFromServer(query(collection(db, 'movimientos'), where('origen.tipo', '==', 'adelanto'), where('soloAdmin', '==', false))).then(docs),
   ]);
   const conjunto = new Set(ids);
@@ -922,14 +955,15 @@ export async function historiasContratosDelServidor(contratoIds) {
     pagos,
     gastos,
     arreglos,
+    firmas,
     adelantos: adelantos.filter((m) => conjunto.has(m.contractId)),
   };
 }
 
 // Lo de un contrato para "Historial del alquiler", del servidor: si algo no se puede leer falla todo, no vuelve una parte.
 export async function historialDeContrato(id) {
-  const [pagos, gastos, arreglos, boletas] = await Promise.all(['pagos', 'serviciosPagados', 'arreglos', 'boletasFinalizados'].map((x) => porContratos(x, [id])));
-  return { pagos, gastos, arreglos, boletas };
+  const [pagos, gastos, arreglos, boletas, firmas] = await Promise.all(['pagos', 'serviciosPagados', 'arreglos', 'boletasFinalizados', 'cobrosFirma'].map((x) => porContratos(x, [id])));
+  return { pagos, gastos, arreglos, boletas, firmas };
 }
 
 // ¿La persona figura en gastos o movimientos? La base no puede buscar un titular dentro del reparto:

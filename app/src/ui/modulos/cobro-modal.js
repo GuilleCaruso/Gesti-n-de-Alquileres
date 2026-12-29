@@ -6,6 +6,7 @@ import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import { errorDeMonto, totalesCobro } from '../../domain/cobranzas.js';
 import { cuentasDeCobro, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, pideCuenta } from '../../domain/caja.js';
 import { buscarOperacion, normalizarOperacion, operacionValida } from '../../domain/operacion.js';
+import { pagosDeFirmas } from '../../domain/firma.js';
 import { fechaPosteriorAHoy } from '../../domain/permisos.js';
 import { datos, pagosAnteriores } from '../../services/datos.js';
 import { crearCobros } from '../../services/cobros.js';
@@ -32,7 +33,9 @@ export function previoDe(guardado, contrato) {
 // Bajo "Alquiler", cuando se escribe otro importe que el del mes (`p.importe`).
 export const notaAlquiler = (escrito, contrato, p) => (escrito !== p.importe ? `Solo para este mes (${tramoProporcional(contrato || {}, p) ? 'el proporcional es' : 'el contrato dice'} ${money(p.importe, p.moneda)}). Si el contrato está mal, corregilo en el contrato o en Aumentos.` : '');
 
-const textoSinCuenta = (medio, moneda) => `No hay ninguna cuenta activa en ${nombreMoneda(moneda)} para cobrar ${medio === 'Efectivo' ? 'en efectivo' : 'por transferencia'}. La tiene que cargar el administrador en Configuración → Cuentas.`;
+export const textoSinCuenta = (medio, moneda) => `No hay ninguna cuenta activa en ${nombreMoneda(moneda)} para cobrar ${medio === 'Efectivo' ? 'en efectivo' : 'por transferencia'}. La tiene que cargar el administrador en Configuración → Cuentas.`;
+
+export const textoRepetido = (d, r) => `Este comprobante ya se registró en el contrato N° ${d.contratos.find((x) => x.id === r.contractId)?.numero || '—'}, ${r.firma ? 'al cobrar la firma' : periodoLabel(r.periodo)}`;
 
 export function cobrarModal(d, perfil, p) {
   // `p` trae los cargos y el estado calculados; `guardado` es lo que está en la base (para deshacer y comparar)
@@ -167,10 +170,9 @@ export function cobrarModal(d, perfil, p) {
         boton.disabled = false;
         // mientras se leía pudieron cerrar la ventana
         if (!boton.isConnected || !modalAbierto()) return;
-        const repetido = buscarOperacion([...datos().pagos, ...viejos], operacion);
+        const repetido = buscarOperacion([...datos().pagos, ...viejos, ...pagosDeFirmas(datos().cobrosFirma)], operacion);
         if (repetido) {
-          const numeroContrato = d.contratos.find((x) => x.id === repetido.contractId)?.numero || '—';
-          box.querySelector('#coDupTexto').textContent = `Este comprobante ya se registró en el contrato N° ${numeroContrato}, ${periodoLabel(repetido.periodo)}`;
+          box.querySelector('#coDupTexto').textContent = textoRepetido(d, repetido);
           box.querySelector('#coDup').style.display = '';
           box.querySelector('#coDupOk').onclick = () => { confirmada = operacion; sinAvisoDuplicado(); boton.onclick(); };
           return;
