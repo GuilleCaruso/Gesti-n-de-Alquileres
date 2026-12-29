@@ -73,7 +73,8 @@ try {
     const contrato = (numero, propiedad, tenantId, extra) => m.guardar('contratos', null, { numero, propertyId: propiedad.id, ownerId: ids.ana, tenantId, estado: 'Activo', moneda: 'ARS', alquilerActual: 400000, inicio: sumarDias(hoyIso, -400),
       fin: sumarDias(hoyIso, 700), proxAct: sumarDias(hoyIso, 600), frecuencia: 6, tipoAumento: 'Fijo', pctFijo: 5, diaVencimiento: 28, honorarios: { tipo: 'porcentaje', valor: 5 }, ...extra });
     ids.c1 = await contrato('101', casaA, ids.juan, { deudaDesde });
-    ids.c2 = await contrato('4587', casaB, ids.laura, { fin: sumarDias(hoyIso, 12) });
+    // vence el 31: nunca figura como deudora, tampoco del 29 al 31
+    ids.c2 = await contrato('4587', casaB, ids.laura, { fin: sumarDias(hoyIso, 12), diaVencimiento: 31 });
     // un cobro del mes anterior (antes del arranque): alimenta el gráfico
     await m.guardar('pagos', `${ids.c2}_${anterior.slice(0, 7)}`, { contractId: ids.c2, periodo: anterior.slice(0, 7), moneda: 'ARS', importe: 400000, expensas: 0, servicios: 0, pagado: 400000, estado: 'Pagado', fechaPago: anterior, medio: 'Efectivo', vencimiento: anterior.slice(0, 7) + '-28', cobros: [{ monto: 400000, fecha: anterior, medio: 'Efectivo' }] });
     await m.guardarFechaArranque(actual);
