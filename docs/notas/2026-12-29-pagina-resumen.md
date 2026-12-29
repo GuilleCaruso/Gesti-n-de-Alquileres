@@ -30,7 +30,7 @@ Personas, propiedades, contratos, cobros y arreglos; los gastos cargados a un in
 - **"Inquilinos que deben"** cuenta contratos, como Inicio.
 - **Desocupadas:** las que no tienen contrato activo, también las reservadas y en mantenimiento. No las dadas de baja.
 - **Entraron y se fueron:** contratos que empezaron y que se finalizaron este mes. Un contrato nuevo del mismo inquilino en la misma propiedad no cuenta, ni uno dado de baja antes de empezar.
-- **Lecturas:** cada búsqueda completa lee todas las personas, propiedades y contratos, un año de cobros (contratos x 12), los arreglos abiertos y los cargos a inquilinos, y dos meses de movimientos. Con 185 contratos y un año cargado son unas 3.500 (cuenta hecha a mano). El cupo diario se comparte con la oficina, así que lo leído hace menos de media hora se muestra con su hora y no se vuelve a leer.
+- **Lecturas:** cada búsqueda completa lee todas las personas, propiedades y contratos, un año de cobros (contratos x 12), los arreglos abiertos y los cargos a inquilinos, y dos meses de movimientos. Con unos 200 contratos y un año cargado son cerca de 4.000 (cuenta hecha a mano). El cupo diario se comparte con la oficina, así que lo leído hace menos de media hora se muestra con su hora y no se vuelve a leer.
 - **Sin internet:** queda en el teléfono el último resumen ya calculado (no los documentos). Se borra al cerrar sesión, al entrar otra persona o al perder el permiso.
 - **Service worker:** solo para `/resumen/`, para que el ícono abra sin internet. La app de la oficina sigue sin uno (nota del 14/12) y la prueba que lo exige no cambió.
 - **Tema:** sigue el del teléfono, claro u oscuro. El ícono es el mismo de la app, con el nombre "Resumen".
@@ -47,6 +47,9 @@ Personas, propiedades, contratos, cobros y arreglos; los gastos cargados a un in
 
 - `finalizadoEl` es el día en que se tocó "Finalizar contrato", no el de la entrega de llaves.
 - El índice nuevo tarda unos minutos en armarse después de publicar. Hasta entonces la página avisa que no pudo traer los datos.
+- Si cambia la forma del resumen que se guarda en el teléfono, hay que cambiar también `CLAVE` en `ui/pagina-resumen.js`: lo viejo guardado podría trabar la página.
+- Si se cierra sesión y entra otra persona con una lectura en curso, la segunda puede quedar en "Buscando los datos…" hasta volver a abrir la página.
+- Con señal muy mala, pero no cortada, la página puede tardar en abrir: primero intenta por internet y después usa la copia.
 - No se probó en un teléfono real (pendiente 110).
 
 ## /ponytail-debt
