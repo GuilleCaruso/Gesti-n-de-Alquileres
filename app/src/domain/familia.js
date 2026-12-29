@@ -30,7 +30,7 @@ export const familiarDelContrato = (familiares, contrato) => (familiares || [])
 export const TIPOS_RENGLON = {
   dueno: { signo: 0, texto: 'Gasto' },
   pagamos: { signo: 1, texto: 'Pagamos algo suyo' },
-  transferencia: { signo: -1, texto: 'Nos transfirió' },
+  transferencia: { signo: -1, texto: 'Nos transfirió o entregó efectivo' },
   suBancoNuestro: { signo: -1, texto: 'Pagó algo nuestro desde su banco' },
   suyo: { signo: 0, texto: 'Pagó algo suyo desde su banco' },
   informativo: { signo: 0, texto: 'Solo informativo' },
@@ -42,7 +42,7 @@ export const TIPOS_RENGLON = {
 };
 // Lo que se ofrece al cargar, en palabras de quien lo usa.
 export const CARGAS_CC = [
-  ['pagamos', 'Pagamos algo suyo con plata nuestra'], ['transferencia', 'Nos transfirió plata'],
+  ['pagamos', 'Pagamos algo suyo con plata nuestra'], ['transferencia', 'Nos transfirió plata o entregó efectivo'],
   ['suBancoNuestro', 'Pagó algo nuestro desde su banco'], ['suBancoPropiedad', 'Pagó algo de una propiedad desde su banco'],
   ['suyo', 'Pagó algo suyo desde su banco'], ['informativo', 'Solo informativo'],
 ];
@@ -152,6 +152,8 @@ export function cuentasParaDueno(cuentas, reservadas, usuario) {
   return [...suyas, ...Object.entries(reservadas || {}).filter(([, c]) => c.activa).sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es'))
     .map(([id, c]) => ({ id, nombre: c.nombre, moneda: c.moneda, soloAdmin: true, pideAprobar: true }))];
 }
+// Para una cuenta corriente: las solo del administrador, únicamente a él. El empleado no tiene pedidos acá.
+export const cuentasParaCorriente = (cuentas, usuario) => cuentasParaDueno(cuentas, {}, usuario);
 // Lo que se copia en config/cuentasReservadas. Solo las reservadas: nombre, moneda y si está activa.
 export const espejoReservadas = (cuentas) => Object.fromEntries(cuentas.filter((c) => c.soloAdmin)
   .map((c) => [c.id, { nombre: c.nombre || '', moneda: moneda(c), activa: c.activa !== false }]));
@@ -187,9 +189,10 @@ export function armarCarga({ id, familiar, persona, tipo, concepto, grupo, monto
   else if (!fecha) throw new Error('Escribí la fecha como dd/mm/aaaa');
   else if (fecha > hoy) throw new Error('La fecha no puede ser posterior a hoy');
   if (conPlata && !c) throw new Error('Elegí la cuenta');
-  if (conPlata && tipo !== 'dueno' && !cuentasDeGasto([c], usuario).length) throw new Error('Desde una cuenta solo del administrador no se mueve nada de la cuenta corriente');
+  if (conPlata && tipo !== 'dueno' && !cuentasParaCorriente([c], usuario).length) throw new Error('Elegí una cuenta activa. Las que son solo del administrador las usa únicamente él');
   const monedaFinal = conPlata ? moneda(c) : mon === 'USD' ? 'USD' : 'ARS';
   const pedido = tipo === 'dueno' && !!c.soloAdmin && !esAdmin(usuario);
+  // en una cuenta corriente nunca es reservado: el saldo tiene que ser el mismo para todos
   const renglon = {
     personaId: familiar.id, tipo, fecha, concepto: texto, monto: valor, moneda: monedaFinal, reservado: tipo === 'dueno' && !!c.soloAdmin && !pedido,
     ...(grupo ? { grupo } : {}), ...(conPlata ? { cuentaId: c.id } : {}), ...(tipo === 'dueno' ? { estado: pedido ? 'pendiente' : 'aprobado' } : {}),

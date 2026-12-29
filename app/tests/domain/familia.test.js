@@ -6,7 +6,7 @@ import { todoParaPagar } from '../../src/domain/cierre.js';
 import { deudas } from '../../src/domain/consultas.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 import {
-  alquileresPorCargar, armarAprobacion, armarCarga, armarRenglonAlquiler, conFijo, conGrupo, conversionDe, cuentaDeSuBanco, cuentasParaDueno, desdeSuCuenta, espejoReservadas, familiarDelContrato, gastadoEnElMes,
+  alquileresPorCargar, armarAprobacion, armarCarga, armarRenglonAlquiler, conFijo, conGrupo, conversionDe, cuentaDeSuBanco, cuentasParaCorriente, cuentasParaDueno, desdeSuCuenta, espejoReservadas, familiarDelContrato, gastadoEnElMes,
   gastoDesdeSuBanco, idMarca, importadoDelMes, marcaDelFijo, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, totalesPorGrupo, totalPendiente,
 } from '../../src/domain/familia.js';
 import { armarGasto } from '../../src/domain/gastos.js';
@@ -116,8 +116,36 @@ describe('cuenta corriente', () => {
       expect([saldo(anulado), saldoCuenta(anulado.movimientos, 'banco'), de(anulado, 'banco', 'honorarios')]).toEqual([0, 100000, 30000]);
     });
   });
-  test('no sale nada de una cuenta solo del administrador, y cada tipo de persona tiene sus cargas', () => {
-    expect(() => cargar(mundo(), corriente, { tipo: 'pagamos', cuenta: 'grande' })).toThrow('solo del administrador');
+  test('el administrador usa cuentas solo suyas, en pesos y en dólares: el ejemplo de la caja grande, y anular lo deja como estaba', () => {
+    for (const moneda of ['ARS', 'USD']) {
+      const grande = cuenta('grande', { soloAdmin: true, efectivo: true, moneda });
+      const inicio = { ...mundo(), movimientos: [{ id: 'ini', cuentaId: 'grande', moneda, tipo: 'ingreso', monto: 500000, reparto: [{ titular: 'honorarios', monto: 500000 }], origen: { tipo: 'saldoInicial', id: 'grande' }, soloAdmin: true }],
+        renglones: [{ id: 'deuda', personaId: 'cor', tipo: 'deuda', fecha: '2026-12-01', concepto: 'Deuda', monto: 100000, moneda, reservado: false }] };
+      const estado = (m) => [saldoCuenta(m.movimientos, 'grande'), saldosDe(renglonesDe('cor', m.renglones, []))[moneda], honorariosRetirables(m.movimientos, grande)];
+      const cargarEn = (m, extra) => {
+        const id = 'r' + ++n;
+        const { renglon, movimiento } = armarCarga({ id, familiar: corriente, persona: P('cor'), concepto: 'Algo', cuenta: grande, cuentas, fecha: HOY, usuario: ADMIN, fechaArranque: '2026-10-01', hoy: HOY, ...extra });
+        // el renglón lo ven todos; el movimiento, solo el administrador
+        expect([renglon.reservado, renglon.moneda, movimiento.soloAdmin, movimiento.moneda]).toEqual([false, moneda, true, moneda]);
+        return { ...m, id, renglones: [...m.renglones, { id, ...renglon }], movimientos: [...m.movimientos, { id, ...movimiento }] };
+      };
+      expect(estado(inicio)).toEqual([500000, 100000, 500000]);
+      const gasto = cargarEn(inicio, { tipo: 'pagamos', monto: 80000 });
+      expect(estado(gasto)).toEqual([420000, 180000, 420000]);
+      const entrega = cargarEn(gasto, { tipo: 'transferencia', monto: 50000 });
+      expect(estado(entrega)).toEqual([470000, 130000, 470000]);
+      expect(porTitular(entrega.movimientos, 'grande')).toEqual(expect.arrayContaining([{ titular: 'honorarios', monto: 500000 }, { titular: 'cc:cor', monto: -30000 }]));
+      expect(resumenCuentas([grande], entrega.movimientos, '2026-12').filas[0].final).toBe(470000);
+      expect(estado(anular(anular(entrega, gasto.id), entrega.id))).toEqual([500000, 100000, 500000]);
+    }
+  });
+  test('el empleado no usa una cuenta solo del administrador, nadie una desactivada, y cada tipo de persona tiene sus cargas', () => {
+    for (const tipo of ['pagamos', 'transferencia']) {
+      expect(() => cargar(mundo(), corriente, { tipo, cuenta: 'grande' }, EMP)).toThrow('solo del administrador');
+      expect(() => armarCarga({ id: 'x', familiar: corriente, persona: P('cor'), tipo, concepto: 'Algo', monto: 1, cuenta: { ...C('grande'), activa: false }, fecha: HOY, usuario: ADMIN, fechaArranque: '2026-10-01', hoy: HOY })).toThrow('activa');
+    }
+    expect(cuentasParaCorriente(cuentas, EMP).map((c) => c.id)).toEqual(['caja', 'banco', 'dolares']);
+    expect(cuentasParaCorriente([...cuentas, cuenta('vieja', { soloAdmin: true, activa: false })], ADMIN).map((c) => c.id)).toEqual(['caja', 'banco', 'dolares', 'grande']);
     expect(() => cargar(mundo(), corriente, { tipo: 'dueno', cuenta: 'banco' })).toThrow('Elegí qué fue');
     expect(() => cargar(mundo(), dueno, { tipo: 'pagamos', cuenta: 'banco' })).toThrow('Elegí qué fue');
     expect(() => cargar(mundo(), { ...corriente, activo: false }, { tipo: 'pagamos', cuenta: 'banco' })).toThrow('activa');

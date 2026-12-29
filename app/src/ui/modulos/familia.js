@@ -4,11 +4,11 @@ import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import { errorDeMonto, totalesCobro } from '../../domain/cobranzas.js';
 import { alquilerParaCargar, compararTexto, idPago, nombreCompleto } from '../../domain/consultas.js';
 import {
-  alquileresPorCargar, armarAprobacion, armarCarga, CARGAS_CC, conFijo, conGrupo, conMovimiento, conversionDe, cuentaDeSuBanco, cuentasParaDueno, esDueno, ESTADOS_PEDIDO, familiarDe, familiarDelContrato,
+  alquileresPorCargar, armarAprobacion, armarCarga, CARGAS_CC, conFijo, conGrupo, conMovimiento, conversionDe, cuentaDeSuBanco, cuentasParaCorriente, cuentasParaDueno, esDueno, ESTADOS_PEDIDO, familiarDe, familiarDelContrato,
   gastadoEnElMes, importadoDelMes, MEDIO_CC, nombreGrupo, pedidosPendientes, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, TIPOS_FAMILIAR, TIPOS_RENGLON, totalesPorGrupo, totalPendiente,
 } from '../../domain/familia.js';
 import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
-import { cuentasDeGasto, validarFecha } from '../../domain/gastos.js';
+import { validarFecha } from '../../domain/gastos.js';
 import { sumaCargos } from '../../domain/negocio.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { DIA_POR_DEFECTO } from '../../domain/servicios.js';
@@ -163,7 +163,7 @@ const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
 export function cargaModal(perfil, f, previo = {}) {
   const d = datos();
   const dueno = esDueno(f);
-  const cuentas = () => (dueno ? cuentasParaDueno(datos().cuentas, datos().reservadas, perfil) : cuentasDeGasto(datos().cuentas, perfil));
+  const cuentas = () => (dueno ? cuentasParaDueno(datos().cuentas, datos().reservadas, perfil) : cuentasParaCorriente(datos().cuentas, perfil));
   const cargas = previo.fijo ? CARGAS_CC.filter(([k]) => ['pagamos', 'suyo'].includes(k)) : CARGAS_CC;
   const box = abrirModal(`<div class="section-title mb-4">Cargar gasto</div><div class="page-sub mb-12">${esc(quien(d, f.id))}${previo.fijo ? ` — ${periodoLabel(previo.fijo.periodoFijo).toLowerCase()}` : ''}</div>
     <div class="form-grid">
