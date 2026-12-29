@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Resumen · Caruso</title>
+  <script>
+    // Claro u oscuro, como esté el teléfono. Se aplica antes de pintar para que no parpadee.
+    const oscuro = matchMedia('(prefers-color-scheme: dark)');
+    const aplicarTema = () => { if (oscuro.matches) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); };
+    aplicarTema();
+    oscuro.addEventListener('change', aplicarTema);
+    // Copia de la página para abrirla sin internet (ver public/resumen/sw.js). Se renueva entera en cada visita.
+    if ('serviceWorker' in navigator) addEventListener('load', async () => {
+      try {
+        await navigator.serviceWorker.register('/resumen/sw.js');
+        const partes = new Set([location.origin + '/resumen/', location.origin + '/logo-caruso.png', ...[...document.querySelectorAll('script[src], link[href]')].map((x) => x.src || x.href).filter((u) => u.startsWith(location.origin + '/'))]);
+        const copia = await caches.open('resumen');
+        const nuevas = await Promise.all([...partes].map(async (u) => [u, await fetch(u)]));
+        // un archivo que ya no existe vuelve como la página principal, con 200: en ese caso queda la copia anterior
+        if (nuevas.some(([u, r]) => !r.ok || (r.headers.get('content-type') || '').includes('text/html') !== u.endsWith('/resumen/'))) throw new Error('La página cambió mientras se guardaba');
+        await Promise.all(nuevas.map(([u, r]) => copia.put(u, r)));
+        for (const vieja of await copia.keys()) if (!partes.has(vieja.url)) await copia.delete(vieja);
+      } catch (e) { console.error('No se pudo guardar la página para abrirla sin internet', e); }
+    });
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/icono.svg">
+  <link rel="apple-touch-icon" href="/iconos/recortable-192.png">
+  <link rel="manifest" href="/resumen/manifest.webmanifest">
+  <meta name="theme-color" content="#004E3F">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap">
+  <link rel="stylesheet" href="/src/ui/tema.css">
+  <link rel="stylesheet" href="/src/ui/pagina-resumen.css">
+</head>
+<body>
+  <main id="resumen"></main>
+  <script type="module" src="/src/ui/pagina-resumen.js"></script>
+</body>
+</html>
