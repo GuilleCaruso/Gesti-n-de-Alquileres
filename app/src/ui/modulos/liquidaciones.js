@@ -43,7 +43,7 @@ const renglon = (texto, fecha, monto, moneda) => `<tr><td>${esc(texto)}</td><td>
 function detalleHtml(grupo, moneda) {
   return grupo.propiedades.map((p) => `<div class="doc-grupo">${esc(p.direccion)}</div>
     <table class="doc-lineas"><thead><tr><th>Concepto</th><th>Fecha</th><th class="num">Monto</th></tr></thead><tbody>
-    ${p.cobros.map((c) => renglon(`Cobrado – ${c.mes} – ${c.inquilino}`, c.fecha, c.monto, moneda)).join('')}${(p.adelantos || []).map((a) => renglon(a.concepto, a.fecha, a.monto, moneda)).join('')}
+    ${p.cobros.map((c) => renglon(`Cobrado – ${c.mes} – ${c.inquilino}`, c.fecha, c.monto, moneda)).join('')}${(p.adelantos || []).map((a) => renglon(a.concepto, a.fecha, a.monto, moneda)).join('')}${(p.depositos || []).map((x) => renglon(x.concepto, x.fecha, x.monto, moneda)).join('')}
     ${p.honorarios ? renglon('Honorarios', null, -p.honorarios, moneda) : ''}
     ${p.gastos.map((g) => renglon('Gasto – ' + g.concepto, g.fecha, -g.monto, moneda)).join('')}
     ${p.arreglos.map((a) => renglon('Arreglo – ' + a.concepto, a.fecha, -a.monto, moneda)).join('')}
@@ -56,7 +56,7 @@ function totalesHtml(d, perfil, l, moneda) {
   const pagos = (l.pagos || []).filter((p) => (p.moneda || 'ARS') === moneda);
   const fila = (texto, monto) => `<tr><td colspan="2">${esc(texto)}</td><td class="num">${exacto(monto, moneda)}</td></tr>`;
   return `<table style="margin-top:10px;"><tbody>
-    ${fila('Cobrado', t.cobrado)}${t.adelantos ? fila('Adelantos (alquileres no cobrados)', t.adelantos) : ''}${fila('Honorarios', -t.honorarios)}${fila('Gastos', -t.gastos)}${fila('Arreglos', -t.arreglos)}${fila('Saldo anterior', t.saldoAnterior)}
+    ${fila('Cobrado', t.cobrado)}${t.adelantos ? fila('Adelantos (alquileres no cobrados)', t.adelantos) : ''}${t.depositos ? fila('Depósito', t.depositos) : ''}${fila('Honorarios', -t.honorarios)}${fila('Gastos', -t.gastos)}${fila('Arreglos', -t.arreglos)}${fila('Saldo anterior', t.saldoAnterior)}
     ${ajuste && ajuste[moneda] ? fila(`(el saldo anterior incluye este ajuste por operaciones anuladas después de la liquidación ${numeroTexto(ajuste.anterior.numero)})`, ajuste[moneda]) : ''}
     ${renglonesImporte(l, moneda).map(([texto, monto], i, todos) => `<tr${i === todos.length - 1 ? ' class="doc-total"' : ''}><td colspan="2">${texto}</td><td class="num">${monto}</td></tr>`).join('')}
     ${pagos.map((p) => `<tr><td colspan="2">Pagado el ${fdate(p.fecha)} – ${esc(nombreCuenta(d, perfil, p.cuentaId))}</td><td class="num">${exacto(p.monto, moneda)}</td></tr>`).join('')}

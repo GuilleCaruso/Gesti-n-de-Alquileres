@@ -278,6 +278,13 @@ describe('cobros de un mes en tandas (las reglas admiten hasta 6 por escritura)'
     expect(t[0].quitados).toEqual(cobros.slice(6));
     expect(t[0].pago).toEqual({ estado: 'Parcial', pagado: 600.6, fechaPago: '2026-12-02', medio: 'Efectivo', cobros: cobros.slice(0, 6) });
   });
+  test('con un piso no se tocan los primeros (los de la firma)', () => {
+    const quedan = { estado: 'Parcial', pagado: 200.2, cobros: cobros.slice(0, 2) };
+    const t = tandasRevertir(cobros, quedan, 2);
+    expect(t.map((x) => x.queda)).toEqual([6, 2]);
+    expect(t[1]).toEqual({ pago: quedan, quitados: cobros.slice(2, 6), queda: 2 });
+    expect(tandasRevertir(cobros.slice(0, 3), quedan, 2)).toEqual([{ pago: quedan, quitados: [cobros[2]], queda: 2 }]);
+  });
   test('restaurar: desde el principio, y el estado original solo en la última', () => {
     const t = tandasRestaurar(prev, 0);
     expect(t.map((x) => x.pago.cobros.length)).toEqual([6, 12]);

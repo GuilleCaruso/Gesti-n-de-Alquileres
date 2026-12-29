@@ -33,4 +33,7 @@ export function elegirCelular(inquilinos) {
 export const mensajeRecibo = ({ nombre, periodo, direccion, importe, moneda, operacion }) =>
   `Hola ${nombre}, te enviamos el recibo del alquiler de ${periodoLabel(periodo)} de ${direccion}: ${money(importe, moneda)} (transferencia, Op. N° ${operacion}). Gracias. Caruso Propiedades`;
 
+export const mensajeReciboFirma = ({ nombre, direccion, importe, operaciones }) =>
+  `Hola ${nombre}, te enviamos el recibo de la firma del contrato de ${direccion}: ${importe} (transferencia, Op. N° ${operaciones.join(' y ')}). Gracias. Caruso Propiedades`;
+
 export const nombreArchivoRecibo = (numeroContrato, periodo) => `recibo-${numeroContrato || 'sin-numero'}-${periodo}.png`;

@@ -3,6 +3,8 @@
 import {
   armarMovimientoCobro, controlDeshacerCobro, DESHACER_SIN_CUENTA_DEL_ADMIN, mensajeConfirmarDeshacerSinCuenta, mismosCobros, cobroSinCuentaSoloAdmin, motivoSinRestaurar, movimientosParaHonorarios, restaurarCobros, tandasRestaurar, tandasRevertir,
 } from '../domain/caja.js';
+import { conCargos } from '../domain/cargos.js';
+import { pisoFirma, resumenPago } from '../domain/firma.js';
 import { pendienteDeRecuperar } from '../domain/adelantos.js';
 import { nombreCompleto } from '../domain/consultas.js';
 import { conEstado, montoPagado } from '../domain/negocio.js';
@@ -18,7 +20,11 @@ export const antesDeRevertir = (p) => ({ estado: conEstado(p).estado, pagado: mo
 // uno solo para toda la app: un mes no se puede estar revirtiendo dos veces
 const revirtiendo = new Set();
 
-export function crearCobros({ aviso, intentar, confirmar }) {
+// Lo que se puede deshacer desde el mes: después del último cobro que vino con la firma.
+const quitables = (p) => ({ ...p, cobros: (p.cobros || []).slice(pisoFirma(p.cobros)), ...(pisoFirma(p.cobros) ? { pagado: montoPagado({ cobros: p.cobros.slice(pisoFirma(p.cobros)) }) } : {}) });
+
+// `anularFirma(d, perfil, id)`: la ventana que anula un cobro de la firma, que se deshace entero.
+export function crearCobros({ aviso, intentar, confirmar, anularFirma }) {
   // Lee el cobro como está ahora en la base. Devuelve undefined (y avisa) si no se pudo.
   async function cobroActual(id) {
     try { return await leer('pagos', id); } catch (e) {
@@ -106,32 +112,42 @@ export function crearCobros({ aviso, intentar, confirmar }) {
   }
 
   async function revertirConMovimientos(d, perfil, id, actual) {
-    const conCuenta = (actual.cobros || []).filter((x) => x.movimientoId);
+    const conCuenta = quitables(actual).cobros.filter((x) => x.movimientoId);
     if (!d.cuentasListas) { aviso('Todavía no se pudieron leer las cuentas. Intentá de nuevo.'); return; }
     // las reglas no le dejan al empleado anular lo que entró en una cuenta reservada
     if (conCuenta.some((x) => !d.cuentas.some((c) => c.id === x.cuentaId))) { aviso('Este cobro entró en una cuenta que maneja solo el administrador: lo tiene que deshacer él.'); return; }
     let movs = [];
-    if (!(await intentar(async () => { movs = await Promise.all(idsMovimientos(actual.cobros).map((m) => leer('movimientos', m))); }))) return;
+    if (!(await intentar(async () => { movs = await Promise.all(idsMovimientos(conCuenta).map((m) => leer('movimientos', m))); }))) return;
     const vigentes = movs.filter((m) => m && !m.anulado);
     if (!vigentes.every((m) => puedeAnularLoCargado(perfil, m))) { aviso(SOLO_LO_DE_HOY); return; }
-    await revertir(perfil, id, antesDeRevertir(actual), vigentes);
+    await revertir(perfil, id, actual, vigentes);
   }
 
   // Pasa el mes a pendiente. Con muchos cobros va en tandas: si una falla, se avisa cómo quedó.
-  async function revertir(perfil, id, prev, movimientos) {
+  // Lo cobrado con la firma queda: eso se anula aparte.
+  async function revertir(perfil, id, actual, movimientos) {
+    const prev = antesDeRevertir(actual);
+    const piso = pisoFirma(prev.cobros);
+    let final = pendiente();
+    if (piso) {
+      if (!datos().cargosListos) { aviso('Todavía no se pudieron leer los gastos a cargo de inquilinos. Revisá la conexión e intentá de nuevo.'); return; }
+      const importe = prev.cobros.slice(piso).find((x) => x.importeAntes !== undefined)?.importeAntes ?? actual.importe;
+      final = resumenPago(conCargos({ ...actual, importe }, datos().cargos), prev.cobros.slice(0, piso));
+    }
+    const mensaje = piso ? 'Cobro deshecho: quedó lo cobrado con la firma' : 'Cobro revertido a pendiente';
     const anulados = [];
     let queda = prev.cobros.length;
     let dejado = null;
     const volver = () => unaVez(id, () => restaurar(perfil, id, prev, anulados, queda, dejado));
     const ok = await intentar(async () => {
-      for (const tanda of tandasRevertir(prev.cobros, pendiente())) {
+      for (const tanda of tandasRevertir(prev.cobros, final, piso)) {
         const suyos = movimientos.filter((m) => tanda.quitados.some((x) => x.movimientoId === m.id));
         await guardarCobro({ pagoId: id, pago: tanda.pago, anular: suyos.map((m) => m.id), renglones: suyos.filter((m) => m.valor).map((m) => m.id), motivo: 'Cobro revertido a pendiente' });
         anulados.push(...suyos);
         queda = tanda.queda;
         dejado = tanda.pago;
       }
-    }, 'Cobro revertido a pendiente', volver);
+    }, mensaje, volver);
     if (!ok && dejado) aviso(`Se revirtió solo una parte: quedan ${queda} cobros de este mes.`, volver);
   }
 
@@ -164,9 +180,14 @@ export function crearCobros({ aviso, intentar, confirmar }) {
     return mensajeConfirmarDeshacerSinCuenta({ pago: p, inquilino, moneda: p.moneda || c?.moneda || 'ARS' });
   };
 
+  // el último cobro del mes vino con la firma: se anula ella entera
+  const soloDeFirma = (p) => (p.cobros || []).length > 0 && pisoFirma(p.cobros) === p.cobros.length;
+  const deFirma = (d, perfil, p) => (anularFirma ? anularFirma(d, perfil, p.cobros.at(-1).firma) : aviso('Eso se cobró con la firma: se anula desde Cobranzas o desde la ficha del contrato.'));
+
   // deshace el mes entero, con o sin movimientos de caja
   const deshacer = (d, perfil, p) => {
-    const control = controlDeshacerCobro({ pago: p, caja: d.caja, cajaLista: d.cajaLista, errorCaja: d.errorCaja, usuario: perfil });
+    if (soloDeFirma(p)) return deFirma(d, perfil, p);
+    const control = controlDeshacerCobro({ pago: quitables(p), caja: d.caja, cajaLista: d.cajaLista, errorCaja: d.errorCaja, usuario: perfil });
     if (control.accion === 'bloquear') { aviso(control.aviso); return; }
     const ejecutar = (confirmado) => unaVez(p.id, async () => {
       const actual = await cobroActual(p.id);
@@ -174,19 +195,20 @@ export function crearCobros({ aviso, intentar, confirmar }) {
       if (!actual) { aviso('Ese cobro ya no está registrado.'); return; }
       if (!montoPagado(actual) && !(actual.cobros || []).length) { aviso('Ese cobro ya estaba pendiente.'); return; }
       if (confirmado && !mismosCobros(actual, confirmado)) { aviso('Cambió el cobro, volvé a intentarlo.'); return; }
-      const controlActual = controlDeshacerCobro({ pago: actual, caja: d.caja, cajaLista: d.cajaLista, errorCaja: d.errorCaja, usuario: perfil });
+      if (soloDeFirma(actual)) { deFirma(d, perfil, actual); return; }
+      const controlActual = controlDeshacerCobro({ pago: quitables(actual), caja: d.caja, cajaLista: d.cajaLista, errorCaja: d.errorCaja, usuario: perfil });
       if (controlActual.accion === 'bloquear') { aviso(controlActual.aviso); return; }
       if (controlActual.accion === 'confirmar' && !confirmado) {
         if (!confirmar) { aviso(DESHACER_SIN_CUENTA_DEL_ADMIN); return; }
-        confirmar(mensajeConfirmarDeshacer(d, actual), () => ejecutar(actual));
+        confirmar(mensajeConfirmarDeshacer(d, quitables(actual)), () => ejecutar(actual));
         return;
       }
-      if (idsMovimientos(actual.cobros).length) await revertirConMovimientos(d, perfil, p.id, actual);
-      else await revertir(perfil, p.id, antesDeRevertir(actual), []);
+      if (idsMovimientos(quitables(actual).cobros).length) await revertirConMovimientos(d, perfil, p.id, actual);
+      else await revertir(perfil, p.id, actual, []);
     });
     if (control.accion === 'confirmar') {
       if (!confirmar) { aviso(DESHACER_SIN_CUENTA_DEL_ADMIN); return; }
-      confirmar(mensajeConfirmarDeshacer(d, p), () => ejecutar(p));
+      confirmar(mensajeConfirmarDeshacer(d, quitables(p)), () => ejecutar(p));
       return;
     }
     return ejecutar(null);

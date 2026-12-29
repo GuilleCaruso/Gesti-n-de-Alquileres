@@ -27,6 +27,7 @@ import * as importar from './modulos/importar.js';
 import * as deudores from './modulos/deudores.js';
 import * as boletasFinalizados from './modulos/boletas-finalizados.js';
 import * as cierre from './modulos/cierre.js';
+import * as firma from './modulos/firma.js';
 import * as reactivar from './modulos/reactivar.js';
 import * as caratula from './modulos/caratula.js';
 import * as historialAlquiler from './modulos/historial-alquiler.js';
@@ -44,7 +45,7 @@ import { abrirPaginaWeb, cerrarPaginaWeb, marcoPaginaWeb, teclaEnPaginaWeb } fro
 
 const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja, familia };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
-const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, reactivar, historialAlquiler, caratula, enlaces].map((m) => m.acciones || {}));
+const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, firma, reactivar, historialAlquiler, caratula, enlaces].map((m) => m.acciones || {}));
 
 // un año de cobros para atrás alcanza para el día a día
 let bajaCambios = null;

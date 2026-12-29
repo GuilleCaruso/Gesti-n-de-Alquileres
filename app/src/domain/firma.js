@@ -22,6 +22,13 @@ export const PARTES_POR_COBRO = 2;
 export const importeDeMeses = (meses, alquiler) => (meses > 0 && alquiler > 0 ? Math.round(centavos(alquiler) * meses) / 100 : 0);
 export const mesesDeImporte = (importe, alquiler) => (importe > 0 && alquiler > 0 ? Math.round((importe / alquiler) * 100) / 100 : 0);
 
+// Lo que paga al firmar, según las condiciones de una entrada: el primer mes sale de la misma cuenta que Cobranzas.
+export function importesAlFirmar(c) {
+  const contrato = { id: 'x', inicio: c.inicio, fin: c.fin, moneda: c.moneda, alquilerActual: c.alquiler || 0, expensas: c.expensas, historial: [] };
+  const mes = /^\d{4}-\d{2}$/.test(c.primerMesFirma || '') && c.alquiler > 0 ? pagoTotal(cobroDelMes(contrato, c.primerMesFirma, [])) : 0;
+  return { mes, deposito: c.deposito || 0, honorarios: c.honorariosFirma || 0, total: (centavos(mes) + centavos(c.deposito) + centavos(c.honorariosFirma)) / 100 };
+}
+
 // ---------- cómo está la firma de un contrato ----------
 const suyas = (contractId, firmas) => (firmas || []).filter((f) => f.contractId === contractId).sort((a, b) => a.n - b.n);
 export const firmasVigentes = (contractId, firmas) => suyas(contractId, firmas).filter((f) => !f.anulado);
@@ -83,12 +90,12 @@ export const movimientosDeFirma = (f) => f.partes.flatMap((p, i) => CONCEPTOS.fi
 
 const entero = (n) => (n ? montoValido(n) : 0);
 
-function revisarPartes(partes, contrato, cuentas, usuarioPuede) {
+function revisarPartes(partes, contrato, cuentas) {
   if (!partes.length || partes.length > PARTES_POR_COBRO) throw new Error('Se puede repartir hasta en dos cuentas');
   return partes.map((p) => {
     if (CONCEPTOS.some((k) => p[k] < 0)) throw new Error('Los importes no pueden ser negativos');
     const cuenta = cuentas.find((c) => c.id === p.cuentaId);
-    if (!cuenta || !usuarioPuede(cuenta)) throw new Error('Elegí la cuenta donde entra la plata');
+    if (!cuenta) throw new Error('Elegí la cuenta donde entra la plata');
     if (cuenta.soloAdmin || cuenta.activa === false || cuenta.moneda !== monedaDe(contrato) || !!cuenta.efectivo !== (p.medio === 'Efectivo')) throw new Error('Esa cuenta no sirve para este cobro: elegí otra');
     const importes = Object.fromEntries(CONCEPTOS.map((k) => [k, entero(p[k])]));
     if (!CONCEPTOS.some((k) => importes[k] > 0)) throw new Error(partes.length > 1 ? 'Poné cuánto entra en cada cuenta' : 'Ingresá el importe cobrado');
@@ -101,7 +108,7 @@ function revisarPartes(partes, contrato, cuentas, usuarioPuede) {
 // Arma todo el cobro: el documento, sus movimientos y cómo queda el mes. No guarda nada; si algo no cierra, tira el motivo.
 // `partes`: [{ cuentaId, medio, operacion, mes, deposito, honorarios }]. `pactado`: solo en un contrato de antes, lo que se acordó.
 // `previos`: los movimientos anteriores del mes (honorarios fijos); `porRecuperar`: lo adelantado al propietario por ese mes.
-export function armarFirma({ contrato, propiedad, propietario, firmas, pagos, cargos, cuentas, partes, pactado, previos = [], porRecuperar = 0, fecha, fechaArranque, hoy, uid, puede = () => true }) {
+export function armarFirma({ contrato, propiedad, propietario, firmas, pagos, cargos, cuentas, partes, pactado, previos = [], porRecuperar = 0, fecha, fechaArranque, hoy, uid }) {
   if (contrato.estado !== 'Activo') throw new Error('El contrato ya no está activo');
   if (!fecha) throw new Error('Poné la fecha de pago');
   if (fecha > hoy) throw new Error('La fecha de pago no puede ser posterior a hoy');
@@ -110,7 +117,7 @@ export function armarFirma({ contrato, propiedad, propietario, firmas, pagos, ca
   const acordado = e.enCurso ? null : { deposito: contrato.deposito || entero(pactado?.deposito), honorarios: entero(pactado?.honorarios) };
   if (acordado && (acordado.deposito < 0 || acordado.honorarios < 0)) throw new Error('Los importes no pueden ser negativos');
   const falta = acordado ? { mes: e.falta.mes, ...acordado } : e.falta;
-  const lista = revisarPartes(partes, contrato, cuentas, puede);
+  const lista = revisarPartes(partes, contrato, cuentas);
   if (lista.length > 1 && lista[0].datos.operacion && lista[0].datos.operacion === lista[1].datos.operacion) throw new Error('Las dos cuentas tienen el mismo N° de operación');
   CONCEPTOS.forEach((k) => {
     const cobra = lista.reduce((s, p) => s + centavos(p.datos[k]), 0);
@@ -198,16 +205,16 @@ export function armarAnularFirma(f, pago) {
 
 // ---------- N° de operación ----------
 // Las firmas con la forma de un pago, para buscar un comprobante repetido y para el Excel (el primer mes ya está en su pago).
+export const operacionesFirma = (f) => [...new Set(f.partes.map((p) => p.operacion).filter(Boolean))];
 export const pagosDeFirmas = (firmas) => (firmas || []).filter((f) => !f.anulado).map((f) => ({
   contractId: f.contractId, periodo: f.periodo, firma: f.id,
   cobros: movimientosDeFirma(f).map((m) => ({ movimientoId: m.id, operacion: f.partes[m.parte].operacion })),
 }));
 
 // ---------- al terminar el contrato ----------
-// El depósito cobrado y cuánto ya se le pasó al propietario: { monto, pasado } o null. `pagado(movimientoId)`: si ya se le pagó en una liquidación.
-export function depositoCobrado(contractId, firmas, pagado) {
-  const movs = firmasVigentes(contractId, firmas).flatMap(movimientosDeFirma).filter((m) => m.concepto === 'deposito');
-  if (!movs.length) return null;
+// El depósito cobrado y cuánto ya se le pasó al propietario. `pagado(movimientoId)`: si ya se le pagó en una liquidación.
+export const movimientosDeposito = (contractId, firmas) => firmasVigentes(contractId, firmas).flatMap(movimientosDeFirma).filter((m) => m.concepto === 'deposito');
+export function depositoCobrado(movs, pagado) {
   const suma = (lista) => lista.reduce((s, m) => s + centavos(m.monto), 0) / 100;
   return { monto: suma(movs), pasado: suma(movs.filter((m) => pagado(m.id))) };
 }
@@ -220,4 +227,15 @@ export function importeEnLetras(monto) {
   const texto = numeroALetras(Math.floor(c / 100)) + (resto ? ` con ${String(resto).padStart(2, '0')}/100` : '');
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
-export const renglonesRecibo = (f) => CONCEPTOS.map((k) => ({ concepto: k, texto: textoConcepto(k, f.periodo), monto: totalConcepto(f, k) })).filter((x) => x.monto > 0);
+// Un renglón por concepto. `cuenta`: si con ese cobro no se completó lo acordado (`pactado`, y `pago` para el mes), es a cuenta.
+export function renglonesRecibo(f, { firmas = [f], pactado, pago } = {}) {
+  const hasta = firmasVigentes(f.contractId, firmas).filter((x) => x.n <= f.n);
+  const falta = (k) => {
+    if (k !== 'mes') return !!pactado && hasta.reduce((s, x) => s + centavos(totalConcepto(x, k)), 0) < centavos(pactado[k]);
+    const cobros = pago?.cobros || [];
+    const ultimo = cobros.findLastIndex((x) => x.firma === f.id);
+    return ultimo >= 0 && centavos(montoPagado({ cobros: cobros.slice(0, ultimo + 1) })) < centavos(pagoTotal(pago));
+  };
+  return CONCEPTOS.map((k) => ({ concepto: k, texto: textoConcepto(k, f.periodo), monto: totalConcepto(f, k) })).filter((x) => x.monto > 0)
+    .map((x) => ({ ...x, cuenta: falta(x.concepto) }));
+}

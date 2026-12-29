@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { cobrosDelMes, deudas, motivoNoCambiarMoneda } from '../../src/domain/consultas.js';
 import { hojasCopia } from '../../src/domain/copia.js';
 import {
-  armarAnularFirma, armarFirma, depositoCobrado, estadoFirma, firmasPendientes, importeDeMeses, importeEnLetras, mesesDeImporte, movimientosDeFirma, pagosDeFirmas, pisoFirma, renglonesRecibo, seCobraFirma, totalFirma,
+  armarAnularFirma, armarFirma, depositoCobrado, estadoFirma, firmasPendientes, importeDeMeses, importeEnLetras, importesAlFirmar, mesesDeImporte, movimientosDeFirma, movimientosDeposito, pagosDeFirmas, pisoFirma, renglonesRecibo, seCobraFirma, totalFirma,
 } from '../../src/domain/firma.js';
 import { cobradoPorMes, honorariosDelMes } from '../../src/domain/inicio.js';
 import { armarLiquidacion, detalleLiquidacion, resumenTotal } from '../../src/domain/liquidaciones.js';
@@ -236,7 +236,7 @@ describe('lo que no se puede guardar', () => {
     no([enCaja(-1, 5, 0)], 'negativos');
     no([{ ...enCaja(1, 0, 0), cuentaId: 'grande' }], 'no sirve');
     no([{ ...enCaja(1, 0, 0), cuentaId: 'banco' }], 'no sirve');
-    no([enCaja(1, 0, 0)], 'Elegí la cuenta', { puede: () => false });
+    no([{ ...enCaja(1, 0, 0), cuentaId: '' }], 'Elegí la cuenta');
     no([enBanco(1, 0, 0, '')], 'Cargá el N° de operación');
     no([enBanco(1, 0, 0), enBanco(1, 0, 0)], 'mismo N° de operación');
     no([enCaja(1, 0, 0)], 'posterior a hoy', { fecha: '2026-12-30' });
@@ -291,6 +291,19 @@ describe('lo demás', () => {
     expect(mesesDeImporte(600000, 400000)).toBe(1.5);
     expect(mesesDeImporte(100000, 300000)).toBe(0.33);
   });
+  test('lo que se paga al firmar una entrada', () => {
+    const c = { inicio: '2026-12-01', fin: '2028-11-30', moneda: 'ARS', alquiler: 400000, expensas: { aplica: true, monto: 10000 }, primerMesFirma: '2026-12', deposito: 400000, honorariosFirma: 600000 };
+    expect(importesAlFirmar(c)).toEqual({ mes: 410000, deposito: 400000, honorarios: 600000, total: 1410000 });
+    expect(importesAlFirmar({ ...c, primerMesFirma: 'ninguno', deposito: null, honorariosFirma: undefined }).total).toBe(0);
+  });
+  test('el recibo dice qué quedó a cuenta', () => {
+    const b = base();
+    b.cobrar([enCaja(100000, 400000, 200000)]);
+    b.cobrar([enCaja(300000, 0, 400000)]);
+    const cuenta = (i) => renglonesRecibo(b.firmas[i], { firmas: b.firmas, pactado: b.estado().pactado, pago: b.estado().cobroMes }).map((x) => x.cuenta);
+    expect(cuenta(0)).toEqual([true, false, true]);
+    expect(cuenta(1)).toEqual([false, false]);
+  });
   test('liquidación con el depósito solo', () => {
     const b = base();
     b.cobrar([enCaja(0, 400000, 600000)]);
@@ -310,10 +323,10 @@ describe('lo demás', () => {
   });
   test('quién tiene el depósito al terminar', () => {
     const b = base();
-    expect(depositoCobrado('c1', [], () => true)).toBe(null);
+    expect(movimientosDeposito('c1', [])).toEqual([]);
     b.cobrar([enCaja(0, 150000, 0), enBanco(0, 250000, 0)]);
-    expect(depositoCobrado('c1', b.firmas, () => true)).toEqual({ monto: 400000, pasado: 400000 });
-    expect(depositoCobrado('c1', b.firmas, (id) => id === 'fir-c1_1-0-d')).toEqual({ monto: 400000, pasado: 150000 });
+    expect(depositoCobrado(movimientosDeposito('c1', b.firmas), () => true)).toEqual({ monto: 400000, pasado: 400000 });
+    expect(depositoCobrado(movimientosDeposito('c1', b.firmas), (id) => id === 'fir-c1_1-0-d')).toEqual({ monto: 400000, pasado: 150000 });
     expect(movimientosDeFirma(b.firmas[0])).toHaveLength(2);
   });
   test('con la firma cobrada no se cambia la moneda', () => {

@@ -3,6 +3,7 @@
 
 import { addMonths, contratoVigente, finPorDefecto, nombreCompleto, normalizarGarantes } from './consultas.js';
 import { normalizarGarantias } from './caratula.js';
+import { importeDeMeses } from './firma.js';
 import { leerFecha, nextPeriodo, periodoLabel, prevPeriodo } from './formato.js';
 import { HONORARIOS_DEFAULT, sinAumento } from './negocio.js';
 
@@ -157,13 +158,25 @@ export function entradaVacia(hoy = '') {
       multaDiariaPct: null,
       expensas: { aplica: false, monto: 0 },
       serviciosACargo: '',
+      // al firmar: en meses de alquiler (el importe sigue al alquiler) o en importe (los meses quedan en null)
       deposito: null,
+      depositoMeses: 1,
+      honorariosFirma: null,
+      honorariosFirmaMeses: 1.5,
       primerMesFirma: inicio ? inicio.slice(0, 7) : '',
       primerMesManual: false,
       honorarios: { ...HONORARIOS_DEFAULT },
       obs: '',
     },
   };
+}
+
+// "Al firmar": lo que se cargó en meses sigue al alquiler. Una entrada de antes no tiene los meses y no cambia sola.
+export function recalcularAlFirmar(c) {
+  ['deposito', 'honorariosFirma'].forEach((k) => {
+    const meses = numONull(c[k + 'Meses']);
+    if (meses !== null) c[k] = importeDeMeses(meses, numONull(c.alquiler)) || null;
+  });
 }
 
 // ---------- valores efectivos (lo no tocado toma el valor actual de la ficha) ----------
@@ -369,6 +382,9 @@ export function revisarEntrada(entrada, { personas = [], propiedades = [], contr
   } else {
     con(5, 'deposito', 'Condiciones: falta el depósito');
   }
+
+  const honFirma = numONull(c.honorariosFirma);
+  if (honFirma !== null && honFirma < 0) app(5, 'honorariosFirma', 'Condiciones: los honorarios de la firma no pueden ser negativos');
 
   const hon = c.honorarios || HONORARIOS_DEFAULT;
   const honVal = numONull(hon.valor);
@@ -661,6 +677,7 @@ export function armarLoteConfirmacion(entrada, { personas = [], propiedades = []
     alquilerActual,
     alquilerInicial: alquilerActual,
     deposito: deposito > 0 ? deposito : null,
+    honorariosFirma: Math.max(0, numONull(c.honorariosFirma) || 0),
     tipoAumento,
     pctFijo: tipoAumento === 'Fijo' ? numONull(c.pctFijo) : null,
     frecuencia,

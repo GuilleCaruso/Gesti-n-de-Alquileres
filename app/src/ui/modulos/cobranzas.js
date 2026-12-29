@@ -17,9 +17,10 @@ import { icon } from '../icons.js';
 import { badgeEstado } from './propiedades.js';
 import { verRecibo, recibosDelMesModal } from './recibo.js';
 import { cobrarModal, faltanCargos } from './cobro-modal.js';
+import { anularFirmaModal, firmasPendientesHtml } from './firma.js';
 import { CARGANDO, buscadorLista, elegirMes, encabezado, vacia } from '../piezas.js';
 
-const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar });
+const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar, anularFirma: anularFirmaModal });
 
 export function vista({ d, params }) {
   const periodo = params.get('p') || periodoActual();
@@ -55,7 +56,7 @@ export function vista({ d, params }) {
     const detalle = [p.expensas ? 'exp ' + $(p.expensas) : null, p.servicios ? 'serv ' + $(p.servicios) : null, p.cargos ? 'reintegros ' + $(sumaCargos(p)) : null].filter(Boolean).join(' + ');
     // un mes con cargos puede quedar a medio pagar después de estar pagado: tiene que poder deshacerse para anular el cargo.
     // Lo mismo uno que llegó al máximo de pagos sin completarse.
-    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES || (p.cobros || []).some((x) => x.adelanto || x.cuentaCorriente)) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
+    const deshacerParcial = p.estado === 'Parcial' && (p.cargos || (p.cobros || []).length >= COBROS_POR_MES || (p.cobros || []).some((x) => x.adelanto || x.cuentaCorriente || x.firma)) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '';
     const avisoAct = c && c.estado === 'Activo' && pendienteActualizacion(c, hoy) && p.estado !== 'Pagado' ? `<div class="cell-sub t-warn">${icon('alert')} actualización pendiente</div>` : '';
     const tramo = c ? tramoProporcional(c, p) : null;
     return `<tr>
@@ -88,7 +89,8 @@ export function vista({ d, params }) {
     </div>
     <div class="table-wrap">${cobros.length
       ? `<table class="fichas"><thead><tr><th>N°</th><th>Propiedad</th><th>Inquilino</th><th>Propietario</th><th class="num">Importe</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
-      : vacia('cobranzas', `No hay alquileres para cobrar en ${periodoLabel(periodo)}`, 'Se arman solos a partir de los contratos activos.')}</div>`;
+      : vacia('cobranzas', `No hay alquileres para cobrar en ${periodoLabel(periodo)}`, 'Se arman solos a partir de los contratos activos.')}</div>
+    ${firmasPendientesHtml(d, q ? (c) => coincide(q, ...buscable({ contractId: c.id })) : null)}`;
 }
 
 // Historial de cobros de un contrato, para la ficha de la propiedad.
