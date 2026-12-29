@@ -13,6 +13,8 @@ service cloud.firestore {
     function perfilPath() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function activo() { return signedIn() && exists(perfilPath()) && get(perfilPath()).data.activo == true; }
     function esAdmin() { return activo() && get(perfilPath()).data.rol == 'admin'; }
+    // quien mira la página /resumen: no es un rol de la app (no tiene documento en `usuarios`) y solo lee (PROJECT_RULES, regla 32)
+    function lector() { return signedIn() && get(/databases/$(database)/documents/lectores/$(request.auth.uid)).data.activo == true; }
     function cuenta(id) { return get(/databases/$(database)/documents/cuentas/$(id)).data; }
     // toda anulación va firmada por quien la escribe y con la hora del servidor
     function firmada(a) { return a is map && a.get('por', null) == request.auth.uid && a.get('en', null) == request.time; }
@@ -58,13 +60,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- página /resumen ----------
+    // El alta se hace a mano en la consola de Firebase: desde la app nadie escribe acá, y cada uno ve solo su documento.
+    match /lectores/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
     // ---------- operación diaria (todos los usuarios activos) ----------
     match /personas/{id} {
+      allow read: if lector();
       allow read, create: if activo();
       allow update: if activo() && conserva('nombre') && conserva('apellido');
       allow delete: if esAdmin() && !exists(/databases/$(database)/documents/familiares/$(id));
     }
     match /propiedades/{id} {
+      allow read: if lector();
       allow read, create: if activo();
       allow update: if activo() && sinTocarDueno() && conserva('direccion') && conserva('localidad') && conserva('ownerId')
         // quién paga cada servicio: una lista corta
@@ -177,6 +187,7 @@ service cloud.firestore {
         let toca = request.resource.data.diff(resource.data).affectedKeys();
         return toca.hasAny(['reactivado']) ? reactivaODeshace() : cambioDeudaCerradaValido() && cambioEntregaValido() && cambioEstadoValido(toca);
       }
+      allow read: if lector();
       allow read: if activo();
       allow create: if activo() && (esAdmin() || duenoDeLaPropiedad())
         && (!('deudaCerrada' in request.resource.data)
@@ -287,6 +298,7 @@ service cloud.firestore {
       }
       // `activo()` pregunta tres veces por el mismo perfil; acá basta leerlo (si no hay sesión o perfil, la lectura falla y no se permite)
       function activoLiviano() { return get(perfilPath()).data.activo == true; }
+      allow read: if lector();
       allow read: if activo();
       allow create: if activoLiviano() && nuevo().contractId is string && nuevo().periodo is string
         && id == nuevo().contractId + '_' + nuevo().periodo
@@ -592,6 +604,8 @@ service cloud.firestore {
           : o.tipo != 'arreglo' || documentoAnulado(/databases/$(database)/documents/arreglos/$(o.id)));
       }
       allow read: if esAdmin() || (activo() && resource.data.soloAdmin == false);
+      // solo de donde salen los honorarios, y nunca de una cuenta solo del administrador
+      allow read: if lector() && resource.data.soloAdmin == false && resource.data.origen.tipo in ['cobro', 'honorariosFirma', 'ajusteHonorarios'];
       allow create: if activo() && valido() && (esAdmin() || (permitidoEmpleado(nuevo()) && naceConSuDocumento()))
         && nuevo().creadoPor == request.auth.uid;
       // el empleado, además, solo lo que cargó él y el mismo día
@@ -797,6 +811,7 @@ service cloud.firestore {
           && firmada(nuevo().anulado);
       }
       allow read: if activo();
+      allow read: if lector() && resource.data.aCargo == 'inquilino';
       allow create: if activo() && valido() && cuentaPermitida(nuevo()) && nuevo().creadoPor == request.auth.uid
         && ('pagadoPor' in nuevo() ? desdeSuBanco(id, nuevo()) : conSuEgreso('gasto', id, nuevo(), nuevo().monto));
       allow update: if activo() && soloAnula() && cuentaPermitida(resource.data) && egresoAnulado(resource.data)
@@ -853,6 +868,7 @@ service cloud.firestore {
           && nuevo().anulado.get('motivo', null) is string && nuevo().anulado.motivo.matches('.*\\S.*');
       }
       allow read: if activo();
+      allow read: if lector();
       // el administrador puede crear a nombre de otro: es el "Deshacer" de un borrado
       allow create: if activo() && sinPago() && !('tuvoPago' in nuevo()) && (nuevo().creadoPor == request.auth.uid || esAdmin());
       // uno anulado no cambia más
