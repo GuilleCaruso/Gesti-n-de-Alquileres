@@ -38,6 +38,8 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 23. No se administran propiedades en venta.
 24. No se cargan gastos de la oficina en Caja. Los de "Cuentas de la familia" son gastos personales, no de la oficina: van sin propiedad y no tocan la plata de ningún propietario. (Cambiada por Mariano el 26/12/2026.)
 
+31. Cobro de la firma: lo que paga el inquilino al entrar se registra de una vez y se reparte así. El **primer mes** es un alquiler común de ese mes (con sus honorarios mensuales). El **depósito** va entero al propietario, sin honorarios, en un renglón propio de su liquidación. Los **honorarios de la firma** van enteros a honorarios y no aparecen en la liquidación. Ni el depósito ni los honorarios de la firma cuentan como alquiler. Los empleados pueden cobrarla en las cuentas donde cobran alquileres. Un depósito ya cargado es solo un dato hasta que alguien lo cobre. Se anula entero y no se borra. La devolución del depósito no la programa la app. (Agregada por Mariano el 29/12/2026.)
+
 ## 5. Forma de trabajar
 
 25. Separar interfaz, lógica de negocio y acceso a datos. Nada de un único archivo gigante.
