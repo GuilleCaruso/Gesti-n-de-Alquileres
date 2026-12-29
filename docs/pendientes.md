@@ -18,7 +18,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 
 ## Esperan a Mariano
 
-Nada por ahora.
+110. Página `/resumen/`: crear el usuario, darle el alta y probarla en el teléfono real (instalar el ícono, abrirla sin internet, letra agrandada). Antes del alta, mirar en la consola que el índice nuevo de `movimientos` diga "Habilitado". (29/12)
 
 ## Esperan a Guillermo
 
@@ -75,6 +75,7 @@ Nada por ahora.
 91. Arreglos: al publicar el cambio del 23/12, una ventana que haya quedado abierta con la versión anterior no puede pagar ni anular un arreglo (la base lo rechaza y no queda nada a medias), y muestra los que están a pagar como si ya estuvieran pagados, hasta que se recargue. No le suma nada al inquilino: sin pagar no tienen mes de cargo. (23/12)
 93. Historial del alquiler: la duración y la salida anticipada usan el día en que se tocó "Finalizar contrato"; y no cuenta las renovaciones de antes de que la app las anotara. (23/12)
 90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
+111. Página `/resumen/`: cada búsqueda completa gasta unas 3.500 lecturas del cupo diario, con 185 contratos y un año cargado; por eso no se repite antes de media hora. Si la usan varias personas, conviene mirar el consumo en la consola. (29/12)
 
 ## Casos raros, datos viejos y crecimiento
 

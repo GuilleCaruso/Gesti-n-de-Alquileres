@@ -28,6 +28,8 @@ Estas reglas las tiene que respetar cualquier persona o agente de IA (Claude, Cu
 16. Los permisos se aplican en la base de datos (políticas de seguridad por fila), no solo escondiendo pantallas.
 17. Nunca subir al repositorio contraseñas, claves secretas ni datos personales reales (DNI, teléfonos) de clientes.
 
+32. Página `/resumen`, de **solo lectura**: la ve quien tiene el alta en `lectores/{uid}` con `activo: true`, que se carga a mano en la consola de Firebase. No es un rol de la app (los roles siguen siendo los de la regla 13) y esa persona no tiene documento en `usuarios`. Lee personas, propiedades, contratos, cobros, arreglos, los gastos cargados a inquilinos y los movimientos de donde salen los honorarios, nunca los de cuentas solo del administrador. No escribe en ninguna colección. La página no muestra DNI, teléfonos ni la plata de cada propietario, pero la base no puede ocultar esos campos: el alta se da solo a alguien de confianza. (Agregada por Mariano el 29/12/2026.)
+
 ## 4. Reglas de negocio confirmadas
 
 18. Contratos con N° interno editable y único; aparece en recibos y planillas.
