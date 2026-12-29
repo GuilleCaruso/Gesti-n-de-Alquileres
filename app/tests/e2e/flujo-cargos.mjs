@@ -77,7 +77,8 @@ try {
     ids.casa = await propiedad('Calle Uno 100', ids.ana);
     ids.casaVieja = await propiedad('Calle Vieja 900', ids.ana);
     ids.contrato = await contrato('1', ids.casa, ids.juan);
-    ids.contratoVacio = await contrato('9', ids.casaVieja, ids.juan);
+    // vence el 31: nunca figura en Deudores, tampoco del 29 al 31
+    ids.contratoVacio = await contrato('9', ids.casaVieja, ids.juan, { diaVencimiento: 31 });
     let orden = 1;
     for (const [nombre, tipo, soloAdmin] of [['Banco Uno', 'banco', false], ['Caja chica de prueba', 'efectivo', false], ['Caja reservada', 'efectivo', true]]) {
       ids[nombre] = await m.guardar('cuentas', null, { ...caja.armarCuenta({ nombre, tipo, moneda: 'ARS', soloAdmin, activa: true }), orden: orden++ });

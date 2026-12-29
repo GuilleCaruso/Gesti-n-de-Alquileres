@@ -51,3 +51,4 @@ El aviso de abajo (toast), aun cuando ya no se veía, tapaba en el celular el bo
 - Nuevas: `firma.test.js` (dominio y reglas), `margen-firma.test.js`, `flujo-firma` (administrador en computadora, empleado en celular).
 - Referencias de impresión nuevas: `recibo-de-firma` y `liquidacion-con-deposito`. Las que había no cambiaron.
 - Cambiadas: `flujo-entrada` (cierra la oferta de cobrar) y `flujo-impresion` (imprime las dos nuevas al final).
+- `flujo-cargos` fallaba del 29 al 31 de cada mes, también sin este cambio: otro contrato de ejemplo vencía el 28 y figuraba en Deudores. Ahora vence el 31.
