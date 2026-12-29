@@ -40,6 +40,7 @@ Nada por ahora.
 96. Cuentas de la familia: un técnico pagado desde el banco de alguien de la familia se carga como gasto "Otro", y un gasto de complejo pagado así va de a una propiedad. Lo que se cobra de deuda que vino de la planilla no pasa solo a honorarios. (26/12)
 97. Cuentas de la familia: las lecturas de las reglas por lote (tope 20) están calculadas, no medidas; si un cobro a cuenta corriente diera "sin permiso" en la base real, mirar eso primero. (26/12)
 98. Cuentas de la familia: en "Pagó algo de una propiedad desde su banco", si la fecha escrita no es válida, "Nuevo gasto" abre con la de hoy sin avisar. (26/12)
+109. Cuentas de la familia: lo que una cuenta corriente debe por una cuenta solo del administrador no figura para el empleado en Caja y bancos ("Cuenta corriente – Nombre" suma ahí solo las cuentas que ve). El saldo completo está en Cuentas de la familia. (29/12)
 99. Finalizar contrato: el empleado puede deshacerlo hasta 10 minutos después; más tarde lo reactiva el administrador. El día en que se publicó, una ventana abierta con la versión anterior no puede deshacer hasta recargar. (26/12)
 21. Gastos y arreglos pagados desde una cuenta donde el propietario no tiene plata no se compensan entre cuentas (se empareja al pagarle todo). (13/12)
 22. Un cobro del mes que viene registrado antes de aplicar el aumento conserva el monto con el que se guardó. (13/12)
