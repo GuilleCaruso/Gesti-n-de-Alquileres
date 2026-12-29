@@ -5,6 +5,7 @@ import { diasDesde, fechaDePago, pagadoAlTecnico } from './arreglos.js';
 import { boletasDeContrato, estadoBoleta, textoMotivoCierre, totalesBoletas } from './boletas-finalizados.js';
 import { conCargos } from './cargos.js';
 import { addMonths, alquilerDelPeriodo, deudaDesde, deudas } from './consultas.js';
+import { firmasVigentes, totalConcepto } from './firma.js';
 import { nextPeriodo } from './formato.js';
 import { totalGastos } from './gastos.js';
 import { diaArgentina, mesArgentina } from './hoy.js';
@@ -66,7 +67,7 @@ const porQuien = (lista) => {
 };
 
 // `pagos`, `gastos`, `arreglos` y `boletas`: los de ese contrato, leídos del servidor.
-export function historialAlquiler(c, { pagos, gastos, arreglos, boletas }, hoy) {
+export function historialAlquiler(c, { pagos, gastos, arreglos, boletas, firmas = [] }, hoy) {
   const suyos = (lista) => lista.filter((x) => x.contractId === c.id);
   const moneda = c.moneda || 'ARS';
   const fuentes = { gastos: suyos(gastos), arreglos: suyos(arreglos) };
@@ -129,6 +130,7 @@ export function historialAlquiler(c, { pagos, gastos, arreglos, boletas }, hoy) 
       boletasPendientes: { cantidad: pendientes.length, texto: totalesBoletas(pendientes).texto },
       boletasPagadas: { cantidad: boletasPagadas.length, ...totalGastos(boletasPagadas) },
       deposito: c.deposito || null,
+      firmas: firmasVigentes(c.id, firmas).map((f) => ({ fecha: f.fecha, deposito: totalConcepto(f, 'deposito'), honorarios: totalConcepto(f, 'honorarios') })),
     },
     anios: anios.map((anio) => {
       const delAnio = (x) => anioDe(x.periodo || x.fecha) === anio;

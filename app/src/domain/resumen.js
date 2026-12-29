@@ -12,7 +12,7 @@ const fechaTexto = (iso) => (iso ? String(iso).split('-').reverse().join('/') : 
 const pesosODolares = (m) => (m === 'USD' ? 'Dólares' : 'Pesos');
 const claveMoneda = (m) => (m === 'USD' ? 'USD' : 'ARS');
 
-const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', familia: 'Cuentas de la familia' };
+const ORIGENES = { gasto: 'Gasto', arreglo: 'Arreglo', liquidacion: 'Liquidación', compensacion: 'Compensación', adelanto: 'Adelanto', ajusteHonorarios: 'Ajuste de honorarios', deposito: 'Depósito', honorariosFirma: 'Honorarios de la firma', familia: 'Cuentas de la familia' };
 
 // Los del mes `periodo` (aaaa-mm), por fecha y, a igual fecha, por id.
 const delMes = (m, periodo) => fechaDe(m).startsWith(periodo);

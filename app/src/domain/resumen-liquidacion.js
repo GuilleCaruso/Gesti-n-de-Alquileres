@@ -53,6 +53,7 @@ function importesContrato(ownerId, movs, contratos) {
 
 function textoSinAlquileres(l, cantAfuera) {
   const partes = [];
+  if (MONEDAS.some((m) => l.totales?.[m]?.depositos)) partes.push('depósito');
   if (MONEDAS.some((m) => l.totales?.[m]?.saldoAnterior)) partes.push('saldo anterior');
   if (MONEDAS.some((m) => l.totales?.[m]?.gastos)) partes.push('gastos');
   if (MONEDAS.some((m) => l.totales?.[m]?.arreglos)) partes.push('arreglos');
@@ -83,6 +84,7 @@ function conceptosPie(l) {
   MONEDAS.forEach((mon) => {
     if (!hayEnMoneda(l, mon)) return;
     const t = l.totales?.[mon] || {};
+    if (t.depositos) lista.push({ etiqueta: 'Depósito', monto: t.depositos, moneda: mon });
     if (t.honorarios) lista.push({ etiqueta: 'Honorarios', monto: -t.honorarios, moneda: mon });
     if (t.gastos) lista.push({ etiqueta: 'Gastos', monto: -t.gastos, moneda: mon });
     if (t.arreglos) lista.push({ etiqueta: 'Arreglos', monto: -t.arreglos, moneda: mon });

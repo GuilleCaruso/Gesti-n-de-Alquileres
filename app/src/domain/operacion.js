@@ -7,10 +7,10 @@ export const normalizarOperacion = (texto) => String(texto || '').replace(/[\s.-
 // Sobre el número ya normalizado: solo letras y números, de 4 a 40.
 export const operacionValida = (numero) => /^[A-Z0-9]{4,40}$/.test(numero);
 
-// El primer cobro que ya tiene ese número: { contractId, periodo }, o null.
+// El primer cobro que ya tiene ese número: { contractId, periodo, firma? }, o null.
 export function buscarOperacion(pagos, numero) {
   const pago = (pagos || []).find((p) => (p.cobros || []).some((x) => x.operacion === numero));
-  return pago ? { contractId: pago.contractId, periodo: pago.periodo } : null;
+  return pago ? { contractId: pago.contractId, periodo: pago.periodo, ...(pago.firma ? { firma: pago.firma } : {}) } : null;
 }
 
 // El movimiento no copia el número (regla 8): se busca por movimientoId. { movimientoId: numero }

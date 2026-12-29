@@ -55,6 +55,8 @@ export const rutaCobros = (d, contractId, periodo) => {
   const q = c && (c.numero || buscar(d.propiedades, c.propertyId)?.direccion);
   return q ? con('/cobranzas', { p: periodo, q }) : null;
 };
+// la firma se ve en la ficha de su contrato
+export const rutaFirma = (d, m) => (rutaPropiedad(d, m.propertyId) ? con(`/propiedades/${m.propertyId}`, { tab: 'contrato', c: m.contractId }) : null);
 export const rutaGastos = ({ fecha, propertyId }) => con('/gastos', { p: mesDe(fecha), pr: propertyId });
 export const rutaLiquidacion = (d, ownerId, id) => (id && rutaPropietario(d, ownerId) ? con(`/propietarios/${ownerId}`, { liq: id }) : null);
 export function rutaArreglo(a) {
@@ -73,6 +75,8 @@ const duenoDe = (m, tipo) => (m.reparto || []).map((r) => r.titular.split(':')).
 // Devuelve { ruta } o, si para saberla hay que leer lo que lo generó, { leer: una clave de LEIDOS, id }: se lee al tocarlo.
 const A_LO_SUYO = {
   cobro: (d, m) => rutaCobros(d, m.contractId, m.periodo),
+  deposito: rutaFirma,
+  honorariosFirma: rutaFirma,
   gasto: (d, m) => rutaGastos(m),
   arreglo: (d, m) => { const a = buscar(d.arreglos, m.origen.id); return a ? rutaArreglo(a) : { leer: 'arreglo', id: m.origen.id }; },
   liquidacion: (d, m) => rutaLiquidacion(d, duenoDe(m, 'prop'), m.origen.id),
