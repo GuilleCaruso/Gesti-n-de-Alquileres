@@ -23,7 +23,7 @@ La liquidación muestra cobrado 400.000, depósito 400.000, honorarios -20.000 y
 
 ## Decisiones
 
-- **Contrato de antes** (sin `honorariosFirma`): el depósito sigue siendo solo un dato. No figura como pendiente hasta que alguien cobra. En la ventana se escribe lo acordado, que queda guardado en el cobro y no cambia el contrato.
+- **Contrato de antes** (sin `honorariosFirma`): el depósito sigue siendo solo un dato. No figura como pendiente hasta que alguien cobra. En la ventana se escribe lo acordado, que queda guardado en el cobro y no cambia el contrato. Vale mientras quede algún cobro vigente, aunque se anule el que lo guardó.
 - **Primer mes sin elegir:** se toma el mes de inicio, solo si se controla la deuda de ese mes o ya está registrado, y no más de 12 meses atrás.
 - Desde la ventana no se cambian el alquiler ni las expensas: para eso está Cobranzas.
 - Se cobra solo con contrato activo, caja configurada y fecha desde el arranque. No va a cuenta corriente.
@@ -41,6 +41,7 @@ El aviso de abajo (toast), aun cuando ya no se veía, tapaba en el celular el bo
 
 ## Límites
 
+- **Redondeo:** el neto en pesos se redondea al $ 1.000 anterior y la diferencia pasa a honorarios, como siempre. Un depósito de $ 400.500 liquidado solo le deja $ 400.000 al propietario y $ 500 a honorarios. No se cambió porque es un cálculo actual.
 - Pendientes 106, 107 y 108.
 - Expresiones libres (de 1000) en el peor caso: `cobrosFirma` 240, `movimientos` 154, `pagos` 507. La regla de `/pagos` no se tocó y ningún piso bajó.
 - **Volver atrás:** con la versión anterior los cobros de la firma no se ven ni se anulan, y no entran en su copia de seguridad. Hacer una copia antes.

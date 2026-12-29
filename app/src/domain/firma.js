@@ -39,7 +39,8 @@ export const totalFirma = (f) => CONCEPTOS.reduce((s, k) => s + centavos(totalCo
 // Lo acordado. Un contrato de antes no tiene `honorariosFirma`: lo guarda el primer cobro en `pactado`, y hasta entonces
 // su depósito es solo un dato (`enCurso` false: no figura como pendiente).
 export function pactadoFirma(contrato, firmas) {
-  const guardado = firmasVigentes(contrato.id, firmas).find((f) => f.pactado)?.pactado;
+  // mientras quede un cobro vigente vale lo último acordado, aunque el cobro que lo guardó esté anulado
+  const guardado = firmasVigentes(contrato.id, firmas).length ? suyas(contrato.id, firmas).findLast((f) => f.pactado)?.pactado : undefined;
   const delContrato = typeof contrato.honorariosFirma === 'number';
   return {
     enCurso: delContrato || !!guardado,

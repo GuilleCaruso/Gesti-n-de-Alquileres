@@ -150,6 +150,16 @@ describe('qué falta', () => {
     b.anular('c1_1');
     expect(b.estado().enCurso).toBe(false);
   });
+  test.each([['cargado en el contrato', 400000], ['escrito al cobrar', undefined]])('en uno de antes, anular el primer cobro con otro vigente no deja cobrar de más (depósito %s)', (_, deposito) => {
+    const b = base(contrato({ honorariosFirma: undefined, deposito }));
+    b.cobrar([enCaja(0, 100000, 0)], { pactado: { deposito: 400000, honorarios: 300000 } });
+    b.cobrar([enCaja(0, 300000, 0)]);
+    b.anular('c1_1');
+    expect(b.estado()).toMatchObject({ enCurso: true, pactado: { deposito: 400000, honorarios: 300000 }, falta: { deposito: 100000, honorarios: 300000 } });
+    expect(() => b.armar([enCaja(0, 100000.01, 0)])).toThrow('de más');
+    b.cobrar([enCaja(0, 100000, 0)]);
+    expect(b.estado().falta.deposito).toBe(0);
+  });
   test('en uno de antes no se cobra más que lo que se dice pactado, ni se sube solo', () => {
     const b = base(contrato({ honorariosFirma: undefined }));
     expect(() => b.armar([enCaja(0, 0, 5)], { pactado: { honorarios: 0 } })).toThrow('Honorarios de la firma: estás cobrando $ 5 de más');

@@ -1,6 +1,7 @@
 // El cobro de la firma en pantalla: el bloque de la ficha, lo pendiente en Cobranzas, la ventana de cobro, el recibo y anular.
 // Los cálculos están en domain/firma.js y lo que se guarda, en services/firma.js.
 import { cuentasDeCobro, pideCuenta } from '../../domain/caja.js';
+import { conCargos } from '../../domain/cargos.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import {
   CONCEPTOS, depositoCobrado, estadoFirma, firmasPendientes, importeEnLetras, movimientosDeFirma, movimientosDeposito, operacionesFirma, pagosDeFirmas, renglonesRecibo, seCobraFirma, textoConcepto, totalConcepto, totalFirma,
@@ -235,7 +236,8 @@ export function reciboFirmaHtml(d, f) {
   const $ = (n) => exacto(n, f.moneda);
   const operaciones = operacionesFirma(f);
   const medios = [...new Set(f.partes.map((p) => p.medio))].map((m) => (m === 'Transferencia' && operaciones.length ? `Transferencia – Op. N° ${operaciones.join(' y ')}` : m)).join(' y ');
-  const renglones = renglonesRecibo(f, { firmas, pactado, pago: d.pagos.find((p) => p.contractId === c.id && p.periodo === f.periodo) });
+  const pago = d.pagos.find((p) => p.contractId === c.id && p.periodo === f.periodo);
+  const renglones = renglonesRecibo(f, { firmas, pactado, pago: pago && conCargos(pago, d.cargos) });
   return `
     <div class="receipt-print"><div class="receipt-box">
       <div class="receipt-side"><div>RECIBO DE FIRMA</div><div class="receipt-nofactura">DOCUMENTO NO VÁLIDO COMO FACTURA</div></div>
