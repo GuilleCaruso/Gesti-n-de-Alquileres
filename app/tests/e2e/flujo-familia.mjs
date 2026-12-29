@@ -120,7 +120,7 @@ try {
   const antesCC = await caja();
   const guardarYVer = async (concepto) => { await emp.click('#faGuardar'); await esperar(emp, '#familiaDetalle', (x) => x.includes(concepto)); };
   await cargar(emp, 'per12', { '#faTipo': 'pagamos', '#faConcepto': 'Tarjeta', '#faMonto': '5000', '#faCuenta': 'cta3', '#faGrupo': { label: 'Personal' } });
-  ok('de una cuenta corriente no se ofrecen cuentas reservadas', !(await emp.locator('#faCuenta').innerText()).includes('grande'));
+  ok('en una cuenta corriente, al empleado no se le ofrecen cuentas reservadas', !(await emp.locator('#faCuenta').innerText()).includes('grande'));
   await guardarYVer('Tarjeta');
   await cargar(emp, 'per12', { '#faTipo': 'transferencia', '#faConcepto': 'Nos pasó', '#faMonto': '2000', '#faCuenta': 'cta3' });
   await guardarYVer('Nos pasó');

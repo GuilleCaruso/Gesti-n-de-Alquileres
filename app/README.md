@@ -106,7 +106,7 @@ Los movimientos se leen al entrar en Caja y bancos y en Propietarios, en Inicio 
 
 **Cargos al inquilino** (`src/domain/cargos.js`). Un gasto a cargo del inquilino, o un arreglo ya pagado al técnico (con `movimientoId`) a cargo del inquilino, se suma al total del mes `periodoCargo` de su contrato en Cobranzas, Deudores, Inicio y recibos. No se copia al pago: se calcula desde los gastos y los arreglos (se leen siempre, solo los que son a cargo del inquilino). Lo pagado y el estado de un mes (con o sin cargos) salen siempre de los montos de sus cobros. Cada elemento de `pagos.cobros[]` guarda `cargos` = cuánto de ese pago fue a cargos (solo si algo fue): se reparte en proporción entre lo que faltaba de la base y de los cargos; los honorarios salen solo de la base y la parte de cargos vuelve a quien adelantó el gasto.
 
-**Cuentas solo del administrador.** Los movimientos de origen `cobro`, `gasto` y `arreglo` nunca van a una cuenta `soloAdmin` (app y reglas): reciben transferencias y pagan liquidaciones y retiros.
+**Cuentas solo del administrador.** Los movimientos de origen `cobro`, `gasto` y `arreglo` nunca van a una cuenta `soloAdmin` (app y reglas): reciben transferencias y pagan liquidaciones y retiros. En las cuentas de la familia las usa el administrador: lo de un dueño queda `reservado`; lo de una cuenta corriente no, y el empleado ve el renglón con el nombre de la cuenta (de `config/cuentasReservadas`).
 
 **N° de operación** (`src/domain/operacion.js`). Cada cobro por transferencia lleva en `cobros[].operacion` el número del comprobante, de 4 a 40 letras o números (lo exige la app, no las reglas). No se copia al movimiento: se busca por `movimientoId`. Un número repetido entre cobros vigentes pide confirmación.
 

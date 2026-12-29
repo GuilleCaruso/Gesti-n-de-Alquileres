@@ -460,7 +460,8 @@ service cloud.firestore {
                   : m.origen.tipo == 'familia' && !('gastoId' in r) && m.reparto == [menos, {'titular': 'honorarios', 'monto': n}]))
             : m.origen.id == id && r.cuentaId == m.cuentaId
               && (r.tipo == 'dueno' ? m.tipo == 'egreso' && r.estado == 'aprobado' && m.reparto == [{'titular': 'honorarios', 'monto': n}]
-                : m.soloAdmin == false && m.reparto == [cc] && (r.tipo == 'pagamos' ? m.tipo == 'egreso' : r.tipo == 'transferencia' && m.tipo == 'ingreso')));
+                // desde una cuenta solo del administrador, únicamente él (al empleado lo frena permitidoEmpleado)
+                : m.reparto == [cc] && (r.tipo == 'pagamos' ? m.tipo == 'egreso' : r.tipo == 'transferencia' && m.tipo == 'ingreso')));
       }
       // compensación entre cuentas: no mueve plata (monto 0, el reparto suma 0), es del propietario de su pago
       // y nace en el mismo lote que ese pago; una sola por pago y cuenta
@@ -711,7 +712,8 @@ service cloud.firestore {
         let c = cuenta(nuevo().cuentaId);
         return c.soloAdmin == true && c.activa == true && c.moneda == nuevo().moneda && nuevo().reservado == false && !existsAfter(rutaMovimiento());
       }
-      // reservado: lo que el administrador pagó desde una cuenta que solo él ve. El empleado no lo lee
+      // reservado: lo que el administrador pagó de un dueño desde una cuenta que solo él ve. El empleado no lo lee. En una cuenta
+      // corriente nunca: el saldo es el mismo para todos, y de esa cuenta el empleado ve solo el nombre
       function reservadoBien() { return nuevo().reservado == (dueno() && cuenta(nuevo().cuentaId).soloAdmin); }
       function cambia() { return nuevo().diff(resource.data).affectedKeys(); }
       function pendiente() { return resource.data.get('estado', '') == 'pendiente'; }

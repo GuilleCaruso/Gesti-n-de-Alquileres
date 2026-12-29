@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 29/12/2026 – [Cuentas corrientes con la caja grande](docs/notas/2026-12-29-cuenta-corriente-caja-grande.md)
 - 29/12/2026 – [Cobro de la firma](docs/notas/2026-12-29-cobro-de-la-firma.md)
 - 27/12/2026 – [Inicio nuevo](docs/notas/2026-12-27-inicio-nuevo.md)
 - 26/12/2026 – [Aspecto, transiciones y celular](docs/notas/2026-12-26-aspecto-celular.md)

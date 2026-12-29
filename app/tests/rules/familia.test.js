@@ -11,7 +11,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await env.cleanup(); });
 
-const CUENTAS = { banco: {}, chica: { tipo: 'efectivo', efectivo: true }, grande: { soloAdmin: true }, vieja: { soloAdmin: true, activa: false }, dolares: { moneda: 'USD' } };
+const CUENTAS = { banco: {}, chica: { tipo: 'efectivo', efectivo: true }, grande: { soloAdmin: true }, vieja: { soloAdmin: true, activa: false }, dolares: { moneda: 'USD' }, grandeUsd: { tipo: 'efectivo', efectivo: true, moneda: 'USD', soloAdmin: true } };
 const sembrar = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
 beforeEach(async () => {
   await env.clearFirestore();
@@ -136,9 +136,38 @@ describe('lo que mueve la caja', () => {
     await assertFails(cargar('emp1', 'x', { fila: { creadoPor: 'admin1' } }));
     await assertFails(cargar('emp1', 'x', { fila: { creadoEn: new Date(2020, 1, 1) } }));
   });
-  test('desde una cuenta solo del administrador: un dueño sí, la cuenta corriente no', async () => {
+  test('cuenta corriente con una cuenta solo del administrador: él sí, en pesos y dólares; el empleado, ni cargar ni anular ni ver el movimiento', async () => {
+    for (const [cuentaId, moneda] of [['grande', 'ARS'], ['grandeUsd', 'USD']]) {
+      for (const [tipo, sentido] of [['pagamos', 'egreso'], ['transferencia', 'ingreso']]) {
+        const id = cuentaId + tipo;
+        const datos = { fila: { tipo, cuentaId, moneda }, mov: { tipo: sentido, cuentaId, moneda, soloAdmin: true } };
+        await assertFails(cargar('emp1', id, datos));
+        // tampoco mintiendo en el movimiento, ni el renglón solo
+        await assertFails(cargar('emp1', id, { ...datos, mov: { ...datos.mov, soloAdmin: false } }));
+        await assertFails(par('emp1', id, fila('emp1', datos.fila), null));
+        await assertFails(cargar('ex1', id, datos));
+        await assertFails(cargar('admin1', id, { ...datos, mov: { ...datos.mov, soloAdmin: false } }));
+        await assertFails(cargar('admin1', id, { ...datos, mov: { ...datos.mov, reparto: [{ titular: 'prop:ana', monto: 100 }] } }));
+        // el renglón no se le puede esconder al empleado: el saldo es el mismo para todos
+        await assertFails(cargar('admin1', id, { ...datos, fila: { ...datos.fila, reservado: true } }));
+        await assertSucceeds(cargar('admin1', id, datos));
+        await assertSucceeds(getDoc(doc(como('emp1'), 'familiaRenglones/' + id)));
+        await assertFails(getDoc(doc(como('emp1'), 'movimientos/' + id)));
+        for (const cuales of [undefined, ['familiaRenglones'], ['movimientos']]) await assertFails(anularPar('emp1', id, cuales));
+        for (const cuales of [['familiaRenglones'], ['movimientos']]) await assertFails(anularPar('admin1', id, cuales));
+        await assertSucceeds(anularPar('admin1', id));
+      }
+      await assertFails(getDoc(doc(como('emp1'), 'cuentas/' + cuentaId)));
+    }
+  });
+  test('lo suyo tampoco: quien dejó de ser administrador no anula lo que cargó desde una de esas cuentas', async () => {
+    await cargar('admin1', 'a', { fila: { cuentaId: 'grande' }, mov: { cuentaId: 'grande', soloAdmin: true } });
+    await sembrar((db) => updateDoc(doc(db, 'usuarios/admin1'), { rol: 'empleado' }));
+    await assertFails(anularPar('admin1', 'a'));
+    await assertFails(anularPar('admin1', 'a', ['familiaRenglones']));
+  });
+  test('un dueño, desde una cuenta solo del administrador: reservado', async () => {
     const grande = { cuentaId: 'grande' };
-    await assertFails(cargar('admin1', 'x', { fila: grande, mov: { ...grande, soloAdmin: true } }));
     await assertFails(cargar('admin1', 'x', { fila: { ...DUENO.fila, ...grande }, mov: { ...DUENO.mov, ...grande, soloAdmin: true } }));
     const bien = { fila: { ...DUENO.fila, ...grande, reservado: true }, mov: { ...DUENO.mov, ...grande, soloAdmin: true } };
     await assertFails(cargar('emp1', 'x', bien));
