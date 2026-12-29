@@ -156,7 +156,7 @@ export async function escribir(ruta, data) {
   if (!r.ok) throw new Error(`No se pudo cargar ${ruta}: ${await r.text()}`);
 }
 
-async function crearUsuario(email, password, localId) {
+export async function crearUsuario(email, password, localId) {
   const r = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/demo-caruso/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ localId, email, password }) });
   const j = await r.json();
   if (!j.localId) throw new Error('No se pudo crear ' + email + ': ' + JSON.stringify(j));

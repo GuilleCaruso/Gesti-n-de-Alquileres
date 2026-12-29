@@ -1,0 +1,38 @@
+{
+  "id": "/resumen/",
+  "name": "Caruso Resumen",
+  "short_name": "Resumen",
+  "description": "Cómo viene el negocio, de solo lectura",
+  "lang": "es",
+  "start_url": "/resumen/",
+  "scope": "/resumen/",
+  "display": "standalone",
+  "theme_color": "#004E3F",
+  "background_color": "#004E3F",
+  "icons": [
+    {
+      "src": "/iconos/192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/recortable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/iconos/recortable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

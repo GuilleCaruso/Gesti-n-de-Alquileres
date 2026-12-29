@@ -1,6 +1,24 @@
 {
   "indexes": [
     {
+      "collectionGroup": "movimientos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "soloAdmin",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "origen.tipo",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fecha",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "caruTareas",
       "queryScope": "COLLECTION",
       "fields": [
