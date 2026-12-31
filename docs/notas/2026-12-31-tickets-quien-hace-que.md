@@ -16,3 +16,6 @@ Tercera y última parte del pedido de Mariano, después de [los tickets](2026-12
 
 ## Pruebas
 `tickets-lista` (dominio) y `flujo-tickets` (e2e) suman lo nuevo. No cambia ninguna prueba que ya estaba.
+
+## Límite conocido
+Si algo que ve toda la oficina se deshizo con un movimiento reservado, el Excel del empleado no lo dice, igual que su pantalla y su hoja.
