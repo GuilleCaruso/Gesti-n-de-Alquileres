@@ -1,9 +1,10 @@
-// Reglas para "Actualizar todos" en Aumentos: un solo lote de 100 contratos, como empleado y como administrador.
+// Reglas para "Actualizar todos" en Aumentos: un solo lote de 100 contratos (y de 200, el tope de la app), cada uno con su ticket, como empleado y como administrador.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import { initializeTestEnvironment, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { ponerTicket } from './ticket-ayuda.js';
 
 let env;
 
@@ -22,7 +23,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'usuarios/admin1'), { nombre: 'Administrador', rol: 'admin', activo: true });
     await setDoc(doc(db, 'usuarios/emp1'), { nombre: 'Empleado 1', rol: 'empleado', activo: true });
     const seed = writeBatch(db);
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       seed.set(doc(db, 'contratos', `lote_${i}`), {
         numero: String(i + 1), propertyId: `pr_${i}`, ownerId: 'ana', tenantId: `inq_${i}`,
         estado: 'Activo', moneda: 'ARS', inicio: '2026-01-01', fin: '2027-12-31',
@@ -36,10 +37,11 @@ beforeEach(async () => {
 
 const como = (uid) => env.authenticatedContext(uid).firestore();
 
-function actualizarCien(uid) {
+function actualizar(uid, cuantos = 100) {
   const db = como(uid);
   const lote = writeBatch(db);
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < cuantos; i++) {
+    ponerTicket(db, lote, uid, [`contratos/lote_${i}`], { accion: 'aumento' });
     lote.update(doc(db, 'contratos', `lote_${i}`), {
       alquilerActual: 110000,
       proxAct: '2027-03-01',
@@ -54,10 +56,15 @@ function actualizarCien(uid) {
 
 describe('lote de 100 contratos en Aumentos ("Actualizar todos")', () => {
   test('como empleado entra en un solo lote', async () => {
-    await assertSucceeds(actualizarCien('emp1'));
+    await assertSucceeds(actualizar('emp1'));
   });
 
   test('como administrador entra en un solo lote', async () => {
-    await assertSucceeds(actualizarCien('admin1'));
+    await assertSucceeds(actualizar('admin1'));
+  });
+
+  test('200 contratos con sus 200 tickets entran', async () => {
+    await assertSucceeds(actualizar('emp1', 200));
+    await assertSucceeds(actualizar('admin1', 200));
   });
 });

@@ -171,7 +171,7 @@ function listoModal(d, perfil, a) {
     } catch (e) { aviso(e.message); return; }
     ok.disabled = true;
     const deshacer = () => intentar(() => volverA(actual, Object.keys(cambios)), `Volvió a ${actual.etapa === 'Pendiente' ? 'pendiente' : 'en curso'}`);
-    if (await intentar(() => actualizar('arreglos', a.id, cambios), 'Arreglo terminado', deshacer)) cerrarModal();
+    if (await intentar(() => actualizar('arreglos', a.id, cambios, 'arreglo-etapa'), 'Arreglo terminado', deshacer)) cerrarModal();
     else ok.disabled = false;
   };
 }
@@ -218,8 +218,8 @@ function enCurso({ d, perfil, ds }) {
   const a = buscarArreglo(d, ds.id);
   if (!a || a.etapa !== 'Pendiente' || a.anulado) return;
   const antes = { etapa: a.etapa, historial: a.historial || [] };
-  intentar(() => actualizar('arreglos', a.id, cambiarEtapa(a, 'En curso', perfil, hoyIso())), 'Arreglo en curso',
-    () => intentar(() => actualizar('arreglos', a.id, antes), 'Volvió a pendiente'));
+  intentar(() => actualizar('arreglos', a.id, cambiarEtapa(a, 'En curso', perfil, hoyIso()), 'arreglo-etapa'), 'Arreglo en curso',
+    () => intentar(() => actualizar('arreglos', a.id, antes, 'arreglo-etapa'), 'Volvió a pendiente'));
 }
 
 function volverEnCurso({ d, perfil, ds }) {
@@ -262,9 +262,9 @@ async function anular({ d, perfil, ds }) {
   if (!a || !anularPagoPermitido(a, d.cuentas, perfil) || await frenado()) return;
   const sale = a.pagaQuien === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(a.periodoCargo).toLowerCase()}.` : '';
   confirmar(`¿Anular el pago al técnico del arreglo "${a.descripcion}" de ${exacto(a.costo, a.moneda)} (${direccion(d, a.propertyId)})? La plata vuelve a ${nombreCuenta(d, perfil, a.cuentaId)}.${sale} El arreglo vuelve a "A pagar".`,
-    async () => {
-      if (!(await frenado())) intentar(() => anularPagoArreglo(a, { cambios: anularPago(a, perfil, hoyIso()), quitar: CAMPOS_PAGO }, 'Pago del arreglo anulado'), 'Pago anulado');
-    });
+    async (ticket) => {
+      if (!(await frenado())) intentar(() => anularPagoArreglo(a, { cambios: anularPago(a, perfil, hoyIso()), quitar: CAMPOS_PAGO }, 'Pago del arreglo anulado', ticket), 'Pago anulado');
+    }, { conMotivo: true });
 }
 
 export const acciones = {

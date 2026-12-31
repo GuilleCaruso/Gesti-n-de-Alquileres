@@ -5,7 +5,7 @@ import {
   boletaPendiente, boletasDeContrato, esFinalizado, mensajeReclamoFinalizado, resumenFinalizados, separarDeudores, tieneAlquilerEnBoletas,
 } from '../../domain/boletas-finalizados.js';
 import { totalesDeuda } from '../../domain/cobranzas.js';
-import { esc, fdate, money, periodoLabel } from '../../domain/formato.js';
+import { esc, exacto, fdate, money, periodoLabel } from '../../domain/formato.js';
 import { compararDeuda, compararNumero, compararTexto, deudas, nombreCompleto, numeroExacto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
@@ -15,6 +15,7 @@ import { avisoImporteDistinto } from './cobranzas.js';
 import { seguimientoHtml, seguimientoPendiente } from './cierre.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
 import { avisoSinBoletas, historialBoletasHtml, historialDeudasCerradasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
+import { dejarTicket } from '../../services/tickets.js';
 import { CARGANDO, SIN_RESULTADOS, buscadorLista, noSeLeyo, vacia } from '../piezas.js';
 
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
@@ -214,6 +215,7 @@ export const acciones = {
       if (!t || !t.telefono) { aviso('El inquilino no tiene teléfono cargado'); return; }
       const pr = d.propiedades.find((p) => p.id === c.propertyId) || {};
       abrirWhatsApp(t.telefono, mensajeReclamoFinalizado({ nombre: t.nombre || '', direccion: pr.direccion || '', alquiler, boletas }));
+      dejarTicket('whatsapp-reclamo', { contratos: [c.id], detalle: [alquiler && `alquiler ${exacto(alquiler.saldo, alquiler.moneda)}`, boletas.length && `${boletas.length} ${boletas.length === 1 ? 'boleta' : 'boletas'}`].filter(Boolean).join(' y ') });
       return;
     }
     const x = deudas(d.contratos, d.pagos, hoyIso(), d.cargos).find((y) => y.contrato.id === ds.id);
@@ -223,5 +225,6 @@ export const acciones = {
     const pr = d.propiedades.find((p) => p.id === c.propertyId) || {};
     const detalle = x.items.map((i) => `${periodoLabel(i.periodo)}: ${money(i.saldo, x.moneda)}${i.parcial ? ' (saldo)' : ''}`).join(', ');
     abrirWhatsApp(t.telefono, `Hola ${t.nombre || ''}! Te escribimos de Caruso Propiedades. Según nuestros registros, del alquiler de ${pr.direccion || ''} está pendiente de pago: ${detalle}.${x.items.length > 1 ? ` Total: ${money(x.saldo, x.moneda)}.` : ''} Si ya lo abonaste, por favor envianos el comprobante. Cualquier consulta, quedamos a disposición.`);
+    dejarTicket('whatsapp-reclamo', { contratos: [c.id], detalle });
   },
 };

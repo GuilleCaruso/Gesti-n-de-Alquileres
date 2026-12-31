@@ -52,10 +52,10 @@ async function usarImporteDelContrato(d, id) {
     if (!(await mirar())) return;
     const ahora = p && importesDistintos(c, p, hoyIso());
     if (!ahora || !mismosImportes(ahora, suyos) || !mismosImportes(p, antes)) { aviso('Ese mes cambió, volvé a intentarlo.'); return; }
-    await intentar(() => guardar('pagos', id, suyos), 'Importe corregido', async () => {
+    await intentar(() => guardar('pagos', id, suyos, { info: { antes: { [`pagos/${id}`]: p } } }), 'Importe corregido', async () => {
       if (!(await mirar())) return;
       if (!p || tieneCobroRegistrado(p) || !mismosImportes(p, suyos)) { aviso('Ese mes cambió después: no se tocó.'); return; }
-      await intentar(() => guardar('pagos', id, antes), 'Volvió el importe de antes');
+      await intentar(() => guardar('pagos', id, antes, { ticket: 'cobro-importe-deshacer', info: { antes: { [`pagos/${id}`]: p } } }), 'Volvió el importe de antes');
     });
   });
 }

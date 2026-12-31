@@ -12,6 +12,7 @@ import { avisoYaLiquidado } from '../domain/liquidaciones.js';
 import { conEstado, montoPagado } from '../domain/negocio.js';
 import { motivoNoAnular, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../domain/permisos.js';
 import { armarRenglonAlquiler, desdeSuCuenta } from '../domain/familia.js';
+import { parteDe } from '../domain/tickets.js';
 import { datos, guardarCobro, leer, liquidacionesCon, nuevoId } from './datos.js';
 
 export const pendiente = () => ({ estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] });
@@ -55,8 +56,16 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     return null;
   }
 
+  // Con qué se encuentra cada pago del mes en los tickets: el lugar que ocupa (tenga o no movimiento de caja).
+  const lugares = (id, desde, hasta) => Array.from({ length: hasta - desde }, (_, i) => `pagos/${id}#${desde + i + 1}`);
+  // la plata de los pagos que no pasan por la caja de la app
+  const sinCuenta = (cobros, moneda) => {
+    const total = cobros.filter((x) => !x.movimientoId).reduce((s, x) => s + Math.round((x.monto || 0) * 100), 0) / 100;
+    return total ? [{ cuentaId: null, cuenta: `Sin cuenta de caja${cobros.length === 1 && cobros[0].medio ? ` (${cobros[0].medio.toLowerCase()})` : ''}`, moneda: moneda || 'ARS', sentido: 'entro', monto: total, sinCaja: true }] : [];
+  };
+
   // "Deshacer" del aviso, recién cobrado: el mes y el contrato vuelven a como estaban y se anula su movimiento.
-  async function deshacerCobroNuevo(id, previo, registro) {
+  async function deshacerCobroNuevo(id, previo, registro, movimientos) {
     const actual = await cobroActual(id);
     if (actual === undefined) return;
     if (!mismosCobros(actual, registro)) { aviso('Ese cobro cambió después: revisalo en Cobranzas.'); return; }
@@ -66,7 +75,8 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     const ok = await intentar(async () => {
       const contrato = nuevo.contratoDespues ? contratoAlDeshacer([nuevo], await leer('contratos', registro.contractId)) : null;
       conflicto = !!contrato?.conflicto;
-      await guardarCobro({ pagoId: id, pago: previo, anular, renglones: nuevo.cuentaCorriente ? anular : [], motivo: 'Cobro deshecho', contrato: contrato?.cambios && { id: registro.contractId, cambios: contrato.cambios } });
+      await guardarCobro({ pagoId: id, pago: previo, anular, renglones: nuevo.cuentaCorriente ? anular : [], motivo: 'Cobro deshecho', contrato: contrato?.cambios && { id: registro.contractId, cambios: contrato.cambios },
+        accion: 'cobro-deshacer', ticket: { anula: lugares(id, registro.cobros.length - 1, registro.cobros.length), movimientos: movimientos.map((n) => ({ id: n.id, ...n.data })), plataSuelta: sinCuenta([nuevo], registro.moneda), fecha: nuevo.fecha } });
     }, 'Cobro deshecho');
     if (ok && conflicto) aviso(`Cobro deshecho. ${CONTRATO_CAMBIADO}`);
   }
@@ -101,7 +111,10 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
       Object.assign(registro.cobros.at(-1), { cuentaId: cuenta.id, movimientoId, ...(vuelve ? { adelanto: vuelve } : {}), ...(familia ? { cuentaCorriente: familia.familiar.id } : {}) });
       nuevos = [{ id: movimientoId, data: movimiento, renglon }];
     }
-    return intentar(() => guardarCobro({ pagoId: id, pago: registro, nuevos, contrato: alContrato }), mensaje, () => deshacerCobroNuevo(id, prev, registro));
+    return intentar(() => guardarCobro({
+      pagoId: id, pago: registro, nuevos, contrato: alContrato, accion: familia ? 'cobro-cc' : 'cobro',
+      ticket: { clave: lugares(id, registro.cobros.length - 1, registro.cobros.length), plataSuelta: sinCuenta(registro.cobros.slice(-1), registro.moneda), fecha: registro.fechaPago },
+    }), mensaje, () => deshacerCobroNuevo(id, prev, registro, nuevos));
   }
 
   async function unaVez(id, fn) {
@@ -115,7 +128,7 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
   // Quita los cobros del mes desde el final hasta dejar `piso`. Con muchos va en tandas: si una falla, se avisa cómo quedó.
   // `final`: cómo queda el mes. Cada tanda devuelve también los importes y lo del contrato de los cobros que quita: si la
   // siguiente falla, lo que quedó está completo y se puede seguir después.
-  async function revertir(perfil, id, actual, contrato, { piso, final, movimientos, mensaje }) {
+  async function revertir(perfil, id, actual, contrato, { piso, final, movimientos, mensaje, motivo }) {
     const prev = antesDeRevertir(actual);
     const anulados = [];
     let queda = prev.cobros.length;
@@ -123,7 +136,8 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     let deshecho = null;
     const volver = () => unaVez(id, () => restaurar(perfil, id, prev, anulados, queda, dejado, deshecho));
     const ok = await intentar(async () => {
-      for (const tanda of tandasRevertir(prev.cobros, final, piso)) {
+      const tandas = tandasRevertir(prev.cobros, final, piso);
+      for (const [i, tanda] of tandas.entries()) {
         const suyos = movimientos.filter((m) => tanda.quitados.some((x) => x.movimientoId === m.id));
         const plan = alDeshacer({ pago: actual, contrato, cargos: datos().cargos, queda: tanda.queda, hoy: hoyArgentina() });
         const pago = tanda.queda === piso ? final : { ...tanda.pago, ...importesDe(plan.antes.pago) };
@@ -132,6 +146,7 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
         await guardarCobro({
           pagoId: id, pago, anular: suyos.map((m) => m.id), renglones: suyos.filter((m) => m.valor).map((m) => m.id),
           motivo: piso ? 'Pago deshecho' : 'Cobro revertido a pendiente', contrato: cambios && { id: contrato.id, cambios },
+          accion: 'cobro-deshacer', ticket: { anula: lugares(id, tanda.queda, queda), movimientos: suyos, plataSuelta: sinCuenta(prev.cobros.length ? tanda.quitados : [{ monto: prev.pagado, medio: prev.medio }], actual.moneda), motivo, ...parteDe(i, tandas) },
         });
         anulados.push(...suyos);
         queda = tanda.queda;
@@ -161,10 +176,12 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     const ok = await intentar(async () => {
       const contrato = deshecho ? await leer('contratos', deshecho.id) : null;
       conflicto = !!contrato && !mismosFijos(fijosDe(contrato), deshecho.ahora);
-      for (const tanda of tandasRestaurar(completo, desde)) {
+      const tandas = tandasRestaurar(completo, desde);
+      for (const [i, tanda] of tandas.entries()) {
         const nuevos = restaurado.nuevos.filter((n) => tanda.agregados.some((x) => x.movimientoId === n.id));
         const ultima = tanda.pago.cobros.length === completo.cobros.length;
-        await guardarCobro({ pagoId: id, pago: tanda.pago, nuevos, contrato: ultima && contrato && !conflicto ? { id: deshecho.id, cambios: deshecho.antes } : null });
+        await guardarCobro({ pagoId: id, pago: tanda.pago, nuevos, contrato: ultima && contrato && !conflicto ? { id: deshecho.id, cambios: deshecho.antes } : null,
+          accion: 'cobro-restaurar', ticket: { clave: lugares(id, tanda.pago.cobros.length - tanda.agregados.length, tanda.pago.cobros.length), plataSuelta: sinCuenta(tanda.agregados, prev.moneda), ...parteDe(i, tandas) } });
         escritas += 1;
       }
     }, 'Cobro restaurado');
@@ -203,7 +220,7 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
   }
 
   // Lo que se confirmó en la ventana. `opcion`: ultimo | todos; `segun`: con qué importes queda el mes (antes | delContrato).
-  async function ejecutar(d, perfil, vista, { opcion, segun }) {
+  async function ejecutar(d, perfil, vista, { opcion, segun, motivo }) {
     const { id } = vista.pago;
     const actual = await cobroActual(id);
     if (actual === undefined) return;
@@ -219,7 +236,7 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     const movimientos = movs.filter((m) => m && !m.anulado);
     if (!movimientos.every((m) => puedeAnularLoCargado(perfil, m))) { aviso(SOLO_LO_DE_HOY); return; }
     const mensaje = !queda ? 'Cobro revertido a pendiente' : queda === pisoFirma(actual.cobros) ? 'Cobro deshecho: quedó lo cobrado con la firma' : 'Se deshizo el último pago';
-    const ok = await revertir(perfil, id, actual, contrato, { piso: queda, final: plan[segun].pago, movimientos, mensaje });
+    const ok = await revertir(perfil, id, actual, contrato, { piso: queda, final: plan[segun].pago, movimientos, mensaje, motivo });
     if (ok && plan.contrato.conflicto) aviso(`${mensaje}. ${CONTRATO_CAMBIADO}`);
   }
 

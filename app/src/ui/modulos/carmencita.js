@@ -651,9 +651,9 @@ export const acciones = {
   'car-derivar': derivarModal,
   'car-ayuda': ayudaModal,
   'car-deshacer': ({ perfil, ds }) => deshacerHecha(perfil, ds.id),
-  'car-cancelar': ({ ds }) => confirmar('¿Cancelar este caso? Sus tareas pendientes se cierran y no se puede volver atrás.', async () => {
-    try { await cancelarCaso(ds.id); aviso('Caso cancelado'); } catch (e) { fallo(e); }
-  }),
+  'car-cancelar': ({ d, ds }) => confirmar('¿Cancelar este caso? Sus tareas pendientes se cierran y no se puede volver atrás.', async (ticket) => {
+    try { await cancelarCaso(ds.id, { ...ticket, antes: { [`caruCasos/${ds.id}`]: casoDe(d, ds.id) } }); aviso('Caso cancelado'); } catch (e) { fallo(e); }
+  }, { conMotivo: true }),
   'car-empezar': empezar,
   'car-reparacion': ({ d, perfil }) => reparar(perfil, d.arreglosAbiertos?.find((a) => a.id === campo('carArreglo'))),
   'car-seguir': ({ d, perfil, ds }) => reparar(perfil, d.arreglos?.find((a) => a.id === ds.id)),

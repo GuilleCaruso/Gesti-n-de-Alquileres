@@ -497,7 +497,8 @@ export const acciones = {
     if (!esFinalizado(c) || !c.deudaCerrada) return;
     confirmar(
       `¿Deshacer el cierre de deuda del contrato N° ${c.numero || '—'}? Se quita el cierre y vuelve la deuda calculada por la app. No revive boletas anuladas ni borra deudas cargadas a mano.`,
-      () => intentar(() => deshacerCierreDeuda(c.id), 'Cierre de deuda deshecho'),
+      (ticket) => intentar(() => deshacerCierreDeuda(c.id, ticket), 'Cierre de deuda deshecho'),
+      { conMotivo: true },
     );
   },
   'pagar-boleta': ({ d, ds }) => {
@@ -507,8 +508,8 @@ export const acciones = {
   'deshacer-pago-boleta': ({ d, ds }) => {
     const b = (d.boletasFinalizados || []).find((x) => x.id === ds.id);
     if (!b || !b.pagada || b.anulada) return;
-    confirmar(`¿Deshacer el pago de ${etiquetaBoleta(b)} (${exacto(b.monto, b.moneda)})? Vuelve a quedar pendiente.`, () =>
-      intentar(() => deshacerPagoBoletaFinalizado(b.id), 'Pago deshecho'));
+    confirmar(`¿Deshacer el pago de ${etiquetaBoleta(b)} (${exacto(b.monto, b.moneda)})? Vuelve a quedar pendiente.`, (ticket) =>
+      intentar(() => deshacerPagoBoletaFinalizado(b.id, ticket), 'Pago deshecho'), { conMotivo: true });
   },
   'anular-boleta': ({ d, ds }) => {
     const b = (d.boletasFinalizados || []).find((x) => x.id === ds.id);

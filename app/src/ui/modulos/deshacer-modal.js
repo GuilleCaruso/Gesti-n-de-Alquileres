@@ -3,7 +3,7 @@ import { nombreCompleto, periodoCerrado } from '../../domain/consultas.js';
 import { mismosFijos } from '../../domain/deshacer-cobro.js';
 import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
 import { sumaCargos } from '../../domain/negocio.js';
-import { abrirModal, cerrarModal, modalAbierto } from '../base.js';
+import { abrirModal, cerrarModal, modalAbierto, motivosHtml, ponerMotivos } from '../base.js';
 import { icon } from '../icons.js';
 
 const nota = (clase, id, texto) => `<div class="note-banner ${clase} mb-12" id="${id}">${icon('alert')}<div>${texto}</div></div>`;
@@ -35,12 +35,13 @@ export function deshacerModal(d, vista, alConfirmar) {
     ${todos ? `<div class="cd-opciones mb-12" role="radiogroup" aria-label="Qué pagos se deshacen">
       ${opcion('dcUltimo', 'ultimo', 'Solo el último pago', `${suma(pagos.slice(-1))} del ${fdate(pagos.at(-1).fecha)}. Los anteriores quedan como están.`, ultimo)}
       ${opcion('dcTodos', 'todos', vista.firma ? 'Todos los pagos después de la firma' : 'Todos los pagos del mes', `${pagos.length} pagos, ${suma(pagos)}`, todos)}</div>` : ''}
-    <div id="dcQueda"></div>`}
+    <div id="dcQueda"></div>${motivosHtml()}`}
     <div class="mt-16 fila al-final envuelve">
       <button class="btn" data-cerrar>${sePuede ? 'Cancelar' : 'Cerrar'}</button>
       ${sePuede ? '<button class="btn btn-primary" id="confirmarBtn">Deshacer</button>' : ''}
     </div></div>`);
   if (!sePuede) return;
+  const motivo = ponerMotivos(box);
   const elegido = (nombreCampo) => box.querySelector(`input[name="${nombreCampo}"]:checked`)?.value;
   const alcance = () => elegido('dcAlcance') || 'ultimo';
   const segun = () => elegido('dcSegun') || 'antes';
@@ -70,5 +71,5 @@ export function deshacerModal(d, vista, alConfirmar) {
   };
   box.querySelector('#ventanaDeshacer').addEventListener('change', (e) => { if (e.target.name === 'dcAlcance') dibujar(); else if (e.target.name === 'dcSegun') resultado(); });
   dibujar();
-  box.querySelector('#confirmarBtn').onclick = () => { const eleccion = { opcion: alcance(), segun: segun() }; cerrarModal(); alConfirmar(eleccion); };
+  box.querySelector('#confirmarBtn').onclick = () => { const eleccion = { opcion: alcance(), segun: segun(), ...motivo() }; cerrarModal(); alConfirmar(eleccion); };
 }

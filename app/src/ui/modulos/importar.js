@@ -265,6 +265,8 @@ export function montar({ d } = {}) {
   if (fmt) fmt.onchange = () => { formatoNombre = fmt.value; refrescar(); };
 }
 
+const cuantosContratos = (tanda) => `${tanda.length} ${tanda.length === 1 ? 'contrato' : 'contratos'}`;
+
 export const acciones = {
   'importar-modo': ({ ds }) => { modo = ds.modo; refrescar(); },
   'importar-planilla': ({ d }) => {
@@ -313,7 +315,7 @@ export const acciones = {
           }
         }
         try {
-          await actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.nuevo })));
+          await actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.nuevo })), 'importar-actualizar', cuantosContratos);
           archivoAct = null; mapeoAct = {}; sinFecha = ''; limpiarRevMoneda();
           aviso(`Listo: ${r.cambios.length} contratos actualizados`, async () => {
             if (conCambioMoneda.length) {
@@ -334,7 +336,7 @@ export const acciones = {
                 return;
               }
             }
-            actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.antes })))
+            actualizarLote(r.cambios.map((c) => ({ coleccion: 'contratos', id: c.id, cambios: c.antes })), 'importar-actualizar-deshacer', cuantosContratos)
               .then(() => aviso('Cambios deshechos')).catch(() => aviso('No se pudo deshacer. Revisá la conexión.'));
           });
         } catch (e) {

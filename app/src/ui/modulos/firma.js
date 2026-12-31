@@ -262,6 +262,7 @@ function reciboFirma(d, f) {
   const operaciones = operacionesFirma(f);
   mostrarRecibo(d, c, {
     html: reciboFirmaHtml(d, f), porWhatsApp: operaciones.length > 0, archivo: nombreArchivoRecibo(c.numero, f.n > 1 ? `firma-${f.n}` : 'firma'), reabrir: () => reciboFirma(datos(), f),
+    ticket: { contratos: [c.id], detalle: `Recibo de la firma por ${exacto(totalFirma(f), f.moneda)}` },
     mensaje: (nombre) => mensajeReciboFirma({ nombre, direccion: direccionDe(d, c), importe: exacto(totalFirma(f), f.moneda), operaciones }),
   });
 }
@@ -282,7 +283,7 @@ export async function anularFirmaModal(d, perfil, id) {
   const partes = CONCEPTOS.filter((k) => totalConcepto(f, k) > 0).map((k) => `${textoConcepto(k, f.periodo).toLowerCase()} ${exacto(totalConcepto(f, k), f.moneda)}`);
   confirmar(`¿Anular el cobro de la firma del ${fdate(f.fecha)} de ${c ? inquilinosDe(d, c) : '—'} (contrato N° ${c?.numero || '—'}), por ${exacto(totalFirma(f), f.moneda)} (${partes.join(', ')}), en ${[...new Set(f.partes.map((p) => cuentaDe(d, p.cuentaId)))].join(' y ')}${quien ? `, que cargó ${quien}` : ''}? Se deshace entero: sale de la caja${f.periodo ? ', el mes vuelve a quedar sin ese pago' : ''} y vuelve a figurar pendiente. No se borra: queda anulado.${liquidada
     ? ` Ya entró en la liquidación ${numeroTexto(liquidada.numero)} del propietario, ${comoEsta(liquidada)}: esa liquidación no cambia, y la diferencia se descuenta en la próxima, como con cualquier alquiler ya liquidado.` : ''}`,
-  () => anular(perfil, id, 'Cobro de la firma anulado'));
+  (ticket) => anular(perfil, id, 'Cobro de la firma anulado', ticket), { conMotivo: true });
 }
 
 // Al confirmar una entrada: cobrar ahora o después. El contrato ya está creado.

@@ -124,6 +124,8 @@ try {
   ok('la ficha lo cuenta: ' + t, t.includes('Entregó las llaves el 30/11/2026') && t.includes('Gas: 150') && t.includes('Cerrado: boletas pagas') && t.includes('Cerrado: Dio de baja el servicio'));
   await admin.click('[data-accion="reabrir-seguimiento"]');
   ok('y se puede reabrir', (await esperar(admin, '#fichaEntrega', (x) => x.includes('Esperando'))).includes('Esperando boleta de luz'));
+  const deSeguimiento = await admin.evaluate(async () => (await (await import('/src/services/datos.js')).leerTodo()).tickets.filter((x) => x.accion.startsWith('seguimiento-')).map((x) => `${x.accion}: ${JSON.parse(x.datos).detalle}`).sort().join(' | '));
+  ok('los tickets dicen de qué servicio: ' + deSeguimiento, deSeguimiento === 'seguimiento-cerrar: Luz – Dio de baja el servicio | seguimiento-reabrir: Luz');
   await admin.click('[data-accion="editar-entrega"]');
   await admin.fill('#enFecha', '02/12/2026');
   await admin.click('#enGuardar');

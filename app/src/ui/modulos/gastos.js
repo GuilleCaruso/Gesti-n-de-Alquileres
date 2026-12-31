@@ -286,7 +286,7 @@ export async function anularGastoSuelto(d, perfil, g) {
   let liquidado;
   if (!(await intentar(async () => { liquidado = avisoYaLiquidado([{ id: g.movimientoId, tipo: 'egreso', moneda: g.moneda, reparto: [{ titular: 'prop:' + g.ownerId, monto: g.monto }] }], await liquidacionesCon([g.movimientoId]), d.personas); }))) return;
   confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? ${g.pagadoPor ? `También se saca de la cuenta corriente de ${nombreCompleto(d.personas.find((x) => x.id === g.pagadoPor)) || 'quien lo pagó'}.` : `La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.`}${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''}${liquidado ? ` ${liquidado}` : ''} Queda registrado como anulado.`,
-    async () => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'); });
+    async (ticket) => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado', ticket), 'Gasto anulado'); }, { conMotivo: true });
 }
 
 // Un pago de complejo (o de un arreglo) con alguna parte ya liquidada no se anula. Devuelve true (y avisa) si está frenado o no se pudo saber.
@@ -305,7 +305,7 @@ async function anularComplejo(d, perfil, grupo) {
   if (!puedeAnularGrupo(d, perfil, gastos) || await frenadoPorLiquidacion(gastos)) return;
   const [g] = gastos;
   confirmar(`¿Anular el pago de ${g.tipo} – ${detalleDelGrupo(g)} de ${exacto(sumaDe(gastos), g.moneda)}? Se anulan juntas las partes de ${gastos.length === 1 ? 'su única propiedad' : `las ${gastos.length} propiedades`} y la plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}. Queda registrado como anulado.`,
-    async () => { if (!(await frenadoPorLiquidacion(gastos))) intentar(() => anularGastos(gastos, 'Gasto anulado'), 'Pago anulado'); });
+    async (ticket) => { if (!(await frenadoPorLiquidacion(gastos))) intentar(() => anularGastos(gastos, 'Gasto anulado', ticket), 'Pago anulado'); }, { conMotivo: true });
 }
 
 export const acciones = {

@@ -129,6 +129,8 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 108. Cobro de la firma: la app no programa la devolución del depósito al terminar el contrato; solo avisa quién lo tiene. (29/12)
 112. Deshacer cobros: en los de antes del 31/12/2026 (o cobrados con una ventana abierta desde antes, hasta recargarla) no se sabe qué importes ni qué expensas del contrato había. La ventana ofrece el importe del contrato; si las expensas se cargaron por error, se corrigen en Editar contrato. (31/12)
 113. Deshacer cobros: quitar 6 pagos de una vez devolviendo además las expensas del contrato usa, contado a mano, 20 de las 20 lecturas de reglas por lote. La cuenta es para el administrador; para el empleado da más, y ya era así antes. Si la base real lo rechazara no cambia nada: se deshace de a un pago. (31/12)
+115. Tickets: que no suman lecturas de reglas a los lotes es una cuenta hecha a mano (la regla solo lee el perfil, que las demás ya leyeron), porque el emulador no informa las lecturas. Probar una vez en caruso-pruebas los dos lotes más grandes: deshacer 6 pagos devolviendo expensas (pendiente 113) y cobrar la firma con 6 movimientos. (31/12)
+116. Tickets: la base comprueba quién firma, la hora, el tamaño y que no se cambien. No puede comprobar que el texto diga la verdad ni rechazar un guardado que no traiga ticket: eso lo cuidan `services/tickets.js` y sus pruebas. (31/12)
 114. Al anular un gasto o deshacer un cobro ya liquidado, la ventana dice cuánto cambia el saldo del propietario, pero no cuánto le queda en total: eso está en su ficha. (31/12)
 
 ## Para volver atrás una versión

@@ -144,6 +144,6 @@ export const acciones = {
     const si = c && d.movimientos && saldoInicialVigente(d.movimientos, c.id);
     if (!esAdmin(perfilEnUso()) || !si) return;
     confirmar(`¿Anular el saldo inicial de ${c.nombre} (${money(si.monto, c.moneda)})? Queda registrado como anulado y se puede cargar otro.`,
-      () => intentar(() => anularMovimiento(si.id, 'Saldo inicial anulado'), 'Saldo inicial anulado'));
+      (ticket) => intentar(() => anularMovimiento(si, 'Saldo inicial anulado', ticket), 'Saldo inicial anulado'), { conMotivo: true });
   },
 };

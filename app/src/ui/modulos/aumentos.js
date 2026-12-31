@@ -9,7 +9,8 @@ import { computeNuevo, conPorcentaje, estadoIndices, etiquetaAumento, faltaIndic
 import { diaArgentina, nombreMesArgentina } from '../../domain/hoy.js';
 import { aumentosParaAvisar, idAviso, mensajeAumento } from '../../domain/avisos-aumento.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { actualizar, actualizarLote, borrar, guardarIndices, registrarAvisoAumento } from '../../services/datos.js';
+import { actualizar, actualizarLote, borrar, guardarIndices, quitarAvisoViejo, registrarAvisoAumento } from '../../services/datos.js';
+import { dejarTicket } from '../../services/tickets.js';
 import { abrirModal, aviso, confirmar, docFoot, docHead, hoyIso, imprimir, intentar, abrirWhatsApp, ordenElegido, perfilEnUso, selectorOrden } from '../base.js';
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
@@ -104,15 +105,18 @@ function mandar(d, c, linea, anotar) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   const moneda = c.moneda || 'ARS';
   abrirWhatsApp(t.telefono, mensajeAumento({ nombre: t.nombre, direccion: pr.direccion, nuevo: linea.nuevo, moneda, fecha: linea.fecha }));
-  if (anotar) anotarAviso(d, c, linea);
+  if (anotar && anotarAviso(d, c, linea, 'aumento-avisado-whatsapp')) return;
+  dejarTicket('whatsapp-aumento', { contratos: [c.id], detalle: `Alquiler nuevo: ${money(linea.nuevo, moneda)} desde el ${fdate(linea.fecha)}` });
 }
 
-function anotarAviso(d, c, linea) {
+// Devuelve si lo anotó (con su ticket); el mismo importe ya avisado no se vuelve a anotar.
+function anotarAviso(d, c, linea, accion) {
   const previo = d.avisosAumento.find((a) => a.id === idAviso(c.id, linea.fecha));
-  if (previo?.nuevo === linea.nuevo) return;
+  if (previo?.nuevo === linea.nuevo) return false;
   // no se edita: el viejo se borra y se crea otro, en dos escrituras (en un lote las reglas lo ven como edición)
-  Promise.all([previo && borrar('avisosAumento', previo.id), registrarAvisoAumento({ contractId: c.id, fecha: linea.fecha, nuevo: linea.nuevo, moneda: c.moneda || 'ARS' })])
+  Promise.all([previo && quitarAvisoViejo(previo.id), registrarAvisoAumento({ contractId: c.id, fecha: linea.fecha, nuevo: linea.nuevo, moneda: c.moneda || 'ARS' }, accion)])
     .catch((e) => { console.error(e); aviso('No se pudo marcar como avisado'); });
+  return true;
 }
 
 function panelAvisos(d) {
@@ -323,8 +327,8 @@ export const acciones = {
       if (sinIndices(d)) return;
       const { prev, cambios } = aplicar(d, c, nuevo, pct);
       olvidarEdicion(c);
-      intentar(() => actualizar('contratos', c.id, cambios), `N° ${c.numero || ''}: nuevo alquiler ${money(nuevo, c.moneda)} desde ${fdate(c.proxAct)}`,
-        () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento deshecho'));
+      intentar(() => actualizar('contratos', c.id, cambios, 'aumento'), `N° ${c.numero || ''}: nuevo alquiler ${money(nuevo, c.moneda)} desde ${fdate(c.proxAct)}`,
+        () => intentar(() => actualizar('contratos', c.id, prev, 'aumento-deshacer'), 'Aumento deshecho'));
     });
   },
   'actualizar-pendientes': ({ d, ds }) => {
@@ -345,12 +349,12 @@ export const acciones = {
       const lotes = due.map((c) => ({ c, ...aplicar(d, c, computeNuevo(c, d.indices)) }));
       intentar(
         async () => {
-          await actualizarLote(lotes.map(({ c, cambios }) => ({ coleccion: 'contratos', id: c.id, cambios })));
+          await actualizarLote(lotes.map(({ c, cambios }) => ({ coleccion: 'contratos', id: c.id, cambios })), 'aumento');
           due.forEach(olvidarEdicion);
         },
         `${due.length} contrato(s) actualizado(s)`,
         () => intentar(
-          () => actualizarLote(lotes.map(({ c, prev }) => ({ coleccion: 'contratos', id: c.id, cambios: prev }))),
+          () => actualizarLote(lotes.map(({ c, prev }) => ({ coleccion: 'contratos', id: c.id, cambios: prev })), 'aumento-deshacer'),
           'Actualización masiva deshecha',
         ),
       );
@@ -387,7 +391,7 @@ export const acciones = {
     const x = aumentosParaAvisar(d.contratos, d.avisosAumento, hoyIso()).find((y) => y.contrato.id === ds.id);
     if (!x || x.aviso || frenar(d)) return;
     porDesmarcar = null;
-    anotarAviso(d, x.contrato, x.linea);
+    anotarAviso(d, x.contrato, x.linea, 'aumento-avisado');
     pintarAvisos(d);
   },
   'pedir-desmarcar': ({ d, ds }) => {
@@ -403,10 +407,10 @@ export const acciones = {
     const c = d.contratos.find((x) => x.id === ds.id);
     const ultimo = ultimoAumento(c);
     if (!ultimo) return;
-    confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El contrato queda otra vez para actualizar desde esa fecha.`, () => {
+    confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El contrato queda otra vez para actualizar desde esa fecha.`, (ticket) => {
       const prev = { alquilerActual: c.alquilerActual, proxAct: c.proxAct, historial: c.historial };
-      intentar(() => actualizar('contratos', c.id, deshacerUltimoAumento(c)), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento restaurado'));
-    });
+      intentar(() => actualizar('contratos', c.id, deshacerUltimoAumento(c), 'aumento-deshacer', ticket), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev, 'aumento-restaurar'), 'Aumento restaurado'));
+    }, { conMotivo: true });
   },
   'nota-aumento': ({ d, ds }) => {
     if (sinIndices(d)) return;

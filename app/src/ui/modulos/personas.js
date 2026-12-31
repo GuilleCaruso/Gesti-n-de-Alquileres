@@ -124,7 +124,7 @@ export const acciones = {
     if (conHistoria) { aviso('No se puede borrar: figura en gastos o movimientos de caja, o en arreglos.'); return; }
     confirmar(`¿Borrar a ${nombreCompleto(p)}? Usalo solo si se cargó por error.`, () => {
       const { id, ...copia } = p;
-      intentar(() => borrar('personas', p.id), 'Persona borrada', () => intentar(() => guardar('personas', p.id, copia), 'Persona recuperada'));
+      intentar(() => borrar('personas', p.id), 'Persona borrada', () => intentar(() => guardar('personas', p.id, copia, { ticket: 'persona-recuperar' }), 'Persona recuperada'));
     });
   },
 };

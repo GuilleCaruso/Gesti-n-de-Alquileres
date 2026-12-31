@@ -174,3 +174,6 @@ Con `git revert -m 1 <commit del merge>`, en una rama y un pull request; al apro
 - No frena el borrado de propiedades, contratos o personas que tienen gastos o arreglos.
 - Su copia de seguridad no incluye gastos, arreglos ni liquidaciones: hacer una copia **antes** de volver atrás.
 - Los cobros que se hagan con la versión anterior siguen anotando movimientos, sin cargos. Antes de volver a la versión nueva (revirtiendo el revert), revisar que no haya quedado ninguno en una cuenta solo del administrador.
+
+### Volver atrás los tickets (31/12/2026)
+Al revertir el registro de tickets, **dejar en `firestore.rules` el bloque `match /tickets`** (y los índices): sacarlo deja los tickets guardados sin que nadie los pueda leer, y además una ventana que siga abierta con la versión nueva no podría guardar nada, porque cada guardado lleva su ticket en el mismo lote. Los tickets no se borran. Mientras esté la versión anterior no se anota nada: ese tiempo queda sin tickets y no se completa después.

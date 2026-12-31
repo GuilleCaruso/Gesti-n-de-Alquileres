@@ -40,10 +40,11 @@ import * as arreglos from './modulos/arreglos.js';
 import * as propietarios from './modulos/propietarios.js';
 import * as liquidaciones from './modulos/liquidaciones.js';
 import * as carmencita from './modulos/carmencita.js';
+import * as tickets from './modulos/tickets.js';
 import { botonCarmencita, crearPanel, marcoCarmencita } from './carmencita-panel.js';
 import { abrirPaginaWeb, cerrarPaginaWeb, marcoPaginaWeb, teclaEnPaginaWeb } from './pagina-web.js';
 
-const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja, familia };
+const MODULOS = { carmencita, personas, propiedades, entrada, contratos, aumentos, cobranzas, importar, deudores, gastos, servicios, arreglos, propietarios, caja, familia, tickets };
 // "cuentas", "liquidaciones", "boletasFinalizados", "historialAlquiler" y "caratula" no son secciones del menú, pero tienen sus propios botones
 const ACCIONES = Object.assign({}, ...[...Object.values(MODULOS), cuentas, liquidaciones, boletasFinalizados, cierre, firma, reactivar, historialAlquiler, caratula, enlaces].map((m) => m.acciones || {}));
 
@@ -127,6 +128,7 @@ export function montarShell(root, perfil) {
     verMesAnterior(seccion === 'cobranzas' ? params.get('p') : null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('familia')) verFamilia(false);
+    if (fuera('tickets')) tickets.olvidarTickets();
     if (fuera('arreglos', 'propietarios')) verArreglos(false);
     // Los arreglos abiertos: para Inicio y para arrancar una reparación (o ir a su arreglo) desde Carmencita.
     const conPanel = panel.abierto();

@@ -3,7 +3,7 @@ import { pendienteDeRecuperar } from '../domain/adelantos.js';
 import { movimientosParaHonorarios } from '../domain/caja.js';
 import { conCargos } from '../domain/cargos.js';
 import { idPago } from '../domain/consultas.js';
-import { armarAnularFirma, armarFirma, estadoFirma } from '../domain/firma.js';
+import { armarAnularFirma, armarFirma, estadoFirma, movimientosDeFirma } from '../domain/firma.js';
 import { hoyArgentina } from '../domain/hoy.js';
 import { puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../domain/permisos.js';
 import { anularFirma, datos, firmaDelServidor, guardarFirma, leerDelServidor } from './datos.js';
@@ -64,7 +64,7 @@ export function crearFirmas({ aviso, intentar }) {
   }
 
   // Anula el cobro entero: su documento, sus movimientos y el primer mes, juntos. true si quedó anulado.
-  async function anular(perfil, id, motivo) {
+  async function anular(perfil, id, motivo, ticket) {
     if (anulando.has(id)) return false;
     if (!listoParaFirma(datos())) { aviso(FALTA_LEER); return false; }
     anulando.add(id);
@@ -80,7 +80,7 @@ export function crearFirmas({ aviso, intentar }) {
       if (!puedeAnularLoCargado(perfil, f)) { aviso(SOLO_LO_DE_HOY); return false; }
       let plan;
       try { plan = armarAnularFirma(f, pago && conCargos(pago, datos().cargos)); } catch (e) { aviso(e.message); return false; }
-      return await intentar(() => anularFirma({ id, ...plan, motivo }), 'Cobro de la firma anulado');
+      return await intentar(() => anularFirma({ id, ...plan, motivo, ticket: { antes: { [`cobrosFirma/${id}`]: f }, movimientos: movimientosDeFirma(f).map((m) => ({ ...m, tipo: 'ingreso', moneda: f.moneda, fecha: f.fecha, contractId: f.contractId })), ...ticket } }), 'Cobro de la firma anulado');
     } finally { anulando.delete(id); }
   }
 

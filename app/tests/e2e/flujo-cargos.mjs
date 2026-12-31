@@ -91,7 +91,7 @@ try {
       movimiento: { cuentaId: ids['Banco Uno'], moneda: 'ARS', tipo: 'egreso', monto: 10, fecha, soloAdmin: false, reparto: [{ titular: 'sinAsignar', monto: 10 }], origen: { tipo: 'gasto', id: gastoId, detalle: 'Agua' } } });
     // un movimiento anulado: lo único que nombra a Elsa
     const mid = await m.crearMovimiento({ cuentaId: ids['Banco Uno'], moneda: 'ARS', tipo: 'ingreso', monto: 5, fecha, soloAdmin: false, reparto: [{ titular: 'prop:' + ids.mov, monto: 5 }], origen: { tipo: 'cobro', id: 'viejo', detalle: 'Alquiler de ejemplo' } });
-    await m.anularMovimiento(mid, 'de prueba');
+    await m.anularMovimiento({ id: mid }, 'de prueba');
     return ids;
   }, { arranque: ARRANQUE, hoy: HOY, anio: hoy.getFullYear() });
 

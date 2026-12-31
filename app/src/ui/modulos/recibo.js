@@ -1,5 +1,5 @@
 // Lo que se imprime de Cobranzas: el recibo, los recibos del mes y la planilla de control.
-import { esc, fdate, money, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
+import { esc, exacto, fdate, money, nombreMoneda, numeroALetras, periodoLabel, totalMonedas } from '../../domain/formato.js';
 import { mesDelContrato, textoMesContrato, cobrosDelMes, tramoProporcional, nombreCompleto } from '../../domain/consultas.js';
 import { pagoTotal, pendienteActualizacion, sumaCargos } from '../../domain/negocio.js';
 import { datosRecibo, saldoRecibo } from '../../domain/cobranzas.js';
@@ -8,6 +8,7 @@ import { abrirModal, aviso, botonesModal, cerrarModal, docFoot, docHead, hoyIso,
 import { icon } from '../icons.js';
 import { elegirCelular, mensajeRecibo, nombreArchivoRecibo } from '../../domain/recibo-whatsapp.js';
 import { copiarImagen, descargarImagen, enviarRecibo, imagenDelRecibo, textoAvisoCopia, textoAvisoEnvio } from '../recibo-whatsapp.js';
+import { dejarTicket } from '../../services/tickets.js';
 import { personaModal } from './personas.js';
 
 export const lineaCargo = (c, moneda) => `Reintegro – ${c.concepto} – ${money(c.monto, moneda)}`;
@@ -64,12 +65,13 @@ export function verRecibo(d, p, opc) {
   const pr = d.propiedades.find((x) => x.id === c.propertyId) || {};
   mostrarRecibo(d, c, {
     html: reciboHtml(d, p, opc), porWhatsApp: !!operacion, archivo: nombreArchivoRecibo(c.numero, p.periodo), reabrir: () => verRecibo(d, p, opc),
+    ticket: { contratos: [c.id], periodo: p.periodo, detalle: `Recibo por ${exacto(monto, p.moneda)}` },
     mensaje: (nombre) => mensajeRecibo({ nombre, periodo: p.periodo, direccion: pr.direccion || '', importe: monto, moneda: p.moneda, operacion }),
   });
 }
 
 // La ventana de un recibo: verlo, imprimirlo y, si se pagó por transferencia, mandarlo por WhatsApp.
-export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabrir }) {
+export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabrir, ticket }) {
   const inquilinos = [c.tenantId, c.tenantId2].map((id) => d.personas.find((x) => x.id === id)).filter(Boolean);
   const destino = porWhatsApp ? elegirCelular(inquilinos) : null;
   const botones = `
@@ -95,7 +97,7 @@ export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabr
       <button class="btn" data-cerrar>Cerrar</button>
       <button class="btn btn-primary" id="imprimirRecibo">${icon('printer')}Imprimir</button>
     </div>`, true);
-  box.querySelector('#imprimirRecibo').onclick = () => imprimir([html]);
+  box.querySelector('#imprimirRecibo').onclick = () => { imprimir([html]); dejarTicket('recibo-imprimir', ticket); };
   const ficha = box.querySelector('#rwFicha');
   if (ficha) ficha.onclick = (e) => { e.preventDefault(); personaModal(d, inquilinos[0]?.id, reabrir); };
   if (!porWhatsApp) return;
@@ -107,7 +109,11 @@ export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabr
   const copiar = box.querySelector('#rwCopiar');
   copiar.onclick = async () => {
     copiar.disabled = true;
-    try { mostrar(textoAvisoCopia(await copiarImagen(imagen))); } finally { copiar.disabled = false; }
+    try {
+      const copiado = await copiarImagen(imagen);
+      mostrar(textoAvisoCopia(copiado));
+      if (copiado) dejarTicket('recibo-copiar', ticket);
+    } finally { copiar.disabled = false; }
   };
   const descargar_ = box.querySelector('#rwDescargar');
   descargar_.onclick = async () => {
@@ -115,6 +121,7 @@ export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabr
     try {
       await descargarImagen(imagen, archivo);
       mostrar(`Recibo descargado como ${archivo}.`);
+      dejarTicket('recibo-descargar', ticket);
     } catch (e) {
       console.error(e);
       aviso('No se pudo preparar la imagen del recibo. Probá de nuevo o imprimilo.');
@@ -129,6 +136,7 @@ export function mostrarRecibo(d, c, { html, porWhatsApp, archivo, mensaje, reabr
       const r = await enviarRecibo({ imagen, telefono: destino.telefono, mensaje: mensaje(nombre), archivo });
       const texto = textoAvisoEnvio(r, nombre);
       mostrar(texto);
+      if (r.via !== 'cancelado') dejarTicket(r.via === 'compartido' ? 'recibo-compartir' : 'recibo-enviar', ticket);
     } catch (e) {
       console.error(e);
       aviso('No se pudo preparar la imagen del recibo. Probá de nuevo o imprimilo.');
@@ -171,6 +179,7 @@ export function recibosDelMesModal(d, periodo) {
     }
     cerrarModal();
     imprimir(paginas);
+    dejarTicket('recibos-del-mes', { contratos: lista.map((p) => p.contractId), periodo, detalle: `${lista.length} ${lista.length === 1 ? 'recibo' : 'recibos'}` });
   };
 }
 

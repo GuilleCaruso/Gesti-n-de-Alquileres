@@ -130,7 +130,7 @@ export function montar() {
       e.target.value = servicioDe(pr, tipo)?.dia || DIA_POR_DEFECTO;
       return;
     }
-    const ok = await intentar(() => actualizar('propiedades', pr.id, { servicios }), `${tipo} guardado`, () => intentar(() => actualizar('propiedades', pr.id, { servicios: antes }), 'Se deshizo el cambio'));
+    const ok = await intentar(() => actualizar('propiedades', pr.id, { servicios }, 'servicios-configurar'), `${tipo} guardado`, () => intentar(() => actualizar('propiedades', pr.id, { servicios: antes }, 'servicios-configurar'), 'Se deshizo el cambio'));
     if (!ok && que === 'eleccion') e.target.value = eleccionDe(servicioDe(pr, tipo));
   };
 }
@@ -195,7 +195,7 @@ function serviciosModal(pr) {
       });
     } catch (e) { aviso(e.message); return; }
     boton.disabled = true;
-    if (await intentar(() => actualizar('propiedades', pr.id, { servicios: nuevos }), 'Servicios guardados', () => intentar(() => actualizar('propiedades', pr.id, { servicios: actuales }), 'Se deshizo el cambio'))) cerrarModal();
+    if (await intentar(() => actualizar('propiedades', pr.id, { servicios: nuevos }, 'servicios-configurar'), 'Servicios guardados', () => intentar(() => actualizar('propiedades', pr.id, { servicios: actuales }, 'servicios-configurar'), 'Se deshizo el cambio'))) cerrarModal();
     else boton.disabled = false;
   };
 }

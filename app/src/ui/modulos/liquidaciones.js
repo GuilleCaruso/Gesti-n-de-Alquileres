@@ -331,18 +331,21 @@ function resumenPago(perfil, id, dia, lineas) {
 function conConfirmacion(armar, mensaje, guardar, mensajeOk) {
   let armado;
   try { armado = armar(); } catch (e) { aviso(e.message); return; }
-  confirmar(mensaje(armado), () => {
+  confirmar(mensaje(armado), (ticket) => {
     let ahora;
     try { ahora = armar(); } catch (e) { aviso(e.message); return; }
     if (JSON.stringify(ahora) !== JSON.stringify(armado)) { aviso('Los datos cambiaron mientras confirmabas. Volvé a intentarlo.'); return; }
-    intentar(() => guardar(ahora), mensajeOk);
-  });
+    intentar(() => guardar(ahora, ticket), mensajeOk);
+  }, { conMotivo: true });
 }
+
+// los movimientos que se anulan, tal como están, para el ticket
+const losDe = (ids) => [...datos().movimientos, ...datos().adelantos].filter((m) => ids.includes(m.id));
 
 const deshacer = (perfil, id) => conConfirmacion(
   () => { const { d, l } = listos(id); return { numero: l.numero, propietario: nombreDe(d, l.ownerId), conAdelantos: adelantosDeLiquidacion(d, l).length > 0, ...armarDeshacerPago(l, d.liquidaciones, perfil) }; },
   (a) => `¿Deshacer el último pago de la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? ${exacto(a.pago.monto, a.pago.moneda)} desde ${nombreCuenta(datos(), perfil, a.pago.cuentaId)}. La plata vuelve a figurar en esa cuenta.${a.compensaciones.length ? ' También se anula la compensación entre cuentas de ese pago.' : ''}${a.conAdelantos ? ' Los alquileres adelantados siguen en la liquidación: para deshacerlos, anulala después.' : ''}`,
-  (a) => deshacerPago({ id, movimientoId: a.movimientoId, compensaciones: a.compensaciones, cambios: a.cambios, motivo: 'Pago de liquidación deshecho' }),
+  (a, ticket) => deshacerPago({ id, movimientoId: a.movimientoId, compensaciones: a.compensaciones, cambios: a.cambios, motivo: 'Pago de liquidación deshecho', ticket: { ...ticket, movimientos: losDe([a.movimientoId, ...a.compensaciones]) } }),
   'Pago deshecho');
 
 // Los movimientos que se anulan con ella: sus adelantos y su ajuste de honorarios, los que sigan vigentes.
@@ -358,7 +361,7 @@ const anular = (perfil, id) => conConfirmacion(
     return { numero: l.numero, propietario: nombreDe(d, l.ownerId), cambios, adelantos: adelantosDeLiquidacion(d, l), ajustes: ajustesDeLiquidacion(d, l) };
   },
   (a) => `¿Anular la liquidación ${numeroTexto(a.numero)} de ${a.propietario}? No se borra: queda anulada y sus movimientos vuelven a estar sin liquidar.${a.adelantos.length ? ' Los alquileres adelantados se deshacen: el inquilino los sigue debiendo.' : ''}${a.ajustes.length ? ' También se deshace el ajuste de honorarios de esta liquidación.' : ''}`,
-  (a) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', [...a.adelantos, ...a.ajustes]),
+  (a, ticket) => anularLiquidacion(id, a.cambios, 'Anulada por el administrador', [...a.adelantos, ...a.ajustes], { ...ticket, movimientos: losDe([...a.adelantos, ...a.ajustes]) }),
   'Liquidación anulada');
 
 // El enlace de la tarea de un adelanto (?liq=N) abre esa liquidación una sola vez: el parámetro se saca de la

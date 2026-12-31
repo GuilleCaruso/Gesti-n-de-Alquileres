@@ -102,7 +102,7 @@ async function anotar({ ds }) {
   if (!texto) { aviso('Escribí la nota'); return; }
   input.value = ''; // antes de escribir: si la pantalla se redibuja, no queda la nota en el campo
   try {
-    await agregarNota(ds.id, texto);
+    await agregarNota(ds.id, texto, datos().caruLeads?.find((x) => x.id === ds.id)?.direccion);
     aviso('Nota agregada');
   } catch (e) {
     console.error(e);
