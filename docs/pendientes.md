@@ -48,7 +48,6 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 24. Mes proporcional: un contrato que termina a mitad de mes y sigue sin que se cargue la nueva fecha de Fin se cobra proporcional ese mes; si al cobrar se escribe otro importe, o después se cambia la fecha de Fin, el recibo muestra el mes entero. (11/12)
 25. Un contrato que empieza después del día de vencimiento figura "Vencido" desde el primer día. (11/12)
 26. En Cobranzas, al retroceder a un mes anterior a los cargados, un mes pagado puede figurar como no cobrado. (10/12)
-27. "Deshacer" devuelve las expensas y servicios del contrato solo desde el aviso que aparece al cobrar, no desde el botón de la fila, y no cambia el importe del mes que queda pendiente. Lo cargado a una cuenta corriente desde el 26/12 sí vuelve al importe de antes, desde cualquier Deshacer. (10/12)
 28. Si el neto en pesos es a favor y el de dólares en contra, al pagar los pesos la liquidación queda "Pagada" y un arreglo en dólares de ella figura "Liquidado". (05/12)
 29. Si después de emitir se corrige el propietario de un contrato, la reimpresión puede repartir distinto las líneas de cobrado y honorarios (los totales no cambian). (05/12)
 30. Gráfico "Cobrado por mes": solo en pesos, y no muestra un cobro de los últimos 6 meses que corresponda a un mes de hace más de un año. (06/12)
@@ -130,6 +129,8 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 106. Cobro de la firma: la base verifica que cada importe tenga su movimiento, pero no que el total cobrado no pase de lo pactado (lo controla la app, que relee todo antes de guardar). (29/12)
 107. Cobro de la firma: el emulador no mide cuántas lecturas hacen las reglas. Contadas a mano, la escritura más grande (dos cuentas, tres conceptos) usa 9 de 10 y todo el lote unas 15 de 20. Confirmar el primer cobro real en dos cuentas. (29/12)
 108. Cobro de la firma: la app no programa la devolución del depósito al terminar el contrato; solo avisa quién lo tiene. (29/12)
+112. Deshacer cobros: en los de antes del 31/12/2026 (o cobrados con una ventana abierta desde antes, hasta recargarla) no se sabe qué importes ni qué expensas del contrato había. La ventana ofrece el importe del contrato; si las expensas se cargaron por error, se corrigen en Editar contrato. (31/12)
+113. Deshacer cobros: quitar 6 pagos de una vez devolviendo además las expensas del contrato usa, contado a mano, 20 de las 20 lecturas de reglas por lote. Si la base real lo rechazara no cambia nada: se deshace de a un pago. (31/12)
 
 ## Para volver atrás una versión
 

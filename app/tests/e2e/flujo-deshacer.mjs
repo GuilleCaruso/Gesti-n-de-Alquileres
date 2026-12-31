@@ -182,6 +182,12 @@ try {
   ok('la ventana entra en el celular', await emp.evaluate(() => { const b = document.querySelector('.modal-box'); return b.scrollWidth <= b.clientWidth + 1; }));
   await confirmar(emp);
   await queda('el empleado deshace lo suyo de hoy', 'con04_2026-12', 'Parcial 450000 0 0 100000 100000');
+  await cobrar(emp, '103', '2026-11', { alquiler: 95000, expensas: 7000, servicios: 500 });
+  await abrir(emp, '103', '2026-11');
+  await confirmar(emp);
+  await queda('también lo que cambió al cobrar', 'con03_2026-11', 'Pendiente 90000 0 0 0');
+  const deEmp = await documento('contratos', 'con03');
+  ok('y el contrato', !deEmp.expensas.aplica && deEmp.serviciosMes === 0);
   await cobrar(admin, '104', '2026-12', { monto: 30000 });
   await cuandoSeVea(() => emp.evaluate(async () => (await import('/src/services/datos.js')).datos().pagos.find((p) => p.id === 'con04_2026-12').cobros.length), (n) => n === 2);
   t = await abrir(emp, '104', '2026-12');
@@ -193,6 +199,16 @@ try {
   await seVe(emp, 'con08_2026-11', 380000);
   t = await abrir(emp, '108', '2026-11');
   ok('lo suyo de otro día tampoco: ' + t, t.includes('Es de otro día: lo anula el administrador') && (await emp.locator('#confirmarBtn').count()) === 0);
+  await emp.click('#modalOverlay.show [data-cerrar]');
+
+  // se quería sacar un pago que no es el último, y no se pueden sacar todos: no ofrece sacar otro
+  await emp.evaluate(async () => {
+    const d = (await import('/src/services/datos.js')).datos();
+    const pago = d.pagos.find((p) => p.id === 'con04_2026-12');
+    const opcion = (motivo) => ({ motivo, contrato: {}, antes: { pago, debe: 0 } });
+    (await import('/src/ui/modulos/deshacer-modal.js')).deshacerModal(d, { pago, contrato: d.contratos.find((c) => c.id === 'con04'), pagos: pago.cobros, firma: 0, ultimo: opcion(null), todos: opcion('Es de otro día: lo anula el administrador.'), conTodos: true }, () => {});
+  });
+  ok('si no puede sacar todos los que hacen falta, no puede confirmar', (await texto(emp, '#dcMotivo')).includes('Es de otro día') && (await emp.locator('#confirmarBtn').count()) === 0);
   await emp.click('#modalOverlay.show [data-cerrar]');
 
   // ---------- dólares ----------

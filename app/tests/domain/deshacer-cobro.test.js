@@ -240,6 +240,48 @@ describe('todo vuelve a como estaba', () => {
     expect(alDeshacer({ pago, contrato: nuevo, cargos, queda: 0, hoy: HOY }).elegir).toBe(false);
   });
 
+  // 8 pagos: el último cambió el alquiler y pasó expensas al contrato; se quitan de a 6
+  test('si se corta a mitad de camino, cada tanda ya devolvió lo suyo, también en el contrato', async () => {
+    const cobros = Array.from({ length: 8 }, (_, i) => cobro(1000 + i, { ...antes(495000), ...(i === 7 ? { contratoAntes: nada, contratoDespues: con(77000) } : {}) }));
+    let guardado = mes({ importe: 4500000, expensas: 77000, pagado: cobros.reduce((s, x) => s + x.monto, 0), estado: 'Parcial', cobros });
+    let suContrato = { ...contrato, ...con(77000) };
+    const anulados = [];
+    mocks.leer.mockImplementation(async (col, id) => ({ pagos: guardado, contratos: suContrato, usuarios: { nombre: 'X' }, movimientos: { id, reparto: [], creadoPor: ADMIN.uid, creadoEn: new Date(), ...(anulados.includes(id) ? { anulado: {} } : {}) } })[col]);
+    let escrituras = 0;
+    const cortarEn = { n: 2 };
+    mocks.guardarCobro.mockImplementation(async ({ pago, anular = [], contrato: c }) => {
+      escrituras += 1;
+      if (escrituras === cortarEn.n) throw new Error('sin conexión');
+      guardado = { ...guardado, ...pago }; anulados.push(...anular);
+      if (c) suContrato = { ...suContrato, ...c.cambios };
+    });
+    const avisos = [];
+    const vistas = [];
+    const { deshacer } = crearCobros({
+      aviso: (msg, volver) => avisos.push({ msg, volver }), ventana: (d, vista, si) => vistas.push(si),
+      intentar: async (fn, msg, volver) => { try { await fn(); } catch { return false; } avisos.push({ msg, volver }); return true; },
+    });
+    await deshacer(mocks.estado, ADMIN, guardado);
+    await vistas[0]({ opcion: 'todos', segun: 'antes' });
+    expect(guardado).toMatchObject({ importe: 495000, expensas: 0, estado: 'Parcial', cobros: cobros.slice(0, 2) });
+    expect(suContrato.expensas).toEqual(nada.expensas);
+    expect(avisos.at(-1).msg).toMatch(/quedan 2 cobros/);
+    const cortado = [guardado, suContrato, [...anulados]];
+
+    // se vuelve atrás: el mes y el contrato, como antes de empezar
+    await avisos.at(-1).volver();
+    expect(guardado).toMatchObject({ importe: 4500000, expensas: 77000 });
+    expect(guardado.cobros).toHaveLength(8);
+    expect(suContrato.expensas).toEqual(con(77000).expensas);
+
+    // o se sigue: queda todo deshecho
+    [guardado, suContrato] = cortado; anulados.splice(0, anulados.length, ...cortado[2]);
+    await deshacer(mocks.estado, ADMIN, guardado);
+    await vistas[1]({ opcion: 'todos', segun: 'antes' });
+    expect(guardado).toMatchObject({ importe: 495000, expensas: 0, estado: 'Pendiente', pagado: 0, cobros: [] });
+    expect(suContrato.expensas).toEqual(nada.expensas);
+  });
+
   test('importesDistintos: solo meses sin ningún pago que no coinciden con el contrato', () => {
     const mal = mes({ importe: 4500000, expensas: 77000, pagado: 0, estado: 'Pendiente', cobros: [] });
     expect(importesDistintos(contrato, mal, HOY)).toEqual({ importe: 495000, expensas: 0, servicios: 0 });

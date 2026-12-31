@@ -19,17 +19,18 @@ export function deshacerModal(d, vista, alConfirmar) {
   const donde = (x) => (x.cuentaCorriente ? `cuenta corriente de ${nombre(x.cuentaCorriente)}`
     : x.reservada ? 'cuenta del administrador' : d.cuentas.find((y) => y.id === x.cuentaId)?.nombre || `sin cuenta de caja${x.medio ? ` (${x.medio.toLowerCase()})` : ''}`);
   const puede = (o) => !!o && !o.motivo;
-  const inicial = todos && (vista.conTodos || !puede(ultimo)) && puede(todos) ? 'todos' : 'ultimo';
+  const inicial = vista.conTodos ? 'todos' : 'ultimo';
   const opcion = (id, clave, titulo, texto, o) => `<label class="cd-opt"><input type="radio" name="dcAlcance" id="${id}" value="${clave}" data-sin-datos ${clave === inicial ? 'checked' : ''} ${puede(o) ? '' : 'disabled'}><span><b>${titulo}</b><span class="cell-sub">${esc(o.motivo || texto)}</span></span></label>`;
   const suma = (lista) => $(lista.reduce((s, x) => s + Math.round((x.monto || 0) * 100), 0) / 100);
-  const sePuede = puede(ultimo) || puede(todos);
+  // si el pago que se quería sacar no es el último, poder sacar solo el último no alcanza
+  const sePuede = puede(vista[inicial]);
   const inmueble = d.propiedades.find((x) => x.id === c?.propertyId);
   const box = abrirModal(`<div id="ventanaDeshacer">
     <div class="section-title mb-6">${sePuede ? 'Deshacer cobro' : 'Este cobro no lo podés deshacer'}</div>
     <div class="page-sub mb-12"><b>${esc(nombre(c?.tenantId))}</b> — ${esc(inmueble?.direccion || 'sin dirección')} — <b>${mes}</b></div>
     <div class="resliq-conceptos mb-12" id="dcPagos">${pagos.map((x) => `<div class="resliq-concepto"><span><b class="tnum">${$(x.monto)}</b> · ${fdate(x.fecha)} · ${esc(donde(x))}</span><span class="der">${x.quien ? `cargó ${esc(x.quien)}` : 'no quedó anotado quién lo cargó'}</span></div>`).join('')}</div>
     ${vista.firma ? `<div class="cell-sub mb-12">Además hay ${$(vista.firma)} cobrados con la firma: eso queda, y se anula aparte.</div>` : ''}
-    ${!sePuede ? nota('warn', 'dcMotivo', esc(ultimo.motivo)) : `
+    ${!sePuede ? nota('warn', 'dcMotivo', esc(vista[inicial].motivo)) : `
     ${vista.conTodos ? nota('info', 'dcPosteriores', 'Después de ese pago hubo otros: para sacarlo hay que deshacer también los que vinieron después.') : ''}
     ${todos ? `<div class="cd-opciones mb-12" role="radiogroup" aria-label="Qué pagos se deshacen">
       ${opcion('dcUltimo', 'ultimo', 'Solo el último pago', `${suma(pagos.slice(-1))} del ${fdate(pagos.at(-1).fecha)}. Los anteriores quedan como están.`, ultimo)}

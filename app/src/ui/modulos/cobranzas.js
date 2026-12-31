@@ -25,9 +25,16 @@ const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar, ventana: desh
 // todo mes con algún pago se puede deshacer; quien no puede, al tocarlo ve por qué
 const botonDeshacer = (p) => (tieneCobroRegistrado(p) ? `<button class="btn btn-sm btn-ghost" data-accion="deshacer-cobro" data-id="${esc(p.id)}">Deshacer</button>` : '');
 
+// los dos importes; si el total es el mismo, con su detalle
+const detalleImportes = (x, $) => `alquiler ${$(x.importe)}, expensas ${$(x.expensas)}, servicios ${$(x.servicios)}`;
+const losDosImportes = (p, suyos, moneda) => {
+  const $ = (n) => exacto(n || 0, moneda);
+  return [p, suyos].map((x) => (pagoBase(p) === pagoBase(suyos) ? detalleImportes(x, $) : $(pagoBase(x))));
+};
+
 // Un mes sin pagos guardado con otro importe (quedó así al deshacer un cobro mal cargado). También en Deudores.
-export const avisoImporteDistinto = (p, suyos) => `<div class="cell-sub t-warn importe-distinto">${icon('alert')} ${periodoLabel(p.periodo)} quedó guardado con ${exacto(pagoBase(p), p.moneda)} y el contrato dice ${exacto(pagoBase(suyos), p.moneda)}${esAdmin(perfilEnUso())
-  ? ` <button class="btn btn-sm" data-accion="usar-importe-contrato" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">Usar el importe del contrato</button>` : ': lo corrige el administrador'}</div>`;
+export const avisoImporteDistinto = (p, suyos) => { const [guardado, delContrato] = losDosImportes(p, suyos, p.moneda); return `<div class="cell-sub t-warn importe-distinto">${icon('alert')} ${periodoLabel(p.periodo)} quedó guardado con ${guardado} y el contrato dice ${delContrato}${esAdmin(perfilEnUso())
+  ? ` <button class="btn btn-sm" data-accion="usar-importe-contrato" data-id="${esc(p.id)}" data-p="${esc(p.periodo)}">Usar el importe del contrato</button>` : ': lo corrige el administrador'}</div>`; };
 
 async function usarImporteDelContrato(d, id) {
   if (!esAdmin(perfilEnUso())) return;
@@ -39,8 +46,9 @@ async function usarImporteDelContrato(d, id) {
   const suyos = p && importesDistintos(c, p, hoyIso());
   if (!suyos) { aviso('Ese mes ya no tiene un importe distinto al del contrato'); return; }
   const antes = importesDe(p);
+  const [de, a] = losDosImportes(antes, suyos, p.moneda);
   const inquilino = nombreCompleto(d.personas.find((x) => x.id === c.tenantId));
-  confirmar(`¿Usar el importe del contrato en ${periodoLabel(p.periodo).toLowerCase()} de ${inquilino}? El mes pasa de ${exacto(pagoBase(antes), p.moneda)} a ${exacto(pagoBase(suyos), p.moneda)}.`, async () => {
+  confirmar(`¿Usar el importe del contrato en ${periodoLabel(p.periodo).toLowerCase()} de ${inquilino}? El mes pasa de ${de} a ${a}.`, async () => {
     if (!(await mirar())) return;
     const ahora = p && importesDistintos(c, p, hoyIso());
     if (!ahora || !mismosImportes(ahora, suyos) || !mismosImportes(p, antes)) { aviso('Ese mes cambió, volvé a intentarlo.'); return; }
