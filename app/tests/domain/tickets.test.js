@@ -124,6 +124,19 @@ describe('el código', () => {
   });
 });
 
+describe('las tareas de Carmencita y los servicios de una entrega', () => {
+  const e = { ...estado(), equipo: [{ uid: 'u2', nombre: 'Beto' }], grupos: { administracion: { nombre: 'Administración' } } };
+  const tarea = { id: 't', titulo: 'Llamar', vence: '2026-12-15', hora: null, responsableUid: null, grupo: 'administracion' };
+  const de = (accion, data) => JSON.parse(armarTicket({ accion, perfil: { uid: 'a', nombre: 'Ana', rol: 'admin', activo: true }, estado: e, info: { antes: { 'caruTareas/t': tarea } }, escrituras: [update('caruTareas/t', data)] }).datos).cambios;
+  test('derivar dice de quién era y a quién pasó', () => {
+    expect(de('tarea-derivar', { responsableUid: 'u2' })).toEqual([{ campo: 'Responsable', antes: 'Grupo Administración', ahora: 'Beto' }]);
+  });
+  test('reprogramar dice la fecha de antes y la nueva, y nada de lo que mueve la app', () => {
+    expect(de('tarea-reprogramar', { vence: '2026-12-18', hora: '10:00', atrasada: false, reprogramaciones: 1, alerta: false }))
+      .toEqual([{ campo: 'Vence', antes: '15/12/2026', ahora: '18/12/2026' }, { campo: 'Hora', antes: '', ahora: '10:00' }]);
+  });
+});
+
 describe('lo deshecho', () => {
   const t = (id, seg, extra) => ({ id, en: { toMillis: () => seg }, docs: [], anulaDocs: [], ...extra });
   test('cada anulación es de lo último que seguía en pie', () => {

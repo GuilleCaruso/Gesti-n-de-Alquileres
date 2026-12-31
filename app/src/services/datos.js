@@ -575,7 +575,7 @@ const firma = () => ({ actualizadoPor: usuario?.uid || null, actualizadoEn: serv
 // Qué ticket deja cada colección: [alta, edición, borrado]. Quien sabe algo más preciso ("aplicó un aumento") pasa la acción.
 const ACCIONES_DE = {
   contratos: ['contrato-nuevo', 'contrato-editar', 'contrato-borrar'], personas: ['persona-nueva', 'persona-editar', 'persona-borrar'], propiedades: ['propiedad-nueva', 'propiedad-editar', 'propiedad-borrar'],
-  arreglos: ['arreglo-nuevo', 'arreglo-editar', 'arreglo-borrar'], pagos: [null, 'cobro-importe', null], movimientos: ['saldo', null, null], boletasFinalizados: ['deuda', null, null],
+  arreglos: ['arreglo-nuevo', 'arreglo-editar', 'arreglo-borrar'], pagos: [null, 'cobro-importe', null], movimientos: ['saldo', null, null], cuentas: ['cuenta-nueva', 'cuenta-editar', null], boletasFinalizados: ['deuda', null, null],
   familiares: [null, 'familia-editar', null], avisosAumento: [null, null, 'aumento-desmarcar'],
 };
 
@@ -775,8 +775,9 @@ export async function aprobarPedido(r, { cambios, movimiento }) {
     marcarFijo(lote, r.id, r);
   });
 }
-export const cerrarPedido = (r, como, motivo) =>
-  escribir(como === 'rechazado' ? 'familia-rechazar' : 'familia-cancelar', { motivo, antes: { [`familiaRenglones/${r.id}`]: r } }, (lote) => lote.update(doc(db, 'familiaRenglones', r.id), { estado: como, ...resuelto(motivo) }));
+// `ticket`: el motivo de un toque de quien cancela lo suyo. Va solo en el ticket, no en el pedido.
+export const cerrarPedido = (r, como, motivo, ticket) =>
+  escribir(como === 'rechazado' ? 'familia-rechazar' : 'familia-cancelar', { motivo, ...ticket, antes: { [`familiaRenglones/${r.id}`]: r } }, (lote) => lote.update(doc(db, 'familiaRenglones', r.id), { estado: como, ...resuelto(motivo) }));
 
 // "Solo informativo" a deuda y al revés: se agrega un cambio, con quién y cuándo.
 export function convertirRenglon(r, a) {
@@ -910,7 +911,7 @@ export const reactivarContrato = (id, { antes, deudaDesde }) => actualizar('cont
 export const deshacerReactivar = (id, antes) => actualizar('contratos', id, { ...sinCampos(CAMPOS_REACTIVAR), ...antes }, 'contrato-reactivar-deshacer');
 export const guardarEntrega = (id, entrega, ticket = 'entrega') => actualizar('contratos', id, { entrega: entrega ? firmarEntrega(entrega) : deleteField() }, ticket, entrega?.fecha ? { fecha: entrega.fecha, detalle: `Entregó las llaves el ${isoATexto(entrega.fecha)}` } : null);
 // Cerrar un servicio a mano (motivo) o reabrirlo (null). La clave puede tener cualquier letra: va como FieldPath.
-export const cerrarSeguimiento = (id, clave, motivo) => escribir(motivo ? 'seguimiento-cerrar' : 'seguimiento-reabrir', { tema: `seguimiento:${clave}`, detalle: motivo || '' }, (lote) => lote.update(doc(db, 'contratos', id),
+export const cerrarSeguimiento = (id, clave, motivo, servicio) => escribir(motivo ? 'seguimiento-cerrar' : 'seguimiento-reabrir', { tema: `seguimiento:${clave}`, detalle: [servicio, motivo].filter(Boolean).join(' – ') }, (lote) => lote.update(doc(db, 'contratos', id),
   new FieldPath('entrega', 'cerrados', clave), motivo ? { motivo, por: usuario.uid, en: serverTimestamp() } : deleteField(),
   'entrega.por', usuario.uid, 'entrega.en', serverTimestamp(), 'actualizadoPor', usuario.uid, 'actualizadoEn', serverTimestamp()));
 

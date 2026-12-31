@@ -151,7 +151,7 @@ function cerrarModalMotivo(c, s) {
     const motivo = campo('enMotivo').trim();
     if (!motivo) { aviso('Escribí el motivo'); return; }
     boton.disabled = true;
-    if (await intentar(() => cerrarSeguimiento(c.id, claveSeguido(s), motivo), 'Seguimiento cerrado', () => intentar(() => cerrarSeguimiento(c.id, claveSeguido(s), null), 'Seguimiento reabierto'))) cerrarModal();
+    if (await intentar(() => cerrarSeguimiento(c.id, claveSeguido(s), motivo, nombreServicio(s)), 'Seguimiento cerrado', () => intentar(() => cerrarSeguimiento(c.id, claveSeguido(s), null, nombreServicio(s)), 'Seguimiento reabierto'))) cerrarModal();
     else boton.disabled = false;
   };
 }
@@ -326,7 +326,7 @@ export const acciones = {
   'finalizar-contrato': ({ d, ds }) => { const c = contratoDe(d, ds.id); if (c) finalizarModal(d, c); },
   'editar-entrega': ({ d, ds }) => { const c = contratoDe(d, ds.id); if (c) entregaModal(d, c); },
   'cerrar-seguimiento': ({ d, ds }) => { const x = seguido(d, ds); if (x) cerrarModalMotivo(x.c, x.s); },
-  'reabrir-seguimiento': ({ d, ds }) => { const x = seguido(d, ds); if (x) intentar(() => cerrarSeguimiento(x.c.id, ds.servicio, null), 'Seguimiento reabierto'); },
+  'reabrir-seguimiento': ({ d, ds }) => { const x = seguido(d, ds); if (x) intentar(() => cerrarSeguimiento(x.c.id, ds.servicio, null, nombreServicio(x.s)), 'Seguimiento reabierto'); },
   'calcular-boleta': ({ d, ds }) => {
     const c = contratoDe(d, ds.contrato);
     const pr = propiedadDe(d, c?.propertyId || ds.propiedad);

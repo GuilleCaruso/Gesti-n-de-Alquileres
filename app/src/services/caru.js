@@ -64,7 +64,10 @@ const deTarea = (tarea, caso, detalle) => ({
   antes: { [`caruTareas/${tarea.id}`]: tarea, ...(caso ? { [`caruCasos/${caso.id}`]: caso } : {}) }, clave: [`caruTareas/${tarea.id}#respuesta`],
   contratos: [caso?.contractId || tarea.contractId], propiedades: [caso?.propertyId || tarea.propertyId], soloAdmin: !!tarea.soloAdmin || !!caso?.soloAdmin, detalle: [tarea.titulo, detalle].filter(Boolean).join(' – '),
 });
-const loQueRespondio = (r) => r.cierre?.resultado || (typeof r.evento.valor === 'string' ? r.evento.valor : r.evento.valor === true ? 'Sí' : r.evento.valor === false ? 'No' : '');
+const loQueRespondio = ({ cierre, evento: { valor } }) => {
+  const v = valor?.vence ? valor.respuesta : valor; // responder "todavía no" también la reprograma
+  return cierre?.resultado || (typeof v === 'string' ? v : v === true ? 'Sí' : v === false ? 'No' : '');
+};
 
 // ---------- responder ----------
 // `r` es lo que devuelve el motor (responder). `fichaId`: la ficha de Ventas que ya tenía esa dirección.
@@ -141,7 +144,7 @@ export async function guardarDeshacer({ tarea, caso, eventos, r }) {
 // Reprogramar, tomar y derivar: la tarea y su evento.
 const ACCION_DE_CAMBIO = { reprogramacion: 'tarea-reprogramar', toma: 'tarea-tomar', derivacion: 'tarea-derivar' };
 export async function guardarCambioTarea({ tarea, cambiosTarea, evento }) {
-  await escribir(ACCION_DE_CAMBIO[evento.tipo], { ...deTarea(tarea, null, evento.aNombre || ''), clave: [] }, (lote) => {
+  await escribir(ACCION_DE_CAMBIO[evento.tipo], { ...deTarea(tarea), clave: [] }, (lote) => {
     lote.update(tareaRef(tarea.id), { ...cambiosTarea, ...firma() });
     anotar(lote, tarea.casoId, evento);
   });

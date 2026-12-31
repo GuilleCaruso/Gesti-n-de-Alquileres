@@ -78,6 +78,11 @@ export const CAMPOS = {
     grupos: ['Grupos', (v) => (v || []).map((g) => g.nombre).join(', ')],
     fijos: ['Gastos fijos', (v) => (v || []).filter((f) => f.activo).map((f) => `${f.concepto} (día ${f.dia})`).join(', ')],
   },
+  // de una tarea, solo para cuándo quedó y de quién es: lo demás lo mueve la app
+  caruTareas: {
+    vence: ['Vence', fecha], hora: ['Hora'],
+    responsableUid: ['Responsable', (id, x, e) => (id ? (e.equipo || []).find((u) => u.uid === id)?.nombre || 'otra persona' : x.grupo ? `Grupo ${e.grupos?.[x.grupo]?.nombre || x.grupo}` : '')],
+  },
   usuarios: { nombre: ['Nombre'], email: ['Email'], rol: ['Rol', opcion({ admin: 'Administrador', empleado: 'Empleado' })], activo: ['Activo', activa] },
   config: {
     grupos: ['Grupos', (v, _x, e) => Object.values(v || {}).map((g) => `${g.nombre || 'Grupo'}: ${(g.miembros || []).map((id) => (e.equipo || []).find((u) => u.uid === id)?.nombre || 'otra persona').join(', ') || 'nadie'}`).join('; ')],
@@ -91,7 +96,7 @@ export const CAMPOS = {
 const DE_LA_APP = new Set(['id', 'actualizadoPor', 'actualizadoEn', 'actualizadoNombre', 'creadoPor', 'creadoEn', 'creadoNombre', 'importado', 'historial', 'guarantorId',
   'alquilerInicial', 'finalizadoFirma', 'reactivado', 'entrega', 'deudaCerrada', 'efectivo', 'movimientoId', 'tuvoPago', 'contractId', 'estadoAnterior', 'anulado', 'anulada']);
 // de estas no se arriesga un campo sin nombre: tienen datos propios de la app
-const SOLO_LOS_CONOCIDOS = new Set(['pagos', 'config', 'entradas']);
+const SOLO_LOS_CONOCIDOS = new Set(['pagos', 'config', 'entradas', 'caruTareas']);
 
 const CONDICIONES = {
   numero: ['N° de contrato'], destino: ['Destino'], inicio: ['Fecha de inicio', fecha], plazoMeses: ['Plazo (en meses)', num], fin: ['Fecha de fin', fecha], moneda: ['Moneda', moneda],

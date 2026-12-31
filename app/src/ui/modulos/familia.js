@@ -427,13 +427,13 @@ export const acciones = {
   'familia-convertir': soloAdmin(({ d, perfil, ds }) => convertir(d, perfil, ds.id, ds.persona)),
   'familia-deshacer-importacion': soloAdmin(({ d, ds }) => {
     const x = d.familiaImportaciones?.find((y) => y.id === ds.id);
-    if (x && !x.anulado) confirmar(`¿Deshacer la importación de ${x.archivo || 'la planilla'}? Se sacan sus ${x.filas.length} renglones del saldo. Lo que se cargó después no cambia.`, (ticket) => intentar(() => anularImportacion(x.id, { ...ticket, antes: { [`familiaImportaciones/${x.id}`]: x } }), 'Importación deshecha'));
+    if (x && !x.anulado) confirmar(`¿Deshacer la importación de ${x.archivo || 'la planilla'}? Se sacan sus ${x.filas.length} renglones del saldo. Lo que se cargó después no cambia.`, (ticket) => intentar(() => anularImportacion(x.id, { ...ticket, antes: { [`familiaImportaciones/${x.id}`]: x } }), 'Importación deshecha'), { conMotivo: true });
   }),
   'cargar-a-cuenta': ({ d, perfil, ds }) => alquilerModal(d, perfil, ds.id, ds.p),
   'pedido-aprobar': soloAdmin(({ d, perfil, ds }) => { const r = pedido(d, ds.id); if (r && !sinArranque(d)) aprobarModal(d, perfil, r); }),
   'pedido-rechazar': soloAdmin(({ d, ds }) => { const r = pedido(d, ds.id); if (r) rechazarModal(d, r); }),
   'pedido-cancelar': ({ d, perfil, ds }) => {
     const r = pedido(d, ds.id);
-    if (r && puedeCancelar(r, perfil)) confirmar(`¿Cancelar el pedido de ${exacto(r.monto, r.moneda)} (${r.concepto})?`, () => intentar(() => cerrarPedido(r, 'cancelado'), 'Pedido cancelado'));
+    if (r && puedeCancelar(r, perfil)) confirmar(`¿Cancelar el pedido de ${exacto(r.monto, r.moneda)} (${r.concepto})?`, (ticket) => intentar(() => cerrarPedido(r, 'cancelado', undefined, ticket), 'Pedido cancelado'), { conMotivo: true });
   },
 };

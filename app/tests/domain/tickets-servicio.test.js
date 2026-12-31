@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const base = vi.hoisted(() => ({ lotes: [], fallas: [], existe: async () => false }));
-vi.mock('../../src/services/firebase.js', () => ({ db: {}, auth: {} }));
+vi.mock('../../src/services/firebase.js', () => ({ db: {}, auth: { currentUser: { uid: 'emp1' } } }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   const lote = () => {
@@ -10,7 +10,7 @@ vi.mock('firebase/firestore', async (original) => {
     const anotar = (op) => (ref, ...args) => { pasos.push([op, ref.path, ...args]); };
     return { set: anotar('set'), update: anotar('update'), delete: anotar('delete'), commit: async () => { base.lotes.push(pasos); const f = base.fallas.shift(); if (f) throw f; } };
   };
-  return { ...real, writeBatch: lote, doc: (_db, ...p) => ({ path: p.join('/') }), getDocFromServer: async (ref) => ({ exists: () => base.existe(ref.path) }) };
+  return { ...real, writeBatch: lote, collection: (_db, ...p) => ({ path: p.join('/') }), doc: (de, ...p) => ({ path: p.length ? p.join('/') : `${de.path}/nuevo` }), getDocFromServer: async (ref) => ({ exists: () => base.existe(ref.path) }) };
 });
 const { conectarTickets, dejarTicket, escribir } = await import('../../src/services/tickets.js');
 const { deleteField, arrayUnion, serverTimestamp } = await import('firebase/firestore');
@@ -85,4 +85,14 @@ test('si falla el ticket de un WhatsApp, lo demás sigue: no tira error', async 
   base.fallas = [new Error('sin red')];
   expect(dejarTicket('whatsapp-reclamo', { contratos: ['c'] })).toBeUndefined();
   await vi.waitFor(() => expect(error).toHaveBeenCalled());
+});
+test('reprogramar una tarea, a mano o al responder, dice la fecha nueva', async () => {
+  const { guardarCambioTarea, guardarRespuesta } = await import('../../src/services/caru.js');
+  const tarea = { id: 't', casoId: 'k', pasoId: 'p', titulo: 'Llamar', vence: '2026-12-15', hora: null, responsableUid: 'emp1' };
+  const cambiosTarea = { vence: '2026-12-18', hora: null, reprogramaciones: 1 };
+  await guardarCambioTarea({ tarea, cambiosTarea, evento: { tipo: 'reprogramacion', valor: { vence: '2026-12-18' } } });
+  await guardarRespuesta({ tarea, caso: { id: 'k', titulo: 'Caso' }, r: { cambiosTarea, evento: { tipo: 'reprogramacion', valor: { respuesta: 'Todavía no', vence: '2026-12-18' } }, siguiente: null, cierre: null } });
+  const datos = base.lotes.map((l) => ({ accion: tickets(l)[0][2].accion, ...JSON.parse(tickets(l)[0][2].datos) }));
+  datos.forEach((t) => expect(t).toMatchObject({ accion: 'tarea-reprogramar', cambios: [{ campo: 'Vence', antes: '15/12/2026', ahora: '18/12/2026' }] }));
+  expect(datos.map((t) => t.detalle)).toEqual(['Llamar', 'Llamar – Todavía no']);
 });
