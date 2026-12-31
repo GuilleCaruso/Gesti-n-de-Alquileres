@@ -361,8 +361,10 @@ export function armarTicket({ accion, info = {}, escrituras = [], estado = {}, p
 // Si armar el ticket falla, el cambio se guarda igual con este: quién, cuándo, qué acción y qué documentos.
 export function ticketMinimo({ accion, escrituras = [], perfil }) {
   const { hizo, opciones, comun } = base(perfil, accion);
+  // la carpeta se saca de la dirección del documento, para que igual quede entre las que hay que imprimir
+  const contratos = unicos(escrituras.map((x) => /^(?:contratos\/([^/]+)|pagos\/(.+)_\d{4}-\d{2})/.exec(x.ruta)).map((m) => m?.[1] || m?.[2]).filter(Boolean), TOPES.ids);
   return {
-    ...comun, soloAdmin: true, movioPlata: escrituras.some((x) => x.ruta.startsWith('movimientos/')), contratos: [], propiedades: [], personas: [],
+    ...comun, soloAdmin: true, movioPlata: escrituras.some((x) => x.ruta.startsWith('movimientos/')), contratos, propiedades: [], personas: [],
     docs: unicos(escrituras.map((x) => x.ruta), TOPES.docs), anulaDocs: [],
     datos: JSON.stringify({ hizo, plata: [], sobre: [], cambios: [], detalle: 'No se pudo escribir el detalle.', ...(opciones.deshace ? { deshace: true } : {}), minimo: true }),
   };
