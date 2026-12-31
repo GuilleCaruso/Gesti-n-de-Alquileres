@@ -1,6 +1,7 @@
 // Lo común de las pruebas de reglas del cobro de la firma: el lote se arma con las mismas funciones que usa la app.
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { armarAnularFirma, armarFirma } from '../../src/domain/firma.js';
+import { ponerTicket } from './ticket-ayuda.js';
 
 export const HOY = '2026-12-29';
 export const CONTRATO = { propertyId: 'casa', ownerId: 'ana', tenantId: 'juan', estado: 'Activo', inicio: '2026-12-01', fin: '2028-11-30', moneda: 'ARS', alquilerActual: 400000,
@@ -37,6 +38,7 @@ export function cobrar(env, uid, r, { cambiar, sin = [] } = {}) {
   };
   if (cambiar) cambiar(docs);
   Object.entries(docs).filter(([ruta]) => !sin.includes(ruta)).forEach(([ruta, data]) => b.set(doc(db, ruta), data, ruta.startsWith('pagos/') ? { merge: true } : {}));
+  ponerTicket(db, b, uid, Object.keys(docs), { accion: 'firma' });
   return b.commit();
 }
 
@@ -47,6 +49,7 @@ export function anular(env, uid, r, { sin = [], soloMovimientos = false } = {}) 
   const plan = armarAnularFirma({ id: r.id, ...r.firma }, r.pago);
   if (!soloMovimientos) b.update(doc(db, 'cobrosFirma/' + r.id), marca);
   plan.movimientos.filter((id) => !sin.includes(id)).forEach((id) => b.update(doc(db, 'movimientos/' + id), marca));
+  ponerTicket(db, b, uid, ['cobrosFirma/' + r.id, ...plan.movimientos.map((id) => 'movimientos/' + id)], { accion: 'firma-anular' });
   if (plan.pagoId) b.set(doc(db, 'pagos/' + plan.pagoId), plan.pago, { merge: true });
   return b.commit();
 }

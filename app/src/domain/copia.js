@@ -9,6 +9,8 @@ import { QUIENES } from './calculadora.js';
 import { ESTADOS_PEDIDO, nombreGrupo, renglonesDe, saldosDe, TIPOS_FAMILIAR, TIPOS_RENGLON } from './familia.js';
 import { nombreServicio, numeroDeCuenta, PAGA_SERVICIO, serviciosDe } from './servicios.js';
 import { CONCEPTOS, textoConcepto, totalConcepto, totalFirma } from './firma.js';
+import { leerTicket } from './tickets.js';
+import { COLUMNAS_TICKETS, filaTicket } from './tickets-lista.js';
 import { aPagar, estadoLiquidacion, hayEnMoneda, pendiente, redondeoDe } from './liquidaciones.js';
 
 const nombre = (p) => (p ? `${p.apellido || ''}, ${p.nombre || ''}` : '');
@@ -207,6 +209,9 @@ function hojasFamilia({ personas, cuentas = [], contratos, familiares = [], fami
   ];
 }
 
+// Tickets de los últimos 12 meses: solo cuando ya hay alguno.
+const hojasTickets = ({ tickets = [] }) => (tickets.length ? [{ sheet: 'Tickets', data: [COLUMNAS_TICKETS, ...tickets.map((t) => filaTicket(leerTicket(t)))] }] : []);
+
 export function hojasCopia(datos) {
   const { personas, propiedades, contratos, pagos, serviciosPagados, arreglos } = datos;
   const P = (id) => personas.find((x) => x.id === id);
@@ -254,6 +259,7 @@ export function hojasCopia(datos) {
     ...hojasServicios(datos),
     ...hojasCierre(datos),
     ...hojasFamilia(datos),
+    ...hojasTickets(datos),
   ];
 }
 

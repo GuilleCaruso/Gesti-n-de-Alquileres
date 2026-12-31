@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { doc, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { medirMargen } from './margen.js';
+import { ponerTicket } from './ticket-ayuda.js';
 
 const reglas = readFileSync(process.env.MEDIR_REGLAS || resolve(__dirname, '../../../firestore.rules'), 'utf8');
 const PISO = Number(process.env.MARGEN_PISO ?? 110);
@@ -40,6 +41,7 @@ function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja
       if (fijos) b.update(doc(db, 'contratos/c1'), FIJOS);
       nuevos.forEach((m) => b.set(doc(db, 'movimientos/' + m), movCobro(uid)));
       anular.forEach((m) => b.update(doc(db, 'movimientos/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } }));
+      ponerTicket(db, b, uid, ['pagos/' + ID, ...[...nuevos, ...anular].map((m) => 'movimientos/' + m)]); // como en la app
       return b.commit();
     };
   };
@@ -78,6 +80,7 @@ const cc = (uid, { antes = 0, nuevos = 0, fijos = false }) => async (env) => {
     b.set(doc(db, 'pagos/' + ID), pago(ids(nuevos).map(cobroCC)), { merge: true });
     if (fijos) b.update(doc(db, 'contratos/c1'), FIJOS);
     ids(nuevos).forEach((m) => { b.set(doc(db, 'movimientos/' + m), movCC()); b.set(doc(db, 'familiaRenglones/' + m), fila()); });
+    ponerTicket(db, b, uid, ['pagos/' + ID, ...ids(nuevos || antes).map((m) => 'movimientos/' + m)]);
     ids(antes).forEach((m) => ['movimientos', 'familiaRenglones'].forEach((c) => b.update(doc(db, c + '/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } })));
     return b.commit();
   };
