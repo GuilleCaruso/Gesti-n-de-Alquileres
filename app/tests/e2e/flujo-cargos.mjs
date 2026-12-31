@@ -227,6 +227,9 @@ try {
   // ---------- deshacer los cobros y anular el cargo ----------
   await ir(admin, '#/cobranzas');
   await fila(admin).locator('[data-accion="deshacer-cobro"]').click();
+  await admin.waitForSelector('#confirmarBtn');
+  if (await admin.locator('#dcTodos').count()) await admin.check('#dcTodos');
+  await admin.click('#confirmarBtn');
   await fila(admin).locator('[data-accion="cobrar"]').waitFor();
   await ir(admin, '#/gastos');
   await admin.locator('#gastosLista tr:has-text("Gas") [data-accion="anular-gasto"]').click();

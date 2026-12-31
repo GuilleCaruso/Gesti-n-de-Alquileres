@@ -214,6 +214,8 @@ try {
   const resto = (await doc(admin, 'pagos', `nue2_${mes}`)).cobros.at(-1).movimientoId;
   ok('los honorarios fijos no se descuentan dos veces', JSON.stringify((await doc(admin, 'movimientos', resto)).reparto) === JSON.stringify([{ monto: 300000, titular: 'prop:per03' }]) || (await doc(admin, 'movimientos', resto)).reparto.every((r) => r.titular !== 'honorarios'));
   await admin.locator('#view tr:has-text("Los Robles 78") [data-accion="deshacer-cobro"]').click();
+  await admin.waitForSelector('#ventanaDeshacer:has-text("cobrados con la firma: eso queda")');
+  await admin.click('#confirmarBtn');
   const conFirma = await cuandoSeVea(() => doc(admin, 'pagos', `nue2_${mes}`), (p) => p.estado === 'Parcial');
   ok('Deshacer quita solo lo cobrado después', conFirma.pagado === 100000 && conFirma.cobros.length === 1 && conFirma.cobros[0].firma === 'nue2_1' && !(await doc(admin, 'cobrosFirma', 'nue2_1')).anulado);
 

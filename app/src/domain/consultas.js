@@ -128,7 +128,7 @@ const debeDeFinalizado = (c, p) => c.estado !== 'Activo' && !!c.finalizadoEl
 export const periodoCerrado = (c, periodo) => !!c && c.estado !== 'Activo'
   && typeof c.deudaCerrada?.hasta === 'string' && periodo <= c.deudaCerrada.hasta;
 
-const tieneCobroRegistrado = (p) => !!p && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0);
+export const tieneCobroRegistrado = (p) => !!p && ((p.pagado || 0) > 0 || (p.cobros || []).length > 0);
 
 // El alquiler con el que se carga un mes a una cuenta corriente. Sin ningún cobro, el que corresponde hoy según el contrato
 // (`guardado`: el que tenía el mes, si es otro). Con cobros, o un mes de solo cargos, no se cambia.
@@ -149,6 +149,25 @@ function mesesDeFinalizado(c, pagos, hoyIso) {
     if (debeDeFinalizado(c, p)) lista.push(p);
   }
   return lista;
+}
+
+// ---------- lo guardado y lo que dice el contrato ----------
+export const importesDe = (p) => ({ importe: p.importe || 0, expensas: p.expensas || 0, servicios: p.servicios || 0 });
+export const mismosImportes = (a, b) => ['importe', 'expensas', 'servicios'].every((k) => Math.round((a[k] || 0) * 100) === Math.round((b[k] || 0) * 100));
+
+// Alquiler, expensas y servicios que el contrato dice para el mes de `p`, o null si no se pueden comparar: está en otra
+// moneda, o es un mes de solo reintegros en el que el alquiler no se controla.
+export function importesDelContrato(c, p, hoyIso) {
+  if (!c || (p.moneda && p.moneda !== (c.moneda || 'ARS'))) return null;
+  const seControla = c.estado === 'Activo' ? p.periodo >= deudaDesde(c, hoyIso) : mesesDeFinalizado(c, [], hoyIso).some((m) => m.periodo === p.periodo);
+  return p.importe || seControla ? importesDe(cobroDelMes(c, p.periodo, [])) : null;
+}
+
+// Un mes sin ningún pago que quedó guardado con otros importes que los del contrato: devuelve los del contrato, o null.
+export function importesDistintos(c, p, hoyIso) {
+  if (p.nuevo || tieneCobroRegistrado(p)) return null;
+  const suyos = importesDelContrato(c, p, hoyIso);
+  return suyos && !mismosImportes(suyos, p) ? suyos : null;
 }
 
 // `fuentes`: de dónde salen los cargos al inquilino ({ gastos }); sin ellas, el cobro es solo el alquiler.
@@ -199,7 +218,10 @@ export function cobrosDeFicha(c, pagos, hoyIso, fuentes, cantidad = 12) {
     const p = cobrosDelMes([c], suyos, per, hoyIso, fuentes)[0];
     if (p && (per >= desde || !p.nuevo || p.cargos)) lista.push(p);
   }
-  return lista.slice(-cantidad).reverse();
+  // un mes que todavía no llegó y ya tiene algún pago también está: si no, no se podría deshacer
+  const adelantados = suyos.filter((x) => x.periodo > hoyIso.slice(0, 7) && tieneCobroRegistrado(x)).sort((a, b) => a.periodo.localeCompare(b.periodo))
+    .map((x) => cobrosDelMes([c], suyos, x.periodo, hoyIso, fuentes)[0]).filter(Boolean);
+  return [...lista.slice(-cantidad), ...adelantados].reverse();
 }
 
 // "Pago del mes" de una propiedad en la ficha del propietario, con el mismo criterio que Cobranzas y Deudores.
@@ -390,7 +412,8 @@ export function deudas(contratos, pagos, hoyIso, fuentes) {
     const sumar = (p) => {
       const total = pagoTotal(p);
       const pagado = p.estado === 'Pagado' ? total : p.estado === 'Parcial' ? p.pagado || 0 : 0;
-      if (total - pagado > 0) items.push({ id: p.id, periodo: p.periodo, total, pagado, saldo: total - pagado, parcial: pagado > 0 });
+      const distinto = importesDistintos(c, p, hoyIso);
+      if (total - pagado > 0) items.push({ id: p.id, periodo: p.periodo, total, pagado, saldo: total - pagado, parcial: pagado > 0, ...(distinto ? { distinto, guardado: importesDe(p) } : {}) });
     };
     if (c.estado === 'Activo') {
       const hasta = c.fin && c.fin >= hoyIso ? c.fin.slice(0, 7) : mesActual; // vencido sin renovar: se sigue cobrando

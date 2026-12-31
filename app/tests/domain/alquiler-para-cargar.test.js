@@ -39,7 +39,7 @@ describe('deshacer un mes con el alquiler corregido', () => {
   const pendiente = { estado: 'Pendiente', pagado: 0, cobros: [] };
   const cobro = (extra) => ({ monto: 10, fecha: '2026-12-15', cuentaCorriente: 'x', ...extra });
   test('al quedar sin cobros vuelve el importe de antes, recién en la última tanda', () => {
-    const t = tandasRevertir([cobro({ importeAntes: 90000 }), cobro(), cobro(), cobro()], pendiente);
+    const t = tandasRevertir([cobro(), cobro(), cobro(), cobro()], { ...pendiente, importe: 90000 });
     expect(t.map((x) => x.pago.importe)).toEqual([undefined, 90000]);
     expect(t.at(-1).pago).toEqual({ ...pendiente, importe: 90000 });
   });

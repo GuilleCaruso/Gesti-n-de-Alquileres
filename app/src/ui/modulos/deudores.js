@@ -11,6 +11,7 @@ import { esAdmin } from '../../domain/permisos.js';
 import { abrirWhatsApp, aviso, avisoSinCargos, esperaPagos, hoyIso, ordenElegido, selectorOrden, perfilEnUso } from '../base.js';
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { avisoImporteDistinto } from './cobranzas.js';
 import { seguimientoHtml, seguimientoPendiente } from './cierre.js';
 import { adelantosDe, lineasObservacion, sinAdelantosLeidos } from './adelantos.js';
 import { avisoSinBoletas, historialBoletasHtml, historialDeudasCerradasHtml, listaBoletasPendientesHtml } from './boletas-finalizados.js';
@@ -19,7 +20,9 @@ import { CARGANDO, SIN_RESULTADOS, buscadorLista, noSeLeyo, vacia } from '../pie
 const mesCorto = (per) => periodoLabel(per).replace(/^(\p{L}{3})\p{L}*\s(\d{2})(\d{2})$/u, '$1 $3');
 const msDe = (t) => (typeof t?.toDate === 'function' ? t.toDate().getTime() : typeof t === 'number' ? t : 0);
 
-const chipsMeses = (c, items, moneda) => items.map((x) => `<button class="badge ${x.parcial ? 'badge-info' : 'badge-danger'} badge-boton" data-nav="/cobranzas?p=${esc(x.periodo)}&q=${encodeURIComponent(c.numero || '')}" title="Ir a cobrar ${esc(periodoLabel(x.periodo))}">${esc(mesCorto(x.periodo))} · ${money(x.saldo, moneda)}${x.parcial ? ' (saldo)' : ''}</button>`).join('');
+const chipsMeses = (c, items, moneda) => items.map((x) => `<button class="badge ${x.parcial ? 'badge-info' : 'badge-danger'} badge-boton" data-nav="/cobranzas?p=${esc(x.periodo)}&q=${encodeURIComponent(c.numero || '')}" title="${x.parcial ? 'Ir al mes, para cobrar o deshacer:' : 'Ir a cobrar'} ${esc(periodoLabel(x.periodo))}">${esc(mesCorto(x.periodo))} · ${money(x.saldo, moneda)}${x.parcial ? ` (saldo; pagó ${money(x.pagado, moneda)})` : ''}</button>`).join('');
+// los meses sin pagos que quedaron con un importe que no es el del contrato
+const importesPorCorregir = (items, moneda) => items.filter((x) => x.distinto).map((x) => avisoImporteDistinto({ id: x.id, periodo: x.periodo, moneda, ...x.guardado }, x.distinto)).join('');
 
 export function vista({ d, params }) {
   const q = params.get('q') || '';
@@ -86,7 +89,7 @@ export function vista({ d, params }) {
         <td class="cell-title tnum c-num">${linkContrato(d, c)}</td>
         <td class="c-prop"><div class="cell-title">${linkPropiedad(d, c.propertyId)}</div><div class="cell-sub">${esc(PR(c.propertyId).localidad)}</div></td>
         <td>${linkPersona(d, c.tenantId)}<div class="cell-sub">${esc((t && t.telefono) || 'sin teléfono')}</div>${lineasObservacion(adelantosDe(d, (a) => a.contractId === c.id && items.some((x) => x.periodo === a.periodo)))}</td>
-        <td class="c-debe"><div class="chiprow">${chipsMeses(c, items, moneda)}</div></td>
+        <td class="c-debe"><div class="chiprow">${chipsMeses(c, items, moneda)}</div>${importesPorCorregir(items, moneda)}</td>
         <td class="num tnum cell-title c-monto">${money(saldo, moneda)}<div class="cell-sub">${items.length} ${items.length === 1 ? 'mes' : 'meses'}</div></td>
         <td class="row-actions"><button class="btn btn-sm" data-accion="whatsapp-deuda" data-id="${esc(c.id)}">${icon('phone')}Reclamar</button></td>
       </tr>`;
@@ -133,7 +136,7 @@ export function vista({ d, params }) {
     const conAlqFila = tieneAlquilerEnBoletas(boletas);
     const bloqueAlquiler = alquiler ? `<div class="deuda-grupo">
       <div class="cell-sub mb-4">Alquileres</div>
-      <div class="chiprow">${chipsMeses(c, alquiler.items, alquiler.moneda)}</div>
+      <div class="chiprow">${chipsMeses(c, alquiler.items, alquiler.moneda)}</div>${importesPorCorregir(alquiler.items, alquiler.moneda)}
     </div>` : '';
     const bloqueBoletas = boletas.length ? `<div class="deuda-grupo">
       <div class="cell-sub mb-4">${conAlqFila ? 'Otras deudas' : 'Boletas'}</div>

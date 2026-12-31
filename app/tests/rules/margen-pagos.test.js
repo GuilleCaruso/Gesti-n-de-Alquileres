@@ -18,7 +18,10 @@ const movCobro = (uid = 'emp1') => ({ cuentaId: 'chica', moneda: 'ARS', tipo: 'i
 const ids = (n, desde = 0) => Array.from({ length: n }, (_, i) => 'm' + (desde + i));
 
 // el escenario siembra lo anterior y devuelve el lote que se va a medir
-function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja = false }) {
+// `fijos`: el mismo lote cambia también las expensas y los servicios del contrato
+const FIJOS = { expensas: { aplica: true, monto: 7000 }, serviciosMes: 500 };
+const CONTRATO = { numero: '1', propertyId: 'p1', ownerId: 'a', tenantId: 't1', estado: 'Activo', moneda: 'ARS', alquilerActual: 100, inicio: '2026-01-01', fin: '2027-12-31', honorarios: { tipo: 'porcentaje', valor: 5 }, expensas: { aplica: false, monto: 0 }, serviciosMes: 0 };
+function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja = false, fijos = false }) {
   return async (env) => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -26,6 +29,7 @@ function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja
       await setDoc(doc(db, 'usuarios/emp1'), { rol: 'empleado', activo: true });
       await setDoc(doc(db, 'cuentas/chica'), { nombre: 'Caja chica', tipo: 'efectivo', moneda: 'ARS', efectivo: true, soloAdmin: false, activa: true });
       if (!sinCaja) await setDoc(doc(db, 'config/caja'), { fechaArranque: '2026-12-01' });
+      if (fijos) await setDoc(doc(db, 'contratos/c1'), CONTRATO);
       if (antes.length) await setDoc(doc(db, 'pagos/' + ID), pago(antes));
       for (const c of antes.filter((x) => x.movimientoId)) await setDoc(doc(db, 'movimientos/' + c.movimientoId), { ...movCobro(), creadoEn: new Date() });
     });
@@ -33,6 +37,7 @@ function escenario(uid, { antes = [], despues, nuevos = [], anular = [], sinCaja
       const db = env.authenticatedContext(uid).firestore();
       const b = writeBatch(db);
       b.set(doc(db, 'pagos/' + ID), pago(despues), { merge: true });
+      if (fijos) b.update(doc(db, 'contratos/c1'), FIJOS);
       nuevos.forEach((m) => b.set(doc(db, 'movimientos/' + m), movCobro(uid)));
       anular.forEach((m) => b.update(doc(db, 'movimientos/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } }));
       return b.commit();
@@ -55,7 +60,7 @@ const casos = {
 };
 
 // Un alquiler cargado a una cuenta corriente: el movimiento es de monto 0 con `valor`, y nace o se anula con su renglón.
-const cc = (uid, { antes = 0, nuevos = 0 }) => async (env) => {
+const cc = (uid, { antes = 0, nuevos = 0, fijos = false }) => async (env) => {
   const cobroCC = (m) => cobro(m, 100, { medio: 'Cuenta corriente', cuentaCorriente: 'cor' });
   const movCC = () => ({ ...movCobro(uid), monto: 0, valor: 100, reparto: [{ titular: 'cc:cor', monto: -100 }, { titular: 'prop:a', monto: 50 }, { titular: 'honorarios', monto: 50 }] });
   const fila = (extra) => ({ personaId: 'cor', tipo: 'alquiler', fecha: '2026-12-05', concepto: 'x', monto: 100, moneda: 'ARS', reservado: false, contractId: 'c1', periodo: '2026-12', creadoPor: uid, creadoEn: serverTimestamp(), ...extra });
@@ -63,7 +68,7 @@ const cc = (uid, { antes = 0, nuevos = 0 }) => async (env) => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'familiares/cor'), { tipo: 'corriente', activo: true, grupos: [], fijos: [] });
-    await setDoc(doc(db, 'contratos/c1'), { tenantId: 'x', tenantId2: 'cor' });
+    await setDoc(doc(db, 'contratos/c1'), { ...CONTRATO, tenantId: 'x', tenantId2: 'cor' });
     if (antes) await setDoc(doc(db, 'pagos/' + ID), pago(ids(antes).map(cobroCC)));
     for (const m of ids(antes)) { await setDoc(doc(db, 'movimientos/' + m), { ...movCC(), creadoEn: new Date() }); await setDoc(doc(db, 'familiaRenglones/' + m), fila({ creadoEn: new Date() })); }
   });
@@ -71,6 +76,7 @@ const cc = (uid, { antes = 0, nuevos = 0 }) => async (env) => {
     const db = env.authenticatedContext(uid).firestore();
     const b = writeBatch(db);
     b.set(doc(db, 'pagos/' + ID), pago(ids(nuevos).map(cobroCC)), { merge: true });
+    if (fijos) b.update(doc(db, 'contratos/c1'), FIJOS);
     ids(nuevos).forEach((m) => { b.set(doc(db, 'movimientos/' + m), movCC()); b.set(doc(db, 'familiaRenglones/' + m), fila()); });
     ids(antes).forEach((m) => ['movimientos', 'familiaRenglones'].forEach((c) => b.update(doc(db, c + '/' + m), { anulado: { por: uid, en: serverTimestamp(), motivo: 'x' } })));
     return b.commit();
@@ -78,6 +84,13 @@ const cc = (uid, { antes = 0, nuevos = 0 }) => async (env) => {
 };
 casos['un alquiler a cuenta corriente (empleado)'] = cc('emp1', { nuevos: 1 });
 casos['quitar 3 alquileres a cuenta corriente (empleado)'] = cc('emp1', { antes: 3 });
+// cobrar o deshacer junto con las expensas y los servicios del contrato
+for (const [quien, uid] of [['empleado', 'emp1'], ['administrador', 'admin1']]) {
+  casos[`un cobro y el contrato (${quien})`] = escenario(uid, { despues: conMov(1), nuevos: ids(1), fijos: true });
+  casos[`6 a 12 cobros y el contrato (${quien})`] = escenario(uid, { antes: conMov(6), despues: conMov(12), nuevos: ids(6, 6), fijos: true });
+  casos[`quitar 6 de 12 cobros y el contrato (${quien})`] = escenario(uid, { antes: conMov(12), despues: conMov(6), anular: ids(6, 6), fijos: true });
+  casos[`quitar 3 a cuenta corriente y el contrato (${quien})`] = cc(uid, { antes: 3, fijos: true });
+}
 
 describe('margen de la regla de pagos', () => {
   test('el peor lote deja libres al menos el piso de expresiones', async () => {

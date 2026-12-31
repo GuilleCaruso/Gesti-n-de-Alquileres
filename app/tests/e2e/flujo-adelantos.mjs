@@ -168,7 +168,7 @@ try {
   for (const carpeta of ['31', '32']) {
     await ir(admin, `#/cobranzas?p=${ANTERIOR}&q=${carpeta}`);
     await admin.locator('#view tr:has-text("Calle") [data-accion="deshacer-cobro"]').first().click();
-    if (await admin.locator('#confirmarBtn').count()) await admin.click('#confirmarBtn');
+    await admin.click('#confirmarBtn');
     await admin.waitForSelector(`#view tr:has-text("Calle") [data-accion="cobrar"]:has-text("Cobrar")`);
   }
   await cuandoSeVea(base, (t) => t.pagos.every((p) => !(p.cobros || []).length));

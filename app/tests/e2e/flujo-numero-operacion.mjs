@@ -94,6 +94,7 @@ try {
   const deshacer = async (direccion) => {
     await ir('#/cobranzas');
     await fila(direccion).locator('[data-accion="deshacer-cobro"]').click();
+    await pg.click('#confirmarBtn');
     await fila(direccion).locator('[data-accion="cobrar"]').waitFor();
   };
 

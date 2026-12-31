@@ -250,6 +250,7 @@ try {
   ok('no se anula si ese mes tiene cobros', !!cobrado.movimientoId && !cobrado.historial.some((h) => h.etapa === 'Pago anulado'));
   await ir(admin, '#/cobranzas');
   await cobro(admin).locator('[data-accion="deshacer-cobro"]').click();
+  await admin.click('#confirmarBtn');
   await cobro(admin).locator('[data-accion="cobrar"]').waitFor();
   // el empleado no puede anular hasta que le llegue que el administrador deshizo el cobro
   await cuandoSeVea(() => emp.evaluate(async (id) => { const m = await import('/src/services/datos.js'); return m.datos().pagos.find((p) => p.id === id)?.cobros?.length; }, `${ids.contrato}_${PERIODO}`), (n) => n === 0);

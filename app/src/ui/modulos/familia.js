@@ -12,7 +12,7 @@ import { validarFecha } from '../../domain/gastos.js';
 import { sumaCargos } from '../../domain/negocio.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { DIA_POR_DEFECTO } from '../../domain/servicios.js';
-import { crearCobros, pendiente } from '../../services/cobros.js';
+import { crearCobros } from '../../services/cobros.js';
 import {
   actualizar, anularImportacion, anularRenglon, aprobarPedido, cerrarPedido, convertirRenglon, crearFamiliar, datos, guardarCarga, importacionesDe, leerDelServidor, nuevoId, verFamilia,
 } from '../../services/datos.js';
@@ -21,6 +21,7 @@ import { comboPersona, fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
 import { cobroPorId } from './cobranzas.js';
 import { faltanCargos, notaAlquiler, previoDe } from './cobro-modal.js';
+import { deshacerModal } from './deshacer-modal.js';
 import { importarModal } from './familia-importar.js';
 import { anularGastoSuelto, gastoModal } from './gastos.js';
 import { verRecibo } from './recibo.js';
@@ -29,7 +30,7 @@ import { botonVolver, linkContrato, linkCuenta, linkLeyendo, linkPropiedad, link
 import { navegar } from '../historial.js';
 import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
-const { registrarCobro, deshacer: deshacerCobro } = crearCobros({ aviso, intentar, confirmar });
+const { registrarCobro, deshacer: deshacerCobro } = crearCobros({ aviso, intentar, ventana: deshacerModal });
 const vacio = (...que) => vacia('personas', ...que);
 const quien = (d, id) => nombreCompleto(d.personas.find((p) => p.id === id)) || 'Persona sin datos';
 const enMonedas = (t) => [t.ARS || !t.USD ? exacto(t.ARS, 'ARS') : null, t.USD ? exacto(t.USD, 'USD') : null].filter(Boolean).join(' + ');
@@ -279,8 +280,8 @@ async function alquilerModal(d, perfil, id, periodo) {
     const pagadoYa = p.estado === 'Parcial' ? p.pagado || 0 : 0;
     const aCargos = parteDeCargos({ monto: saldo, base, cargos: sumaCargos(p), pagadoYa, cobros: p.cobros });
     // cómo vuelve el mes al deshacer; si no había nada guardado, con el alquiler que mostraba
-    const prev = previoDe(guardado, contrato) || { ...pendiente(), importe: mes.importe };
-    const cobros = [...(p.cobros || []), { fecha: fechaPago, monto: saldo, medio: MEDIO_CC, ...(aCargos ? { cargos: aCargos } : {}), ...(prev.importe !== importe ? { importeAntes: prev.importe } : {}) }];
+    const prev = previoDe(guardado, contrato, mes);
+    const cobros = [...(p.cobros || []), { fecha: fechaPago, monto: saldo, medio: MEDIO_CC, ...(aCargos ? { cargos: aCargos } : {}) }];
     const registro = {
       contractId: contrato.id, periodo, importe, vencimiento: p.vencimiento, moneda: mon, expensas: p.expensas || 0, servicios: p.servicios || 0,
       estado: 'Pagado', pagado: cobros.reduce((s, x) => s + Math.round(x.monto * 100), 0) / 100, fechaPago, medio: MEDIO_CC, cobros,
@@ -390,8 +391,8 @@ async function anular(d, perfil, id) {
     let doc;
     if (!(await intentar(async () => { doc = r.gastoId ? await leerDelServidor('serviciosPagados', r.gastoId) : await leerDelServidor('pagos', idPago(r.contractId, r.periodo)); })) || !doc) return;
     if (r.gastoId) { anularGastoSuelto(d, perfil, doc); return; }
-    const otros = (doc.cobros || []).length > 1 ? ' Ese mes tiene más de un cobro: se deshacen todos.' : '';
-    confirmar(`¿Deshacer el cobro de ${r.concepto} (${exacto(r.monto, r.moneda)})? El mes vuelve a estar impago y se saca de su cuenta corriente.${otros}`, () => deshacerCobro(datos(), perfil, doc));
+    // el renglón tiene el mismo id que su movimiento
+    deshacerCobro(datos(), perfil, doc, r.id);
     return;
   }
   confirmar(`¿Anular ${r.concepto} (${exacto(r.monto, r.moneda)})?${conMovimiento(r) ? ' También se anula en la caja.' : ''} Queda registrado como anulado.`, () => intentar(() => anularRenglon(r, conMovimiento(r), 'Anulado en cuentas de la familia'), 'Anulado'));

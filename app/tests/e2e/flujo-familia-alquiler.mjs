@@ -96,6 +96,7 @@ try {
   ok('vale lo escrito, con centavos', t.includes('70.001') && tiene(await pago('2026-11'), { estado: 'Pagado', importe: 70000.5, pagado: 70000.5, cobros: [70000.5] }));
   await ir(admin, '#/cobranzas?p=2026-11');
   await admin.locator('tr:has-text("Nogales") [data-accion="deshacer-cobro"]').click();
+  await admin.click('#confirmarBtn');
   await cuandoSeVea(() => pago('2026-11'), (p) => p.estado === 'Pendiente');
   ok('Deshacer desde Cobranzas: vuelve el importe que tenía el mes', tiene(await pago('2026-11'), { estado: 'Pendiente', importe: 80000, pagado: 0, cobros: [] }) && cambio(alInicio, await caja()) === '0 0 0 0');
 
@@ -112,6 +113,7 @@ try {
   ok('tampoco al reimprimirlo desde Cobranzas', entero(await texto('.receipt-print')) && tiene(await pago('2026-11'), { estado: 'Pagado', importe: 1.1, pagado: 3.3, cobros: [3.3] }));
   await cerrarVentana(admin);
   await admin.locator('tr:has-text("Nogales") [data-accion="deshacer-cobro"]').click();
+  await admin.click('#confirmarBtn');
   await cuandoSeVea(() => pago('2026-11'), (p) => p.estado === 'Pendiente');
   ok('y se deshace igual', (await pago('2026-11')).importe === 80000 && cambio(alInicio, await caja()).split(' ').every((x) => Math.abs(x) < 0.005));
 

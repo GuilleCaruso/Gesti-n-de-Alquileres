@@ -612,9 +612,10 @@ export async function anularMovimientos(ids, motivo) {
 // Un cobro y sus movimientos se escriben en un solo lote: o se guarda todo o no se guarda nada.
 // `nuevos`: [{id, data}] a crear; `anular`: ids de movimientos a anular. Si van a una cuenta corriente, también su renglón
 // (tiene el mismo id): `renglon`, al crear, y `renglones`, los ids a anular.
-export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], renglones = [], motivo }) {
+export async function guardarCobro({ pagoId, pago, nuevos = [], anular = [], renglones = [], motivo, contrato }) {
   const lote = writeBatch(db);
   lote.set(doc(db, 'pagos', pagoId), { ...pago, ...firma() }, { merge: true });
+  if (contrato) lote.update(doc(db, 'contratos', contrato.id), { ...contrato.cambios, ...firma() });
   nuevos.forEach((n) => { crearEnLote(lote, n); if (n.renglon) crearRenglonEnLote(lote, n.id, n.renglon); });
   anular.forEach((id) => lote.update(doc(db, 'movimientos', id), marcaAnulado(motivo)));
   renglones.forEach((id) => lote.update(doc(db, 'familiaRenglones', id), marcaAnulado(motivo)));

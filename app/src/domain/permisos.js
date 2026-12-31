@@ -16,6 +16,14 @@ export const puedeAnularLoCargado = (usuario, { creadoPor, creadoEn }, ahora) =>
 
 export const SOLO_LO_DE_HOY = 'Solo el administrador puede anular lo que cargó otra persona o lo de otro día.';
 
+// Por qué este usuario no puede anular eso y quién puede, o null si puede. `nombre`: quien lo cargó.
+export function motivoNoAnular(usuario, cargado, nombre, ahora) {
+  if (puedeAnularLoCargado(usuario, cargado, ahora)) return null;
+  if (cargado.creadoPor === usuario.uid) return 'Es de otro día: lo anula el administrador.';
+  const quien = nombre ? `Lo cargó ${nombre}` : 'Lo cargó otra persona';
+  return cargadoHoy(cargado.creadoEn, ahora) ? `${quien}: lo puede anular esa persona (hoy) o el administrador.` : `${quien}: lo anula el administrador.`;
+}
+
 // El empleado no ve la caja grande (cuentas soloAdmin).
 export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdmin(usuario) || !c.soloAdmin);
 
