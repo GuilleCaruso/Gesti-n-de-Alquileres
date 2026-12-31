@@ -93,9 +93,9 @@ try {
     // transferencia de 20.000 del banco a la caja chica (las dos mitades en un lote) y un cobro cargado por error, anulado
     const reparto = [{ titular: 'prop:' + ids.ana, monto: 20000 }];
     const mitad = (cuentaId, tipo) => ({ id: `trResumen-${tipo}`, data: { cuentaId, moneda: 'ARS', tipo, monto: 20000, fecha: actual, soloAdmin: false, reparto, origen: { tipo: 'transferencia', id: 'trResumen', detalle: 'Transferencia' }, transferenciaId: 'trResumen' } });
-    await m.guardarMovimientos([mitad(ids.banco, 'egreso'), mitad(ids.chica, 'ingreso')]);
+    await m.guardarMovimientos([mitad(ids.banco, 'egreso'), mitad(ids.chica, 'ingreso')], 'transferencia');
     const error = await mov(ids.banco, 'ARS', 'ingreso', 99999, actual, [{ titular: 'sinAsignar', monto: 99999 }], { tipo: 'cobro', id: 'x', detalle: 'Cobro cargado por error' });
-    await m.anularMovimiento(error, 'cargado por error');
+    await m.anularMovimiento({ id: error }, 'cargado por error');
     // arreglos: dos abiertos (uno urgente y más nuevo) y uno ya arreglado: solo los abiertos se leen en Inicio
     const admin = { uid: 'XbYkLAgjmKQQJB6kOuUnzTqxdnP2', rol: 'admin', activo: true };
     const armar = (propiedad, descripcion, extra = {}) => arr.armarArreglo({ propiedad, contratos: [], descripcion, especialista: '', urgente: false, fechaAviso: hace[0], costo: 0, moneda: 'ARS', pagaQuien: 'propietario', etapa: 'Pendiente', obs: '', usuario: admin, hoy: hoyReal, ...extra });
