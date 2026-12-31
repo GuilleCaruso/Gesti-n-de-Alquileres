@@ -5,7 +5,7 @@ import { errorDeMonto, totalesCobro } from '../../domain/cobranzas.js';
 import { alquilerParaCargar, compararTexto, idPago, nombreCompleto } from '../../domain/consultas.js';
 import {
   alquileresPorCargar, armarAprobacion, armarCarga, CARGAS_CC, conFijo, conGrupo, conMovimiento, conversionDe, cuentaDeSuBanco, cuentasParaCorriente, cuentasParaDueno, esDueno, ESTADOS_PEDIDO, familiarDe, familiarDelContrato,
-  gastadoEnElMes, importadoDelMes, MEDIO_CC, nombreGrupo, pedidosPendientes, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, TIPOS_FAMILIAR, TIPOS_RENGLON, totalesPorGrupo, totalPendiente,
+  gastadoEnElMes, importadoDelMes, MEDIO_CC, motivoNoAnularRenglon, nombreGrupo, pedidosPendientes, puedeAnularRenglon, puedeCancelar, renglonesDe, saldosDe, sinFijo, sinGrupo, textoSaldo, TIPOS_FAMILIAR, TIPOS_RENGLON, totalesPorGrupo, totalPendiente,
 } from '../../domain/familia.js';
 import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
 import { validarFecha } from '../../domain/gastos.js';
@@ -28,7 +28,7 @@ import { verRecibo } from './recibo.js';
 import { rutaCuentaCorriente } from '../../domain/rutas.js';
 import { botonVolver, linkContrato, linkCuenta, linkLeyendo, linkPropiedad, linkRuta } from '../enlaces.js';
 import { navegar } from '../historial.js';
-import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, porQueNo, vacia } from '../piezas.js';
 
 const { registrarCobro, deshacer: deshacerCobro } = crearCobros({ aviso, intentar, ventana: deshacerModal });
 const vacio = (...que) => vacia('personas', ...que);
@@ -102,7 +102,7 @@ function filaRenglon(d, perfil, f, r) {
     <td class="num tnum${noSuma(r) ? ' anulado' : ''}">${signo < 0 ? '− ' : ''}${exacto(r.monto, r.moneda)}${signo === 0 && !esDueno(f) ? '<div class="cell-sub">no suma</div>' : ''}</td>
     <td class="row-actions">${puedeCancelar(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="pedido-cancelar" data-id="${esc(r.id)}">Cancelar pedido</button>` : ''}
       ${pasaA ? `<button class="btn btn-sm btn-ghost" data-accion="familia-convertir" data-id="${esc(r.id)}" data-persona="${esc(f.id)}">${pasaA === 'informativo' ? 'Pasar a informativo' : 'Pasar a deuda'}</button>` : ''}
-      ${puedeAnularRenglon(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="familia-anular" data-id="${esc(r.id)}">Anular</button>` : ''}</td></tr>`;
+      ${puedeAnularRenglon(r, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="familia-anular" data-id="${esc(r.id)}">Anular</button>` : porQueNo(motivoNoAnularRenglon(r, perfil))}</td></tr>`;
 }
 
 function alquileres(d, f) {

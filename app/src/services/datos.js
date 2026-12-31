@@ -15,6 +15,14 @@ import { espejoReservadas, idMarca, marcaDelFijo } from '../domain/familia.js';
 const estado = { personas: [], propiedades: [], contratos: [], pagos: [], listo: false };
 // Sin los cobros del servidor no se puede saber quién debe: las pantallas esperan `pagosListos`.
 const pagosSinLeer = () => ({ pagosListos: false, errorPagos: false });
+// Un mes anterior a los que se leen siempre, mientras se lo mira en Cobranzas. `mesSinLeer`: el que todavía no llegó.
+const mesVacio = () => ({ mesSinLeer: null, errorMes: false });
+Object.assign(estado, mesVacio());
+let mesPedido = null;
+let bajaMes = null;
+let pagosDeSiempre = [];
+let pagosDelMes = [];
+const juntarPagos = () => { estado.pagos = [...pagosDeSiempre, ...pagosDelMes]; };
 // Sin leer los índices del servidor no se sabe si están en 0 o todavía no llegaron.
 const indicesVacios = () => ({ indices: { ICL: 0, IPC: 0 }, indicesListos: false, errorIndices: false });
 Object.assign(estado, pagosSinLeer(), indicesVacios());
@@ -132,11 +140,14 @@ export function iniciarDatos(perfil, haceUnAnio, hoy) {
     if (bajaPagos) bajaPagos();
     desde = necesario;
     anteriores = null;
+    verMesAnterior(null);
     Object.assign(estado, pagosSinLeer());
     // lo que venga de la memoria antes que del servidor puede estar incompleto (o vacío, sin conexión): se ignora
     bajaPagos = onSnapshot(query(collection(db, 'pagos'), where('periodo', '>=', desde)), { includeMetadataChanges: true }, (snap) => {
       if (snap.metadata.fromCache && !estado.pagosListos) return;
       llego('pagos', snap);
+      pagosDeSiempre = estado.pagos;
+      juntarPagos();
       estado.pagosListos = true;
       avisar();
     }, fallo('pagos'));
@@ -336,6 +347,27 @@ export function verMovimientos(modo) {
     (err) => { console.error('Error al leer movimientos', err); estado.errorMovimientos = true; avisar(); });
 }
 
+// El mes que se está mirando en Cobranzas, si es anterior a los que se leen siempre. Al salir se suelta.
+export function verMesAnterior(periodo) {
+  const mes = periodo && desde && periodo < desde ? periodo : null;
+  if (mes === mesPedido) return;
+  if (bajaMes) bajaMes();
+  bajaMes = null;
+  mesPedido = mes;
+  pagosDelMes = [];
+  juntarPagos();
+  Object.assign(estado, mesVacio(), { mesSinLeer: mes });
+  if (!mes) return;
+  // lo que venga de la memoria antes que del servidor puede estar incompleto: figuraría impago algo pagado
+  bajaMes = onSnapshot(query(collection(db, 'pagos'), where('periodo', '==', mes)), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache && estado.mesSinLeer) return;
+    pagosDelMes = docs(snap);
+    juntarPagos();
+    estado.mesSinLeer = null;
+    avisar();
+  }, (err) => { console.error('Error al leer los cobros de ' + mes, err); estado.errorMes = true; avisar(); });
+}
+
 // Los gastos de propiedades (colección serviciosPagados) también se leen solo mientras se está en Gastos.
 export function verGastos(si) {
   if (si === !!bajaGastos) return;
@@ -506,6 +538,8 @@ export function detenerDatos() {
   bajas = [];
   if (bajaPagos) bajaPagos();
   bajaPagos = null;
+  pagosDeSiempre = [];
+  verMesAnterior(null);
   verMovimientos(null);
   verGastos(false);
   verArreglos(false);

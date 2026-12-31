@@ -6,7 +6,7 @@ import { repartoCargos } from './cargos.js';
 import { nombreCompleto } from './consultas.js';
 import { periodoLabel } from './formato.js';
 import { calcHonorarios } from './negocio.js';
-import { cuentasPara, cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
+import { cuentasPara, cuentasVisibles, esAdmin, motivoNoAnular, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_CUENTA = [['banco', 'Banco'], ['billetera', 'Billetera'], ['efectivo', 'Efectivo']];
 export const MONEDAS = [['ARS', 'Pesos'], ['USD', 'Dólares']];
@@ -333,4 +333,11 @@ export function anulables(movimiento, movimientos, cuentas, usuario, ahora) {
   const permitido = (m) => (esAdmin(usuario) || m.id === idMitad(m)) && puedeAnularLoCargado(usuario, m, ahora) && cuentasPara(cuentas, usuario, m.tipo).some((c) => c.id === m.cuentaId);
   if (par.length !== 2 || !par.every(permitido)) return null;
   return par.slice().sort((a, b) => (a.tipo === b.tipo ? 0 : a.tipo === 'egreso' ? -1 : 1)).map((m) => m.id);
+}
+// Por qué no se puede anular desde Caja y bancos una transferencia o un retiro; null si se puede o si no se anula desde acá.
+export function motivoNoAnulable(movimiento, movimientos, cuentas, usuario, ahora) {
+  const tipo = movimiento.origen?.tipo;
+  if (movimiento.anulado || !['transferencia', 'retiroHonorarios'].includes(tipo) || anulables(movimiento, movimientos, cuentas, usuario, ahora)) return null;
+  if (esAdmin(usuario)) return 'Falta la otra parte de esta transferencia: no se puede anular desde acá.';
+  return (tipo === 'transferencia' && motivoNoAnular(usuario, movimiento, null, ahora)) || (tipo === 'transferencia' ? 'Esta transferencia la anula el administrador.' : 'Los retiros los anula el administrador.');
 }

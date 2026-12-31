@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   actualizar: vi.fn(),
   guardar: vi.fn(),
   nuevoId: vi.fn(() => 'nuevo-id'),
+  liquidacionesCon: vi.fn(async () => []),
 }));
 
 vi.mock('../../src/services/datos.js', () => ({
@@ -16,6 +17,7 @@ vi.mock('../../src/services/datos.js', () => ({
   actualizar: mocks.actualizar,
   guardar: mocks.guardar,
   nuevoId: mocks.nuevoId,
+  liquidacionesCon: mocks.liquidacionesCon,
 }));
 
 import { importesDelContrato, importesDistintos } from '../../src/domain/consultas.js';
@@ -80,7 +82,7 @@ describe('deshacer cobros sin cuenta de caja', () => {
 
   // la base: el mes, el contrato, los movimientos (con su autor) y los usuarios
   const base = (pago, { autor = EMPLEADO.uid, contrato = CONTRATO, creadoEn = new Date() } = {}) => mocks.leer.mockImplementation(async (col, id) => ({
-    pagos: pago, contratos: contrato, movimientos: { id, creadoPor: autor, creadoEn }, usuarios: { nombre: 'Otra Persona' },
+    pagos: pago, contratos: contrato, movimientos: { id, creadoPor: autor, creadoEn, moneda: 'ARS', reparto: [{ titular: 'prop:o1', monto: 190000 }, { titular: 'honorarios', monto: 10000 }] }, usuarios: { nombre: 'Otra Persona' },
   })[col]);
 
   test('con caja configurada, el empleado no puede deshacer un cobro sin movimiento: la ventana dice quién puede', async () => {

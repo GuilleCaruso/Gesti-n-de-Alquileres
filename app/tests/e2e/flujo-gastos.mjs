@@ -169,6 +169,7 @@ try {
   // ---------- anular ----------
   await ir(emp, '#/gastos');
   await emp.click('#gastosLista [data-accion="anular-gasto"]');
+  await emp.waitForSelector('#modalOverlay.show #confirmarBtn');
   const pregunta = await texto(emp, '.modal-box');
   ok('anular pide confirmación: ' + pregunta, pregunta.includes('¿Anular el gasto') && pregunta.includes('$ 12.000') && !(await base()).serviciosPagados[0].anulado);
   await emp.click('#confirmarBtn');

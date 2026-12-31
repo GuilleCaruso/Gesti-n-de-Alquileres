@@ -1,7 +1,7 @@
 // Caja y bancos: cuentas con su saldo y, al entrar en una, saldo por titular y movimientos del mes.
 // Las ventanas de transferir, retirar honorarios y anular están en caja-operaciones.js.
 import { esc, fdate, money, periodoLabel, totalMonedas } from '../../domain/formato.js';
-import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda, reservado } from '../../domain/caja.js';
+import { anulables, cuentasEnLista, cuentasOrigen, filasTitulares, motivoNoAnulable, movimientosDelMes, saldoCuenta, TIPOS_CUENTA, totalesPorMoneda, reservado } from '../../domain/caja.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
 import { verMovimientos } from '../../services/datos.js';
@@ -12,7 +12,7 @@ import { acciones as accionesOperaciones, nombreTitular } from './caja-operacion
 import { adelantosDe, sinAdelantosLeidos, tablaAdelantos } from './adelantos.js';
 import { textoPorAprobar } from './familia.js';
 import { acciones as accionesResumen, tarjetaResumen } from './caja-resumen.js';
-import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, porQueNo, vacia } from '../piezas.js';
 
 export const acciones = { ...accionesOperaciones, ...accionesResumen };
 
@@ -108,7 +108,7 @@ function detalle(d, perfil, c, periodo, pedido) {
       <td class="tnum">${fdate(m.fecha)}</td>
       <td>${linkMovimiento(d, m, perfil, textoMovimiento(d, perfil, m))}${m.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}</td>
       <td class="num${m.anulado ? ' anulado' : ''}">${monto(filtro ? parte(m, filtro) : m.tipo === 'egreso' ? -m.monto : m.monto, c.moneda)}</td>
-      <td class="row-actions">${anulables(m, d.movimientos, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-movimiento" data-id="${esc(m.id)}">Anular</button>` : ''}</td>
+      <td class="row-actions">${anulables(m, d.movimientos, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-movimiento" data-id="${esc(m.id)}">Anular</button>` : porQueNo(motivoNoAnulable(m, d.movimientos, d.cuentas, perfil))}</td>
     </tr>`;
   return `
     ${botonVolver(d, '/caja')}

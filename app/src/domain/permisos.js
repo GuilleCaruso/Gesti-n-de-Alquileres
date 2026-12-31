@@ -24,6 +24,8 @@ export function motivoNoAnular(usuario, cargado, nombre, ahora) {
   return cargadoHoy(cargado.creadoEn, ahora) ? `${quien}: lo puede anular esa persona (hoy) o el administrador.` : `${quien}: lo anula el administrador.`;
 }
 
+export const DE_CUENTA_RESERVADA = 'Salió de una cuenta que maneja solo el administrador: lo anula él.';
+
 // El empleado no ve la caja grande (cuentas soloAdmin).
 export const cuentasVisibles = (cuentas, usuario) => cuentas.filter((c) => esAdmin(usuario) || !c.soloAdmin);
 

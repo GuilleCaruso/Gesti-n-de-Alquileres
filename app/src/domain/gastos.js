@@ -4,7 +4,7 @@
 import { montoValido, ordenarCuentas } from './caja.js';
 import { contratoVigente, deudaDesde } from './consultas.js';
 import { exacto, isoATexto, nextPeriodo, nombreMoneda } from './formato.js';
-import { cuentasVisibles, esAdmin, puedeAnularLoCargado } from './permisos.js';
+import { cuentasVisibles, DE_CUENTA_RESERVADA, esAdmin, motivoNoAnular, puedeAnularLoCargado } from './permisos.js';
 
 export const TIPOS_GASTO = ['Luz', 'Gas', 'Agua', 'Municipal', 'Inmobiliario', 'Expensas', 'Otro'];
 // valor del filtro por propietario para los gastos de propiedades que no tienen uno
@@ -95,6 +95,9 @@ export function totalGastos(gastos) {
 // Los mismos permisos de firestore.rules. Una cuenta que el empleado no ve no está entre las suyas.
 export const puedeAnularGasto = (gasto, cuentas, usuario, ahora) => !gasto.anulado
   && (esAdmin(usuario) || (puedeAnularLoCargado(usuario, gasto, ahora) && cuentasVisibles(cuentas, usuario).some((c) => c.id === gasto.cuentaId)));
+// Por qué no puede, para mostrarlo donde iría el botón; null si puede o ya está anulado.
+export const motivoNoAnularGasto = (gasto, cuentas, usuario, ahora) => (gasto.anulado || puedeAnularGasto(gasto, cuentas, usuario, ahora) ? null
+  : motivoNoAnular(usuario, gasto, null, ahora) || DE_CUENTA_RESERVADA);
 
 // ---------- servicios de complejo ----------
 // Un pago repartido entre propiedades de un mismo propietario: un gasto por propiedad, unidos por `grupoComplejo`.

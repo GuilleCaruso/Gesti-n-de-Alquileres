@@ -41,7 +41,7 @@ try {
   const ficha = await cuandoSeVea(() => pg.locator('#view').innerText(), (t) => !t.includes('Contrato vencido'));
   ok('la ficha deja de decir "Contrato vencido"', !ficha.includes('Contrato vencido') && ficha.includes('31/10/2028'));
   const linea = pg.locator('#view tr:has-text("Renovación")');
-  ok('la renovación queda en el historial, sin nota ni deshacer', (await linea.count()) === 1 && (await linea.locator('button').count()) === 0);
+  ok('la renovación queda en el historial, sin nota y con Deshacer', (await linea.count()) === 1 && (await linea.locator('button').allInnerTexts()).join() === 'Deshacer');
 
   // ---------- el Deshacer del aviso vuelve todo como estaba ----------
   await pg.click('#toastUndo');

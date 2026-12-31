@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 31/12/2026 – [Deshacer: avisar, explicar, renovaciones y meses viejos](docs/notas/2026-12-31-deshacer-motivos.md)
 - 31/12/2026 – [Deshacer cobros](docs/notas/2026-12-31-deshacer-cobros.md)
 - 29/12/2026 – [Página /resumen, de solo lectura](docs/notas/2026-12-29-pagina-resumen.md)
 - 29/12/2026 – [Cuentas corrientes con la caja grande](docs/notas/2026-12-29-cuenta-corriente-caja-grande.md)

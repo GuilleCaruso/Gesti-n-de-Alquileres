@@ -8,7 +8,7 @@ import { montoValido } from './caja.js';
 import { cobrosDelMes, deudas, idPago, saldoCobro } from './consultas.js';
 import { exacto, periodoLabel } from './formato.js';
 import { cuentasDeGasto, validarFecha } from './gastos.js';
-import { esAdmin, puedeAnularLoCargado } from './permisos.js';
+import { esAdmin, motivoNoAnular, puedeAnularLoCargado } from './permisos.js';
 import { DIA_POR_DEFECTO, diaValido, parejo } from './servicios.js';
 
 export const TIPOS_FAMILIAR = [['dueno', 'Dueño'], ['corriente', 'Cuenta corriente']];
@@ -247,6 +247,12 @@ export const puedeCancelar = (r, usuario) => r.estado === 'pendiente' && r.cread
 // Los mismos permisos de firestore.rules. Lo importado se deshace entero.
 export const puedeAnularRenglon = (r, usuario, ahora) => !r.importado && !r.anulado && (!r.estado || r.estado === 'aprobado')
   && (esAdmin(usuario) || (!r.resuelto && puedeAnularLoCargado(usuario, r, ahora)));
+// Por qué no puede, para mostrarlo donde iría el botón; null si puede, o si no hay nada para anular (anulado o un pedido sin aprobar).
+export function motivoNoAnularRenglon(r, usuario, ahora) {
+  if (r.anulado || (r.estado && r.estado !== 'aprobado') || puedeAnularRenglon(r, usuario, ahora)) return null;
+  if (r.importado) return 'Vino de la planilla: el administrador deshace la importación entera.';
+  return motivoNoAnular(usuario, r, null, ahora) || 'Lo aprobó el administrador: lo anula él.';
+}
 // "Solo informativo" ↔ deuda: solo lo que no movió la caja.
 export function conversionDe(r, usuario) {
   if (!esAdmin(usuario) || r.anulado) return null;
