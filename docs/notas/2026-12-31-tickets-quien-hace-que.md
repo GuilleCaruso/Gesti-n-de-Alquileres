@@ -12,7 +12,9 @@ Tercera y última parte del pedido de Mariano, después de [los tickets](2026-12
 - Son cantidades y nada más: sin totales, sin puntajes, y las personas van por nombre, para que no se lea como un ranking.
 - Entrando por una ficha, el empleado no ve "Mi día" sino todo lo de esa ficha. Sigue sin ver lo reservado: la base no se lo da.
 - El Excel usa las columnas de la hoja "Tickets" de la copia y suma "Deshecho por": el ticket que lo deshizo puede quedar afuera del filtro.
-- "Quién hace qué" lee los tickets del mes elegido al entrar, no antes. No hay reglas ni índices nuevos.
+- "Quién hace qué" lee los tickets del mes elegido al entrar, no antes. No hay reglas nuevas. Dos índices nuevos, para "Ver tickets" de una
+  propiedad y de una persona como empleado (el del contrato va con el cierre del día). Sumar ahí persona, tipo o plata depende de que la base combine
+  índices, como documenta Firebase: no se probó contra una base real (pendiente 119).
 
 ## Pruebas
 `tickets-lista` (dominio) y `flujo-tickets` (e2e) suman lo nuevo. No cambia ninguna prueba que ya estaba.
