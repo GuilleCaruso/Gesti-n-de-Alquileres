@@ -1,6 +1,6 @@
 // Cierre del día: qué dice el resumen, qué carpetas hay que volver a imprimir y qué dice cada hoja.
 import { describe, expect, test } from 'vitest';
-import { carpetasPendientes, datosHoja, faltaLaFinal, pisoDeLectura, textoDelTicket, ultimoMomento } from '../../src/domain/hoja-carpeta.js';
+import { carpetasPendientes, datosHoja, faltaLaFinal, hastaDe, pisoDeLectura, textoDelTicket, ultimoMomento } from '../../src/domain/hoja-carpeta.js';
 import { efectivo, porCarpeta, totalesDelDia } from '../../src/domain/resumen-dia.js';
 import { repartir } from '../../src/domain/paginas.js';
 import { unirDeshechos } from '../../src/domain/tickets.js';
@@ -59,6 +59,15 @@ describe('qué carpetas hay que imprimir (ejemplo E)', () => {
     expect(pisoDeLectura([], [])).toBe(null);
     expect(ultimoMomento(todos)).toBe(hoy.en);
   });
+  test('la marca nunca vuelve atrás', () => {
+    const [viejo, medio, nuevo] = ['2026-12-20', '2026-12-30', '2027-01-02'].map((d) => en(`${d}T10:00:00-03:00`));
+    // el administrador imprime en enero por uno reservado de diciembre, y no hay tickets de este año
+    expect(hastaDe([], [t({ en: medio, soloAdmin: true })], { hasta: viejo })).toBe(medio);
+    // la empleada imprime después que el administrador y no ve su último ticket
+    expect(hastaDe([t({ en: viejo })], null, { hasta: medio })).toBe(medio);
+    expect(hastaDe([t({ en: nuevo })], [], { hasta: medio })).toBe(nuevo);
+    expect(hastaDe([], null, undefined)).toBe(null);
+  });
   test('la hoja final del año anterior se ofrece en la primera impresión del año', () => {
     expect(faltaLaFinal({ en: en('2026-12-31T22:30:00-03:00') }, [], '2027-01-04')).toBe(true);
     expect(faltaLaFinal({ en: en('2027-01-02T10:00:00-03:00') }, [], '2027-01-04')).toBe(false);
@@ -86,6 +95,14 @@ describe('la hoja', () => {
       { mes: 'Noviembre 2026', total: '$ 400.000', recibido: '$ 150.000', fecha: '05/11/2026, 20/11/2026', falta: '$ 250.000' },
       { mes: 'Diciembre 2026', total: '$ 400.000', recibido: '—', fecha: '—', falta: '$ 400.000' },
     ]);
+  });
+  test('de un contrato finalizado, también las boletas que quedaron debiendo', () => {
+    const boleta = (extra) => ({ contractId: 'c1', concepto: 'Agua', monto: 12000, moneda: 'ARS', periodoDesde: '2026-10', ...extra });
+    const finalizado = { ...contratos[0], estado: 'Finalizado', finalizadoEl: '2026-10-31' };
+    const debe = (boletas, pagos = base.pagos.slice(0, 1)) => de(datosHoja(finalizado, { ...base, pagos, boletas, tickets: [], deshechos: new Map(), marca: undefined }), 'Debe');
+    expect(debe([])).toBe('Nada vencido');
+    expect(debe([boleta(), boleta({ pagada: {} }), boleta({ anulada: {} }), boleta({ concepto: 'Otro', monto: 50, moneda: 'USD' })])).toBe('Boletas y otras deudas: $ 12.000 + US$ 50 (Agua Octubre 2026, Otro Octubre 2026)');
+    expect(debe([boleta()], [])).toBe('$ 400.000 (octubre 2026) · Boletas y otras deudas: $ 12.000 (Agua Octubre 2026)');
   });
   test('qué pasó: del más nuevo al más viejo, lo nuevo marcado y lo deshecho con quién y cuándo', () => {
     expect(armar().hechos.map((h) => [h.ticket.id, h.nuevo, h.deshecho])).toEqual([['deshizo', true, ''], ['viejo', false, 'Deshecho el 16/12/2026 10:00 por Laura']]);

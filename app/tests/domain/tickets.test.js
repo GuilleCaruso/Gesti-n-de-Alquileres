@@ -95,6 +95,11 @@ describe('solo del administrador', () => {
     expect(armar(accion, escrituras, { perfil: admin, ...opciones }).soloAdmin).toBe(esperado);
   });
   test('el mínimo queda reservado', () => { expect(ticketMinimo({ accion: 'cobro', perfil: laura }).soloAdmin).toBe(true); });
+  test('el mínimo dice de qué carpeta es', () => {
+    const de = (...rutas) => ticketMinimo({ accion: 'cobro', perfil: laura, escrituras: rutas.map((ruta) => ({ ruta })) }).contratos;
+    expect(de('pagos/c_1_2026-11', 'movimientos/m', 'contratos/c_1', 'pagos/c2_2026-12')).toEqual(['c_1', 'c2']);
+    expect(de('personas/p')).toEqual([]);
+  });
 });
 
 describe('nunca frena un guardado por tamaño', () => {

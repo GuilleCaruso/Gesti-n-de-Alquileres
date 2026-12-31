@@ -1,5 +1,6 @@
 // La hoja de cada carpeta: cómo está hoy, los meses del año y qué pasó. Reemplaza a la que estaba: muestra todo.
 // No lleva nada reservado al administrador, la imprima quien la imprima: la carpeta la abre cualquiera de la oficina.
+import { boletaPendiente, etiquetaBoleta, totalesBoletas } from './boletas-finalizados.js';
 import { textoAumento } from './caratula.js';
 import { alquilerVigente, cobrosDeFicha, compararNumero, deudas, nombreCompleto } from './consultas.js';
 import { depositoCobrado, movimientosDeposito } from './firma.js';
@@ -26,7 +27,9 @@ export function carpetasPendientes(tickets, marcas, contratos) {
   return contratos.filter((c) => porContrato.has(c.id)).map((contrato) => ({ contrato, tickets: porContrato.get(contrato.id) })).sort((a, b) => compararNumero(a.contrato.numero, b.contrato.numero));
 }
 
-// Hasta qué ticket tiene la hoja que se está por imprimir.
+// Hasta qué ticket tiene la hoja que se está por imprimir. Nunca antes que la anterior: quien imprime puede no ver el último
+// (uno reservado, o uno del año pasado), y lo ya impreso volvería a salir como nuevo.
+export const hastaDe = (tickets, nuevos, marca) => ultimoMomento([...tickets, ...(nuevos || []), ...(marca?.hasta ? [{ en: marca.hasta }] : [])]);
 export const ultimoMomento = (tickets) => tickets.reduce((u, t) => (t.en && (!u || momento(t.en) > momento(u)) ? t.en : u), null);
 
 // Hasta dónde ya no hace falta volver a leer: el ticket más viejo de lo que quedó sin imprimir o, si no quedó nada, lo último leído.
@@ -49,12 +52,14 @@ export function textoDelTicket(t) {
   return texto.length > LARGO ? `${[...texto].slice(0, LARGO).join('')}… (sigue en el ticket ${t.id})` : texto;
 }
 
-export function datosHoja(contrato, { personas, propiedades, pagos, cargos, cobrosFirma, arreglosAbiertos, tickets, deshechos, marca, anio, hoy }) {
+export function datosHoja(contrato, { personas, propiedades, pagos, cargos, cobrosFirma, arreglosAbiertos, boletas = [], tickets, deshechos, marca, anio, hoy }) {
   const c = contrato;
   const persona = (id) => { const p = personas.find((x) => x.id === id); return p ? nombreCompleto(p) : ''; };
   const pr = propiedades.find((x) => x.id === c.propertyId) || {};
   const alquiler = alquilerVigente(c, hoy);
   const debe = deudas([c], pagos, hoy, cargos)[0];
+  // de uno finalizado, también lo que muestra "Ya se fueron" en Deudores: boletas y otras deudas anotadas, aparte del alquiler
+  const boletasDebe = boletas.filter((b) => b.contractId === c.id && boletaPendiente(b));
   const cobrado = depositoCobrado(movimientosDeposito(c.id, cobrosFirma), () => false).monto;
   const arreglos = arreglosAbiertos.filter((a) => a.propertyId === c.propertyId && !a.anulado);
   const deposito = c.deposito ? money(c.deposito, c.moneda) : '';
@@ -66,7 +71,8 @@ export function datosHoja(contrato, { personas, propiedades, pagos, cargos, cobr
       ['Alquiler', money(alquiler.monto, c.moneda) + (alquiler.proximo ? ` (desde el ${fdate(alquiler.proximo.fecha)}: ${money(alquiler.proximo.monto, c.moneda)})` : '')],
       ['Próximo aumento', sinAumento(c) ? 'Sin aumento' : c.estado !== 'Activo' ? '—' : `${c.proxAct ? fdate(c.proxAct) : 'Sin fecha'} · ${textoAumento(c).toLowerCase().replace('icl', 'ICL').replace('ipc', 'IPC')}`],
       ['Fin del contrato', lista([c.fin ? fdate(c.fin) : '—', c.estado !== 'Activo' && `${c.estado}${c.finalizadoEl ? ` el ${fdate(c.finalizadoEl)}` : ''}`])],
-      ['Debe', debe ? `${exacto(debe.saldo, debe.moneda)} (${debe.items.map((i) => periodoLabel(i.periodo).toLowerCase()).join(', ')})` : 'Nada vencido'],
+      ['Debe', lista([debe && `${exacto(debe.saldo, debe.moneda)} (${debe.items.map((i) => periodoLabel(i.periodo).toLowerCase()).join(', ')})`,
+        boletasDebe.length && `Boletas y otras deudas: ${totalesBoletas(boletasDebe).texto} (${boletasDebe.map((b) => etiquetaBoleta(b).replace(' · ', ' ')).join(', ')})`]) || 'Nada vencido'],
       ['Depósito', cobrado ? `${exacto(cobrado, c.moneda)} cobrado al firmar` : deposito || '—'],
       ['Arreglos abiertos', arreglos.length ? arreglos.map((a) => `${a.descripcion} (${a.etapa.toLowerCase()})`).join('; ') : 'Ninguno'],
     ],

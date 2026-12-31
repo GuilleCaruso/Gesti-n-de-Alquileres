@@ -3,12 +3,13 @@
 import { importesDe, textoSobre } from '../../domain/tickets-lista.js';
 import { nombreCompleto } from '../../domain/consultas.js';
 import { esc, exacto, isoATexto } from '../../domain/formato.js';
-import { carpetasPendientes, datosHoja, faltaLaFinal, pisoDeLectura, textoDelTicket, ultimoMomento } from '../../domain/hoja-carpeta.js';
+import { carpetasPendientes, datosHoja, faltaLaFinal, hastaDe, pisoDeLectura, textoDelTicket } from '../../domain/hoja-carpeta.js';
 import { diaArgentina, fechaHoraArgentina } from '../../domain/hoy.js';
+import { esFinalizado } from '../../domain/boletas-finalizados.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { cuentasEnEfectivo, efectivo, porCarpeta, totalesDelDia } from '../../domain/resumen-dia.js';
 import { unirDeshechos } from '../../domain/tickets.js';
-import { datos } from '../../services/datos.js';
+import { boletasDelServidor, datos } from '../../services/datos.js';
 import { arreglosAbiertosDelServidor, guardarImpresas, leerMarcas, movimientosDeCuentas, pagosDelContrato, todosLosTickets } from '../../services/hojas.js';
 import { relacionados } from '../../services/tickets.js';
 import { abrirModal, aviso, cerrarModal, docHead, hoyIso, imprimir, intentar } from '../base.js';
@@ -51,7 +52,7 @@ function hojasDelResumen({ dia, tickets, otros, caja, perfil }) {
     totales.length ? { titulo: 'Entró y salió, por cuenta', columnas: '<th>Cuenta</th><th class="num">Entró</th><th class="num">Salió</th><th class="num">Diferencia</th>',
       filas: totales.map((f) => `<tr><td>${esc(f.cuenta)}${f.moneda === 'USD' ? ' (dólares)' : ''}</td>${[f.entro, f.salio, f.diferencia].map((x) => num(exacto(x, f.moneda))).join('')}</tr>`) }
       : { html: '<h3>Entró y salió, por cuenta</h3><div>Ese día no se cargó ningún movimiento de plata.</div>' },
-    { html: `<div>Según lo cargado ese día. Lo que se deshizo está restado.${sinDetalle ? ` <b>${cuantos(sinDetalle, 'ticket movió', 'tickets movieron')} plata y no tiene el importe: revisar.</b>` : ''}</div>` },
+    { html: `<div>Según lo cargado ese día. Lo que se deshizo ese mismo día está restado; lo deshecho después se resta el día en que se deshizo.${sinDetalle ? ` <b>${cuantos(sinDetalle, 'ticket movió', 'tickets movieron')} plata y no tiene el importe: revisar.</b>` : ''}</div>` },
     ...(admin ? [{ html: efectivoHtml(caja, ahora) }] : []),
     ...(tickets.length ? porCarpeta(tickets, datos().contratos).map((g) => ({
       titulo: esc(g.titulo), columnas: '<th class="c-hora">Hora</th><th class="c-quien">Persona</th><th>Qué se hizo</th><th class="c-plata num">Importe</th>',
@@ -70,7 +71,7 @@ function hojasDeCarpeta(carpeta, final) {
   const hoy = hoyIso();
   const anio = Number(hoy.slice(0, 4)) - (final ? 1 : 0);
   const { contrato, tickets, marca: ultima } = carpeta;
-  const x = datosHoja(contrato, { ...d, pagos: final ? carpeta.pagosDeAntes : d.pagos, arreglosAbiertos: carpeta.arreglos, tickets, deshechos: unirDeshechos(tickets).deshechos, marca: ultima, anio, hoy });
+  const x = datosHoja(contrato, { ...d, pagos: final ? carpeta.pagosDeAntes : d.pagos, arreglosAbiertos: carpeta.arreglos, boletas: carpeta.boletas, tickets, deshechos: unirDeshechos(tickets).deshechos, marca: ultima, anio, hoy });
   const deEsteAnio = ultima && (final || diaArgentina(ultima.en).startsWith(String(anio)));
   const cabeza = (n, total) => docHead(final ? `Hoja final de ${anio}` : `Hoja de la carpeta ${anio}`, `Impresa el ${fechaHoraArgentina(new Date())}<br>${deEsteAnio ? `Reemplaza a la del ${fechaHoraArgentina(ultima.en)}` : `Primera hoja de ${anio}`}`)
     + `<div class="hc-carpeta">N° ${esc(x.numero)}${total > 1 ? ` <small>${n} de ${total}</small>` : ''}</div><div><b>${esc(x.direccion)}</b></div>`;
@@ -96,7 +97,8 @@ async function prepararCarpeta(contrato, ultima, nuevos, arreglos) {
   const conAnterior = !nuevos || faltaLaFinal(ultima, nuevos, hoyIso());
   const tickets = await todosLosTickets({ contrato: contrato.id, desde: `${conAnterior ? anio - 1 : anio}-01-01` });
   const final = faltaLaFinal(ultima, tickets, hoyIso());
-  return { contrato, marca: ultima, tickets, arreglos, final, pagosDeAntes: final ? await pagosDelContrato(contrato.id) : [], hasta: ultimoMomento(tickets) };
+  const [pagosDeAntes, boletas] = await Promise.all([final ? pagosDelContrato(contrato.id) : [], esFinalizado(contrato) ? boletasDelServidor(contrato.id) : []]);
+  return { contrato, marca: ultima, tickets, arreglos, final, pagosDeAntes, boletas, hasta: hastaDe(tickets, nuevos, ultima) };
 }
 
 // Una ventana que lee y después muestra; si se la cerró o reemplazó mientras tanto, no hace nada.
@@ -134,6 +136,8 @@ function resumenModal(perfil) {
     try {
       const admin = esAdmin(perfil);
       const tickets = await todosLosTickets({ desde: dia, hasta: dia });
+      // sin las cuentas, el resumen saldría sin el efectivo y sin decirlo
+      if (admin && (!datos().cuentasListas || datos().errorCuentas)) throw new Error('No se leyeron las cuentas');
       const cuentas = admin ? cuentasEnEfectivo(datos().cuentas) : [];
       const [otros, movimientos] = await Promise.all([relacionados(tickets), movimientosDeCuentas(cuentas.map((c) => c.id))]);
       if (pedido !== dia || !boton.isConnected) return;
@@ -144,7 +148,7 @@ function resumenModal(perfil) {
     } catch (e) {
       console.error(e);
       if (pedido !== dia || !boton.isConnected) return;
-      estado.innerHTML = 'No se pudieron leer los tickets. Revisá la conexión. <button class="btn btn-sm" id="ciReintentar">Reintentar</button>';
+      estado.innerHTML = 'No se pudo leer lo que hay que imprimir. Revisá la conexión. <button class="btn btn-sm" id="ciReintentar">Reintentar</button>';
       estado.querySelector('#ciReintentar').onclick = leer;
     }
   };
@@ -154,10 +158,9 @@ function resumenModal(perfil) {
 
 // ---------- paso 2: las hojas ----------
 async function leerPendientes(perfil) {
-  const d = datos();
   const { marcas, piso } = await leerMarcas(perfil);
   const tickets = await todosLosTickets(piso ? { desde: diaArgentina(piso) } : {});
-  return { marcas, tickets, pendientes: carpetasPendientes(tickets, marcas, d.contratos) };
+  return { marcas, tickets };
 }
 const queCarpeta = (c) => {
   const d = datos();
@@ -166,11 +169,13 @@ const queCarpeta = (c) => {
 };
 
 function preguntarHojas(perfil) {
-  ventana('cierreHojas', '¿Imprimir hoja por carpeta?', () => leerPendientes(perfil), (raiz, { marcas, tickets, pendientes }) => {
+  ventana('cierreHojas', '¿Imprimir hoja por carpeta?', () => leerPendientes(perfil), (raiz, { marcas, tickets }) => {
     const cuerpo = raiz.querySelector('.cuerpo');
-    if (!pendientes.length) { cuerpo.innerHTML = '<div id="ciSinCambios">Ninguna carpeta cambió desde su última hoja.</div>'; return; }
+    // primero, que esté todo leído: sin los contratos parecería que ninguna carpeta cambió
     const falta = faltaLeer(datos());
     if (falta) { cuerpo.textContent = falta; return; }
+    const pendientes = carpetasPendientes(tickets, marcas, datos().contratos);
+    if (!pendientes.length) { cuerpo.innerHTML = '<div id="ciSinCambios">Ninguna carpeta cambió desde su última hoja.</div>'; return; }
     cuerpo.innerHTML = `<div class="mb-10" id="ciCarpetas">${cuantos(pendientes.length, 'carpeta tuvo cambios', 'carpetas tuvieron cambios')} desde su última hoja. La hoja nueva reemplaza a la que está en la carpeta.</div>
       <div class="con-tope hc-lista">${pendientes.map(({ contrato: c, tickets: t }) => `<label><input type="checkbox" value="${esc(c.id)}" checked><span>${esc(queCarpeta(c))} <span class="cell-sub">${cuantos(t.length, 'cambio', 'cambios')}</span></span></label>`).join('')}</div><div id="ciFinal"></div>`;
     pie(raiz, `<button class="btn" data-cerrar>No</button><button class="btn btn-primary" id="ciHojas" disabled>Preparando…</button>`);
@@ -205,7 +210,18 @@ function preguntarHojas(perfil) {
 const finalHtml = (n) => (n ? `<label class="fila mt-12"><input type="checkbox" id="ciConFinal" checked><span>Imprimir también la hoja final de ${Number(hoyIso().slice(0, 4)) - 1} (${cuantos(n, 'carpeta', 'carpetas')})</span></label>` : '');
 
 function imprimirCarpetas(perfil, carpetas, conFinal, piso) {
-  imprimir(carpetas.flatMap((x) => [...(conFinal && x.final ? hojasDeCarpeta(x, true) : []), ...hojasDeCarpeta(x, false)]));
+  const hojas = [];
+  for (const x of carpetas) {
+    try {
+      hojas.push(...(conFinal && x.final ? hojasDeCarpeta(x, true) : []), ...hojasDeCarpeta(x, false));
+    } catch (e) {
+      // un dato roto de una no puede dejar a las demás sin imprimir y sin saber por qué
+      console.error('No se pudo armar la hoja de ' + x.contrato.id, e);
+      aviso(`No se pudo armar la hoja de la carpeta N° ${x.contrato.numero || '—'}: revisá sus datos.${carpetas.length > 1 ? ' Sacala de la lista para imprimir las demás.' : ''}`);
+      return;
+    }
+  }
+  imprimir(hojas);
   // la app no sabe si salió bien: sin el "Sí" quedan para la próxima
   const box = abrirModal(`<div id="cierreSalieron"><div class="section-title mb-10">¿Salieron bien las hojas?</div>
     <div class="mb-10">${carpetas.length === 1 ? `Carpeta ${esc(queCarpeta(carpetas[0].contrato))}.` : `${carpetas.length} carpetas.`} Con “No” quedan para imprimir de nuevo.</div>

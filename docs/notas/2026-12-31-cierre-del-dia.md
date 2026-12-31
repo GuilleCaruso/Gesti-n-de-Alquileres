@@ -20,6 +20,7 @@ Segunda parte de [los tickets](2026-12-31-tickets.md).
 ## Decisiones
 - **Deshecho en los totales:** se resta. Un cobro cargado y deshecho el mismo día no entró; si era de otro día, queda en menos.
 - **Los totales son de lo cargado ese día**, no de la fecha del pago, y lo aclaran. Un saldo inicial no cuenta como plata que entró.
+- **"Debe"** de un contrato finalizado suma aparte las boletas y otras deudas anotadas, igual que "Ya se fueron" en Deudores.
 - **El efectivo** suma todas las cuentas de efectivo activas (caja chica + caja grande), una cuenta por moneda. Es el saldo al imprimir, aunque se
   elija otro día, porque lo que se cuenta es la plata de ese momento.
 - **La hoja no detalla nada reservado**, la imprima quien la imprima: la carpeta la abre cualquiera de la oficina. Lo aclara al pie. Los meses sí
@@ -35,6 +36,10 @@ Segunda parte de [los tickets](2026-12-31-tickets.md).
 - La app no sabe si la impresora imprimió: por eso pregunta (pendiente 117).
 - La primera vez que se imprimen hojas entran todas las carpetas con algún ticket. Cada carpeta lee sus tickets del año (pendiente 118).
 
+- Si algo que ve toda la oficina se deshizo con un movimiento reservado, la hoja que imprime el administrador lo muestra deshecho y la del empleado no.
+
 ## Pruebas
 Nuevas: `cierre-dia` (dominio), `hojas` (reglas) y `flujo-cierre-dia` (e2e: ejemplo E, impresión cancelada, día sin tickets, sin conexión, 60 carpetas,
 una de varias hojas, año nuevo y celular). `flujo-impresion` suma dos referencias, `resumen-del-dia` y `hoja-por-carpeta`; las que ya estaban no cambian.
+Cambiada: `flujo-inicio-casos` anotaba la altura de la pantalla antes de hacer clic; con el botón nuevo, el enlace quedaba tapado por la barra de
+arriba y la prueba se corría sola antes de tocarlo. Ahora la anota al hacer clic. La app volvía bien.
