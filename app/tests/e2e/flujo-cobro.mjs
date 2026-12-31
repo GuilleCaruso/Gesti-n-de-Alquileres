@@ -172,6 +172,7 @@ try {
   // ---------- revertir a pendiente y restaurar ----------
   await ir(admin, '#/cobranzas');
   await fila(admin, 'Calle Uno 100').locator('[data-accion="deshacer-cobro"]').click();
+  await admin.click('#confirmarBtn');
   await fila(admin, 'Calle Uno 100').locator('[data-accion="cobrar"]').waitFor();
   uno = await pagoDe('Calle Uno 100');
   ok('revertir a pendiente anula el movimiento, sin borrarlo', uno.pago.estado === 'Pendiente' && uno.movs.length === 1 && uno.movs[0].anulado.motivo === 'Cobro revertido a pendiente');
@@ -184,6 +185,7 @@ try {
   ok('restaurado, el saldo vuelve a estar', (await texto(admin, '#cajaSaldo')).includes('$ 500.000'));
   await ir(admin, '#/cobranzas');
   await fila(admin, 'Calle Uno 100').locator('[data-accion="deshacer-cobro"]').click();
+  await admin.click('#confirmarBtn');
   await fila(admin, 'Calle Uno 100').locator('[data-accion="cobrar"]').waitFor();
   await entrarCuenta(admin, 'Banco A');
   ok('deshacer el cobro: el saldo vuelve a cero', (await texto(admin, '#cajaSaldo')).includes('$ 0') && (await texto(admin, '#cajaMovimientos')).includes('anulado'));
@@ -271,7 +273,8 @@ try {
   await emp.screenshot({ path: SHOTS + '/cobro-empleado.png', fullPage: true });
   await ir(emp, '#/cobranzas');
   await fila(emp, 'Calle Reservada 500').locator('[data-accion="deshacer-cobro"]').click();
-  await emp.waitForSelector('#toast:has-text("administrador")');
+  await emp.waitForSelector('#dcMotivo:has-text("administrador")');
+  await emp.click('#modalOverlay.show [data-cerrar]');
   ok('el empleado no deshace un cobro de la cuenta reservada', (await pagoDe('Calle Reservada 500')).pago.estado === 'Pagado');
   await abrirCobro(emp, 'Calle Fija 700');
   await emp.click('#coOk');
@@ -281,6 +284,7 @@ try {
   await emp.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/cobranzas');
   await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
+  await emp.click('#confirmarBtn');
   await fila(emp, 'Calle Dos 200').locator('[data-accion="cobrar"]').waitFor();
   await entrarCuenta(emp, 'Caja chica de prueba');
   ok('el empleado deshace su cobro y el saldo vuelve', (await texto(emp, '#cajaSaldo')).includes('$ 0'));
@@ -301,7 +305,8 @@ try {
   ok('el administrador sí lo carga, sin movimiento', viejo.pago.cobros.length === 1 && !viejo.pago.cobros[0].movimientoId && viejo.movs.length === antesDe.movs.length);
   await ir(emp, '#/cobranzas');
   await fila(emp, 'Calle Dos 200').locator('[data-accion="deshacer-cobro"]').click();
-  await emp.waitForSelector('#toast:has-text("lo tiene que deshacer el administrador")');
+  await emp.waitForSelector('#dcMotivo:has-text("lo tiene que deshacer el administrador")');
+  await emp.click('#modalOverlay.show [data-cerrar]');
   viejo = await pagoDe('Calle Dos 200');
   ok('el empleado no deshace un cobro sin movimiento con la caja configurada', viejo.pago.cobros.length === 1);
   await ir(admin, '#/cobranzas');
@@ -338,6 +343,8 @@ try {
     ok(`${rol}: el pago número 13 del mes se frena con un aviso`, lleno.pago.cobros.length === 12);
     await ir(pg, '#/cobranzas');
     await fila(pg, direccion).locator('[data-accion="deshacer-cobro"]').click();
+    await pg.check('#dcTodos');
+    await pg.click('#confirmarBtn');
     await pg.waitForSelector('#toast:has-text("Cobro revertido a pendiente")');
     let doce = await cuandoSeVea(() => pagoDe(direccion), (x) => x.pago.cobros.length === 0 && x.movs.length === 12 && x.movs.every((m) => m.anulado));
     ok(`${rol}: revierte los 12 pagos y anula sus 12 movimientos`, doce.pago.estado === 'Pendiente' && doce.pago.cobros.length === 0 && doce.movs.length === 12 && doce.movs.every((m) => m.anulado));

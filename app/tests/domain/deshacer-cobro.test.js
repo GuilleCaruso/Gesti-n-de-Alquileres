@@ -18,36 +18,41 @@ vi.mock('../../src/services/datos.js', () => ({
   nuevoId: mocks.nuevoId,
 }));
 
+import { importesDelContrato, importesDistintos } from '../../src/domain/consultas.js';
+import { alDeshacer, contratoAlDeshacer, loDeAntes } from '../../src/domain/deshacer-cobro.js';
 import { crearCobros } from '../../src/services/cobros.js';
 
 const ADMIN = { uid: 'admin', rol: 'admin', activo: true };
+const CONTRATO = { id: 'c1', numero: '10', tenantId: 't1', ownerId: 'o1', moneda: 'ARS', inicio: '2026-01-01', fin: '2027-12-31', alquilerActual: 300000, historial: [], expensas: { aplica: false, monto: 0 }, serviciosMes: 0 };
 const EMPLEADO = { uid: 'emp', rol: 'empleado', activo: true };
 
 function crearEstado(extra = {}) {
   return {
     personas: [{ id: 't1', nombre: 'Juan', apellido: 'Prueba' }, { id: 'o1', nombre: 'Ana', apellido: 'Ejemplo' }],
-    contratos: [{ id: 'c1', numero: '10', tenantId: 't1', ownerId: 'o1', moneda: 'ARS' }],
+    contratos: [CONTRATO],
     cuentas: [{ id: 'banco', nombre: 'Banco A', moneda: 'ARS', soloAdmin: false }],
     cuentasListas: true,
     caja: { fechaArranque: '2026-12-01' },
     cajaLista: true,
     errorCaja: false,
+    cargosListos: true,
+    cargos: { gastos: [], arreglos: [] },
     ...extra,
   };
 }
 
 function crearEntorno() {
   const avisos = [];
-  const confirmaciones = [];
+  const ventanas = [];
   const aviso = vi.fn((msg) => avisos.push(msg));
-  const confirmar = vi.fn((msg, fn) => confirmaciones.push({ msg, fn }));
+  const ventana = vi.fn((d, vista, alConfirmar) => ventanas.push({ vista, si: (eleccion) => alConfirmar({ opcion: 'ultimo', segun: 'antes', ...eleccion }) }));
   const intentar = vi.fn(async (fn, msgOk) => {
     await fn();
     if (msgOk) aviso(msgOk);
     return true;
   });
-  const { deshacer } = crearCobros({ aviso, intentar, confirmar });
-  return { avisos, confirmaciones, aviso, confirmar, intentar, deshacer };
+  const { deshacer } = crearCobros({ aviso, intentar, ventana });
+  return { avisos, ventanas, aviso, ventana, intentar, deshacer };
 }
 
 beforeEach(() => {
@@ -73,49 +78,69 @@ describe('deshacer cobros sin cuenta de caja', () => {
     cobros: [{ fecha: '2026-12-05', monto: 300000, medio: 'Transferencia', cuentaId: 'banco', movimientoId: 'm1' }],
   };
 
-  test('con caja configurada, el empleado no puede deshacer un cobro sin movimiento y no escribe nada', async () => {
-    const { deshacer, avisos, confirmar } = crearEntorno();
-    mocks.leer.mockResolvedValue(sinCuenta);
-    await deshacer(mocks.estado, EMPLEADO, sinCuenta);
-    expect(mocks.guardarCobro).not.toHaveBeenCalled();
-    expect(confirmar).not.toHaveBeenCalled();
-    expect(avisos.some((m) => /administrador/i.test(m))).toBe(true);
+  // la base: el mes, el contrato, los movimientos (con su autor) y los usuarios
+  const base = (pago, { autor = EMPLEADO.uid, contrato = CONTRATO, creadoEn = new Date() } = {}) => mocks.leer.mockImplementation(async (col, id) => ({
+    pagos: pago, contratos: contrato, movimientos: { id, creadoPor: autor, creadoEn }, usuarios: { nombre: 'Otra Persona' },
+  })[col]);
+
+  test('con caja configurada, el empleado no puede deshacer un cobro sin movimiento: la ventana dice quién puede', async () => {
+    for (const pago of [sinCuenta, mixto]) {
+      const { deshacer, ventanas } = crearEntorno();
+      base(pago);
+      await deshacer(mocks.estado, EMPLEADO, pago);
+      const v = ventanas[0].vista;
+      expect((v.todos || v.ultimo).motivo).toMatch(/administrador/);
+      expect(mocks.guardarCobro).not.toHaveBeenCalled();
+    }
   });
 
-  test('con caja configurada, el empleado tampoco puede deshacer un mes mixto (con y sin movimiento)', async () => {
-    const { deshacer, avisos, confirmar } = crearEntorno();
-    mocks.leer.mockImplementation(async (col, id) => (col === 'pagos' ? mixto : { id, creadoPor: EMPLEADO.uid, creadoEn: new Date() }));
-    await deshacer(mocks.estado, EMPLEADO, mixto);
-    expect(mocks.guardarCobro).not.toHaveBeenCalled();
-    expect(confirmar).not.toHaveBeenCalled();
-    expect(avisos.some((m) => /administrador/i.test(m))).toBe(true);
+  test('el empleado no deshace lo que cargó otro ni lo de otro día, y ve por qué; aunque confirme, no escribe', async () => {
+    const casos = [[{ autor: 'otro' }, /Lo cargó Otra Persona.*administrador/], [{ creadoEn: new Date('2026-01-01T12:00:00Z') }, /otro día.*administrador/]];
+    for (const [extra, texto] of casos) {
+      const { deshacer, ventanas, avisos } = crearEntorno();
+      base(conCuenta, extra);
+      await deshacer(mocks.estado, EMPLEADO, conCuenta);
+      expect(ventanas[0].vista.ultimo.motivo).toMatch(texto);
+      await ventanas[0].si();
+      expect(mocks.guardarCobro).not.toHaveBeenCalled();
+      expect(avisos.some((m) => /administrador/.test(m))).toBe(true);
+    }
   });
 
-  test('con caja configurada, al administrador se le pide confirmación con inquilino, mes e importe', async () => {
-    const { deshacer, confirmaciones } = crearEntorno();
-    mocks.leer.mockResolvedValue(sinCuenta);
-    await deshacer(mocks.estado, ADMIN, sinCuenta);
-    expect(mocks.guardarCobro).not.toHaveBeenCalled();
-    expect(confirmaciones).toHaveLength(1);
-    const { msg, fn } = confirmaciones[0];
-    expect(msg).toContain('Juan Prueba');
-    expect(msg.toLowerCase()).toContain('noviembre 2026');
-    expect(msg).toContain('$ 300.000');
-    await fn();
-    expect(mocks.guardarCobro).toHaveBeenCalledTimes(1);
+  test('lo que entró en una cuenta reservada no se lee ni lo deshace el empleado', async () => {
+    mocks.estado = crearEstado({ cuentas: [] });
+    const { deshacer, ventanas } = crearEntorno();
+    base(conCuenta);
+    await deshacer(mocks.estado, EMPLEADO, conCuenta);
+    expect(ventanas[0].vista.ultimo.motivo).toMatch(/administrador/);
+    expect(mocks.leer).not.toHaveBeenCalledWith('movimientos', 'm1');
   });
 
-  test('con caja configurada, al administrador también se le pide confirmación en un mes mixto y al confirmar anula los movimientos', async () => {
-    const { deshacer, confirmaciones } = crearEntorno();
-    mocks.leer.mockImplementation(async (col, id) => (col === 'pagos' ? mixto : { id, creadoPor: ADMIN.uid, creadoEn: new Date() }));
-    await deshacer(mocks.estado, ADMIN, mixto);
-    expect(mocks.guardarCobro).not.toHaveBeenCalled();
-    expect(confirmaciones).toHaveLength(1);
-    expect(confirmaciones[0].msg).toContain('Juan Prueba');
-    expect(confirmaciones[0].msg.toLowerCase()).toContain('diciembre 2026');
-    expect(confirmaciones[0].msg).toContain('$ 300.000');
-    await confirmaciones[0].fn();
-    expect(mocks.guardarCobro).toHaveBeenCalledWith(expect.objectContaining({ pagoId: mixto.id, anular: ['m1'] }));
+  test('siempre pregunta antes, también con todo en cuentas o sin la caja configurada', async () => {
+    for (const [caja, pago] of [[{ fechaArranque: '2026-12-01' }, conCuenta], [null, sinCuenta]]) {
+      vi.clearAllMocks();
+      mocks.estado = crearEstado({ caja });
+      const { deshacer, ventanas } = crearEntorno();
+      base(pago);
+      await deshacer(mocks.estado, EMPLEADO, pago);
+      expect(mocks.guardarCobro).not.toHaveBeenCalled();
+      expect(ventanas[0].vista.ultimo.motivo).toBe(null);
+      await ventanas[0].si();
+      expect(mocks.guardarCobro).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('en un mes con dos pagos se quita solo el último o todos', async () => {
+    for (const [opcion, queda] of [['ultimo', 1], ['todos', 0]]) {
+      vi.clearAllMocks();
+      const { deshacer, ventanas } = crearEntorno();
+      base(mixto);
+      await deshacer(mocks.estado, ADMIN, mixto);
+      expect(ventanas[0].vista.pagos).toHaveLength(2);
+      await ventanas[0].si({ opcion });
+      expect(mocks.guardarCobro).toHaveBeenCalledTimes(1);
+      expect(mocks.guardarCobro.mock.calls[0][0]).toMatchObject({ pagoId: mixto.id, anular: ['m1'], pago: { estado: queda ? 'Parcial' : 'Pendiente', pagado: queda ? 100000 : 0, cobros: mixto.cobros.slice(0, queda) } });
+    }
   });
 
   test('si todavía no se leyó la configuración de caja (o falló), no deshace y avisa', async () => {
@@ -123,49 +148,102 @@ describe('deshacer cobros sin cuenta de caja', () => {
       mocks.estado = crearEstado(extra);
       for (const usuario of [ADMIN, EMPLEADO]) {
         vi.clearAllMocks();
-        const { deshacer, avisos, confirmar } = crearEntorno();
-        mocks.leer.mockResolvedValue(sinCuenta);
+        const { deshacer, avisos, ventana } = crearEntorno();
+        base(sinCuenta);
         await deshacer(mocks.estado, usuario, sinCuenta);
         expect(mocks.guardarCobro).not.toHaveBeenCalled();
-        expect(confirmar).not.toHaveBeenCalled();
+        expect(ventana).not.toHaveBeenCalled();
         expect(avisos.some((m) => /configuración de caja/i.test(m))).toBe(true);
       }
     }
   });
 
-  test('sin caja configurada, todo sigue igual (sin confirmación, también el empleado)', async () => {
-    mocks.estado = crearEstado({ caja: null, cajaLista: true, errorCaja: false });
-    const { deshacer, confirmar } = crearEntorno();
-    mocks.leer.mockResolvedValue(sinCuenta);
-    await deshacer(mocks.estado, EMPLEADO, sinCuenta);
-    expect(confirmar).not.toHaveBeenCalled();
-    expect(mocks.guardarCobro).toHaveBeenCalledTimes(1);
-  });
-
-  test('con caja configurada y todos los cobros con movimiento, sigue sin pedir confirmación', async () => {
-    const { deshacer, confirmar } = crearEntorno();
-    mocks.leer.mockImplementation(async (col, id) => (col === 'pagos' ? conCuenta : { id, creadoPor: EMPLEADO.uid, creadoEn: new Date() }));
-    await deshacer(mocks.estado, EMPLEADO, conCuenta);
-    expect(confirmar).not.toHaveBeenCalled();
-    expect(mocks.guardarCobro).toHaveBeenCalledWith(expect.objectContaining({ pagoId: conCuenta.id, anular: ['m1'] }));
-  });
-
-  test('si el cobro cambió mientras estaba abierta la confirmación, no revierte y avisa', async () => {
-    const { deshacer, confirmaciones, avisos } = crearEntorno();
+  test('si el cobro o el contrato cambiaron con la ventana abierta, no revierte y avisa', async () => {
     const cambiado = { ...sinCuenta, pagado: 400000, cobros: [...sinCuenta.cobros, { fecha: '2026-11-26', monto: 100000, medio: 'Efectivo' }] };
-    mocks.leer.mockResolvedValue(cambiado);
-    await deshacer(mocks.estado, ADMIN, sinCuenta);
-    expect(confirmaciones).toHaveLength(1);
-    await confirmaciones[0].fn();
-    expect(mocks.guardarCobro).not.toHaveBeenCalled();
-    expect(avisos.some((m) => /cambió el cobro/i.test(m))).toBe(true);
+    const nuevo = { ...sinCuenta, cobros: [{ ...sinCuenta.cobros[0], importeAntes: 300000, expensasAntes: 0, serviciosAntes: 0, contratoAntes: { expensas: { aplica: false, monto: 0 }, serviciosMes: 0 }, contratoDespues: { expensas: { aplica: true, monto: 77 }, serviciosMes: 0 } }] };
+    const con77 = { ...CONTRATO, expensas: { aplica: true, monto: 77 } };
+    for (const [antes, despues] of [[[sinCuenta], [cambiado]], [[nuevo, { contrato: con77 }], [nuevo, { contrato: { ...CONTRATO, expensas: { aplica: true, monto: 88 } } }]]]) {
+      const { deshacer, ventanas, avisos } = crearEntorno();
+      base(...antes);
+      await deshacer(mocks.estado, ADMIN, antes[0]);
+      base(...despues);
+      await ventanas[0].si();
+      expect(mocks.guardarCobro).not.toHaveBeenCalled();
+      expect(avisos.some((m) => /cambió el cobro/i.test(m))).toBe(true);
+    }
   });
 
   test('si el cobro ya no existe en la base, avisa y no escribe nada', async () => {
     const { deshacer, avisos } = crearEntorno();
-    mocks.leer.mockResolvedValue(null);
+    base(null);
     await deshacer(mocks.estado, EMPLEADO, conCuenta);
     expect(mocks.guardarCobro).not.toHaveBeenCalled();
     expect(avisos.some((m) => /ya no está registrado/i.test(m))).toBe(true);
+  });
+});
+
+describe('todo vuelve a como estaba', () => {
+  const HOY = '2026-12-15';
+  const nada = { expensas: { aplica: false, monto: 0 }, serviciosMes: 0 };
+  const con = (monto, serviciosMes = 0) => ({ expensas: { aplica: monto > 0, monto }, serviciosMes });
+  const contrato = { ...CONTRATO, alquilerActual: 495000 };
+  const mes = (extra) => ({ id: 'c1_2026-11', contractId: 'c1', periodo: '2026-11', moneda: 'ARS', importe: 495000, expensas: 0, servicios: 0, ...extra });
+  const cobro = (monto, extra) => ({ fecha: HOY, monto, movimientoId: 'm' + monto, cuentaId: 'banco', ...extra });
+  const antes = (importeAntes, expensasAntes = 0, serviciosAntes = 0) => ({ importeAntes, expensasAntes, serviciosAntes });
+  const cargos = { gastos: [], arreglos: [] };
+
+  test('lo que anota un cobro nuevo', () => {
+    expect(loDeAntes({ importe: 495000, expensas: 0, servicios: 0 }, contrato, con(77000))).toEqual({ ...antes(495000), contratoAntes: nada, contratoDespues: con(77000) });
+    expect(loDeAntes({ importe: 495000, expensas: 0, servicios: 0 }, contrato, null)).toEqual(antes(495000));
+  });
+
+  test('ejemplo B: alquiler y expensas por error, vuelven los del mes y los del contrato', () => {
+    const pago = mes({ importe: 4500000, expensas: 77000, pagado: 4577000, estado: 'Pagado', cobros: [cobro(4577000, { ...antes(495000), contratoAntes: nada, contratoDespues: con(77000) })] });
+    const r = alDeshacer({ pago, contrato: { ...contrato, ...con(77000) }, cargos, queda: 0, hoy: HOY });
+    expect(r.antes).toMatchObject({ debe: 495000, pago: { estado: 'Pendiente', importe: 495000, expensas: 0, servicios: 0, cobros: [] } });
+    expect(r.contrato).toEqual({ cambios: nada, conflicto: false });
+    expect(r.elegir).toBe(false);
+  });
+
+  test('deshacer solo el último devuelve lo que cambió ese pago, no lo del anterior', () => {
+    const uno = cobro(100000, { ...antes(495000), contratoAntes: nada, contratoDespues: con(5000) });
+    const dos = cobro(200000, { ...antes(500000, 5000), contratoAntes: con(5000), contratoDespues: con(9000, 1000) });
+    const pago = mes({ importe: 600000, expensas: 9000, servicios: 1000, pagado: 300000, estado: 'Parcial', cobros: [uno, dos] });
+    const actual = { ...contrato, ...con(9000, 1000) };
+    const ultimo = alDeshacer({ pago, contrato: actual, cargos, queda: 1, hoy: HOY });
+    expect(ultimo.antes).toMatchObject({ debe: 405000, pago: { estado: 'Parcial', pagado: 100000, importe: 500000, expensas: 5000, servicios: 0, cobros: [uno] } });
+    expect(ultimo.contrato.cambios).toEqual(con(5000));
+    const todos = alDeshacer({ pago, contrato: actual, cargos, queda: 0, hoy: HOY });
+    expect(todos.antes).toMatchObject({ debe: 495000, pago: { importe: 495000, expensas: 0 } });
+    expect(todos.contrato.cambios).toEqual(nada);
+  });
+
+  test('si alguien cambió el contrato después, no se pisa', () => {
+    const quitados = [cobro(1, { contratoAntes: nada, contratoDespues: con(77000) })];
+    expect(contratoAlDeshacer(quitados, { ...contrato, ...con(80000) })).toEqual({ cambios: null, conflicto: true });
+    // si ya lo dejaron como estaba, no hay nada que avisar
+    expect(contratoAlDeshacer(quitados, contrato)).toEqual({ cambios: null, conflicto: false });
+  });
+
+  test('un cobro de antes, sin ese dato: si el contrato dice otra cosa, se elige', () => {
+    const pago = mes({ importe: 4500000, expensas: 77000, pagado: 4577000, estado: 'Pagado', cobros: [cobro(4577000)] });
+    const r = alDeshacer({ pago, contrato, cargos, queda: 0, hoy: HOY });
+    expect([r.elegir, r.antes.debe, r.delContrato.debe]).toEqual([true, 4577000, 495000]);
+    const bien = mes({ pagado: 495000, estado: 'Pagado', cobros: [cobro(495000)] });
+    expect(alDeshacer({ pago: bien, contrato, cargos, queda: 0, hoy: HOY }).elegir).toBe(false);
+  });
+
+  test('un mes proporcional se compara con sus días, no con el mes entero', () => {
+    const nuevo = { ...contrato, inicio: '2026-12-17' };
+    const pago = mes({ periodo: '2026-12', importe: 239500, pagado: 239500, estado: 'Pagado', cobros: [cobro(239500)] });
+    expect(importesDelContrato(nuevo, pago, HOY).importe).toBe(239500);
+    expect(alDeshacer({ pago, contrato: nuevo, cargos, queda: 0, hoy: HOY }).elegir).toBe(false);
+  });
+
+  test('importesDistintos: solo meses sin ningún pago que no coinciden con el contrato', () => {
+    const mal = mes({ importe: 4500000, expensas: 77000, pagado: 0, estado: 'Pendiente', cobros: [] });
+    expect(importesDistintos(contrato, mal, HOY)).toEqual({ importe: 495000, expensas: 0, servicios: 0 });
+    expect(importesDistintos(contrato, mes({ pagado: 0, estado: 'Pendiente', cobros: [] }), HOY)).toBe(null);
+    expect(importesDistintos(contrato, { ...mal, pagado: 1, estado: 'Parcial', cobros: [cobro(1)] }, HOY)).toBe(null);
   });
 });

@@ -1,7 +1,7 @@
 // La ventana "Registrar cobro": lee el formulario, lo valida y arma el pago. Guardarlo es cosa de services/cobros.js.
 import { esc, money, nombreMoneda, periodoLabel } from '../../domain/formato.js';
-import { alquilerDelPeriodo, diasProporcionales, tramoProporcional, idPago, nombreCompleto } from '../../domain/consultas.js';
-import { conEstado, montoPagado, sumaCargos } from '../../domain/negocio.js';
+import { alquilerDelPeriodo, diasProporcionales, tramoProporcional, idPago, importesDe, nombreCompleto } from '../../domain/consultas.js';
+import { montoPagado, sumaCargos } from '../../domain/negocio.js';
 import { conCargos, parteDeCargos } from '../../domain/cargos.js';
 import { errorDeMonto, totalesCobro } from '../../domain/cobranzas.js';
 import { cuentasDeCobro, COBRO_DEL_ADMIN, cobroSinCuentaSoloAdmin, pideCuenta } from '../../domain/caja.js';
@@ -9,7 +9,7 @@ import { buscarOperacion, normalizarOperacion, operacionValida } from '../../dom
 import { pagosDeFirmas } from '../../domain/firma.js';
 import { fechaPosteriorAHoy } from '../../domain/permisos.js';
 import { datos, pagosAnteriores } from '../../services/datos.js';
-import { crearCobros } from '../../services/cobros.js';
+import { antesDeRevertir, crearCobros, pendiente } from '../../services/cobros.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, hoyIso, intentar, modalAbierto, numero } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { icon } from '../icons.js';
@@ -24,10 +24,10 @@ export const faltanCargos = (d) => {
   return true;
 };
 
-// Cómo estaba el mes, para deshacer el cobro. Uno vacío que quedó de otra moneda no cuenta.
-export function previoDe(guardado, contrato) {
-  const g = guardado && ((guardado.pagado || 0) > 0 || (guardado.cobros || []).length > 0 || !guardado.moneda || guardado.moneda === (contrato.moneda || 'ARS')) ? guardado : null;
-  return g ? { estado: conEstado(g).estado, pagado: montoPagado(g), fechaPago: g.fechaPago || null, medio: g.medio || null, expensas: g.expensas || 0, servicios: g.servicios || 0, cobros: g.cobros || [], importe: g.importe } : null;
+// Cómo estaba el mes, para deshacer el cobro. Sin nada guardado (o vacío y de otra moneda), lo que mostraba: `mes`.
+export function previoDe(guardado, contrato, mes) {
+  const sirve = guardado && ((guardado.pagado || 0) > 0 || (guardado.cobros || []).length > 0 || !guardado.moneda || guardado.moneda === (contrato.moneda || 'ARS'));
+  return sirve ? antesDeRevertir(guardado) : { ...pendiente(), ...importesDe(mes) };
 }
 
 // Bajo "Alquiler", cuando se escribe otro importe que el del mes (`p.importe`).
@@ -183,7 +183,7 @@ export function cobrarModal(d, perfil, p) {
     const cobros = [...(p.cobros || []), { fecha: fechaPago || hoyIso(), monto, medio: campo('coMedio'), ...(operacion ? { operacion } : {}) }];
     const pagado = montoPagado({ cobros });
     const completo = Math.round(pagado * 100) >= Math.round(nuevoTotal * 100);
-    const prev = previoDe(guardado, c);
+    const prev = previoDe(guardado, c, p);
     const aCargos = parteDeCargos({ monto, base, cargos: aCobrarCargos, pagadoYa, cobros: p.cobros });
     if (aCargos) cobros.at(-1).cargos = aCargos;
     const registro = {

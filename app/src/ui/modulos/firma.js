@@ -11,9 +11,9 @@ import { liquidacionVigente } from '../../domain/propietarios.js';
 import { numeroTexto } from '../../domain/liquidaciones.js';
 import { montoPagado, pagoTotal } from '../../domain/negocio.js';
 import { buscarOperacion, normalizarOperacion } from '../../domain/operacion.js';
-import { puedeAnularLoCargado } from '../../domain/permisos.js';
+import { motivoNoAnular, puedeAnularLoCargado } from '../../domain/permisos.js';
 import { mensajeReciboFirma, nombreArchivoRecibo } from '../../domain/recibo-whatsapp.js';
-import { datos, liquidacionesCon, pagosAnteriores } from '../../services/datos.js';
+import { datos, leer, liquidacionesCon, pagosAnteriores } from '../../services/datos.js';
 import { armarCobroFirma, crearFirmas, leerFirma, listoParaFirma } from '../../services/firma.js';
 import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, INMOBILIARIA, intentar, LOGO, modalAbierto, numero, perfilEnUso } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
@@ -270,14 +270,17 @@ function reciboFirma(d, f) {
 export async function anularFirmaModal(d, perfil, id) {
   const f = d.cobrosFirma.find((x) => x.id === id);
   if (!f || f.anulado) { aviso('Ese cobro ya no está vigente'); return; }
-  if (!puedeAnularLoCargado(perfil, f)) { aviso('Eso se cobró con la firma. Solo el administrador puede anular lo que cargó otra persona o lo de otro día.'); return; }
+  let quien;
+  if (!(await intentar(async () => { quien = f.creadoPor === perfil.uid ? perfil.nombre : (await leer('usuarios', f.creadoPor))?.nombre; }))) return;
+  const motivo = motivoNoAnular(perfil, f, quien);
+  if (motivo) { aviso(`Eso se cobró con la firma, que se anula entera. ${motivo}`); return; }
   const c = d.contratos.find((x) => x.id === f.contractId);
   let liquidada = null;
   // los honorarios de la firma no entran en liquidaciones: se busca por el alquiler y el depósito
   const ids = movimientosDeFirma(f).filter((m) => m.concepto !== 'honorarios').map((m) => m.id);
   if (ids.length && !(await intentar(async () => { liquidada = (await liquidacionesCon(ids)).find(liquidacionVigente) || null; }))) return;
   const partes = CONCEPTOS.filter((k) => totalConcepto(f, k) > 0).map((k) => `${textoConcepto(k, f.periodo).toLowerCase()} ${exacto(totalConcepto(f, k), f.moneda)}`);
-  confirmar(`¿Anular el cobro de la firma del ${fdate(f.fecha)} del contrato N° ${c?.numero || '—'}, por ${exacto(totalFirma(f), f.moneda)} (${partes.join(', ')})? Se deshace entero: sale de la caja${f.periodo ? ', el mes vuelve a quedar sin ese pago' : ''} y vuelve a figurar pendiente. No se borra: queda anulado.${liquidada
+  confirmar(`¿Anular el cobro de la firma del ${fdate(f.fecha)} de ${c ? inquilinosDe(d, c) : '—'} (contrato N° ${c?.numero || '—'}), por ${exacto(totalFirma(f), f.moneda)} (${partes.join(', ')}), en ${[...new Set(f.partes.map((p) => cuentaDe(d, p.cuentaId)))].join(' y ')}${quien ? `, que cargó ${quien}` : ''}? Se deshace entero: sale de la caja${f.periodo ? ', el mes vuelve a quedar sin ese pago' : ''} y vuelve a figurar pendiente. No se borra: queda anulado.${liquidada
     ? ` Ya entró en la liquidación ${numeroTexto(liquidada.numero)} del propietario: esa liquidación no cambia, y lo que se le pasó de más se descuenta en la próxima, como con cualquier alquiler ya liquidado.` : ''}`,
   () => anular(perfil, id, 'Cobro de la firma anulado'));
 }

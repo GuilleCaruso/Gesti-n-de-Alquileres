@@ -225,6 +225,8 @@ try {
   const docs = await pg.locator('#printArea .doc-page').count();
   ok(`recibos del mes: planilla + 2 por hoja (${docs} hojas para 4 alquileres)`, docs === 3 && (await impresiones()) === 3);
   await pg.click('tr:has-text("Güemes 120") [data-accion="deshacer-cobro"]');
+  await pg.check('#dcTodos');
+  await pg.click('#confirmarBtn');
   await pg.waitForSelector('tr:has-text("Güemes 120") [data-accion="cobrar"]');
   ok('deshacer cobro lo vuelve a pendiente', true);
 
