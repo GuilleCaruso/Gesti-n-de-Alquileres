@@ -7,10 +7,10 @@ import { montoValido } from './caja.js';
 import { conCargos } from './cargos.js';
 import { contratoVigente } from './consultas.js';
 import { periodoLabel } from './formato.js';
-import { movimientoPagado, numeroTexto } from './liquidaciones.js';
+import { movimientoPagado, numeroTexto, primeroAnular } from './liquidaciones.js';
 import { cargoAlInquilino, contratoDeLaFecha, cuentasDeGasto, QUIEN_PAGA, SIN_PROPIETARIO, validarFecha } from './gastos.js';
 import { diaArgentina, hoyArgentina } from './hoy.js';
-import { cargadoHoy, cuentasVisibles, esAdmin } from './permisos.js';
+import { cargadoHoy, cuentasVisibles, DE_CUENTA_RESERVADA, esAdmin, motivoNoAnular } from './permisos.js';
 import { liquidacionVigente } from './propietarios.js';
 
 export const ETAPAS = ['Pendiente', 'En curso', 'Arreglado'];
@@ -188,10 +188,20 @@ export const pagadosDelMes = (arreglos, periodo, filtro) => arreglos
   .filter((a) => fechaDePago(a).startsWith(periodo)).filter(filtrar(filtro));
 
 // Los mismos permisos de firestore.rules. El empleado: solo el pago que registró él, el mismo día.
+// los viejos (sin fechaPago) se pagaban al pasar a Arreglado
+const pasoDelPago = (a) => (a.historial || []).findLast((h) => h.etapa === (a.fechaPago ? PAGO : 'Arreglado'));
 const pagadoPorEl = (a, usuario, ahora) => {
-  // los viejos (sin fechaPago) se pagaban al pasar a Arreglado
-  const paso = (a.historial || []).findLast((h) => h.etapa === (a.fechaPago ? PAGO : 'Arreglado'));
+  const paso = pasoDelPago(a);
   return !!paso && paso.por === usuario.uid && cargadoHoy(paso.fecha + 'T12:00:00-03:00', ahora);
 };
 export const anularPagoPermitido = (a, cuentas, usuario, ahora) => pagadoAlTecnico(a) && !a.anulado
   && (esAdmin(usuario) || (pagadoPorEl(a, usuario, ahora) && cuentasVisibles(cuentas, usuario).some((c) => c.id === a.cuentaId)));
+// Por qué no puede, para mostrarlo donde iría el botón; null si puede o no hay un pago vigente.
+export function motivoNoAnularPago(a, { cuentas, usuario, liquidaciones, ahora }) {
+  if (!pagadoAlTecnico(a) || a.anulado) return null;
+  const liquidacion = liquidacionDelPago(a, liquidaciones);
+  if (liquidacion) return primeroAnular(liquidacion, usuario);
+  if (anularPagoPermitido(a, cuentas, usuario, ahora)) return null;
+  const paso = pasoDelPago(a);
+  return motivoNoAnular(usuario, { creadoPor: paso?.por, creadoEn: `${paso?.fecha || '2000-01-01'}T12:00:00-03:00` }, null, ahora) || DE_CUENTA_RESERVADA;
+}

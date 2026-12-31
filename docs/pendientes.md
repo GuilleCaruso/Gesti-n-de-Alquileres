@@ -47,7 +47,6 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 23. Si el flujo de aumentos se actualiza después de creado el caso de un mes, ese mes no sale el del día 25. (13/12)
 24. Mes proporcional: un contrato que termina a mitad de mes y sigue sin que se cargue la nueva fecha de Fin se cobra proporcional ese mes; si al cobrar se escribe otro importe, o después se cambia la fecha de Fin, el recibo muestra el mes entero. (11/12)
 25. Un contrato que empieza después del día de vencimiento figura "Vencido" desde el primer día. (11/12)
-26. En Cobranzas, al retroceder a un mes anterior a los cargados, un mes pagado puede figurar como no cobrado. (10/12)
 28. Si el neto en pesos es a favor y el de dólares en contra, al pagar los pesos la liquidación queda "Pagada" y un arreglo en dólares de ella figura "Liquidado". (05/12)
 29. Si después de emitir se corrige el propietario de un contrato, la reimpresión puede repartir distinto las líneas de cobrado y honorarios (los totales no cambian). (05/12)
 30. Gráfico "Cobrado por mes": solo en pesos, y no muestra un cobro de los últimos 6 meses que corresponda a un mes de hace más de un año. (06/12)
@@ -73,7 +72,6 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 89. Servicios de complejo: hasta 5 propiedades por pago (más, en varios pagos). Es un margen calculado sobre el límite de Firebase de 20 lecturas por lote, `getAfter()` incluido; no se midió en un proyecto real. Reemplaza la prueba manual en caruso-pruebas, por decisión de Mariano. (23/12)
 91. Arreglos: al publicar el cambio del 23/12, una ventana que haya quedado abierta con la versión anterior no puede pagar ni anular un arreglo (la base lo rechaza y no queda nada a medias), y muestra los que están a pagar como si ya estuvieran pagados, hasta que se recargue. No le suma nada al inquilino: sin pagar no tienen mes de cargo. (23/12)
 93. Historial del alquiler: la duración y la salida anticipada usan el día en que se tocó "Finalizar contrato"; y no cuenta las renovaciones de antes de que la app las anotara. (23/12)
-90. Un gasto suelto que ya está en una liquidación se puede anular sin aviso (un pago de complejo, no). (23/12)
 111. Página `/resumen/`: cada búsqueda completa gasta cerca de 4.000 lecturas del cupo diario, con unos 200 contratos y un año cargado; por eso no se repite antes de media hora. Si la usan varias personas, conviene mirar el consumo en la consola. (29/12)
 
 ## Casos raros, datos viejos y crecimiento
@@ -117,7 +115,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 80. Código que se podría sacar más adelante, y qué habría que verificar antes: `noLiquida`, `periodoDescuento` y `cambiaronResponsables` (solo las usan pruebas: hay que sacar esas pruebas); "Actualizar al día 25" (que el flujo de la base real ya se haya actualizado); la colección `serviciosPagados` (renombrarla es migrar datos); la regla de lectura de `deudasServicios` (que la colección esté vacía, y cambiar la prueba de reglas); los HTML de la raíz (que Guillermo ya no los quiera de referencia). (13/12)
 81. Renovación: si antes de renovar ya había un aumento cargado con fecha posterior al fin viejo, los meses entre la renovación y ese aumento quedan con el alquiler anterior (el formulario lo avisa). Y si queda un aumento sin aplicar con fecha anterior al fin, conviene aplicarlo antes de renovar: aplicado después, se calcula sobre el alquiler nuevo. (13/12)
 82. Renovación de un contrato que terminaba a mitad de mes: ese mes entero toma el alquiler nuevo. (13/12)
-83. Renovación mal cargada: el alquiler se corrige editando el contrato (vale desde la renovación), pero la línea "Renovación" no se puede sacar; los aumentos anteriores a ella tampoco se pueden deshacer desde la app. Correr el fin de un contrato que vence dentro de 60 días cuenta como renovación aunque sea para corregir la fecha (tiene Deshacer en el aviso). (13/12)
+83. Renovación mal cargada: el administrador deshace la última desde el historial del contrato, si después no se cargó otra cosa ni se cobraron meses renovados. Los aumentos anteriores a una renovación no se pueden deshacer sin deshacerla primero. En una renovación de antes del 31/12/2026 la próxima actualización de entonces no se sabe: queda la de ahora y se corrige en Editar contrato. Correr el fin de un contrato que vence dentro de 60 días cuenta como renovación aunque sea para corregir la fecha. (13/12, 31/12)
 84. Por fuera de la app, un empleado puede cerrar cualquier caso de Carmencita que no sea solo del administrador, también el aviso de un adelanto (la tarea del administrador sigue pendiente). (14/12)
 85. Una liquidación en pesos que redondea a $ 0, con la plata del propietario en varias cuentas, deja un cruce de menos de $ 1.000 entre cuentas hasta el próximo pago, y puede mostrar en una cuenta más honorarios retirables de los que tiene. (16/12)
 87. Propietarios, vista del empleado: si una liquidación del mes incluye movimientos de cuentas solo del administrador, "Pagados con faltantes" y "Pagado" le quedan en "Cargando…". (19/12)
@@ -130,7 +128,8 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 107. Cobro de la firma: el emulador no mide cuántas lecturas hacen las reglas. Contadas a mano, la escritura más grande (dos cuentas, tres conceptos) usa 9 de 10 y todo el lote unas 15 de 20. Confirmar el primer cobro real en dos cuentas. (29/12)
 108. Cobro de la firma: la app no programa la devolución del depósito al terminar el contrato; solo avisa quién lo tiene. (29/12)
 112. Deshacer cobros: en los de antes del 31/12/2026 (o cobrados con una ventana abierta desde antes, hasta recargarla) no se sabe qué importes ni qué expensas del contrato había. La ventana ofrece el importe del contrato; si las expensas se cargaron por error, se corrigen en Editar contrato. (31/12)
-113. Deshacer cobros: quitar 6 pagos de una vez devolviendo además las expensas del contrato usa, contado a mano, 20 de las 20 lecturas de reglas por lote. Si la base real lo rechazara no cambia nada: se deshace de a un pago. (31/12)
+113. Deshacer cobros: quitar 6 pagos de una vez devolviendo además las expensas del contrato usa, contado a mano, 20 de las 20 lecturas de reglas por lote. La cuenta es para el administrador; para el empleado da más, y ya era así antes. Si la base real lo rechazara no cambia nada: se deshace de a un pago. (31/12)
+114. Al anular un gasto o deshacer un cobro ya liquidado, la ventana dice cuánto cambia el saldo del propietario, pero no cuánto le queda en total: eso está en su ficha. (31/12)
 
 ## Para volver atrás una versión
 

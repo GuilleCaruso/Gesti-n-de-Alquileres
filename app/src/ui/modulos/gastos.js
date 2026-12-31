@@ -1,20 +1,21 @@
 // Gastos de propiedades (los paga el propietario o se le cargan al inquilino): alta, historial por mes y anular.
 // El gasto y su movimiento de caja se guardan y se anulan juntos.
 import { esc, exacto, fdate, isoATexto, periodoLabel } from '../../domain/formato.js';
-import { agruparGastos, armarGasto, armarGastosComplejo, cuentasDeGasto, detalleDelGrupo, faltaRepartir, gastosDelMes, mesesParaCargo, partesIguales, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, textoFalta, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
+import { agruparGastos, armarGasto, armarGastosComplejo, cuentasDeGasto, detalleDelGrupo, faltaRepartir, gastosDelMes, mesesParaCargo, motivoNoAnularGasto, partesIguales, puedeAnularGasto, QUIEN_PAGA, SIN_PROPIETARIO, textoFalta, TIPOS_GASTO, totalGastos } from '../../domain/gastos.js';
 import { cuentaDeSuBanco, gastoDesdeSuBanco } from '../../domain/familia.js';
 import { mesConCobros } from '../../domain/cargos.js';
 import { mismoServicio } from '../../domain/servicios.js';
 import { compararTexto, contratoVigente, idPago, nombreCompleto } from '../../domain/consultas.js';
 import { cuentasVisibles, esAdmin } from '../../domain/permisos.js';
+import { avisoYaLiquidado, primeroAnular } from '../../domain/liquidaciones.js';
 import { liquidacionVigente, propiedadesDe } from '../../domain/propietarios.js';
 import { anularGasto, anularGastos, datos, guardarGasto, guardarGastos, leerDelServidor, liquidacionesCon, nuevoId, verGastos } from '../../services/datos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, periodoActual } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, numero, perfilEnUso, periodoActual } from '../base.js';
 import { comboPersona, comboPropiedad, fecha, inputFecha } from '../campos.js';
 import { rutaCobros, rutaCuentaCorriente } from '../../domain/rutas.js';
 import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
-import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, porQueNo, vacia } from '../piezas.js';
 
 const vacio = (...que) => vacia('servicios', ...que);
 const cabecera = (botones) => encabezado('Gastos', 'Gastos pagados de las propiedades.', botones);
@@ -54,7 +55,7 @@ function fila(d, perfil, g) {
     <td>${esc(g.tipo)}${g.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}${sub ? `<div class="cell-sub">${sub}</div>` : ''}</td>
     <td>${linkPagadoDesde(d, perfil, g)}</td>
     <td class="num tnum${g.anulado ? ' anulado' : ''}">${exacto(g.monto, g.moneda)}</td>
-    <td class="row-actions">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : ''}</td>
+    <td class="row-actions">${puedeAnularGasto(g, d.cuentas, perfil) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-gasto" data-id="${esc(g.id)}">Anular</button>` : porQueNo(motivoNoAnularGasto(g, d.cuentas, perfil))}</td>
   </tr>`;
 }
 
@@ -72,7 +73,7 @@ function filaComplejo(d, perfil, partes) {
       <details><summary class="cell-sub" style="cursor:pointer;">Ver el detalle</summary>${partes.map((x) => `<div class="cell-sub fila aire separa" data-parte><span>${linkPropiedad(d, x.propertyId, direccion(d, x.propertyId))}</span><span class="tnum">${exacto(x.monto, x.moneda)}</span></div>`).join('')}</details></td>
     <td>${linkPagadoDesde(d, perfil, g)}</td>
     <td class="num tnum${tachado}">${exacto(sumaDe(partes), g.moneda)}</td>
-    <td class="row-actions">${puedeAnularGrupo(d, perfil, todas) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-complejo" data-id="${esc(g.grupoComplejo)}">Anular</button>` : ''}</td>
+    <td class="row-actions">${puedeAnularGrupo(d, perfil, todas) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-complejo" data-id="${esc(g.grupoComplejo)}">Anular</button>` : porQueNo(todas.map((x) => motivoNoAnularGasto(x, d.cuentas, perfil)).find(Boolean))}</td>
   </tr>`;
 }
 const delGrupo = (d, grupo) => (d.gastos || []).filter((g) => g.grupoComplejo === grupo);
@@ -282,7 +283,9 @@ export async function frenadoPorCobros(g, aCargo = g.aCargo) {
 // También desde la cuenta corriente de quien lo pagó con su banco.
 export async function anularGastoSuelto(d, perfil, g) {
   if (!g || !puedeAnularGasto(g, d.cuentas, perfil) || await frenadoPorCobros(g)) return;
-  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? ${g.pagadoPor ? `También se saca de la cuenta corriente de ${nombreCompleto(d.personas.find((x) => x.id === g.pagadoPor)) || 'quien lo pagó'}.` : `La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.`}${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''} Queda registrado como anulado.`,
+  let liquidado;
+  if (!(await intentar(async () => { liquidado = avisoYaLiquidado([{ id: g.movimientoId, tipo: 'egreso', moneda: g.moneda, reparto: [{ titular: 'prop:' + g.ownerId, monto: g.monto }] }], await liquidacionesCon([g.movimientoId]), d.personas); }))) return;
+  confirmar(`¿Anular el gasto de ${g.tipo} de ${exacto(g.monto, g.moneda)} (${direccion(d, g.propertyId)})? ${g.pagadoPor ? `También se saca de la cuenta corriente de ${nombreCompleto(d.personas.find((x) => x.id === g.pagadoPor)) || 'quien lo pagó'}.` : `La plata vuelve a ${nombreCuenta(d, perfil, g.cuentaId)}.`}${g.aCargo === 'inquilino' ? ` Deja de sumarse al alquiler de ${periodoLabel(g.periodoCargo).toLowerCase()}.` : ''}${liquidado ? ` ${liquidado}` : ''} Queda registrado como anulado.`,
     async () => { if (!(await frenadoPorCobros(g))) intentar(() => anularGasto(g, 'Gasto anulado'), 'Gasto anulado'); });
 }
 
@@ -293,7 +296,7 @@ export async function frenadoPorLiquidacion(gastos) {
     console.error(e); aviso('No se pudieron revisar las liquidaciones. Revisá la conexión e intentá de nuevo.'); return true;
   }
   if (!liquidaciones.length) return false;
-  aviso(`No se anuló nada: ya está en la liquidación N° ${liquidaciones.map((l) => String(l.numero).padStart(4, '0')).join(', ')}. Antes hay que anular la liquidación.`);
+  aviso(`No se anuló nada, y el saldo del propietario no cambia. ${liquidaciones.map((l) => primeroAnular(l, perfilEnUso())).join(' ')}`);
   return true;
 }
 

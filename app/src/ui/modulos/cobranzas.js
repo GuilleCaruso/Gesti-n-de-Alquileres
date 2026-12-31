@@ -18,7 +18,7 @@ import { verRecibo, recibosDelMesModal } from './recibo.js';
 import { cobrarModal, faltanCargos } from './cobro-modal.js';
 import { deshacerModal } from './deshacer-modal.js';
 import { anularFirmaModal, firmasPendientesHtml } from './firma.js';
-import { CARGANDO, buscadorLista, elegirMes, encabezado, vacia } from '../piezas.js';
+import { CARGANDO, buscadorLista, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
 
 const { deshacer: deshacerCobro } = crearCobros({ aviso, intentar, ventana: deshacerModal, anularFirma: anularFirmaModal });
 
@@ -69,6 +69,8 @@ export function vista({ d, params }) {
   const PR = (id) => d.propiedades.find((x) => x.id === id) || { direccion: '—', localidad: '' };
   if (!d.cargosListos && !d.errorCargos) return CARGANDO;
   if (esperaPagos(d)) return esperaPagos(d);
+  // un mes viejo se lee recién al entrar: mientras tanto figuraría impago algo pagado
+  if (d.mesSinLeer === periodo) return encabezado('Cobranzas y recibos', elegirMes(periodo)) + (d.errorMes ? noSeLeyo(`No se pudieron leer los cobros de ${periodoLabel(periodo).toLowerCase()}`) : CARGANDO);
   let cobros = cobrosDelMes(d.contratos, d.pagos, periodo, hoy, d.cargos);
   // los totales son del mes entero, antes de filtrar por el buscador
   const { total, cobrado, falta, pagados: nPagados, vencidos: nVencidos } = resumenCobros(cobros, hoy);

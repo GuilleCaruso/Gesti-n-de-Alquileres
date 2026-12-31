@@ -1,7 +1,7 @@
 // Arreglos: Pendiente → En curso → Arreglado (el trabajo está hecho, no mueve plata). El pago al técnico se registra
 // aparte, desde "A pagar": el pago y su movimiento de caja se guardan y se anulan juntos.
 import { esc, exacto, fdate, periodoLabel } from '../../domain/formato.js';
-import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, estadoArreglo, ETAPAS_ABIERTAS, faltaPagar, fechaDePago, liquidacionDelPago, marcarArreglado, motivoDeAnulacion, pagadoAlTecnico, sePuedeAnular, sePuedeBorrar } from '../../domain/arreglos.js';
+import { anularPago, anularPagoPermitido, armarArreglo, armarPago, arregladosDelMes, arreglosAPagar, arreglosPorEtapa, cambiarEtapa, CAMPOS_PAGO, estadoArreglo, ETAPAS_ABIERTAS, faltaPagar, fechaDePago, liquidacionDelPago, marcarArreglado, motivoDeAnulacion, motivoNoAnularPago, pagadoAlTecnico, sePuedeAnular, sePuedeBorrar } from '../../domain/arreglos.js';
 import { contratoVigente } from '../../domain/consultas.js';
 import { cuentasDeGasto, mesesParaCargo, QUIEN_PAGA, SIN_PROPIETARIO } from '../../domain/gastos.js';
 import { esAdmin } from '../../domain/permisos.js';
@@ -12,7 +12,7 @@ import { rutaCobros, rutaLiquidacion } from '../../domain/rutas.js';
 import { linkCuenta, linkPropiedad, linkPropietario, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { direccion, filtro, frenadoPorCobros, frenadoPorLiquidacion, nombreCuenta, propiedadDe, propietario } from './gastos.js';
-import { CARGANDO, elegirMes, encabezado, noSeLeyo, vacia } from '../piezas.js';
+import { CARGANDO, elegirMes, encabezado, noSeLeyo, porQueNo, vacia } from '../piezas.js';
 
 const PESTANAS = [['pendientes', 'Pendientes', 'Pendiente'], ['encurso', 'En curso', 'En curso'], ['arreglados', 'Arreglados', 'Arreglado'], ['apagar', 'A pagar', '']];
 const vacio = (...que) => vacia('arreglos', ...que);
@@ -25,7 +25,7 @@ function botonesDe(d, perfil, a, tab) {
   // el que alguna vez tuvo un pago no se borra: se anula
   const borrar = !esAdmin(perfil) ? '' : sePuedeAnular(a) ? boton('anular-arreglo', a, 'Anular arreglo') : boton('borrar-arreglo', a, 'Borrar');
   if (tab === 'apagar') return boton('pagar-arreglo', a, 'Registrar pago') + boton('editar-arreglo', a, 'Editar') + boton('volver-en-curso', a, 'Volver a En curso') + borrar;
-  if (tab === 'arreglados') return anularPagoPermitido(a, d.cuentas, perfil) && !liquidacionDelPago(a, d.liquidaciones) ? boton('anular-pago-arreglo', a, 'Anular pago') : '';
+  if (tab === 'arreglados') return anularPagoPermitido(a, d.cuentas, perfil) && !liquidacionDelPago(a, d.liquidaciones) ? boton('anular-pago-arreglo', a, 'Anular pago') : porQueNo(motivoNoAnularPago(a, { cuentas: d.cuentas, usuario: perfil, liquidaciones: d.liquidaciones }));
   return (a.etapa === 'Pendiente' ? boton('arreglo-en-curso', a, 'En curso') : '') + boton('arreglo-listo', a, 'Arreglado') + boton('editar-arreglo', a, 'Editar') + borrar;
 }
 

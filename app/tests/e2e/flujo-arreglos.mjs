@@ -287,7 +287,8 @@ try {
   await admin.click('#modalOverlay.show [data-cerrar]');
   await ir(emp, '#/arreglos?t=arreglados');
   await fila(emp, 'Pérdida de gas').locator('.cell-sub a:text-is("En la liquidación N° 0001, pendiente de pago")').waitFor();
-  ok('ya en una liquidación dice en cuál y no ofrece "Anular pago"', (await fila(emp, 'Pérdida de gas').locator('button').count()) === 0
+  ok('ya en una liquidación dice en cuál y no ofrece "Anular pago"', (await fila(emp, 'Pérdida de gas').locator('[data-accion="anular-pago-arreglo"]').count()) === 0
+    && (await fila(emp, 'Pérdida de gas').locator('.por-que-no').getAttribute('data-motivo')).startsWith('Ya está en la liquidación N° 0001')
     && (await fila(emp, 'Vidrio roto').locator('[data-accion="anular-pago-arreglo"]').count()) === 1);
   // el control sigue estando: una pantalla abierta de antes, con el botón todavía a la vista, no anula nada
   await emp.evaluate((id) => {

@@ -298,6 +298,33 @@ export const puedePagar = (l, liquidaciones, usuario) => esAdmin(usuario) && seP
 export const puedeDeshacerPago = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && (l.pagos || []).length > 0;
 export const puedeAnular = (l, liquidaciones, usuario) => esAdmin(usuario) && esUltima(l, liquidaciones) && !(l.pagos || []).length;
 
+// Por qué no se puede anular esta liquidación, para mostrarlo donde iría el botón; null si se puede o ya está anulada.
+export function motivoNoAnularLiquidacion(l, liquidaciones, usuario) {
+  if (!liquidacionVigente(l) || puedeAnular(l, liquidaciones, usuario)) return null;
+  const siguiente = incluidaEn(l, liquidaciones);
+  if (siguiente) return `Está arrastrada por la liquidación ${numeroTexto(siguiente.numero)}: primero ${esAdmin(usuario) ? 'anulá esa' : 'la anula el administrador'}.`;
+  return esAdmin(usuario) ? 'Tiene pagos registrados: primero deshacé el pago.' : 'Las liquidaciones las anula el administrador.';
+}
+
+// ---------- anular algo que ya entró en una liquidación ----------
+export const comoEsta = (l) => ({ Pagada: 'que está pagada', 'Pagada parcial': 'que está pagada en parte' })[l.estado] || 'que todavía no se pagó';
+// Donde se frena: qué hay que hacer primero.
+export const primeroAnular = (l, usuario) => `Ya está en la liquidación ${numeroTexto(l.numero)}, ${comoEsta(l)}: primero ${esAdmin(usuario) ? '' : 'el administrador tiene que '}${
+  [(l.pagos || []).length ? (esAdmin(usuario) ? 'deshacé su pago' : 'deshacer su pago') : '', esAdmin(usuario) ? 'anulá esa' : 'anular esa'].filter(Boolean).join(' y ')}.`;
+// Donde se permite: qué va a pasar. `quitados`: los movimientos que se anulan, { id, tipo, moneda, reparto }. Uno solo puede
+// tener plata de dos propietarios: en cada liquidación cuenta lo del suyo. null si ninguno está en una vigente.
+export function avisoYaLiquidado(quitados, liquidaciones, personas) {
+  const textos = liquidaciones.filter(liquidacionVigente).map((l) => {
+    const suyos = quitados.filter((x) => (l.movimientos || []).includes(x.id));
+    if (!suyos.length) return null;
+    const cambia = suyos.reduce((s, x) => s + (x.tipo === 'egreso' ? 1 : -1) * x.reparto.filter((r) => r.titular === 'prop:' + l.ownerId).reduce((t, r) => t + centavos(r.monto), 0), 0);
+    const saldo = `el saldo de ${nombreCompleto(personas.find((p) => p.id === l.ownerId)) || 'su propietario'}`;
+    return `Ya entró en la liquidación ${numeroTexto(l.numero)}, ${comoEsta(l)}. Esa liquidación no cambia${cambia
+      ? `: ${saldo} ${cambia > 0 ? 'sube' : 'baja'} ${exacto(Math.abs(cambia) / 100, suyos[0].moneda)}, y se ajusta en la próxima` : `, y ${saldo} tampoco`}.`;
+  }).filter(Boolean);
+  return textos.length ? textos.join(' ') : null;
+}
+
 function exigirUltima(l, liquidaciones, usuario, mensaje) {
   if (!esAdmin(usuario)) throw new Error('Los pagos y las anulaciones los hace el administrador');
   if (!liquidacionVigente(l)) throw new Error('La liquidación está anulada');

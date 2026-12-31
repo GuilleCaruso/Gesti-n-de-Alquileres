@@ -1,7 +1,7 @@
 // Contratos: lista, alta/edición (N° interno, garante, honorarios, expensas, aumentos) y ficha.
 import { coincide, primeroLoMejor } from '../../domain/busqueda.js';
-import { esc, fdate, isoATexto, money, periodoLabel } from '../../domain/formato.js';
-import { alquilerVigente, avisoRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
+import { esc, exacto, fdate, isoATexto, money, periodoLabel } from '../../domain/formato.js';
+import { alquilerVigente, avisoRenovacion, deshacerRenovacion, finAntesDeRenovar, mesesRenovadosCobrados, motivoNoDeshacerRenovacion, historialAlEditar, compararNumero, compararTexto, mesDelContrato, textoMesContrato, deudaDesde, selectorDeuda, addMonths, contratosPorVencer, contratoVencido, contratoVigente, diasParaVencer, deshacerUltimoAumento, finPorDefecto, garantesDe, motivoNoCambiarMoneda, nombreCompleto, normalizarGarantes, numeroExacto } from '../../domain/consultas.js';
 import { HONORARIOS_DEFAULT, honorariosLabel, pendienteActualizacion, sinAumento } from '../../domain/negocio.js';
 import { textoPrimerMesFirma } from '../../domain/entrada.js';
 import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/caratula.js';
@@ -24,7 +24,7 @@ import { entregaFichaHtml } from './cierre.js';
 import { firmaFichaHtml } from './firma.js';
 import { botonReactivar, reactivadoTexto } from './reactivar.js';
 import { navegar } from '../historial.js';
-import { buscadorLista, encabezado, vacia } from '../piezas.js';
+import { buscadorLista, encabezado, porQueNo, vacia } from '../piezas.js';
 
 export const TIPOS_AUMENTO = [['ICL', 'ICL'], ['IPC', 'IPC'], ['Fijo', 'Porcentaje fijo'], ['Personalizado', 'Personalizado / acuerdo'], ['SinAumento', 'Sin aumento']];
 export const metodoLabel = (c) => (c.tipoAumento === 'Fijo' ? `Porcentaje fijo (${c.pctFijo}%)` : sinAumento(c) ? 'Sin aumento' : c.tipoAumento);
@@ -142,10 +142,61 @@ export function fichaContratoHtml(d, c) {
     <div class="kv-label mb-8">Historial de aumentos</div>
     ${hist.length ? `<div class="table-wrap"><table><thead><tr><th>Rige desde</th><th class="num">Anterior</th><th class="num">Nuevo</th><th>Índice</th><th></th></tr></thead><tbody>
       ${hist.map((h, i) => `<tr><td class="tnum">${fdate(h.fecha)}</td><td class="num tnum">${money(h.anterior, c.moneda)}</td><td class="num tnum">${money(h.nuevo, c.moneda)}</td><td>${esc(h.indice)}</td>
-        <td class="row-actions">${h.renovacion ? '' : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
+        <td class="row-actions">${h.renovacion ? botonRenovacion(c, h) : `<button class="btn btn-sm" data-accion="nota-historial" data-id="${esc(c.id)}" data-i="${hist.length - 1 - i}">${icon('printer')}Nota</button>${i === 0 ? `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-aumento" data-id="${esc(c.id)}">Deshacer</button>` : ''}`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="page-sub">Todavía no hay aumentos registrados en este contrato.</div>'}
     ${entregaFichaHtml(d, c)}
     ${boletasFichaHtml(d, c)}`;
+}
+
+const botonRenovacion = (c, linea) => {
+  const motivo = motivoNoDeshacerRenovacion(c, linea, perfilEnUso());
+  return motivo ? porQueNo(motivo) : `<button class="btn btn-sm btn-ghost btn-danger" data-accion="deshacer-renovacion" data-id="${esc(c.id)}">Deshacer</button>`;
+};
+
+// Vuelven la fecha de fin, el alquiler y la próxima actualización de antes. Con meses renovados ya cobrados, no se puede.
+async function deshacerRenovacionModal(d, id) {
+  let c;
+  let pagos;
+  // como están ahora en el servidor, también los cobros que no se leen en pantalla
+  const mirar = () => intentar(async () => { const h = await historiasContratosDelServidor([id]); c = h.contratos[0]; pagos = h.pagos; });
+  if (!(await mirar()) || modalAbierto()) return;
+  const linea = c?.historial?.at(-1);
+  const motivo = !linea?.renovacion ? 'Esa renovación ya no está.' : motivoNoDeshacerRenovacion(c, linea, perfilEnUso());
+  if (motivo) { aviso(motivo); return; }
+  const cobrados = (fin) => mesesRenovadosCobrados(c, fin, pagos).map((p) => periodoLabel(p).toLowerCase()).join(', ');
+  const sugerido = finAntesDeRenovar(linea);
+  const quien = `${nombreCompleto(d.personas.find((x) => x.id === c.tenantId))} — contrato N° ${c.numero || '—'}`;
+  const yaCobrados = cobrados(sugerido);
+  if (linea.antes && yaCobrados) {
+    abrirModal(`<div id="ventanaRenovacion"><div class="section-title mb-6">No se puede deshacer la renovación</div><div class="page-sub mb-12">${esc(quien)}</div>
+      <div class="mb-12">Ya hay cobros de meses renovados: <b>${esc(yaCobrados)}</b>. Primero hay que deshacerlos en Cobranzas.</div>
+      <div class="fila al-final"><button class="btn" data-cerrar>Cerrar</button></div></div>`);
+    return;
+  }
+  const alquiler = linea.antes ? linea.antes.alquilerActual : linea.anterior;
+  const box = abrirModal(`<div id="ventanaRenovacion"><div class="section-title mb-6">Deshacer renovación</div><div class="page-sub mb-12">${esc(quien)}</div>
+    <div class="mb-12">El alquiler pasa de ${exacto(c.alquilerActual, c.moneda)} a <b>${exacto(alquiler, c.moneda)}</b>${linea.antes
+    ? `, el fin del contrato de ${fdate(c.fin)} a <b>${fdate(sugerido)}</b> y la próxima actualización de ${fdate(c.proxAct)} a <b>${fdate(linea.antes.proxAct)}</b>.` : `. Hoy termina el ${fdate(c.fin)}.`}</div>
+    ${linea.antes ? '' : `<div class="field"><label for="reFin">¿Cuándo terminaba antes de renovar?</label>${inputFecha('reFin', sugerido)}</div>
+    <div class="cell-sub mb-12">Esta renovación es de antes de que se guardara. La próxima actualización queda como está (${fdate(c.proxAct)}): revisala en Editar contrato.</div>`}
+    ${botonesModal('Deshacer renovación', 'reOk')}</div>`);
+  const ok = box.querySelector('#reOk');
+  ok.onclick = async () => {
+    const fin = linea.antes ? sugerido : fecha('reFin');
+    if (!fin || fin >= c.fin || fin < c.inicio) { aviso('Poné la fecha en que terminaba: después del inicio y antes del fin de ahora'); return; }
+    ok.disabled = true;
+    const visto = JSON.stringify([c.fin, c.alquilerActual, c.proxAct, c.historial]);
+    const leido = await mirar();
+    if (!ok.isConnected) return;
+    ok.disabled = false;
+    if (!leido) return;
+    if (!c || JSON.stringify([c.fin, c.alquilerActual, c.proxAct, c.historial]) !== visto) { cerrarModal(); aviso('El contrato cambió, volvé a intentarlo.'); return; }
+    if (cobrados(fin)) { aviso(`Ya hay cobros de meses renovados: ${cobrados(fin)}. Primero hay que deshacerlos en Cobranzas.`); return; }
+    const antes = { fin: c.fin, alquilerActual: c.alquilerActual, proxAct: c.proxAct || '', historial: c.historial };
+    ok.disabled = true;
+    if (await intentar(() => actualizar('contratos', id, deshacerRenovacion(c, fin)), 'Renovación deshecha', () => intentar(() => actualizar('contratos', id, antes), 'Renovación restaurada'))) cerrarModal();
+    else ok.disabled = false;
+  };
 }
 
 // Alta (sin id) o edición. `propiedadId` precarga la propiedad.
@@ -441,6 +492,7 @@ export const acciones = {
       intentar(() => actualizar('contratos', c.id, cambios), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento restaurado'));
     });
   },
+  'deshacer-renovacion': ({ d, ds }) => deshacerRenovacionModal(d, ds.id),
   'nota-historial': ({ d, ds }) => {
     const c = d.contratos.find((x) => x.id === ds.id);
     const linea = c.historial[Number(ds.i)];

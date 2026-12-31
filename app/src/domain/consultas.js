@@ -4,6 +4,7 @@
 import { coincide, coincidePorComienzo, palabras, primeroLoMejor } from './busqueda.js';
 import { nextPeriodo, prevPeriodo } from './formato.js';
 import { mesArgentina } from './hoy.js';
+import { esAdmin } from './permisos.js';
 import { conCargos, mesesConCargos } from './cargos.js';
 import { pagoTotal, conEstado, sinAumento } from './negocio.js';
 
@@ -281,7 +282,41 @@ export function lineaRenovacion(contrato, { fin, alquilerActual }, hoyIso) {
   const dia = new Date(contrato.fin + 'T00:00:00Z');
   dia.setUTCDate(dia.getUTCDate() + 1);
   const fecha = dia.toISOString().slice(0, 10);
-  return { fecha, registrado: hoyIso, anterior: alquilerDelPeriodo(contrato, prevPeriodo(fecha.slice(0, 7))), nuevo: alquilerActual, indice: 'Renovación', renovacion: true };
+  return { fecha, registrado: hoyIso, anterior: alquilerDelPeriodo(contrato, prevPeriodo(fecha.slice(0, 7))), nuevo: alquilerActual, indice: 'Renovación', renovacion: true,
+    antes: { fin: contrato.fin, alquilerActual: contrato.alquilerActual, proxAct: contrato.proxAct || '' } };
+}
+
+// ---------- deshacer una renovación ----------
+const ultimaRenovacion = (c) => { const l = (c.historial || []).at(-1); return l?.renovacion ? l : null; };
+// Por qué no se puede deshacer esa línea del historial, o null.
+export function motivoNoDeshacerRenovacion(contrato, linea, usuario) {
+  if (!esAdmin(usuario)) return 'Una renovación la deshace el administrador.';
+  if (contrato.estado !== 'Activo') return 'El contrato está finalizado: primero reactivalo.';
+  return ultimaRenovacion(contrato) === linea ? null : 'Hay algo cargado después en el historial: deshacé primero eso.';
+}
+// El fin anterior: lo guardó la renovación o, en las viejas, es el día antes de que empezara a regir.
+export function finAntesDeRenovar(linea) {
+  if (linea.antes) return linea.antes.fin;
+  const dia = new Date(linea.fecha + 'T00:00:00Z');
+  dia.setUTCDate(dia.getUTCDate() - 1);
+  return dia.toISOString().slice(0, 10);
+}
+// Cómo queda el contrato. `fin`: el que se escribió, para las que no lo guardaron (tampoco la próxima actualización: no se toca).
+export function deshacerRenovacion(contrato, fin) {
+  const linea = ultimaRenovacion(contrato);
+  if (!linea) return null;
+  const antes = linea.antes || { fin, alquilerActual: linea.anterior, proxAct: contrato.proxAct || '' };
+  return { ...antes, historial: contrato.historial.slice(0, -1) };
+}
+// Los meses renovados que ya tienen algún pago: del día siguiente a `fin` en adelante. Si `fin` cae a mitad de mes, ese mes
+// cuenta solo si se cobró desde que se cargó la renovación: antes se cobró con el alquiler de siempre.
+export function mesesRenovadosCobrados(contrato, fin, pagos) {
+  const dia = new Date(fin + 'T00:00:00Z');
+  dia.setUTCDate(dia.getUTCDate() + 1);
+  const desde = dia.toISOString().slice(0, 7);
+  const registrado = ultimaRenovacion(contrato)?.registrado || '';
+  const cobradoRenovado = (p) => p.periodo > fin.slice(0, 7) || !p.cobros?.length || p.cobros.some((x) => !x.fecha || x.fecha >= registrado);
+  return pagos.filter((p) => p.contractId === contrato.id && p.periodo >= desde && tieneCobroRegistrado(p) && cobradoRenovado(p)).map((p) => p.periodo).sort();
 }
 
 // El historial que queda al guardar una edición del contrato, o null si no cambia. Se anota la renovación aunque el

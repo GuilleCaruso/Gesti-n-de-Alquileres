@@ -7,7 +7,7 @@ import { resumenPago } from './firma.js';
 import { pagoTotal } from './negocio.js';
 
 const centavos = (n) => Math.round((n || 0) * 100);
-export const fijosDe = (c) => ({ expensas: c.expensas || { aplica: false, monto: 0 }, serviciosMes: c.serviciosMes || 0 });
+export const fijosDe = (c) => ({ expensas: c?.expensas || { aplica: false, monto: 0 }, serviciosMes: c?.serviciosMes || 0 });
 const expensasDe = (f) => (f.expensas?.aplica ? f.expensas.monto : 0);
 export const mismosFijos = (a, b) => centavos(expensasDe(a)) === centavos(expensasDe(b)) && centavos(a.serviciosMes) === centavos(b.serviciosMes);
 

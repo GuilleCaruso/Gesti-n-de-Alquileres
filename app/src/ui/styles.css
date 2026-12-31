@@ -172,6 +172,8 @@ td.num, th.num{text-align:right; white-space:nowrap;}
 td.row-actions{text-align:right; white-space:nowrap;}
 @media screen and (min-width:601px){ .fichas .c-prop{min-width:150px;} }
 td.row-actions > .btn{margin:2px 0 2px 6px; vertical-align:middle;}
+.por-que-no{opacity:.65;}
+.por-que-no:hover, .por-que-no:focus-visible{opacity:1;}
 /* un mes parcial tiene tres botones: bajan de renglón antes que ensanchar la tabla */
 td.row-actions.en-renglones{white-space:normal;}
 td.row-actions.en-renglones > .btn{white-space:nowrap;}
@@ -840,6 +842,7 @@ button.car-carta-btn{cursor:pointer;}
   .table-wrap > table > tbody > tr > td.row-actions{display:flex; flex-wrap:wrap; gap:8px; padding-top:10px;}
   .table-wrap > table > tbody > tr > td.row-actions::after{content:none;}
   .table-wrap > table > tbody > tr > td.row-actions > .btn{flex:1 1 auto; margin:0; min-height:44px;}
+  .table-wrap > table > tbody > tr > td.row-actions > .por-que-no{flex:0 0 44px;}
   .deudores-fin-acc{width:100%;}
 
   /* Cobranzas, Deudores y Contratos: el número y el estado arriba, después la propiedad y el importe grande */

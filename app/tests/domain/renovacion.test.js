@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alquilerDelPeriodo, alquilerVigente, aumentosDelMesQueViene, avisoRenovacion, datosAumento, deshacerUltimoAumento, historialAlEditar, lineaRenovacion,
+  alquilerDelPeriodo, alquilerVigente, aumentosDelMesQueViene, avisoRenovacion, datosAumento, deshacerRenovacion, deshacerUltimoAumento, finAntesDeRenovar, historialAlEditar, lineaRenovacion, mesesRenovadosCobrados, motivoNoDeshacerRenovacion,
 } from '../../src/domain/consultas.js';
 
 const HOY = '2026-12-15';
@@ -11,7 +11,8 @@ const meses = (c, ...p) => p.map((x) => alquilerDelPeriodo(c, x));
 describe('renovación', () => {
   it('el alquiler nuevo rige desde el primer mes del período renovado', () => {
     const r = renovar(contrato());
-    expect(r.historial).toEqual([{ fecha: '2026-11-01', registrado: HOY, anterior: 400000, nuevo: 520000, indice: 'Renovación', renovacion: true }]);
+    expect(r.historial).toEqual([{ fecha: '2026-11-01', registrado: HOY, anterior: 400000, nuevo: 520000, indice: 'Renovación', renovacion: true,
+      antes: { fin: '2026-10-31', alquilerActual: 400000, proxAct: '2027-02-01' } }]);
     expect(meses(r, '2026-09', '2026-10', '2026-11', '2026-12')).toEqual([400000, 400000, 520000, 520000]);
   });
   it('es renovación hasta 60 días antes del fin guardado; más lejos es corregir la fecha', () => {
@@ -59,6 +60,40 @@ describe('renovación', () => {
     const c = contrato({ historial: [{ fecha: '2026-12-01', anterior: 400000, nuevo: 440000, indice: 'ICL' }], alquilerActual: 440000 });
     expect(meses(renovar(c), '2026-10', '2026-11', '2026-12')).toEqual([400000, 400000, 520000]);
     expect(avisoRenovacion(c, { fin: '2028-10-31', alquilerActual: 520000 }, HOY)).toEqual({ desde: '2026-11', aumentoDesde: '2026-12' });
+  });
+});
+
+describe('deshacer una renovación', () => {
+  const admin = { uid: 'a', rol: 'admin', activo: true };
+  it('vuelven el fin, el alquiler y la próxima actualización de antes', () => {
+    const viejo = contrato({ historial: [{ fecha: '2026-05-01', anterior: 300000, nuevo: 400000 }] });
+    const r = { ...renovar(viejo), proxAct: '2027-05-01' };
+    expect({ ...r, ...deshacerRenovacion(r) }).toEqual(viejo);
+  });
+  it('una vieja, que no los guardó: el fin escrito, y la próxima actualización queda', () => {
+    const r = renovar(contrato());
+    const { antes, ...linea } = r.historial[0];
+    expect(antes.fin).toBe('2026-10-31');
+    expect(finAntesDeRenovar(linea)).toBe('2026-10-31');
+    expect(deshacerRenovacion({ ...r, historial: [linea], proxAct: '2027-05-01' }, '2026-10-15')).toEqual({ fin: '2026-10-15', alquilerActual: 400000, proxAct: '2027-05-01', historial: [] });
+  });
+  it('solo el administrador, y solo si es lo último del historial', () => {
+    const r = renovar(contrato());
+    expect(motivoNoDeshacerRenovacion(r, r.historial[0], admin)).toBe(null);
+    expect(motivoNoDeshacerRenovacion(r, r.historial[0], { uid: 'e', rol: 'empleado', activo: true })).toContain('administrador');
+    expect(motivoNoDeshacerRenovacion({ ...r, estado: 'Finalizado' }, r.historial[0], admin)).toContain('finalizado');
+    const conAumento = { ...r, historial: [...r.historial, { fecha: '2026-12-01', anterior: 520000, nuevo: 600000 }] };
+    expect(motivoNoDeshacerRenovacion(conAumento, r.historial[0], admin)).toContain('después');
+    expect(deshacerRenovacion(conAumento)).toBe(null);
+  });
+  it('dice qué meses renovados ya se cobraron', () => {
+    const p = (periodo, monto, contractId = 'c') => ({ contractId, periodo, estado: monto ? 'Parcial' : 'Pendiente', pagado: monto, cobros: monto ? [{ monto }] : [] });
+    expect(mesesRenovadosCobrados(contrato(), '2026-10-31', [p('2026-12', 1), p('2026-10', 1), p('2026-11', 1), p('2027-01', 0), p('2026-11', 1, 'otro')])).toEqual(['2026-11', '2026-12']);
+    // si terminaba a mitad de mes, ese mes cuenta solo si se cobró desde que se cargó la renovación
+    const medio = renovar(contrato({ fin: '2026-10-15' }));
+    const octubre = (fecha) => [{ ...p('2026-10', 1), cobros: [{ monto: 1, fecha }] }, p('2026-09', 1)];
+    expect(mesesRenovadosCobrados(medio, '2026-10-15', octubre('2026-10-05'))).toEqual([]);
+    expect(mesesRenovadosCobrados(medio, '2026-10-15', octubre(HOY))).toEqual(['2026-10']);
   });
 });
 

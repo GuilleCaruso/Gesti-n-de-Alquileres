@@ -8,7 +8,7 @@ import {
 } from '../../domain/firma.js';
 import { esc, exacto, fdate, nombreMoneda } from '../../domain/formato.js';
 import { liquidacionVigente } from '../../domain/propietarios.js';
-import { numeroTexto } from '../../domain/liquidaciones.js';
+import { comoEsta, numeroTexto } from '../../domain/liquidaciones.js';
 import { montoPagado, pagoTotal } from '../../domain/negocio.js';
 import { buscarOperacion, normalizarOperacion } from '../../domain/operacion.js';
 import { motivoNoAnular, puedeAnularLoCargado } from '../../domain/permisos.js';
@@ -19,7 +19,7 @@ import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso,
 import { fecha, inputFecha } from '../campos.js';
 import { linkContrato, linkPersona, linkPropiedad } from '../enlaces.js';
 import { icon } from '../icons.js';
-import { CARGANDO } from '../piezas.js';
+import { CARGANDO, porQueNo } from '../piezas.js';
 import { textoRepetido, textoSinCuenta } from './cobro-modal.js';
 import { mostrarRecibo } from './recibo.js';
 
@@ -55,7 +55,7 @@ export function firmaFichaHtml(d, c) {
   const deAntes = e.enCurso ? '' : `<div class="page-sub mb-10">${c.deposito ? `El depósito de ${$(c.deposito)} es solo un dato: no hay ningún cobro registrado.` : 'No hay ningún cobro de la firma registrado.'}</div>`;
   const cobros = suyas.map((f) => `<div class="srv-fila" data-firma="${esc(f.id)}"><div class="srv-que"><b${f.anulado ? ' class="anulado"' : ''}>${fdate(f.fecha)} · ${$(totalFirma(f))}</b>${f.anulado ? ' <span class="badge badge-neutral">anulado</span>' : ''}
       <span>${f.partes.map((p) => `${esc(cuentaDe(d, p.cuentaId))}: ${CONCEPTOS.filter((k) => p[k] > 0).map((k) => `${textoConcepto(k, f.periodo).toLowerCase()} ${$(p[k])}`).join(', ')}`).join('<br>')}</span></div>
-      <div class="srv-botones">${f.anulado ? '' : `<button class="btn btn-sm" data-accion="recibo-firma" data-id="${esc(f.id)}">${icon('printer')}Recibo</button>${puedeAnularLoCargado(perfilEnUso(), f) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-firma" data-id="${esc(f.id)}">Anular</button>` : ''}`}</div></div>`).join('');
+      <div class="srv-botones">${f.anulado ? '' : `<button class="btn btn-sm" data-accion="recibo-firma" data-id="${esc(f.id)}">${icon('printer')}Recibo</button>${puedeAnularLoCargado(perfilEnUso(), f) ? `<button class="btn btn-sm btn-ghost" data-accion="anular-firma" data-id="${esc(f.id)}">Anular</button>` : porQueNo(motivoNoAnular(perfilEnUso(), f))}`}</div></div>`).join('');
   return marco(deAntes + tabla + (cobros ? `<div class="boletas-lista">${cobros}</div>` : ''), seCobraFirma(c, e) ? boton(c, 'btn-sm') : '');
 }
 
@@ -281,7 +281,7 @@ export async function anularFirmaModal(d, perfil, id) {
   if (ids.length && !(await intentar(async () => { liquidada = (await liquidacionesCon(ids)).find(liquidacionVigente) || null; }))) return;
   const partes = CONCEPTOS.filter((k) => totalConcepto(f, k) > 0).map((k) => `${textoConcepto(k, f.periodo).toLowerCase()} ${exacto(totalConcepto(f, k), f.moneda)}`);
   confirmar(`¿Anular el cobro de la firma del ${fdate(f.fecha)} de ${c ? inquilinosDe(d, c) : '—'} (contrato N° ${c?.numero || '—'}), por ${exacto(totalFirma(f), f.moneda)} (${partes.join(', ')}), en ${[...new Set(f.partes.map((p) => cuentaDe(d, p.cuentaId)))].join(' y ')}${quien ? `, que cargó ${quien}` : ''}? Se deshace entero: sale de la caja${f.periodo ? ', el mes vuelve a quedar sin ese pago' : ''} y vuelve a figurar pendiente. No se borra: queda anulado.${liquidada
-    ? ` Ya entró en la liquidación ${numeroTexto(liquidada.numero)} del propietario: esa liquidación no cambia, y lo que se le pasó de más se descuenta en la próxima, como con cualquier alquiler ya liquidado.` : ''}`,
+    ? ` Ya entró en la liquidación ${numeroTexto(liquidada.numero)} del propietario, ${comoEsta(liquidada)}: esa liquidación no cambia, y la diferencia se descuenta en la próxima, como con cualquier alquiler ya liquidado.` : ''}`,
   () => anular(perfil, id, 'Cobro de la firma anulado'));
 }
 

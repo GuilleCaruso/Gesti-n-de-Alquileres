@@ -8,10 +8,11 @@ import { pisoFirma } from '../domain/firma.js';
 import { hoyArgentina } from '../domain/hoy.js';
 import { pendienteDeRecuperar } from '../domain/adelantos.js';
 import { importesDe } from '../domain/consultas.js';
+import { avisoYaLiquidado } from '../domain/liquidaciones.js';
 import { conEstado, montoPagado } from '../domain/negocio.js';
 import { motivoNoAnular, puedeAnularLoCargado, SOLO_LO_DE_HOY } from '../domain/permisos.js';
 import { armarRenglonAlquiler, desdeSuCuenta } from '../domain/familia.js';
-import { datos, guardarCobro, leer, nuevoId } from './datos.js';
+import { datos, guardarCobro, leer, liquidacionesCon, nuevoId } from './datos.js';
 
 export const pendiente = () => ({ estado: 'Pendiente', pagado: 0, fechaPago: null, medio: null, cobros: [] });
 // lo que se vuelve a guardar al deshacer: lo pagado, siempre desde los cobros (la base lo exige)
@@ -193,7 +194,10 @@ export function crearCobros({ aviso, intentar, ventana, anularFirma }) {
     };
     const pagos = lista.map((x, i) => ({ ...x, quien: nombres[autores[i]] || null, reservada: !!x.movimientoId && !visible(x), motivo: motivoDe(x, i) }));
     const contrato = await leer('contratos', actual.contractId);
-    const opcion = (queda, suyos) => ({ queda, motivo: suyos.findLast((x) => x.motivo)?.motivo || null, ...alDeshacer({ pago: actual, contrato, cargos: datos().cargos, queda, hoy: hoyArgentina() }) });
+    // lo que ya se le liquidó al propietario: se puede deshacer igual, pero hay que saberlo
+    const quitados = movs.filter((m) => m && !m.anulado);
+    const liquidaciones = quitados.length ? await liquidacionesCon(quitados.map((x) => x.id)) : [];
+    const opcion = (queda, suyos) => ({ queda, liquidado: avisoYaLiquidado(quitados.filter((q) => suyos.some((x) => x.movimientoId === q.id)), liquidaciones, datos().personas), motivo: suyos.findLast((x) => x.motivo)?.motivo || null, ...alDeshacer({ pago: actual, contrato, cargos: datos().cargos, queda, hoy: hoyArgentina() }) });
     const ultimo = opcion(Math.max(0, cobros.length - 1), pagos.slice(-1));
     return { pago: actual, contrato, pagos, firma: montoPagado({ cobros: cobros.slice(0, piso) }), ultimo, todos: pagos.length > 1 ? opcion(piso, pagos) : null };
   }

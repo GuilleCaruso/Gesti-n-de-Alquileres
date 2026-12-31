@@ -32,6 +32,7 @@ export const linkCuenta = (d, id, usuario, texto, titular) => linkRuta(rutaCuent
 export const linkLiquidacion = (l) => enlace(l, `href="#" data-accion="ver-liquidacion" data-id="${esc(l.id)}"`, numeroTexto(l.numero));
 
 export const acciones = {
+  'por-que-no': ({ ds }) => aviso(ds.motivo),
   'ver-origen': async ({ ds }) => {
     const [coleccion, ruta] = LEIDOS[ds.que];
     const antes = direccionActual();

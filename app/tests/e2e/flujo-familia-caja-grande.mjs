@@ -68,7 +68,7 @@ try {
     const fila = `#familiaDetalle tr:has-text("Obra ${moneda}")`;
     const t = await esperar(emp, fila, (x) => x.includes(nombre));
     ok('el empleado ve fecha, concepto, importe y el nombre de la cuenta: ' + t, ['15/12/2026', 'Obra', '80.000', nombre].every((x) => t.includes(x)));
-    ok('sin enlace a la cuenta ni Anular', (await emp.locator(`${fila} a, ${fila} [data-nav], ${fila} button`).count()) === 0);
+    ok('sin enlace a la cuenta ni Anular, y dice por qué', (await emp.locator(`${fila} a, ${fila} [data-nav], ${fila} [data-accion="familia-anular"]`).count()) === 0 && (await emp.locator(`${fila} .por-que-no`).count()) === 1);
     ok('el administrador sí tiene el enlace y Anular', (await admin.locator(`${fila} [data-accion="familia-anular"]`).count()) === 1 && (await admin.locator(`${fila} td:nth-child(4) a`).count()) === 1);
     await ir(emp, '#/caja/' + cuentaId);
     ok('el empleado no entra a esa cuenta', (await esperar(emp, '#view', (x) => x.includes('No se encontró la cuenta'))).includes('No se encontró la cuenta'));

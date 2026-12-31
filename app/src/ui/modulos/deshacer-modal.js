@@ -63,6 +63,7 @@ export function deshacerModal(d, vista, alConfirmar) {
         <label class="cd-opt"><input type="radio" name="dcSegun" id="dcGuardado" value="antes" data-sin-datos><span><b>El que está guardado</b><span class="cell-sub">Queda debiendo ${$(o.antes.debe)} (${detalle(o.antes)})</span></span></label></div>` : ''}
       <div class="mb-12" id="dcResultado"></div>
       ${cambios ? `<div class="cell-sub mb-12" id="dcFijos">El contrato vuelve a quedar ${fijos === 'sin expensas ni servicios' ? fijos : `con ${fijos}`} para los próximos meses.</div>` : ''}
+      ${o.liquidado ? nota('info', 'dcLiquidado', esc(o.liquidado)) : ''}
       ${conflicto ? nota('warn', 'dcConflicto', 'Alguien cambió después las expensas o los servicios del contrato: eso no se pisa. Revisalo en Editar contrato.') : ''}
       ${periodoCerrado(c, pago.periodo) ? '<div class="cell-sub mb-12">La deuda de este mes está cerrada: no vuelve a figurar en Deudores.</div>' : ''}`;
     resultado();

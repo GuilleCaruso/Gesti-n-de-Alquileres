@@ -3,7 +3,7 @@
 import { esc } from '../domain/formato.js';
 import { buscar, contratoVigente, nombreCompleto } from '../domain/consultas.js';
 import { esAdmin, puedeEntrar } from '../domain/permisos.js';
-import { alCambiar, datos, detenerDatos, iniciarDatos, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verFamilia, verGastos, verLiquidaciones, verMovimientos, verServicios } from '../services/datos.js';
+import { alCambiar, datos, detenerDatos, iniciarDatos, verMesAnterior, verArreglos, verArreglosAbiertos, verAvisosAumento, verBoletasFinalizados, verCaruCaso, verCaruCasos, verCaruCerrados, verCaruEquipo, verCaruFicha, verCaruFlujos, verCaruLeads, verCaruTareas, verEntradas, verFamilia, verGastos, verLiquidaciones, verMovimientos, verServicios } from '../services/datos.js';
 import { pedirSalir } from './salida.js';
 import { corteAvisos } from '../domain/avisos-aumento.js';
 import { esPruebas } from '../firebase-config.js';
@@ -124,6 +124,7 @@ export function montarShell(root, perfil) {
     if (esAdmin(perfil) && seccion === 'inicio') { leyoInicio = true; verMovimientos('caja'); verLiquidaciones(true); }
     else if (esAdmin(perfil) && leyoInicio && datos().movimientosDe === 'caja') { /* se conservan */ }
     else if (fuera('caja', 'propietarios') && !(seccion === 'configuracion' && esAdmin(perfil))) verMovimientos(null);
+    verMesAnterior(seccion === 'cobranzas' ? params.get('p') : null);
     if (fuera('gastos', 'propietarios')) verGastos(false);
     if (fuera('familia')) verFamilia(false);
     if (fuera('arreglos', 'propietarios')) verArreglos(false);

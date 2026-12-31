@@ -7,7 +7,7 @@ import { nombreCompleto } from '../../domain/consultas.js';
 import { esAdmin } from '../../domain/permisos.js';
 import {
   aPagar, ajusteAnterior, armarAnulacion, armarDeshacerPago, armarLiquidacion, armarPago, cuentasParaPagar, detalleLiquidacion, diferenciaPendiente, estadoLiquidacion, faltanMovimientos, hayEnMoneda,
-  montoPropuesto, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, resumenTotal, siguienteNumero, textoEstado,
+  montoPropuesto, motivoNoAnularLiquidacion, numeroTexto, pendiente, puedeAnular, puedeDeshacerPago, puedePagar, redondeoDe, renglonesImporte, resumenTotal, siguienteNumero, textoEstado,
 } from '../../domain/liquidaciones.js';
 import { resumenLiquidacion } from '../../domain/resumen-liquidacion.js';
 import { compensacionEntreCuentas } from '../../domain/compensacion.js';
@@ -17,6 +17,7 @@ import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, docFoot
 import { fecha, inputFecha } from '../campos.js';
 import { linkLiquidacion } from '../enlaces.js';
 import { icon } from '../icons.js';
+import { porQueNo } from '../piezas.js';
 import { nombreCuenta } from './gastos.js';
 import { cambiarDireccion, direccionActual } from '../historial.js';
 
@@ -35,7 +36,7 @@ export function listaLiquidaciones(d, perfil, ownerId) {
     <td class="row-actions">${accion('ver-liquidacion', l, 'Ver')}${accion('imprimir-liquidacion', l, 'Imprimir')}${
       puedePagar(l, d.liquidaciones, perfil) ? accion('pagar-liquidacion', l, 'Registrar pago') : ''}${
       puedeDeshacerPago(l, d.liquidaciones, perfil) ? accion('deshacer-pago', l, 'Deshacer pago') : ''}${
-      puedeAnular(l, d.liquidaciones, perfil) ? accion('anular-liquidacion', l, 'Anular') : ''}</td></tr>`).join('')}</tbody></table>`;
+      puedeAnular(l, d.liquidaciones, perfil) ? accion('anular-liquidacion', l, 'Anular') : porQueNo(motivoNoAnularLiquidacion(l, d.liquidaciones, perfil))}</td></tr>`).join('')}</tbody></table>`;
 }
 
 const renglon = (texto, fecha, monto, moneda) => `<tr><td>${esc(texto)}</td><td>${fecha ? fdate(fecha) : ''}</td><td class="num">${exacto(monto, moneda)}</td></tr>`;
