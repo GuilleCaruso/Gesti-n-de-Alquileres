@@ -627,7 +627,7 @@ export async function leerDelServidor(coleccion, id) {
 export async function leerTodo() {
   const leer = async (col) => (await getDocs(collection(db, col))).docs.map((x) => ({ id: x.id, ...x.data() }));
   const nombres = ['personas', 'propiedades', 'contratos', 'pagos', 'cobrosFirma', 'config', 'cuentas', 'movimientos', 'serviciosPagados', 'arreglos', 'liquidaciones',
-    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'familiares', 'familiaRenglones', 'familiaImportaciones', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads'];
+    'entradas', 'boletasFinalizados', 'serviciosNoVino', 'boletasServicios', 'familiares', 'familiaRenglones', 'familiaImportaciones', 'caruFlujos', 'caruCasos', 'caruTareas', 'caruLeads', 'hojasImpresas'];
   // las subcolecciones de Carmencita, todas juntas: cada una guarda de qué caso o de qué lead es
   const hijos = async (col, padre) => (await getDocs(collectionGroup(db, col))).docs.map((x) => ({ [padre]: x.ref.parent.parent.id, id: x.id, ...x.data() }));
   // los tickets son muchos: van los de los últimos 12 meses

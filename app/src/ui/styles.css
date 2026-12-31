@@ -296,6 +296,19 @@ td select{padding:5px 8px; border:1px solid var(--border-strong); border-radius:
   .doc-preview .num{white-space:nowrap;}
   #fichaSaldo .stat-value{font-size:22px; white-space:nowrap;}
 }
+/* el resumen del día y la hoja de cada carpeta: el alto de cada parte lo mide ui/paginar.js, por eso las columnas son fijas */
+.hc-bloque{display:flow-root;}
+.hc-banco{position:fixed; left:-9999px; top:0; width:186mm; visibility:hidden;}
+.hc-bloque table{table-layout:fixed;}
+.hc-bloque td{overflow-wrap:anywhere;}
+.hc-bloque th.c-hora{width:62px;} .hc-bloque th.c-cuando{width:82px;} .hc-bloque th.c-quien{width:104px;} .hc-bloque th.c-plata{width:104px;}
+.hc-bloque .hc-deshecho{text-decoration:line-through;}
+.hc-bloque .hc-marca{border:1px solid #111; padding:0 4px; font-size:10px; font-weight:800; text-decoration:none; display:inline-block;}
+.hc-bloque small{font-size:10px; color:#333;}
+.hc-carpeta{font-size:30px; font-weight:800; line-height:1.1;}
+.hc-hoy{display:grid; grid-template-columns:118px 1fr; gap:3px 10px;}
+.hc-hoy b{font-weight:700;}
+.hc-lista label{display:flex; gap:8px; align-items:flex-start; padding:6px 0;}
 .doc-foot{margin-top:18px; font-size:10px; color:#666; text-align:center;}
 .doc-nofactura{margin-top:14px; font-weight:700; font-size:11px; text-align:center; text-transform:uppercase;}
 .doc-grupo{margin:10px 0 4px; font-weight:700;}

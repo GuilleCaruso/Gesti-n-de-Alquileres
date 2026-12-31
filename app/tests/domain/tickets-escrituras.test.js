@@ -13,6 +13,7 @@ const codigo = Object.fromEntries(archivos(SRC).map((f) => [relative(SRC, f).rep
 const EXCEPTUADAS = {
   'services/tickets.js: writeBatch': [1, 'es el que agrega el ticket'],
   'services/tickets.js: runTransaction': [1, 'es el que agrega el ticket'],
+  'services/hojas.js: writeBatch': [1, 'la marca de que una hoja quedó impresa: no cambia ningún dato, y un ticket en esa carpeta obligaría a imprimirla otra vez'],
   'services/caru.js: runTransaction': [1, 'el motor diario arranca casos solo: nadie lo hizo'],
   'services/caru.js: updateDoc': [1, 'la marca de que el motor ya corrió hoy'],
   'services/datos.js: deleteDoc': [1, 'un aviso de aumento que se reemplaza por otro: el ticket es el del nuevo'],

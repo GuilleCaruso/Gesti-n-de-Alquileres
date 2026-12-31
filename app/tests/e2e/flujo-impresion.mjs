@@ -177,6 +177,35 @@ try {
   await documento(pg, [['liquidacion-con-deposito']]);
   await cerrarVentana(pg);
 
+  // cierre del día: el resumen y la hoja de una carpeta, con tickets sembrados el 14/12 (los de este recorrido llevan la hora real)
+  const ticket = (codigo, hora, contrato, trabajo, accion, datos, mas = {}) => escribir(`tickets/${codigo}`, { por: 'empleadaRed1', nombre: 'Laura', en: { __ts: `2026-12-14T${hora}:00-03:00` }, trabajo, accion, soloAdmin: false, movioPlata: !!datos.plata,
+    contratos: contrato ? [contrato] : [], propiedades: [], personas: [], docs: [], anulaDocs: [], datos: JSON.stringify({ plata: [], cambios: [], sobre: contrato ? [{ que: 'Propiedad', id: 'x', nombre: 'Dirección de prueba' }] : [], ...datos }), ...mas });
+  const entro = (monto) => [{ cuentaId: 'cta1', cuenta: 'Caja chica', moneda: 'ARS', sentido: 'entro', monto }];
+  await ticket('T-DDDDD2', '09:15', 'con05', 'cobros', 'cobro', { hizo: 'Cobró alquiler', periodo: '2026-11', plata: entro(495000) }, { docs: ['pagos/con05_2026-11#1'] });
+  await ticket('T-DDDDD3', '11:40', 'con05', 'cobros', 'cobro-deshacer', { hizo: 'Deshizo un cobro', periodo: '2026-11', plata: entro(495000), deshace: true, anula: ['T-DDDDD2'], motivo: 'Importe mal' }, { anulaDocs: ['pagos/con05_2026-11#1'] });
+  await ticket('T-DDDDD4', '12:05', 'con04', 'cobros', 'cobro', { hizo: 'Cobró alquiler', periodo: '2026-12', plata: entro(450000.5) });
+  await ticket('T-DDDDD5', '16:30', 'con05', 'contratos', 'contrato-editar', { hizo: 'Editó un contrato', cambios: [{ campo: 'Vence cada mes el día', antes: '10', ahora: '5' }, { campo: 'Alquiler actual', antes: '$ 490.000', ahora: '$ 495.000' }] });
+  await ticket('T-DDDDD6', '17:00', null, 'personas', 'persona-nueva', { hizo: 'Cargó una persona', sobre: [{ que: 'Persona', id: 'x', nombre: 'Persona de Prueba' }] });
+  await escribir('hojasImpresas/con05', { hasta: { __ts: '2026-12-14T12:00:00-03:00' }, en: { __ts: '2026-12-14T12:01:00-03:00' }, por: 'empleadaRed1' });
+  await ir(pg, '#/tickets');
+  await pg.click('#view [data-accion="cierre-del-dia"]');
+  await pg.fill('#ciDia', '14/12/2026');
+  await pg.press('#ciDia', 'Tab');
+  await cuandoSeVea(() => pg.evaluate(() => document.querySelector('#ciCuantos')?.textContent || ''), (x) => x.startsWith('5 tickets'));
+  await limpiar(pg);
+  await pg.click('#ciImprimir');
+  await hayImpresion(pg);
+  await documento(pg, [['resumen-del-dia']]);
+  await cerrarVentana(pg);
+  await ir(pg, '#/propiedades/pro05?tab=contrato');
+  await pg.click('[data-accion="imprimir-hoja"]');
+  await pg.waitForSelector('#ciHojas:not([disabled])');
+  await limpiar(pg);
+  await pg.click('#ciHojas');
+  await hayImpresion(pg);
+  await documento(pg, [['hoja-por-carpeta']]);
+  await cerrarVentana(pg);
+
   // una hoja que deja de imprimirse también es un cambio
   const sobran = readdirSync(REFERENCIAS).filter((a) => !vistos.has(a) && !(SIN_CAPTURAS && a.endsWith('.png')));
   ok('no quedó ninguna referencia sin imprimir: ' + sobran.join(', '), !sobran.length);
