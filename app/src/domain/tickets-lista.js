@@ -57,6 +57,10 @@ export const COLUMNAS_TICKETS = ['Código', 'Fecha y hora', 'Persona', 'Tipo', '
 export const filaTicket = (t) => [t.id, fechaHoraArgentina(t.en) || '', t.nombre, nombreTrabajo(t.trabajo), t.hizo, isoATexto(t.fecha || ''), textoMes(t), t.sobre.map((x) => `${x.que}: ${x.nombre}`).join(' | '), t.plata.map(textoPlata).join(' | '),
   t.cambios.map((c) => `${c.campo}: ${c.antes || '—'} → ${c.ahora || '—'}`).join(' | '), t.detalle, t.motivo || '', (t.anula || []).join(', '), t.soloAdmin ? 'Sí' : 'No'];
 
+// El Excel de la pantalla suma quién deshizo cada uno: el ticket que lo deshizo puede haber quedado afuera del filtro.
+export const hojaTickets = (tickets, deshechos) => ({ sheet: 'Tickets', data: [[...COLUMNAS_TICKETS, 'Deshecho por'],
+  ...tickets.map((t) => { const x = deshechos.get(t.id); return [...filaTicket(t), x ? `${x.id} · ${x.nombre} · ${fechaHoraArgentina(x.en) || 'recién'}` : '']; })] });
+
 // "Quién hace qué": por tipo de trabajo, cuántos tickets dejó cada persona. Cantidades y nada más: ni totales ni orden por
 // cantidad, las personas van por nombre.
 export function quienHaceQue(tickets) {

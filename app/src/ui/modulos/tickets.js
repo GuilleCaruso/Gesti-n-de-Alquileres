@@ -5,7 +5,7 @@ import { diaArgentina, fechaHoraArgentina } from '../../domain/hoy.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { rutaPropietario } from '../../domain/rutas.js';
 import { leerCodigo, TRABAJOS, unirDeshechos } from '../../domain/tickets.js';
-import { COLUMNAS_TICKETS, coincideTicket, diasAntes, esMiDia, filaTicket, filtrosDe, importesDe, textoFechas, textoMes, textoPlata, textoSobre } from '../../domain/tickets-lista.js';
+import { coincideTicket, diasAntes, esMiDia, filtrosDe, hojaTickets, importesDe, textoFechas, textoMes, textoPlata, textoSobre } from '../../domain/tickets-lista.js';
 import { datos } from '../../services/datos.js';
 import { todosLosTickets } from '../../services/hojas.js';
 import { leerTickets, leerUnTicket, relacionados } from '../../services/tickets.js';
@@ -232,8 +232,13 @@ async function bajarExcel({ perfil, el }) {
     const uno = codigo && await leerUnTicket(codigo);
     const tickets = uno ? [uno] : (await todosLosTickets(f)).filter((t) => !f.q || coincideTicket(f.q, t));
     if (!tickets.length) { aviso('No hay tickets con esos filtros'); return; }
+    // por tandas: cada una son varias consultas
+    const otros = [];
+    for (let i = 0; i < tickets.length; i += 200) otros.push(...await relacionados(tickets.slice(i, i + 200)));
+    const conNombre = (l) => l.map((t) => ({ ...t, nombre: nombreDe(t) }));
+    const { deshechos } = unirDeshechos(conNombre([...new Map([...tickets, ...otros].map((t) => [t.id, t])).values()]));
     const { default: escribirExcel } = await import('write-excel-file/universal');
-    descargar(await escribirExcel([{ sheet: 'Tickets', data: [COLUMNAS_TICKETS, ...tickets.map(filaTicket)] }]).toBlob(), `caruso-tickets-${hoyIso()}.xlsx`);
+    descargar(await escribirExcel([hojaTickets(conNombre(tickets), deshechos)]).toBlob(), `caruso-tickets-${hoyIso()}.xlsx`);
     aviso(`${tickets.length === 1 ? '1 ticket' : `${tickets.length} tickets`} en el Excel`);
   } catch (e) {
     console.error(e);
@@ -248,7 +253,7 @@ export const acciones = {
   'tickets-ver': ({ ds }) => { cambiarDireccion('#/tickets?' + ds.ruta); redibujar(); },
   'tickets-sin-ficha': () => cambiar({ ct: '', pr: '', pe: '' }),
   'tickets-excel': bajarExcel,
-  'tickets-actualizar': () => { leido = null; redibujar(); },
+  'tickets-actualizar': () => { leido = null; olvidarQuien(); redibujar(); },
   'tickets-mas': ({ perfil }) => {
     if (!leido || leido.leyendo) return;
     const f = filtrosDe(new URLSearchParams(direccionActual().split('?')[1] || ''), perfil, hoyIso());

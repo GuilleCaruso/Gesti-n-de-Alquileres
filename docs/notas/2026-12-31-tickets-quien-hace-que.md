@@ -11,7 +11,7 @@ Tercera y última parte del pedido de Mariano, después de [los tickets](2026-12
 ## Decisiones
 - Son cantidades y nada más: sin totales, sin puntajes, y las personas van por nombre, para que no se lea como un ranking.
 - Entrando por una ficha, el empleado no ve "Mi día" sino todo lo de esa ficha. Sigue sin ver lo reservado: la base no se lo da.
-- El Excel usa las mismas columnas que la hoja "Tickets" de la copia de seguridad.
+- El Excel usa las columnas de la hoja "Tickets" de la copia y suma "Deshecho por": el ticket que lo deshizo puede quedar afuera del filtro.
 - "Quién hace qué" lee los tickets del mes elegido al entrar, no antes. No hay reglas ni índices nuevos.
 
 ## Pruebas

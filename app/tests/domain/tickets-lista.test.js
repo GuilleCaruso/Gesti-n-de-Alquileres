@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { copiaCompleta, hojasCopia } from '../../src/domain/copia.js';
 import { leerTicket } from '../../src/domain/tickets.js';
-import { coincideTicket, esMiDia, diasDelMes, filtrosDe, importesDe, quienHaceQue, textoFechas, textoSobre } from '../../src/domain/tickets-lista.js';
+import { coincideTicket, esMiDia, diasDelMes, filtrosDe, hojaTickets, importesDe, quienHaceQue, textoFechas, textoSobre } from '../../src/domain/tickets-lista.js';
 
 const HOY = '2026-12-31';
 const admin = { uid: 'a', rol: 'admin', activo: true };
@@ -68,6 +68,13 @@ describe('desde una ficha y por persona', () => {
     expect(filtrosDe(new URLSearchParams('ct=c1'), emp, '2026-12-15')).toMatchObject({ contrato: 'c1', por: '', desde: '', hasta: '' });
     expect(filtrosDe(new URLSearchParams('pe=x&q=gas'), emp, '2026-12-15')).toMatchObject({ persona: 'x', q: 'gas', desde: '' });
     expect(filtrosDe(new URLSearchParams(''), emp, '2026-12-15')).not.toHaveProperty('contrato');
+  });
+  test('el Excel dice quién deshizo cada uno, aunque ese ticket no entre en el filtro', () => {
+    const { data } = hojaTickets([ticket()], new Map([['T-7K4M2Q', ticket({}, { id: 'T-OTRO22', nombre: 'Guillermo' })]]));
+    expect(data[0].at(-1)).toBe('Deshecho por');
+    expect(data[1].at(-1)).toBe('T-OTRO22 · Guillermo · 31/12/2026 22:30');
+    expect(data[1]).toHaveLength(data[0].length);
+    expect(hojaTickets([ticket()], new Map()).data[1].at(-1)).toBe('');
   });
   test('quién hace qué: cantidades por tipo, las personas por nombre y sin tipos vacíos', () => {
     const t = (por, nombre, trabajo) => ({ por, nombre, trabajo });

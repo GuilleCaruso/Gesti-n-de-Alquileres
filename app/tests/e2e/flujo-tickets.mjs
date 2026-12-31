@@ -188,12 +188,14 @@ try {
 
   // ---------- Excel ----------
   await verTickets(admin, '?tr=contratos');
-  const [archivo] = await Promise.all([admin.waitForEvent('download'), admin.click('[data-accion="tickets-excel"]')]);
-  const hoja = await (async () => {
-    const { readSheet } = await import('read-excel-file/node');
-    return readSheet(await archivo.path());
-  })();
+  const { readSheet } = await import('read-excel-file/node');
+  const bajar = async () => { const [a] = await Promise.all([admin.waitForEvent('download'), admin.click('[data-accion="tickets-excel"]')]); return [a, await readSheet(await a.path())]; };
+  const [archivo, hoja] = await bajar();
   ok(`el Excel trae lo filtrado y nada más: ${hoja.length - 1} (${archivo.suggestedFilename()})`, /^caruso-tickets-.*\.xlsx$/.test(archivo.suggestedFilename()) && hoja.length - 1 === (await todos()).filter((x) => x.trabajo === 'contratos').length && hoja.slice(1).every((x) => x[3] === 'Contratos'));
+
+  await verTickets(admin, '?q=' + A.id);
+  const [, soloUno] = await bajar();
+  ok('un cobro deshecho lo dice, aunque el ticket que lo deshizo no esté en el Excel: ' + soloUno[1].at(-1), soloUno.length === 2 && soloUno[1][0] === A.id && soloUno[1].at(-1).startsWith(B.id + ' · Laura'));
 
   // ---------- quién hace qué ----------
   ok('el empleado no lo ve', (await emp.locator('[data-ruta="ver=quien"]').count()) === 0);
