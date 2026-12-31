@@ -145,7 +145,7 @@ try {
   // ---------- la segunda trae lo pendiente, y explica lo anulado después ----------
   await admin.evaluate(async (x) => {
     const m = await import('/src/services/datos.js');
-    await m.anularMovimiento(x.ids.luz, 'de prueba');
+    await m.anularMovimiento({ id: x.ids.luz }, 'de prueba');
     await m.crearMovimiento({ cuentaId: x.ids['Billetera Uno'], moneda: 'ARS', soloAdmin: false, tipo: 'egreso', fecha: x.fecha, monto: 1150, propertyId: x.ids.casaA, reparto: [{ titular: 'prop:' + x.ids.ana, monto: 1150 }], origen: { tipo: 'gasto', id: 'otro', detalle: 'Agua – Casa A 100' } });
   }, { ids, fecha: ARRANQUE });
   await emp.waitForFunction(() => document.getElementById('fichaSaldo')?.textContent.includes('766.850'));

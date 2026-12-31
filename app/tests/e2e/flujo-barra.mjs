@@ -6,7 +6,7 @@ import { abrirMenuUsuario, cambiarTema, irPorMenu } from './menu.mjs';
 const SHOTS = process.env.SHOTS || tmpdir();
 const GRUPOS = {
   Cobranza: ['/cobranzas', '/deudores', '/aumentos'],
-  'Administración': ['/entrada', '/contratos', '/propiedades', '/personas'],
+  'Administración': ['/entrada', '/contratos', '/propiedades', '/personas', '/tickets'],
   Propietarios: ['/propietarios', '/gastos', '/servicios', '/arreglos', '/caja', '/familia'],
   Sistema: ['/importar', '/usuarios', '/configuracion'],
 };
