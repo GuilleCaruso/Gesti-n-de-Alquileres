@@ -92,7 +92,7 @@ function relacionesHtml(d, id) {
   const fila = (pr, extra) => `<div class="task-row"><div class="task-text">${esc(pr.direccion)}<div class="task-sub">${esc(pr.localidad)}${extra ? ' · ' + extra : ''}</div></div><button class="btn btn-sm" data-cerrar data-nav="/propiedades/${esc(pr.id)}">Ver</button></div>`;
   const acceso = (titulo, ruta) => (ruta ? `<div class="task-row"><div class="task-text">${titulo}</div><button class="btn btn-sm" data-cerrar data-nav="${esc(ruta)}">Ver</button></div>` : '');
   const persona = d.personas.find((p) => p.id === id);
-  const fichas = acceso('Ficha de propietario', persona && esPropietario(d, persona) && rutaPropietario(d, id)) + acceso('Cuenta de la familia', rutaCuentaCorriente(d, id));
+  const fichas = acceso('Ficha de propietario', persona && esPropietario(d, persona) && rutaPropietario(d, id)) + acceso('Cuenta de la familia', rutaCuentaCorriente(d, id)) + acceso('Ver tickets', persona && `/tickets?pe=${id}`);
   const bloques = [
     fichas && `<div id="peFichas">${fichas}</div>`,
     comoDueno.length ? `<div class="kv-label mt-12 mb-4">Propietario de</div>${comoDueno.map((pr) => fila(pr, contratoVigente(d.contratos, pr.id) ? 'alquilada' : 'disponible')).join('')}` : '',

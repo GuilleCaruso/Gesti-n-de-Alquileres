@@ -171,6 +171,43 @@ try {
   await admin.click('#tkMas'); await quieta(admin);
   ok('y "Ver más" trae el resto, sin repetir', (await filas()) === 60 && (await admin.locator('#tkMas').count()) === 0);
 
+  // ---------- desde las fichas ----------
+  const deAlgo = (pg) => pg.locator('#tkLista tbody tr').count();
+  await ir(emp, '#/propiedades/pro07?tab=contrato');
+  await emp.click('#view [data-nav="/tickets?ct=con07"]'); await quieta(emp);
+  ok('"Ver tickets" del contrato: solo los suyos, de cualquier día y persona: ' + await texto(emp, '#tkDe'), (await texto(emp, '#tkDe')).includes('contrato N° 107') && (await deAlgo(emp)) === (await todos()).filter((x) => x.contratos.includes('con07') && !x.soloAdmin).length);
+  await ir(emp, '#/propiedades/pro07');
+  await emp.click('#view [data-nav="/tickets?pr=pro07"]'); await quieta(emp);
+  ok('el de la propiedad', (await texto(emp, '#tkDe')).includes('Los Jazmines') && (await deAlgo(emp)) > 0);
+  await emp.click('[data-accion="tickets-sin-ficha"]'); await quieta(emp);
+  ok('y se puede salir de ese filtro', (await emp.locator('#tkDe').count()) === 0);
+  await ir(emp, '#/personas');
+  await emp.locator('#view [data-accion="ver-persona"]').first().click();
+  await emp.click('#peFichas [data-nav^="/tickets?pe="]'); await quieta(emp);
+  ok('el de la persona, desde su ficha: ' + await texto(emp, '#tkDe'), (await texto(emp, '#tkDe')).startsWith('Solo los de:'));
+
+  // ---------- Excel ----------
+  await verTickets(admin, '?tr=contratos');
+  const [archivo] = await Promise.all([admin.waitForEvent('download'), admin.click('[data-accion="tickets-excel"]')]);
+  const hoja = await (async () => {
+    const { readSheet } = await import('read-excel-file/node');
+    return readSheet(await archivo.path());
+  })();
+  ok(`el Excel trae lo filtrado y nada más: ${hoja.length - 1} (${archivo.suggestedFilename()})`, /^caruso-tickets-.*\.xlsx$/.test(archivo.suggestedFilename()) && hoja.length - 1 === (await todos()).filter((x) => x.trabajo === 'contratos').length && hoja.slice(1).every((x) => x[3] === 'Contratos'));
+
+  // ---------- quién hace qué ----------
+  ok('el empleado no lo ve', (await emp.locator('[data-ruta="ver=quien"]').count()) === 0);
+  await ir(emp, '#/tickets?ver=quien');
+  ok('ni entrando por la dirección', (await emp.locator('#tkQuien').count()) === 0 && (await emp.locator('#tkBuscar').count()) === 1);
+  await verTickets(admin);
+  await admin.click('[data-ruta="ver=quien"]');
+  await admin.waitForSelector('#tkQuien');
+  const cobrosDeLaura = admin.locator('#tkQuien tr:has(td:text-is("Cobros")) button').last();
+  const n = Number(await cobrosDeLaura.innerText());
+  ok('dice cuántos de cada tipo dejó cada uno: ' + await texto(admin, '#tkQuien'), n > 0 && (await texto(admin, '#tkQuien thead')).toUpperCase().includes('LAURA'));
+  await cobrosDeLaura.click(); await quieta(admin);
+  ok('tocar un número lleva a esos tickets', (await admin.locator('#tkLista tbody tr').count()) === n && (await admin.locator('#tkTrabajo').inputValue()) === 'cobros');
+
   // ---------- celular ----------
   for (const pg of [emp, admin]) {
     await pg.setViewportSize({ width: 390, height: 800 });

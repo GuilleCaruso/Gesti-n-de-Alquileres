@@ -107,6 +107,7 @@ export function fichaContratoHtml(d, c) {
       <button class="btn" data-accion="editar-contrato" data-id="${esc(c.id)}">Editar contrato</button>
       <button class="btn" data-accion="ver-caratula" data-id="${esc(c.id)}">${icon('printer')}Ver carátula</button>
       <button class="btn" data-accion="imprimir-hoja" data-id="${esc(c.id)}">${icon('printer')}Imprimir hoja</button>
+      <button class="btn" data-nav="/tickets?ct=${esc(c.id)}">Ver tickets</button>
       ${c.estado === 'Activo' ? `<button class="btn btn-ghost" data-accion="finalizar-contrato" data-id="${esc(c.id)}">Finalizar contrato</button>` : ''}
       ${c.estado !== 'Activo' ? `<button class="btn" data-accion="historial-alquiler" data-id="${esc(c.id)}">Historial del alquiler</button>` : ''}
       ${c.estado !== 'Activo' && esAdmin(perfilEnUso()) ? `<button class="btn" data-accion="corregir-deuda" data-id="${esc(c.id)}">Corregir deuda</button>` : ''}

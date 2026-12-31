@@ -1,25 +1,28 @@
 // Lo que muestra la pantalla Tickets: qué se pide a la base según la dirección, y cómo se lee cada ticket.
 import { coincide } from './busqueda.js';
-import { exacto, isoATexto, periodoLabel } from './formato.js';
+import { exacto, isoATexto, nextPeriodo, periodoLabel } from './formato.js';
 import { fechaHoraArgentina } from './hoy.js';
 import { esAdmin } from './permisos.js';
-import { nombreTrabajo } from './tickets.js';
+import { nombreTrabajo, TRABAJOS } from './tickets.js';
 
 export const diasAntes = (dia, n) => new Date(Date.parse(`${dia}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 const DIAS_AL_BUSCAR = 30;
 const dia = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 
-// `params`: por (uid o 'todos'), tr (trabajo), desde y hasta (día, o 'todo'), plata, q.
+// `params`: por (uid o 'todos'), tr (trabajo), desde y hasta (día, o 'todo'), plata, q; y desde una ficha, ct (contrato), pr (propiedad) o pe (persona).
 // Sin elegir nada: el empleado ve su día y el administrador todo. Al buscar, los últimos 30 días de todos: quien busca
 // una dirección no la quiere solo entre lo que cargó hoy.
 export function filtrosDe(params, perfil, hoy) {
   const q = (params.get('q') || '').trim();
   const [por, desde, hasta] = ['por', 'desde', 'hasta'].map((k) => params.get(k) || '');
-  const suDia = !q && !esAdmin(perfil);
+  const [contrato, propiedad, persona] = ['ct', 'pr', 'pe'].map((k) => params.get(k) || '');
+  const deFicha = !!(contrato || propiedad || persona); // de esa ficha se ve todo
+  const suDia = !q && !deFicha && !esAdmin(perfil);
   return {
+    ...(deFicha ? { contrato, propiedad, persona } : {}),
     q, trabajo: params.get('tr') || '', plata: params.get('plata') === '1',
     por: por === 'todos' ? '' : por || (suDia ? perfil.uid : ''),
-    desde: dia(desde) || (desde ? '' : q ? diasAntes(dia(hasta) || hoy, DIAS_AL_BUSCAR) : suDia ? hoy : ''),
+    desde: dia(desde) || (desde ? '' : q && !deFicha ? diasAntes(dia(hasta) || hoy, DIAS_AL_BUSCAR) : suDia ? hoy : ''),
     hasta: dia(hasta) || (suDia && !desde ? hoy : ''),
   };
 }
@@ -53,3 +56,15 @@ export const coincideTicket = (q, t) => coincide(q, t.id, t.hizo, t.detalle, ...
 export const COLUMNAS_TICKETS = ['Código', 'Fecha y hora', 'Persona', 'Tipo', 'Qué hizo', 'Fecha del hecho', 'Mes', 'Sobre qué', 'Plata', 'Qué cambió', 'Detalle', 'Motivo', 'Deshace', 'Solo administrador'];
 export const filaTicket = (t) => [t.id, fechaHoraArgentina(t.en) || '', t.nombre, nombreTrabajo(t.trabajo), t.hizo, isoATexto(t.fecha || ''), textoMes(t), t.sobre.map((x) => `${x.que}: ${x.nombre}`).join(' | '), t.plata.map(textoPlata).join(' | '),
   t.cambios.map((c) => `${c.campo}: ${c.antes || '—'} → ${c.ahora || '—'}`).join(' | '), t.detalle, t.motivo || '', (t.anula || []).join(', '), t.soloAdmin ? 'Sí' : 'No'];
+
+// "Quién hace qué": por tipo de trabajo, cuántos tickets dejó cada persona. Cantidades y nada más: ni totales ni orden por
+// cantidad, las personas van por nombre.
+export function quienHaceQue(tickets) {
+  // el nombre, el del último ticket (vienen del más nuevo al más viejo)
+  const personas = [...new Map(tickets.toReversed().map((t) => [t.por, t.nombre]))].map(([uid, nombre]) => ({ uid, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const cuenta = new Map();
+  tickets.forEach((t) => { const k = `${t.trabajo}|${t.por}`; cuenta.set(k, (cuenta.get(k) || 0) + 1); });
+  const filas = TRABAJOS.map(([trabajo, nombre]) => ({ trabajo, nombre, cantidades: personas.map((p) => cuenta.get(`${trabajo}|${p.uid}`) || 0) })).filter((f) => f.cantidades.some(Boolean));
+  return { personas, filas };
+}
+export const diasDelMes = (periodo) => [`${periodo}-01`, diasAntes(`${nextPeriodo(periodo)}-01`, 1)];
