@@ -32,6 +32,9 @@ Segunda parte de [los tickets](2026-12-31-tickets.md).
 - Lo de un contrato borrado va en el resumen, no en una hoja: no hay carpeta que armar.
 - Un ticket muy largo se corta a 600 letras y dice en qué ticket sigue.
 
+- Índice nuevo `contratos` + `soloAdmin` + `en`: es la consulta de la hoja cuando la imprime un empleado. Quizás la base la resolvía combinando los que había,
+  pero el emulador no lo prueba.
+
 ## Límites conocidos
 - La app no sabe si la impresora imprimió: por eso pregunta (pendiente 117).
 - La primera vez que se imprimen hojas entran todas las carpetas con algún ticket. Cada carpeta lee sus tickets del año (pendiente 118).

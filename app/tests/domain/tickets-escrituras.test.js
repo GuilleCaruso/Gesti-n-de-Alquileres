@@ -71,5 +71,6 @@ test('los índices cubren todos los filtros', () => {
   [...new Set(iguales)].forEach((c) => expect(indices, c).toContain(`${c}, en desc`));
   expect(listas).toEqual(['contratos', 'propiedades', 'personas']);
   listas.forEach((c) => expect(indices, c).toContain(`${c} [], en desc`));
+  expect(indices, 'la hoja de una carpeta, impresa por un empleado').toContain('contratos [], soloAdmin, en desc');
   ['docs', 'anulaDocs'].forEach((c) => expect(indices, c).toContain(`${c} [], soloAdmin`));
 });
