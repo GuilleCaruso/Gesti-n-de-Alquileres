@@ -1188,6 +1188,21 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---------- cierre del día ----------
+    // Hasta qué ticket tiene la hoja que está en cada carpeta (el id es el del contrato). `piso-…`: desde cuándo mirar la
+    // próxima vez; el del administrador es aparte, porque el empleado no ve todos los tickets.
+    match /hojasImpresas/{id} {
+      function hojaValida() {
+        let h = request.resource.data;
+        return h.keys().hasOnly(['hasta', 'en', 'por']) && h.keys().hasAll(['hasta', 'en', 'por'])
+          && h.por == request.auth.uid && h.en == request.time
+          && (h.hasta == null || (h.hasta is timestamp && h.hasta <= request.time));
+      }
+      allow read: if activo();
+      allow create, update: if activo() && hojaValida() && (id != 'piso-admin' || esAdmin());
+      allow delete: if false;
+    }
+
     // para la copia de seguridad y el resumen: todos los eventos y notas juntos, solo el administrador
     match /{ruta=**}/eventos/{evento} { allow read: if esAdmin(); }
     match /{ruta=**}/notas/{nota} { allow read: if esAdmin(); }

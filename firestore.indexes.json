@@ -173,6 +173,24 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "contratos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "soloAdmin",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "en",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tickets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "propiedades",
           "arrayConfig": "CONTAINS"
         },

@@ -121,7 +121,7 @@ export function vista({ perfil, params }) {
   const hoy = hoyIso();
   const f = filtrosDe(params, perfil, hoy);
   const sub = f.q ? `Busca “${esc(f.q)}” ${textoFechas(f, hoy)}.` : esMiDia(f, perfil, hoy) ? 'Lo que cargaste hoy, para revisar si falta algo.' : `Cada cosa que alguien guardó, cambió, anuló o borró, ${textoFechas(f, hoy)}.`;
-  return `${encabezado('Tickets', `<span id="tkSub">${sub}</span>`, '<button class="btn" data-accion="tickets-actualizar">Actualizar</button>')}
+  return `${encabezado('Tickets', `<span id="tkSub">${sub}</span>`, `<button class="btn" data-accion="cierre-del-dia">${icon('printer')}Imprimir resumen del día</button><button class="btn" data-accion="tickets-actualizar">Actualizar</button>`)}
     ${filtrosHtml(f, perfil, hoy)}
     ${listaHtml(f, perfil, hoy)}`;
 }

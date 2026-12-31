@@ -18,6 +18,7 @@ import { linkCuenta, linkPropietario, linkRuta } from './enlaces.js';
 import { filaPedido, textoPorAprobar } from './modulos/familia.js';
 import { tarjetaServicios } from './modulos/servicios.js';
 import { ultimaCopia } from './vistas.js';
+import { icon } from './icons.js';
 import { CARGANDO, noSeLeyo } from './piezas.js';
 
 const CLAVE_CAJA = 'caruso.cajaInicio';
@@ -233,6 +234,7 @@ export function vistaInicio(perfil, d, params = new URLSearchParams()) {
   const listo = (d.arreglosAbiertos || d.errorArreglosAbiertos) && (d.serviciosListos || d.errorServicios) && (d.familiaLista || d.errorFamilia)
     && (!admin || ((d.liquidaciones || d.errorLiquidaciones) && (d.entradas || d.errorEntradas)));
   return pantalla(
+    `<div class="fila al-final"><button type="button" class="btn" data-accion="cierre-del-dia">${icon('printer')}Imprimir resumen del día</button></div>`,
     avisos(d, admin, hoy),
     tarjetas(d, admin, hoy, listaDeudas),
     dos(atencion(d, admin, hoy, listaDeudas), arreglos(d, hoy)),

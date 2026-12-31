@@ -177,3 +177,5 @@ Con `git revert -m 1 <commit del merge>`, en una rama y un pull request; al apro
 
 ### Volver atrás los tickets (31/12/2026)
 Al revertir el registro de tickets, **dejar en `firestore.rules` el bloque `match /tickets`** (y los índices): sacarlo deja los tickets guardados sin que nadie los pueda leer, y además una ventana que siga abierta con la versión nueva no podría guardar nada, porque cada guardado lleva su ticket en el mismo lote. Los tickets no se borran. Mientras esté la versión anterior no se anota nada: ese tiempo queda sin tickets y no se completa después.
+
+Lo mismo con `match /hojasImpresas` (cierre del día): dejarlo. La versión anterior no lo usa; al volver a la nueva, las hojas que ya estaban al día siguen al día.
