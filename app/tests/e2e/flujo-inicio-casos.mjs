@@ -115,13 +115,15 @@ try {
   ok('al cerrar una ventana, igual', (await filas()).length === 30);
 
   // ---------- ir y volver ----------
-  const y = await admin.evaluate(() => { window.scrollTo(0, 1500); return window.scrollY; });
+  // la altura se anota al hacer clic: antes, la prueba puede mover la pantalla para llegar al enlace
+  await admin.evaluate(() => { window.scrollTo(0, 1500); window.addEventListener('click', () => { window.__alto = window.scrollY; }, { capture: true, once: true }); });
   await admin.locator('[data-liquidacion="15"] a').click();
+  const y = await admin.evaluate(() => window.__alto);
   await quieta(admin);
   ok('el propietario lleva a su ficha', (await hash(admin)) === '#/propietarios/due15');
   await admin.goBack();
   await quieta(admin);
-  ok('al volver, sigue desplegado y donde estaba', (await filas()).length === 30 && await cuandoSeVea(() => admin.evaluate(() => window.scrollY), (v) => Math.abs(v - y) < 3).then((v) => Math.abs(v - y) < 3));
+  ok('al volver, sigue desplegado y donde estaba', y > 0 && (await filas()).length === 30 && await cuandoSeVea(() => admin.evaluate(() => window.scrollY), (v) => Math.abs(v - y) < 3).then((v) => Math.abs(v - y) < 3));
   await admin.click('#ver-liquidaciones');
   ok('"Ver menos" las vuelve a plegar', (await filas()).length === 4);
 

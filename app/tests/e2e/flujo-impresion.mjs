@@ -180,13 +180,19 @@ try {
   // cierre del día: el resumen y la hoja de una carpeta, con tickets sembrados el 14/12 (los de este recorrido llevan la hora real)
   const ticket = (codigo, hora, contrato, trabajo, accion, datos, mas = {}) => escribir(`tickets/${codigo}`, { por: 'empleadaRed1', nombre: 'Laura', en: { __ts: `2026-12-14T${hora}:00-03:00` }, trabajo, accion, soloAdmin: false, movioPlata: !!datos.plata,
     contratos: contrato ? [contrato] : [], propiedades: [], personas: [], docs: [], anulaDocs: [], datos: JSON.stringify({ plata: [], cambios: [], sobre: contrato ? [{ que: 'Propiedad', id: 'x', nombre: 'Dirección de prueba' }] : [], ...datos }), ...mas });
+  // un contrato que ningún otro paso tocó: los demás tienen el ticket de "recibos del mes", con la hora real
+  await escribir('propiedades/pro11', { direccion: 'Calle de la Hoja 456', localidad: 'Pueblo Prueba', tipo: 'Casa', estado: 'Alquilada', ownerId: 'per04' });
+  await escribir('contratos/con10', { numero: '110', propertyId: 'pro11', ownerId: 'per04', tenantId: 'per11', estado: 'Activo', moneda: 'ARS', alquilerActual: 495000, alquilerInicial: 495000, inicio: '2026-09-01', fin: '2028-08-31', proxAct: '2027-03-01',
+    frecuencia: 6, tipoAumento: 'ICL', diaVencimiento: 5, honorarios: { tipo: 'porcentaje', valor: 5 }, expensas: { aplica: false, monto: 0 }, serviciosMes: 12000, historial: [], deudaDesde: '2026-10', deposito: 495000 });
+  await escribir('pagos/con10_2026-10', { contractId: 'con10', propertyId: 'pro11', ownerId: 'per04', tenantId: 'per11', periodo: '2026-10', importe: 495000, expensas: 0, servicios: 12000, moneda: 'ARS', vencimiento: '2026-10-05', estado: 'Pagado', pagado: 507000, cobros: [{ monto: 300000, fecha: '2026-10-05', medio: 'Efectivo' }, { monto: 207000, fecha: '2026-10-12', medio: 'Efectivo' }] });
+  await cuandoSeVea(() => pg.evaluate(async () => { const d = (await import('/src/services/datos.js')).datos(); return d.contratos.some((c) => c.id === 'con10') && d.propiedades.some((c) => c.id === 'pro11') && d.pagos.some((c) => c.id === 'con10_2026-10'); }), Boolean);
   const entro = (monto) => [{ cuentaId: 'cta1', cuenta: 'Caja chica', moneda: 'ARS', sentido: 'entro', monto }];
-  await ticket('T-DDDDD2', '09:15', 'con05', 'cobros', 'cobro', { hizo: 'Cobró alquiler', periodo: '2026-11', plata: entro(495000) }, { docs: ['pagos/con05_2026-11#1'] });
-  await ticket('T-DDDDD3', '11:40', 'con05', 'cobros', 'cobro-deshacer', { hizo: 'Deshizo un cobro', periodo: '2026-11', plata: entro(495000), deshace: true, anula: ['T-DDDDD2'], motivo: 'Importe mal' }, { anulaDocs: ['pagos/con05_2026-11#1'] });
+  await ticket('T-DDDDD2', '09:15', 'con10', 'cobros', 'cobro', { hizo: 'Cobró alquiler', periodo: '2026-11', plata: entro(495000) }, { docs: ['pagos/con10_2026-11#1'] });
+  await ticket('T-DDDDD3', '11:40', 'con10', 'cobros', 'cobro-deshacer', { hizo: 'Deshizo un cobro', periodo: '2026-11', plata: entro(495000), deshace: true, anula: ['T-DDDDD2'], motivo: 'Importe mal' }, { anulaDocs: ['pagos/con10_2026-11#1'] });
   await ticket('T-DDDDD4', '12:05', 'con04', 'cobros', 'cobro', { hizo: 'Cobró alquiler', periodo: '2026-12', plata: entro(450000.5) });
-  await ticket('T-DDDDD5', '16:30', 'con05', 'contratos', 'contrato-editar', { hizo: 'Editó un contrato', cambios: [{ campo: 'Vence cada mes el día', antes: '10', ahora: '5' }, { campo: 'Alquiler actual', antes: '$ 490.000', ahora: '$ 495.000' }] });
+  await ticket('T-DDDDD5', '16:30', 'con10', 'contratos', 'contrato-editar', { hizo: 'Editó un contrato', cambios: [{ campo: 'Vence cada mes el día', antes: '10', ahora: '5' }, { campo: 'Alquiler actual', antes: '$ 490.000', ahora: '$ 495.000' }] });
   await ticket('T-DDDDD6', '17:00', null, 'personas', 'persona-nueva', { hizo: 'Cargó una persona', sobre: [{ que: 'Persona', id: 'x', nombre: 'Persona de Prueba' }] });
-  await escribir('hojasImpresas/con05', { hasta: { __ts: '2026-12-14T12:00:00-03:00' }, en: { __ts: '2026-12-14T12:01:00-03:00' }, por: 'empleadaRed1' });
+  await escribir('hojasImpresas/con10', { hasta: { __ts: '2026-12-14T12:00:00-03:00' }, en: { __ts: '2026-12-14T12:01:00-03:00' }, por: 'empleadaRed1' });
   await ir(pg, '#/tickets');
   await pg.click('#view [data-accion="cierre-del-dia"]');
   await pg.fill('#ciDia', '14/12/2026');
@@ -197,7 +203,7 @@ try {
   await hayImpresion(pg);
   await documento(pg, [['resumen-del-dia']]);
   await cerrarVentana(pg);
-  await ir(pg, '#/propiedades/pro05?tab=contrato');
+  await ir(pg, '#/propiedades/pro11?tab=contrato');
   await pg.click('[data-accion="imprimir-hoja"]');
   await pg.waitForSelector('#ciHojas:not([disabled])');
   await limpiar(pg);
