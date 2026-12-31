@@ -114,10 +114,12 @@ async function montarGrupo({ caja, boton }, usuarios, refrescar) {
     return;
   }
   const antes = grupos.administracion?.miembros || [];
+  let guardados = grupos;
   caja.innerHTML = usuarios.filter((u) => u.activo).map((u) => `<label class="fila al-centro"><input type="checkbox" value="${esc(u.uid)}" ${antes.includes(u.uid) ? 'checked' : ''}> ${esc(u.nombre)}</label>`).join('');
   const escribir = async (miembros, mensaje, deshacer) => {
     try {
-      await guardarGrupos({ ...grupos, administracion: { nombre: 'Administración', miembros } });
+      await guardarGrupos({ ...grupos, administracion: { nombre: 'Administración', miembros } }, { equipo: usuarios, antes: guardados });
+      guardados = { ...grupos, administracion: { nombre: 'Administración', miembros } };
       aviso(mensaje, deshacer);
     } catch (e) {
       console.error(e);
@@ -137,9 +139,10 @@ export async function montarUsuarios(perfil, refrescar) {
   const tabla = document.getElementById('usuariosTabla');
   const grupo = { caja: document.getElementById('grupoMiembros'), boton: document.getElementById('grupoGuardar') };
   // si falla, se avisa y la lista se vuelve a leer para no mostrar un cambio que no se guardó
+  let usuarios = [];
   const cambiar = async (uid, cambios, mensaje) => {
     try {
-      await actualizarUsuario(uid, cambios);
+      await actualizarUsuario(uid, cambios, usuarios.find((u) => u.uid === uid));
       aviso(mensaje);
     } catch (e) {
       console.error(e);
@@ -173,6 +176,7 @@ export async function montarUsuarios(perfil, refrescar) {
   };
   try {
     const lista = await listarUsuarios();
+    usuarios = lista;
     tabla.innerHTML = `<table><thead><tr><th>Nombre</th><th>Email</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((u) => {
         const yo = u.uid === perfil.uid;

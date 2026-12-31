@@ -86,7 +86,7 @@ function transferirModal(perfil, cuentaId) {
     };
     resumen({
       idResumen: 'trResumen', texto, boton: 'Confirmar transferencia', idBoton: 'trConfirmar', armar,
-      guardar: (t) => guardarMovimientos(t.movimientos.map((data) => ({ id: idMitad(data), data }))), mensajeOk: 'Transferencia hecha',
+      guardar: (t) => guardarMovimientos(t.movimientos.map((data) => ({ id: idMitad(data), data })), 'transferencia'), mensajeOk: 'Transferencia hecha',
     });
   };
 }
@@ -115,7 +115,7 @@ function retiroModal(perfil, cuentaId) {
       idResumen: 'rhResumen', boton: 'Confirmar retiro', idBoton: 'rhConfirmar', mensajeOk: 'Honorarios retirados',
       armar: () => armarRetiroHonorarios({ cuenta: cuenta(), monto: pedido.monto, movimientos: movimientosListos(datos()), usuario: perfil, fecha, id }),
       texto: (m) => `Retira ${exacto(m.monto, m.moneda)} de honorarios de ${cuenta().nombre}.`,
-      guardar: (m) => guardarMovimientos([{ id, data: m }]),
+      guardar: (m) => guardarMovimientos([{ id, data: m }], 'retiro'),
     });
   };
 }
@@ -130,9 +130,9 @@ function anular(perfil, movimientoId) {
   const pregunta = esRetiro
     ? `¿Anular el retiro de honorarios de ${exacto(m.monto, m.moneda)} de ${nombre(m.id)}? Queda registrado como anulado.`
     : `¿Anular la transferencia de ${exacto(m.monto, m.moneda)} de ${nombre(ids[0])} a ${nombre(ids[1])}? Se anulan los dos movimientos y quedan registrados.`;
-  confirmar(pregunta, () => intentar(
-    () => anularMovimientos(ids, esRetiro ? 'Retiro de honorarios anulado' : 'Transferencia anulada'),
-    esRetiro ? 'Retiro anulado' : 'Transferencia anulada'));
+  confirmar(pregunta, (ticket) => intentar(
+    () => anularMovimientos(ids.map((id) => d.movimientos.find((y) => y.id === id)), esRetiro ? 'Retiro de honorarios anulado' : 'Transferencia anulada', esRetiro ? 'retiro-anular' : 'transferencia-anular', ticket),
+    esRetiro ? 'Retiro anulado' : 'Transferencia anulada'), { conMotivo: true });
 }
 
 const conMovimientos = (fn) => (ctx) => { if (ctx.d.movimientos) fn(ctx.perfil, ctx.ds.id); };

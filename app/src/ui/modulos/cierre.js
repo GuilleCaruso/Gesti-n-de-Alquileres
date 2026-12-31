@@ -18,6 +18,7 @@ import { fecha, inputFecha, ponerFecha } from '../campos.js';
 import { linkLeyendo, linkPersona, linkRuta } from '../enlaces.js';
 import { icon } from '../icons.js';
 import { avisoDeposito } from './firma.js';
+import { dejarTicket } from '../../services/tickets.js';
 import { gastoModal } from './gastos.js';
 
 const contratoDe = (d, id) => d.contratos.find((c) => c.id === id);
@@ -111,7 +112,7 @@ function entregaModal(d, c) {
     try { entrega = leerEntrega(box, ahora, pr); } catch (e) { aviso(e.message); return; }
     const antes = ahora.entrega || null;
     boton.disabled = true;
-    if (await intentar(() => guardarEntrega(c.id, entrega), 'Entrega de llaves guardada', () => intentar(() => guardarEntrega(c.id, antes), 'Se deshizo el cambio'))) cerrarModal();
+    if (await intentar(() => guardarEntrega(c.id, entrega), 'Entrega de llaves guardada', () => intentar(() => guardarEntrega(c.id, antes, 'entrega-deshacer'), 'Se deshizo el cambio'))) cerrarModal();
     else boton.disabled = false;
   };
 }
@@ -312,6 +313,7 @@ function avisarNuevo(d, b) {
   const p = d.personas.find((x) => x.id === contratoDe(d, b.contratoNuevoId)?.tenantId);
   if (!p?.telefono) { aviso('El inquilino no tiene teléfono cargado'); return false; }
   abrirWhatsApp(p.telefono, mensajeNuevoInquilino({ nombre: p.nombre || '', direccion: propiedadDe(d, b.propertyId)?.direccion || '', b }));
+  dejarTicket('whatsapp-boleta', { contratos: [b.contratoNuevoId], detalle: `${textoBoletaServicio(b)}: ${exacto(b.total, 'ARS')}` });
   return true;
 }
 
@@ -331,5 +333,5 @@ export const acciones = {
     if (pr) calculadoraModal(d, pr, { contractId: c?.id || null, clave: ds.servicio || '' });
   },
   'whatsapp-boleta': ({ d, ds }) => { const b = d.boletasServicios?.find((x) => x.id === ds.id); if (b) avisarNuevo(d, b); },
-  'anular-boleta-servicio': ({ ds }) => confirmar('¿Anular esta boleta? Deja de contar para el seguimiento y se puede volver a cargar.', () => intentar(() => anularBoletaServicio(ds.id), 'Boleta anulada')),
+  'anular-boleta-servicio': ({ ds }) => confirmar('¿Anular esta boleta? Deja de contar para el seguimiento y se puede volver a cargar.', (ticket) => intentar(() => anularBoletaServicio(ds.id, ticket), 'Boleta anulada'), { conMotivo: true }),
 };

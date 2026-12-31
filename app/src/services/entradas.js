@@ -1,7 +1,8 @@
 // Acceso a Firestore para "Entrada" (alquileres nuevos): borradores, envío, devolución, descarte y confirmación en lote.
-import { collection, deleteField, doc, getDocFromServer, getDocsFromServer, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocFromServer, getDocsFromServer, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase.js';
 import { leerDelServidor, nuevoId } from './datos.js';
+import { escribir } from './tickets.js';
 
 const firma = (u) => ({ actualizadoPor: u.uid, actualizadoNombre: u.nombre || '', actualizadoEn: serverTimestamp() });
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -51,7 +52,7 @@ export async function crearEntrada(contenido, usuario, estado = 'borrador') {
     ...(estado === 'para_confirmar' ? { enviadoPor: usuario.uid, enviadoNombre: usuario.nombre || '', enviadoEn: serverTimestamp() } : {}),
     ...firma(usuario),
   };
-  await setDoc(doc(db, 'entradas', id), data);
+  await escribir(estado === 'para_confirmar' ? 'entrada-enviar' : 'entrada-nueva', null, (lote) => lote.set(doc(db, 'entradas', id), data));
   return { id, version: 1 };
 }
 
@@ -59,7 +60,7 @@ export async function crearEntrada(contenido, usuario, estado = 'borrador') {
 export async function guardarBorradorEntrada(id, contenido, versionEsperada, usuario) {
   const version = versionEsperada + 1;
   try {
-    await updateDoc(doc(db, 'entradas', id), {
+    await escribir('entrada-editar', null, (lote) => lote.update(doc(db, 'entradas', id), {
       ...cuerpoContenido(contenido),
       estado: 'borrador',
       version,
@@ -67,7 +68,7 @@ export async function guardarBorradorEntrada(id, contenido, versionEsperada, usu
       enviadoNombre: deleteField(),
       enviadoEn: deleteField(),
       ...firma(usuario),
-    });
+    }));
     return { id, version };
   } catch (err) {
     throw await errorConConflicto(id, versionEsperada, err);
@@ -78,7 +79,7 @@ export async function guardarBorradorEntrada(id, contenido, versionEsperada, usu
 export async function enviarEntrada(id, contenido, versionEsperada, usuario) {
   const version = versionEsperada + 1;
   try {
-    await updateDoc(doc(db, 'entradas', id), {
+    await escribir('entrada-enviar', null, (lote) => lote.update(doc(db, 'entradas', id), {
       ...cuerpoContenido(contenido),
       estado: 'para_confirmar',
       version,
@@ -87,7 +88,7 @@ export async function enviarEntrada(id, contenido, versionEsperada, usuario) {
       enviadoEn: serverTimestamp(),
       devolucion: deleteField(),
       ...firma(usuario),
-    });
+    }));
     return { id, version };
   } catch (err) {
     throw await errorConConflicto(id, versionEsperada, err);
@@ -98,7 +99,7 @@ export async function enviarEntrada(id, contenido, versionEsperada, usuario) {
 export async function devolverEntrada(id, versionEsperada, comentario, usuario) {
   const version = versionEsperada + 1;
   try {
-    await updateDoc(doc(db, 'entradas', id), {
+    await escribir('entrada-devolver', { detalle: String(comentario || '').trim() }, (lote) => lote.update(doc(db, 'entradas', id), {
       estado: 'borrador',
       version,
       enviadoPor: deleteField(),
@@ -106,7 +107,7 @@ export async function devolverEntrada(id, versionEsperada, comentario, usuario) 
       enviadoEn: deleteField(),
       devolucion: { por: usuario.uid, nombre: usuario.nombre || '', en: serverTimestamp(), comentario: String(comentario || '').trim() },
       ...firma(usuario),
-    });
+    }));
     return { id, version };
   } catch (err) {
     throw await errorConConflicto(id, versionEsperada, err);
@@ -117,12 +118,12 @@ export async function devolverEntrada(id, versionEsperada, comentario, usuario) 
 export async function descartarEntrada(id, versionEsperada, motivo, usuario) {
   const version = versionEsperada + 1;
   try {
-    await updateDoc(doc(db, 'entradas', id), {
+    await escribir('entrada-descartar', { motivo: String(motivo || '').trim() }, (lote) => lote.update(doc(db, 'entradas', id), {
       estado: 'descartada',
       version,
       descartada: { por: usuario.uid, nombre: usuario.nombre || '', en: serverTimestamp(), motivo: String(motivo || '').trim() },
       ...firma(usuario),
-    });
+    }));
     return { id, version };
   } catch (err) {
     throw await errorConConflicto(id, versionEsperada, err);
@@ -158,30 +159,31 @@ export function generarIdsConfirmacion(entrada) {
 
 // Confirma la entrada creando/actualizando personas, propiedad y contrato en un solo lote atómico (todo o nada).
 export async function confirmarEntradaLote(entradaId, plan, versionEsperada, estadoActual, usuario) {
-  const lote = writeBatch(db);
   const f = { actualizadoPor: usuario.uid, actualizadoEn: serverTimestamp() };
   const alta = { ...f, creadoPor: usuario.uid, creadoEn: serverTimestamp() };
 
-  plan.personasNuevas.forEach(({ id, data }) => lote.set(doc(db, 'personas', id), { ...data, ...alta }));
-  plan.personasActualizar.forEach(({ id, cambios }) => lote.update(doc(db, 'personas', id), { ...cambios, ...f }));
-  if (plan.propiedadNueva) lote.set(doc(db, 'propiedades', plan.propiedadNueva.id), { ...plan.propiedadNueva.data, ...alta });
-  if (plan.propiedadActualizar) lote.update(doc(db, 'propiedades', plan.propiedadActualizar.id), { ...plan.propiedadActualizar.cambios, ...f });
-  lote.set(doc(db, 'contratos', plan.contrato.id), { ...plan.contrato.data, ...alta });
-
   const version = versionEsperada + 1;
-  lote.update(doc(db, 'entradas', entradaId), {
-    estado: 'confirmada',
-    version,
-    confirmadoPor: usuario.uid,
-    confirmadoNombre: usuario.nombre || '',
-    confirmadoEn: serverTimestamp(),
-    ...(estadoActual === 'borrador' ? { enviadoPor: usuario.uid, enviadoNombre: usuario.nombre || '', enviadoEn: serverTimestamp() } : {}),
-    resultado: plan.resultado,
-    ...firma(usuario),
-  });
+  const llenar = (lote) => {
+    plan.personasNuevas.forEach(({ id, data }) => lote.set(doc(db, 'personas', id), { ...data, ...alta }));
+    plan.personasActualizar.forEach(({ id, cambios }) => lote.update(doc(db, 'personas', id), { ...cambios, ...f }));
+    if (plan.propiedadNueva) lote.set(doc(db, 'propiedades', plan.propiedadNueva.id), { ...plan.propiedadNueva.data, ...alta });
+    if (plan.propiedadActualizar) lote.update(doc(db, 'propiedades', plan.propiedadActualizar.id), { ...plan.propiedadActualizar.cambios, ...f });
+    lote.set(doc(db, 'contratos', plan.contrato.id), { ...plan.contrato.data, ...alta });
+
+    lote.update(doc(db, 'entradas', entradaId), {
+      estado: 'confirmada',
+      version,
+      confirmadoPor: usuario.uid,
+      confirmadoNombre: usuario.nombre || '',
+      confirmadoEn: serverTimestamp(),
+      ...(estadoActual === 'borrador' ? { enviadoPor: usuario.uid, enviadoNombre: usuario.nombre || '', enviadoEn: serverTimestamp() } : {}),
+      resultado: plan.resultado,
+      ...firma(usuario),
+    });
+  };
 
   try {
-    await lote.commit();
+    await escribir('entrada-confirmar', { contratos: [plan.contrato.id] }, llenar);
     return { id: entradaId, version, resultado: plan.resultado };
   } catch (err) {
     throw await errorConConflicto(entradaId, versionEsperada, err);

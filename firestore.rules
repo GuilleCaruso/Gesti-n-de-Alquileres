@@ -1162,6 +1162,32 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- tickets: qué hizo cada uno (regla 33) ----------
+    // Van en el mismo lote que el cambio. Nadie los modifica ni los borra, tampoco el administrador. La única lectura es la
+    // del perfil, que las demás reglas del lote ya hacen: no suma a las 20 que se permiten. La base no puede comprobar que
+    // el texto diga la verdad ni que un guardado lo lleve: eso lo cuidan services/tickets.js y sus pruebas.
+    match /tickets/{codigo} {
+      function campos() {
+        return ['por', 'nombre', 'en', 'trabajo', 'accion', 'soloAdmin', 'movioPlata', 'contratos', 'propiedades', 'personas', 'docs', 'anulaDocs', 'datos'];
+      }
+      function ticketValido() {
+        let t = request.resource.data;
+        return t.keys().hasOnly(campos()) && t.keys().hasAll(campos())
+          && t.por == request.auth.uid && t.en == request.time
+          && t.nombre is string && t.nombre.size() <= 500 && t.accion is string && t.accion.size() <= 60
+          && t.trabajo in ['cobros', 'recibos', 'gastos', 'arreglos', 'caja', 'liquidaciones', 'familia', 'aumentos', 'contratos', 'personas', 'propiedades', 'servicios', 'entradas', 'carmencita', 'importaciones', 'usuarios', 'configuracion']
+          && t.soloAdmin is bool && t.movioPlata is bool && (t.soloAdmin || !(t.trabajo in ['usuarios', 'configuracion']))
+          && t.contratos is list && t.contratos.size() <= 500 && t.propiedades is list && t.propiedades.size() <= 500 && t.personas is list && t.personas.size() <= 500
+          && t.docs is list && t.docs.size() <= 1000 && t.anulaDocs is list && t.anulaDocs.size() <= 500
+          && t.datos is string && t.datos.size() <= 20000;
+      }
+      // con `resource == null` se puede preguntar si un código ya se usó
+      allow get: if activo() && (resource == null || resource.data.soloAdmin == false || esAdmin());
+      allow list: if activo() && (resource.data.soloAdmin == false || esAdmin());
+      allow create: if activo() && codigo.matches('^T-[2-9A-HJKMNP-TV-Z]{6}$') && ticketValido();
+      allow update, delete: if false;
+    }
+
     // para la copia de seguridad y el resumen: todos los eventos y notas juntos, solo el administrador
     match /{ruta=**}/eventos/{evento} { allow read: if esAdmin(); }
     match /{ruta=**}/notas/{nota} { allow read: if esAdmin(); }

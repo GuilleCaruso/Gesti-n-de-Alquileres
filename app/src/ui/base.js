@@ -1,4 +1,5 @@
 // Piezas comunes de pantalla: ventanas emergentes, avisos con "Deshacer", impresión y links de WhatsApp.
+import { MOTIVOS } from '../domain/tickets.js';
 import { esc, fdate } from '../domain/formato.js';
 import { hoyArgentina } from '../domain/hoy.js';
 import { normalizarCelular } from '../domain/recibo-whatsapp.js';
@@ -200,17 +201,30 @@ export function teclaEnCapa(e) {
   return true;
 }
 
-export function confirmar(mensaje, alConfirmar) {
+// El motivo de una anulación, de un toque y opcional: va solo en el ticket. Otro toque lo saca.
+export const motivosHtml = () => `<div class="mb-18" id="motivos" role="group" aria-label="Motivo (opcional)"><div class="cell-sub mb-6">Motivo (opcional)</div>
+  <div class="pill-row">${MOTIVOS.map((m) => `<button type="button" class="pill" aria-pressed="false" data-motivo="${esc(m)}">${esc(m)}</button>`).join('')}</div></div>`;
+// Devuelve la función que dice qué motivo quedó elegido, como lo espera el ticket.
+export function ponerMotivos(box) {
+  const todos = [...box.querySelectorAll('[data-motivo]')];
+  const marcar = (elegido) => todos.forEach((b) => { const si = b === elegido; b.classList.toggle('active', si); b.setAttribute('aria-pressed', si); });
+  todos.forEach((b) => { b.onclick = () => marcar(b.classList.contains('active') ? null : b); });
+  return () => { const b = todos.find((x) => x.classList.contains('active')); return b ? { motivo: b.dataset.motivo } : {}; };
+}
+
+// Con `conMotivo`, ofrece el motivo y se lo pasa a `alConfirmar`.
+export function confirmar(mensaje, alConfirmar, { conMotivo = false } = {}) {
   const conDatos = ventanaConDatos(); // si tapa un formulario a medio llenar, cancelar también lo descarta
   const box = abrirModal(`
     <div class="section-title mb-10">Confirmar</div>
-    <div class="mb-18">${esc(mensaje)}</div>
+    <div class="mb-18">${esc(mensaje)}</div>${conMotivo ? motivosHtml() : ''}
     <div class="envuelve fila al-final">
       <button class="btn" data-cerrar>Cancelar</button>
       <button class="btn btn-primary" id="confirmarBtn">Confirmar</button>
     </div>`);
   if (conDatos) marcarConDatos();
-  box.querySelector('#confirmarBtn').onclick = () => { cerrarModal(); alConfirmar(); };
+  const ticket = conMotivo ? ponerMotivos(box) : null;
+  box.querySelector('#confirmarBtn').onclick = () => { const elegido = ticket?.(); cerrarModal(); alConfirmar(elegido); };
 }
 
 // Lee los campos de un formulario por id: leer('nombre') → texto sin espacios de más.

@@ -209,11 +209,9 @@ export function propiedadModal(d, id, alGuardar) {
     if (reservado) delete datosPr.ownerId;
     else if (!datosPr.ownerId) { aviso('Elegí el propietario (o crealo con "Nuevo")'); return; }
     let nuevoId = id;
-    const owner = d.personas.find((p) => p.id === datosPr.ownerId);
     guardarBtn.disabled = true;
     const ok = await intentar(async () => {
-      nuevoId = await guardar('propiedades', id, datosPr);
-      if (owner && !(owner.roles || []).includes('Propietario')) await guardar('personas', owner.id, { roles: [...(owner.roles || []), 'Propietario'] });
+      nuevoId = await guardar('propiedades', id, datosPr, { roles: datosPr.ownerId ? [[datosPr.ownerId, 'Propietario']] : [] });
     }, id ? 'Propiedad actualizada' : 'Propiedad creada');
     if (ok) { cerrarModal(); if (alGuardar) alGuardar(nuevoId); else if (!id) navegar('/propiedades/' + nuevoId); }
     else guardarBtn.disabled = false;
@@ -239,7 +237,7 @@ export const acciones = {
     if (conGastos || conArreglos) { aviso(`Esta propiedad tiene ${conGastos ? 'gastos' : 'arreglos'} registrados: no se borra. Pasala a "Baja" desde Editar.`); return; }
     confirmar(`¿Borrar la propiedad ${pr.direccion}? Usalo solo si se cargó por error.`, async () => {
       const { id, ...copia } = pr;
-      const ok = await intentar(() => borrar('propiedades', pr.id), 'Propiedad borrada', () => intentar(() => guardar('propiedades', pr.id, copia), 'Propiedad recuperada'));
+      const ok = await intentar(() => borrar('propiedades', pr.id), 'Propiedad borrada', () => intentar(() => guardar('propiedades', pr.id, copia, { ticket: 'propiedad-recuperar' }), 'Propiedad recuperada'));
       if (ok) navegar('/propiedades');
     });
   },

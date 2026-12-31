@@ -8,7 +8,7 @@ import { garantiaDe, normalizarGarantias, textoGarantia } from '../../domain/car
 import { proximaDesde } from '../../domain/importar.js';
 import { actualizar, borrar, guardar, restaurarContrato, tieneCobros, contratoConArreglos, contratoConBoletas, contratoConHistoria, historiasContratosDelServidor } from '../../services/datos.js';
 import { esAdmin } from '../../domain/permisos.js';
-import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, modalAbierto, numero, ordenElegido, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
+import { abrirModal, aviso, botonesModal, campo, cerrarModal, confirmar, hoyIso, intentar, marcarConDatos, modalAbierto, motivosHtml, numero, ordenElegido, ponerMotivos, selectorOrden, perfilEnUso, siSeCancela, tildado } from '../base.js';
 import { comboPersona, fecha, inputFecha, ponerFecha, prepararCampos } from '../campos.js';
 import { familiarDe } from '../../domain/familia.js';
 import { rutaCuentaCorriente } from '../../domain/rutas.js';
@@ -179,7 +179,8 @@ async function deshacerRenovacionModal(d, id) {
     ? `, el fin del contrato de ${fdate(c.fin)} a <b>${fdate(sugerido)}</b> y la próxima actualización de ${fdate(c.proxAct)} a <b>${fdate(linea.antes.proxAct)}</b>.` : `. Hoy termina el ${fdate(c.fin)}.`}</div>
     ${linea.antes ? '' : `<div class="field"><label for="reFin">¿Cuándo terminaba antes de renovar?</label>${inputFecha('reFin', sugerido)}</div>
     <div class="cell-sub mb-12">Esta renovación es de antes de que se guardara. La próxima actualización queda como está (${fdate(c.proxAct)}): revisala en Editar contrato.</div>`}
-    ${botonesModal('Deshacer renovación', 'reOk')}</div>`);
+    ${motivosHtml()}${botonesModal('Deshacer renovación', 'reOk')}</div>`);
+  const ticket = ponerMotivos(box);
   const ok = box.querySelector('#reOk');
   ok.onclick = async () => {
     const fin = linea.antes ? sugerido : fecha('reFin');
@@ -194,7 +195,7 @@ async function deshacerRenovacionModal(d, id) {
     if (cobrados(fin)) { aviso(`Ya hay cobros de meses renovados: ${cobrados(fin)}. Primero hay que deshacerlos en Cobranzas.`); return; }
     const antes = { fin: c.fin, alquilerActual: c.alquilerActual, proxAct: c.proxAct || '', historial: c.historial };
     ok.disabled = true;
-    if (await intentar(() => actualizar('contratos', id, deshacerRenovacion(c, fin)), 'Renovación deshecha', () => intentar(() => actualizar('contratos', id, antes), 'Renovación restaurada'))) cerrarModal();
+    if (await intentar(() => actualizar('contratos', id, deshacerRenovacion(c, fin), 'renovacion-deshacer', ticket()), 'Renovación deshecha', () => intentar(() => actualizar('contratos', id, antes, 'renovacion-restaurar'), 'Renovación restaurada'))) cerrarModal();
     else ok.disabled = false;
   };
 }
@@ -440,14 +441,10 @@ export function contratoModal(d, id, propiedadId, borrador) {
       }
     }
     const ok = await intentar(async () => {
-      nuevoId = await guardar('contratos', id, datosC);
       // el inquilino y todos los garantes quedan con su rol en Personas
-      const rolesAsignar = [[x.tenantId, 'Inquilino'], [x.tenantId2, 'Inquilino'], ...garantesDe(x).map((gid) => [gid, 'Garante'])];
-      for (const [pid, rol] of rolesAsignar) {
-        const p = pid && d.personas.find((y) => y.id === pid);
-        if (p && !(p.roles || []).includes(rol)) await guardar('personas', pid, { roles: [...(p.roles || []), rol] });
-      }
-    }, id ? 'Contrato actualizado' : 'Contrato creado', antes && (() => intentar(() => actualizar('contratos', id, antes), 'Renovación deshecha')));
+      const roles = [[x.tenantId, 'Inquilino'], [x.tenantId2, 'Inquilino'], ...garantesDe(x).map((gid) => [gid, 'Garante'])].filter(([pid]) => pid);
+      nuevoId = await guardar('contratos', id, datosC, { roles, ...(antes ? { ticket: 'contrato-renovar' } : {}) });
+    }, id ? 'Contrato actualizado' : 'Contrato creado', antes && (() => intentar(() => actualizar('contratos', id, antes, 'renovacion-deshacer'), 'Renovación deshecha')));
     if (ok) { cerrarModal(); if (!id) navegar(`/propiedades/${x.propertyId}?tab=contrato`); }
     else guardarBtn.disabled = false;
   };
@@ -487,10 +484,10 @@ export const acciones = {
     const cambios = deshacerUltimoAumento(c);
     if (!cambios) return;
     const ultimo = c.historial[c.historial.length - 1];
-    confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El alquiler vuelve a ${money(ultimo.anterior, c.moneda)} y el contrato queda otra vez para actualizar desde el ${fdate(ultimo.fecha)}.`, () => {
+    confirmar(`¿Deshacer el aumento del ${fdate(ultimo.fecha)} (${money(ultimo.anterior, c.moneda)} → ${money(ultimo.nuevo, c.moneda)})? El alquiler vuelve a ${money(ultimo.anterior, c.moneda)} y el contrato queda otra vez para actualizar desde el ${fdate(ultimo.fecha)}.`, (ticket) => {
       const prev = { alquilerActual: c.alquilerActual, proxAct: c.proxAct, historial: c.historial };
-      intentar(() => actualizar('contratos', c.id, cambios), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev), 'Aumento restaurado'));
-    });
+      intentar(() => actualizar('contratos', c.id, cambios, 'aumento-deshacer', ticket), 'Aumento deshecho', () => intentar(() => actualizar('contratos', c.id, prev, 'aumento-restaurar'), 'Aumento restaurado'));
+    }, { conMotivo: true });
   },
   'deshacer-renovacion': ({ d, ds }) => deshacerRenovacionModal(d, ds.id),
   'nota-historial': ({ d, ds }) => {
