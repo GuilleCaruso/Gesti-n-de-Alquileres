@@ -91,7 +91,7 @@ try {
     // lo de Ana en el banco pasa a la caja reservada
     const par = [['Banco Uno', 'egreso'], ['Caja reservada', 'ingreso']].map(([nombre, tipo]) => ({ id: 't1-' + tipo, data: {
       cuentaId: ids[nombre], moneda: 'ARS', soloAdmin: cuentas[nombre].soloAdmin, tipo, fecha, monto: 483000, reparto: [{ titular: ana, monto: 483000 }], transferenciaId: 't1', origen: { tipo: 'transferencia', id: 't1', detalle: 'Transferencia' } } }));
-    await m.guardarMovimientos(par);
+    await m.guardarMovimientos(par, 'transferencia');
     const gastoId = m.nuevoId('serviciosPagados'); const movimientoId = m.nuevoId('movimientos');
     await m.guardarGasto({ gastoId, movimientoId,
       gasto: { propertyId: ids.casa, ownerId: ids.ana, contractId: null, tipo: 'Agua', detalle: 'bimestre de prueba', monto: 1000, moneda: 'ARS', fecha, cuentaId: ids['Billetera Uno'], movimientoId, aCargo: 'propietario', obs: '' },
