@@ -133,6 +133,7 @@ Una sola lista, ordenada por prioridad: lo de arriba importa más. Cada cambio q
 116. Tickets: la base comprueba quién firma, la hora, el tamaño y que no se cambien. No puede comprobar que el texto diga la verdad ni rechazar un guardado que no traiga ticket: eso lo cuidan `services/tickets.js` y sus pruebas. (31/12)
 117. Cierre del día: la app no puede saber si la impresora imprimió bien; vale lo que se conteste en "¿Salieron bien las hojas?". (31/12)
 118. Cierre del día: cada hoja lee los tickets de esa carpeta en el año. Con muchas carpetas a la vez, sobre fin de año, conviene mirar el consumo de lecturas del plan gratis. (31/12)
+119. Tickets: después de publicar, mirar como empleado y como administrador "Ver tickets" de un contrato, una propiedad y una persona sumando persona, tipo, fechas y plata. Si alguno sigue "preparando" después de una hora, falta un índice. (31/12)
 114. Al anular un gasto o deshacer un cobro ya liquidado, la ventana dice cuánto cambia el saldo del propietario, pero no cuánto le queda en total: eso está en su ficha. (31/12)
 
 ## Para volver atrás una versión

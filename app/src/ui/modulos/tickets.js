@@ -1,18 +1,21 @@
 // Tickets: qué hizo cada uno. Se lee solo al entrar acá (nada queda escuchando) y se suelta al salir.
 import { esc, isoATexto } from '../../domain/formato.js';
+import { nombreCompleto } from '../../domain/consultas.js';
 import { diaArgentina, fechaHoraArgentina } from '../../domain/hoy.js';
 import { esAdmin } from '../../domain/permisos.js';
 import { rutaPropietario } from '../../domain/rutas.js';
 import { leerCodigo, TRABAJOS, unirDeshechos } from '../../domain/tickets.js';
-import { coincideTicket, diasAntes, esMiDia, filtrosDe, importesDe, textoFechas, textoMes, textoPlata, textoSobre } from '../../domain/tickets-lista.js';
+import { coincideTicket, diasAntes, esMiDia, filtrosDe, hojaTickets, importesDe, textoFechas, textoMes, textoPlata, textoSobre } from '../../domain/tickets-lista.js';
 import { datos } from '../../services/datos.js';
+import { todosLosTickets } from '../../services/hojas.js';
 import { leerTickets, leerUnTicket, relacionados } from '../../services/tickets.js';
 import { listarUsuarios } from '../../services/usuarios.js';
-import { abrirModal, aviso, hoyIso, perfilEnUso } from '../base.js';
+import { abrirModal, aviso, descargar, hoyIso, perfilEnUso } from '../base.js';
 import { fecha, inputFecha } from '../campos.js';
 import { linkContrato, linkCuenta, linkPersona, linkPropiedad, linkRuta } from '../enlaces.js';
 import { cambiarDireccion, direccionActual, redibujar } from '../historial.js';
 import { icon } from '../icons.js';
+import { montarQuien, olvidarQuien, vistaQuien } from './tickets-quien.js';
 import { CARGANDO, encabezado, lupa, noSeLeyo, SIN_RESULTADOS, vacia } from '../piezas.js';
 
 const DE_A = 50;
@@ -23,7 +26,7 @@ const TOPE_BUSQUEDA = 1000;
 // lo leído: { clave, tickets, otros, ultimo, hayMas, leyendo, error, preparando }
 let leido = null;
 let usuarios = null;
-export function olvidarTickets() { leido = null; usuarios = null; }
+export function olvidarTickets() { leido = null; usuarios = null; olvidarQuien(); }
 
 const enPantalla = () => /^#\/tickets(\?|$)/.test(direccionActual());
 const nombreDe = (t) => usuarios?.find((u) => u.uid === t.por)?.nombre || t.nombre;
@@ -71,10 +74,12 @@ function filtrosHtml(f, perfil, hoy) {
   const gente = usuarios ? usuarios.map((u) => [u.uid, u.nombre]) : [...new Map((leido?.tickets || []).map((t) => [t.por, t.nombre]))];
   if (f.por && !gente.some(([uid]) => uid === f.por)) gente.push([f.por, f.por === perfil.uid ? perfil.nombre : 'Otra persona']);
   const pastilla = (texto, ruta, activa) => `<button type="button" class="pill${activa ? ' active' : ''}" aria-pressed="${activa}" data-accion="tickets-ver" data-ruta="${esc(ruta)}">${texto}</button>`;
+  const quien = esAdmin(perfil) ? pastilla('Quién hace qué', 'ver=quien', false) : '';
   const miDia = `por=${encodeURIComponent(perfil.uid)}&desde=${hoy}&hasta=${hoy}`;
   return `<div class="pill-row mb-12">
       ${pastilla('Mi día', miDia, esMiDia(f, perfil, hoy))}
-      ${pastilla('Todos', 'por=todos&desde=todo', !f.por && !f.desde && !f.hasta && !f.q && !f.trabajo && !f.plata)}
+      ${pastilla('Todos', 'por=todos&desde=todo', !f.por && !f.desde && !f.hasta && !f.q && !f.trabajo && !f.plata && !deFicha(f))}
+      ${quien}
     </div>
     <form class="fila envuelve mb-12" id="tkBuscar"><div class="search-wrap buscador-lista">${lupa}<input class="search-input" id="tkTexto" aria-label="Buscar tickets" placeholder="Código, N° de contrato, nombre o dirección" autocomplete="off" value="${esc(f.q)}"></div><button class="btn">Buscar</button></form>
     <div class="filtros">
@@ -84,6 +89,15 @@ function filtrosHtml(f, perfil, hoy) {
       <label class="orden-wrap"><span>Hasta</span>${inputFecha('tkHasta', f.hasta)}</label>
       <label class="fila al-centro"><input type="checkbox" id="tkPlata" ${f.plata ? 'checked' : ''}> Solo los que movieron plata</label>
     </div>`;
+}
+
+// desde una ficha se ven solo los suyos: se dice de cuál y se puede sacar
+const deFicha = (f) => !!(f.contrato || f.propiedad || f.persona);
+function deQue(f) {
+  const d = datos();
+  const c = d.contratos.find((x) => x.id === f.contrato);
+  const p = d.personas.find((x) => x.id === f.persona);
+  return f.contrato ? `contrato N° ${c?.numero || '—'}` : f.propiedad ? d.propiedades.find((x) => x.id === f.propiedad)?.direccion || 'esa propiedad' : p ? nombreCompleto(p) : 'esa persona';
 }
 
 const DESHECHO = '<span class="badge badge-neutral">deshecho</span>';
@@ -117,11 +131,15 @@ function listaHtml(f, perfil, hoy) {
     <tbody>${leido.tickets.map((t) => fila(t, deshechos.has(t.id))).join('')}</tbody></table></div>${leido.error ? `<div class="page-sub mt-10">No se pudieron leer los que siguen. Revisá la conexión.</div>` : ''}${hastaDonde}${mas}`;
 }
 
+// los números de cada uno son solo del administrador
+const deQuien = (params, perfil) => params.get('ver') === 'quien' && esAdmin(perfil);
 export function vista({ perfil, params }) {
+  if (deQuien(params, perfil)) return vistaQuien(params);
   const hoy = hoyIso();
   const f = filtrosDe(params, perfil, hoy);
   const sub = f.q ? `Busca “${esc(f.q)}” ${textoFechas(f, hoy)}.` : esMiDia(f, perfil, hoy) ? 'Lo que cargaste hoy, para revisar si falta algo.' : `Cada cosa que alguien guardó, cambió, anuló o borró, ${textoFechas(f, hoy)}.`;
-  return `${encabezado('Tickets', `<span id="tkSub">${sub}</span>`, `<button class="btn" data-accion="cierre-del-dia">${icon('printer')}Imprimir resumen del día</button><button class="btn" data-accion="tickets-actualizar">Actualizar</button>`)}
+  return `${encabezado('Tickets', `<span id="tkSub">${sub}</span>`, `<button class="btn" data-accion="cierre-del-dia">${icon('printer')}Imprimir resumen del día</button><button class="btn" data-accion="tickets-excel">Bajar a Excel</button><button class="btn" data-accion="tickets-actualizar">Actualizar</button>`)}
+    ${deFicha(f) ? `<div class="note-banner info mb-12" id="tkDe"><div>Solo los de: ${esc(deQue(f))}. <button type="button" class="btn btn-sm" data-accion="tickets-sin-ficha">Ver los demás</button></div></div>` : ''}
     ${filtrosHtml(f, perfil, hoy)}
     ${listaHtml(f, perfil, hoy)}`;
 }
@@ -135,6 +153,7 @@ function cambiar(cambios) {
 }
 
 export function montar({ perfil, params }) {
+  if (deQuien(params, perfil)) { montarQuien(params, enPantalla); return; }
   const f = filtrosDe(params, perfil, hoyIso());
   const clave = JSON.stringify(f);
   document.getElementById('tkBuscar').onsubmit = (e) => { e.preventDefault(); cambiar({ q: document.getElementById('tkTexto').value.trim() }); };
@@ -204,10 +223,37 @@ async function verTicket({ ds }) {
   }
 }
 
+// Todos los que cumplen el filtro, no solo los que ya se ven.
+async function bajarExcel({ perfil, el }) {
+  const f = filtrosDe(new URLSearchParams(direccionActual().split('?')[1] || ''), perfil, hoyIso());
+  el.disabled = true;
+  try {
+    const codigo = leerCodigo(f.q);
+    const uno = codigo && await leerUnTicket(codigo);
+    const tickets = uno ? [uno] : (await todosLosTickets(f)).filter((t) => !f.q || coincideTicket(f.q, t));
+    if (!tickets.length) { aviso('No hay tickets con esos filtros'); return; }
+    // por tandas: cada una son varias consultas
+    const otros = [];
+    for (let i = 0; i < tickets.length; i += 200) otros.push(...await relacionados(tickets.slice(i, i + 200)));
+    const conNombre = (l) => l.map((t) => ({ ...t, nombre: nombreDe(t) }));
+    const { deshechos } = unirDeshechos(conNombre([...new Map([...tickets, ...otros].map((t) => [t.id, t])).values()]));
+    const { default: escribirExcel } = await import('write-excel-file/universal');
+    descargar(await escribirExcel([hojaTickets(conNombre(tickets), deshechos)]).toBlob(), `caruso-tickets-${hoyIso()}.xlsx`);
+    aviso(`${tickets.length === 1 ? '1 ticket' : `${tickets.length} tickets`} en el Excel`);
+  } catch (e) {
+    console.error(e);
+    aviso('No se pudo armar el Excel. Revisá la conexión e intentá de nuevo.');
+  } finally {
+    el.disabled = false;
+  }
+}
+
 export const acciones = {
   'ver-ticket': verTicket,
   'tickets-ver': ({ ds }) => { cambiarDireccion('#/tickets?' + ds.ruta); redibujar(); },
-  'tickets-actualizar': () => { leido = null; redibujar(); },
+  'tickets-sin-ficha': () => cambiar({ ct: '', pr: '', pe: '' }),
+  'tickets-excel': bajarExcel,
+  'tickets-actualizar': () => { leido = null; olvidarQuien(); redibujar(); },
   'tickets-mas': ({ perfil }) => {
     if (!leido || leido.leyendo) return;
     const f = filtrosDe(new URLSearchParams(direccionActual().split('?')[1] || ''), perfil, hoyIso());

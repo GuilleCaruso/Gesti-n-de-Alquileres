@@ -132,6 +132,7 @@ export function vistaFicha({ d, id, params }) {
         <div class="ficha-meta">${esc(pr.localidad)} · ${badgeEstado(estado)}</div></div>
       <div class="fila envuelve">
         <button class="btn" data-accion="editar-propiedad" data-id="${esc(pr.id)}">Editar propiedad</button>
+        <button class="btn" data-nav="/tickets?pr=${esc(pr.id)}">Ver tickets</button>
         ${esAdmin(perfilEnUso()) ? `<button class="btn btn-ghost btn-danger" data-accion="borrar-propiedad" data-id="${esc(pr.id)}">Borrar</button>` : ''}
       </div>
     </div>

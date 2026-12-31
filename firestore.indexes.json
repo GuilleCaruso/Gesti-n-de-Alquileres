@@ -205,8 +205,44 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "propiedades",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "soloAdmin",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "en",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tickets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "personas",
           "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "en",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tickets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "personas",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "soloAdmin",
+          "order": "ASCENDING"
         },
         {
           "fieldPath": "en",
