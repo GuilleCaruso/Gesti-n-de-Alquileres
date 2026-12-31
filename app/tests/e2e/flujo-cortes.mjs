@@ -160,6 +160,29 @@ try {
   const menuEmp = ['/inicio', ...await emp.evaluate(() => [...document.querySelectorAll('#navList [data-nav]')].map((x) => x.dataset.nav))];
   for (const r of [...menuEmp, '/arreglos?t=apagar']) await pantalla(emp, 'empleado ', r);
 
+  // un mes que quedó guardado con otro importe: el aviso no ensancha la tabla, con importes de 8 cifras
+  await escribir('pagos/con03_2026-11', {
+    contractId: 'con03', periodo: '2026-11', moneda: 'ARS', importe: 45000000, expensas: 12500000, servicios: 0, vencimiento: '2026-11-10', pagado: 0, estado: 'Pendiente', fechaPago: null, medio: null, cobros: [], creadoPor: 'x', actualizadoPor: 'x',
+  });
+  for (const [pg, quien] of [[admin, ''], [emp, 'empleado ']]) {
+    for (const ruta of ['/cobranzas?p=2026-11', '/deudores']) {
+      await ir(pg, '#' + ruta);
+      const aviso = pg.locator('#view tr:has(td.c-num:has-text("103")) .importe-distinto');
+      await aviso.waitFor();
+      await quieta(pg);
+      await pantalla(pg, `${quien}con aviso de importe `, ruta);
+      const enRenglones = await aviso.evaluate((e) => e.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(e).lineHeight || 0) && e.getBoundingClientRect().width < 260);
+      ok(`${quien}${ruta}: el aviso va en varios renglones`, enRenglones);
+      const boton = aviso.locator('button');
+      if (!quien) ok(`${ruta}: su botón va debajo del texto`, await boton.evaluate((b) => { const r = document.createRange(); r.setStart(b.parentElement, 0); r.setEndBefore(b); return b.getBoundingClientRect().top >= r.getBoundingClientRect().bottom - 1; }));
+    }
+    await ir(pg, '#/cobranzas?p=2026-11');
+    ok(`${quien}con el aviso, "Cobrar" se ve sin correr la tabla`, await pg.locator('#view tr:has(td.c-num:has-text("103")) [data-accion="cobrar"]').evaluate((b) => {
+      const r = b.getBoundingClientRect(); const caja = b.closest('.table-wrap').getBoundingClientRect();
+      return r.width > 0 && r.right <= Math.min(caja.right, document.documentElement.clientWidth) + 1;
+    }));
+  }
+
   console.log(`${miradas.length} pantallas y ventanas miradas`);
   for (const c of CONOCIDAS) if (cortes.has(c)) console.log(`CONOCIDA ${c} — se corrige en el rediseño`);
   const nuevos = [...cortes].filter((c) => !CONOCIDAS.includes(c));

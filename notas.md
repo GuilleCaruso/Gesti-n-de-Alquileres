@@ -8,6 +8,7 @@ Pendientes y límites conocidos: [docs/pendientes.md](docs/pendientes.md).
 
 Desde el 13/12/2026 cada cambio deja su nota en `docs/notas/`, una línea por nota.
 
+- 31/12/2026 – [El aviso de importe distinto no ensancha la tabla](docs/notas/2026-12-31-aviso-importe-renglones.md)
 - 31/12/2026 – [Deshacer: avisar, explicar, renovaciones y meses viejos](docs/notas/2026-12-31-deshacer-motivos.md)
 - 31/12/2026 – [Deshacer cobros](docs/notas/2026-12-31-deshacer-cobros.md)
 - 29/12/2026 – [Página /resumen, de solo lectura](docs/notas/2026-12-29-pagina-resumen.md)
